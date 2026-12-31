@@ -5856,6 +5856,10 @@ operations:
   action: installation.system.write
   access: protected
   registeredDispatch: {"owner": "system", "kind": "command", "effectTarget": "installation.system.write"}
+  documentation: {"resource":"startup-errors","group":"System","title":"Report a screen that could not start","summary":"The page shell sends this when the app fails to load. The details are trimmed, written to the server log with the caller’s address, and answered with 204. Requires the installation.system.write grant and installation ownership."}
+  publication: {"visibility":"internal","reason":"Called by the page shell’s own startup script to write a log line; it is not an operation for a reader to call."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The request example is synthetic."}
   http:
     description: "Record in the server log that a screen could not start."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -5869,6 +5873,10 @@ operations:
   action: installation.system.write
   access: protected
   registeredDispatch: {"owner": "system", "kind": "command", "effectTarget": "installation.system.write"}
+  documentation: {"resource":"app-settings","group":"System","title":"Reload app settings","summary":"Read household app settings from disk again without a restart, for one app or all. A 200 answer can still list apps that failed. Requires the installation.system.write grant and installation ownership."}
+  publication: {"visibility":"withheld","reason":"Verify missing and malformed settings files on a disposable installation before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples are synthetic."}
   http:
     description: "Read household app settings from disk again without a restart."
     security: [{"session": []}, {"sessionCookie": []}]
@@ -6561,10 +6569,14 @@ operations:
   action: installation.sync.read
   access: protected
   registeredDispatch: {"owner": "sync", "kind": "data", "projectionId": "installation.sync.read.response"}
+  documentation: {"resource":"content-sync","group":"Content sync","title":"See when a list was updated","summary":"See when a content list was last updated and how many items it held. A list never saved shows no date and zero. The game list is named retroarch. Requires the installation.sync.read grant and installation ownership."}
+  publication: {"visibility":"withheld","reason":"Verify the answers against a disposable catalogue before release."}
+  stability: "experimental"
+  sandbox: {"support":"example-only","reason":"The examples are synthetic."}
   http:
     description: "Show when a content catalogue was last updated."
     security: [{"session": []}, {"sessionCookie": []}]
-    parameters: [{"name": "source", "in": "path", "required": true, "description": "Catalogue to update.", "schema": {"type": "string"}, "example": "games"}]
+    parameters: [{"name": "source", "in": "path", "required": true, "description": "Catalogue to check.", "schema": {"type": "string"}, "example": "retroarch"}]
     responses: {"200": {"description": "Catalogue state.", "content": {"application/json": {"schema": {"type": "object", "properties": {"lastSynced": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "itemCount": {"type": "integer"}}, "required": [], "additionalProperties": true}, "examples": {"sample": {"value": {"lastSynced": "2026-01-01T08:00:00.000Z", "itemCount": 12}}}}}}, "401": {"description": "Sign in again: a current session is required."}, "403": {"description": "Installation access refused: the caller is not the installation owner or lacks the grant."}, "404": {"description": "No catalogue has that name.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "SyncSource not found: sample"}}}}}}, "500": {"description": "The state could not be read. The message comes from the server.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "The catalogue file could not be read"}}}}}}}
 - surfaceId: http.sync
   channel: http
@@ -6574,10 +6586,14 @@ operations:
   action: installation.sync.read
   access: protected
   registeredDispatch: {"owner": "sync", "kind": "data", "projectionId": "installation.sync.read.response"}
+  documentation: {"resource":"content-sync","group":"Content sync","title":"Check a content list name","summary":"Get the status of a content list check without its date or count. An unknown name gets 404. Requires the installation.sync.read grant and installation ownership."}
+  publication: {"visibility":"withheld","reason":"Confirm which response headers to illustrate for this request."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"The response has no body to replay."}
   http:
     description: "Show when a content catalogue was last updated."
     security: [{"session": []}, {"sessionCookie": []}]
-    parameters: [{"name": "source", "in": "path", "required": true, "description": "Catalogue to update.", "schema": {"type": "string"}, "example": "games"}]
+    parameters: [{"name": "source", "in": "path", "required": true, "description": "Catalogue to check.", "schema": {"type": "string"}, "example": "retroarch"}]
     responses: {"200": {"description": "Catalogue state."}, "401": {"description": "Sign in again: a current session is required."}, "403": {"description": "Installation access refused: the caller is not the installation owner or lacks the grant."}, "404": {"description": "No catalogue has that name."}, "500": {"description": "The state could not be read. The message comes from the server."}}
 - surfaceId: http.qrcode
   channel: http
@@ -9138,10 +9154,14 @@ operationGroups:
     access: "protected"
     installed: "when-configured"
     registeredDispatch: {"owner": "wikipedia", "kind": "data", "projectionId": "wikipedia.read.response"}
+    documentation: {"resource":"encyclopedia","group":"Wikipedia","title":"Search the encyclopedia","summary":"Find articles by words. Ten results are returned unless limit says otherwise, up to 100. Snippets can be empty. A request without q gets 400. Requires the household wikipedia.read grant."}
+    publication: {"visibility":"withheld","reason":"Verify against the household’s encyclopedia service, including its failure answers, before release."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The examples are synthetic; a running encyclopedia service is needed."}
     http:
       description: "Search the household's own copy of Wikipedia."
       responses: {"200": {"description": "Matching articles.", "content": {"application/json": {"schema": {"type": "array", "items": {"type": "object", "properties": {"title": {"type": "string"}, "snippet": {"type": "string"}, "path": {"type": "string"}}, "required": ["title"]}}, "examples": {"sample": {"value": [{"title": "Kelp", "snippet": "", "path": "Kelp"}]}}}}}, "400": {"description": "Search words are required.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "q query parameter is required"}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}}}, "502": {"description": "The encyclopedia did not answer.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "service unreachable"}}}}}}}
-      parameters: [{"name": "q", "in": "query", "required": true, "schema": {"type": "string"}, "example": "kelp"}, {"name": "limit", "in": "query", "required": false, "schema": {"type": "string"}, "example": "5", "description": "1 to 100. Defaults to 10"}]
+      parameters: [{"name": "q", "in": "query", "required": true, "schema": {"type": "string"}, "example": "kelp"}, {"name": "limit", "in": "query", "required": false, "schema": {"type": "string"}, "example": "5", "description": "Defaults to 10, at most 100."}]
       security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
   methods: [GET]
   paths:
@@ -9154,10 +9174,14 @@ operationGroups:
     access: "protected"
     installed: "when-configured"
     registeredDispatch: {"owner": "wikipedia", "kind": "data", "projectionId": "wikipedia.read.response"}
+    documentation: {"resource":"encyclopedia","group":"Wikipedia","title":"Check a search request","summary":"Get the status of a search without its results. The server still runs the search. Requires the household wikipedia.read grant."}
+    publication: {"visibility":"withheld","reason":"Verify against the household’s encyclopedia service, including its failure answers, before release."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The response has no body to replay."}
     http:
       description: "Search the household's own copy of Wikipedia."
       responses: {"200": {"description": "Matching articles."}, "400": {"description": "Search words are required."}, "401": {"description": "Sign in first."}, "403": {"description": "The caller lacks this permission."}, "502": {"description": "The encyclopedia did not answer."}}
-      parameters: [{"name": "q", "in": "query", "required": true, "schema": {"type": "string"}, "example": "kelp"}, {"name": "limit", "in": "query", "required": false, "schema": {"type": "string"}, "example": "5", "description": "1 to 100. Defaults to 10"}]
+      parameters: [{"name": "q", "in": "query", "required": true, "schema": {"type": "string"}, "example": "kelp"}, {"name": "limit", "in": "query", "required": false, "schema": {"type": "string"}, "example": "5", "description": "Defaults to 10, at most 100."}]
       security: [{"session": []}, {"sessionCookie": []}, {"device": []}]
   methods: [HEAD]
   paths:
@@ -9170,6 +9194,10 @@ operationGroups:
     access: "protected"
     installed: "when-configured"
     registeredDispatch: {"owner": "wikipedia", "kind": "data", "projectionId": "wikipedia.read.response"}
+    documentation: {"resource":"encyclopedia","group":"Wikipedia","title":"Read an article","summary":"Get one article as plain text by title. An unknown title gets 404 and an unanswered service 502. Requires the household wikipedia.read grant."}
+    publication: {"visibility":"withheld","reason":"Verify against the household’s encyclopedia service, including its failure answers, before release."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The examples are synthetic; a running encyclopedia service is needed."}
     http:
       description: "Read one article as plain text."
       responses: {"200": {"description": "The article.", "content": {"application/json": {"schema": {"type": "object", "properties": {"title": {"type": "string"}, "text": {"type": "string"}}, "required": ["title", "text"]}, "examples": {"sample": {"value": {"title": "Kelp", "text": "Kelp is a large brown alga."}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}}}, "404": {"description": "No article has this title.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "article not found"}}}}}}, "502": {"description": "The encyclopedia did not answer.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "service unreachable"}}}}}}}
@@ -9186,6 +9214,10 @@ operationGroups:
     access: "protected"
     installed: "when-configured"
     registeredDispatch: {"owner": "wikipedia", "kind": "data", "projectionId": "wikipedia.read.response"}
+    documentation: {"resource":"encyclopedia","group":"Wikipedia","title":"Check that an article exists","summary":"Check by status alone whether a title has an article. The server still fetches it. Requires the household wikipedia.read grant."}
+    publication: {"visibility":"withheld","reason":"Verify against the household’s encyclopedia service, including its failure answers, before release."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The response has no body to replay."}
     http:
       description: "Read one article as plain text."
       responses: {"200": {"description": "The article."}, "401": {"description": "Sign in first."}, "403": {"description": "The caller lacks this permission."}, "404": {"description": "No article has this title."}, "502": {"description": "The encyclopedia did not answer."}}
@@ -9202,6 +9234,10 @@ operationGroups:
     access: "protected"
     installed: "when-configured"
     registeredDispatch: {"owner": "wikipedia", "kind": "data", "projectionId": "wikipedia.read.response"}
+    documentation: {"resource":"encyclopedia","group":"Wikipedia","title":"Read a random article","summary":"Get a random article as plain text. Requires the household wikipedia.read grant."}
+    publication: {"visibility":"withheld","reason":"Verify against the household’s encyclopedia service, including its failure answers, before release."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The examples are synthetic; a running encyclopedia service is needed."}
     http:
       description: "Read a random article."
       responses: {"200": {"description": "An article.", "content": {"application/json": {"schema": {"type": "object", "properties": {"title": {"type": "string"}, "text": {"type": "string"}}, "required": ["title", "text"]}, "examples": {"sample": {"value": {"title": "Kelp", "text": "Kelp is a large brown alga."}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}}}, "502": {"description": "The encyclopedia did not answer.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "service unreachable"}}}}}}}
@@ -9217,6 +9253,10 @@ operationGroups:
     access: "protected"
     installed: "when-configured"
     registeredDispatch: {"owner": "wikipedia", "kind": "data", "projectionId": "wikipedia.read.response"}
+    documentation: {"resource":"encyclopedia","group":"Wikipedia","title":"Check the random article request","summary":"Get the status of a random article request without the article. The server still fetches one. Requires the household wikipedia.read grant."}
+    publication: {"visibility":"withheld","reason":"Verify against the household’s encyclopedia service, including its failure answers, before release."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The response has no body to replay."}
     http:
       description: "Read a random article."
       responses: {"200": {"description": "An article."}, "401": {"description": "Sign in first."}, "403": {"description": "The caller lacks this permission."}, "502": {"description": "The encyclopedia did not answer."}}
@@ -9232,6 +9272,10 @@ operationGroups:
     access: "protected"
     installed: "when-configured"
     registeredDispatch: {"owner": "wikipedia", "kind": "data", "projectionId": "wikipedia.read.response"}
+    documentation: {"resource":"encyclopedia","group":"Wikipedia","title":"Check the encyclopedia service","summary":"Ask the encyclopedia service for its state. An unanswered service gets 502. Requires the household wikipedia.read grant."}
+    publication: {"visibility":"withheld","reason":"Verify against the household’s encyclopedia service, including its failure answers, before release."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The examples are synthetic; a running encyclopedia service is needed."}
     http:
       description: "Check that the encyclopedia is running."
       responses: {"200": {"description": "Its state.", "content": {"application/json": {"schema": {"type": "object", "properties": {"status": {"type": "string"}, "book_id": {"type": "string"}}, "required": ["status"]}, "examples": {"sample": {"value": {"status": "ok", "book_id": "sample"}}}}}}, "401": {"description": "Sign in first.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "The caller lacks this permission.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}}}, "502": {"description": "The encyclopedia did not answer.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "service unreachable"}}}}}}}
@@ -9247,6 +9291,10 @@ operationGroups:
     access: "protected"
     installed: "when-configured"
     registeredDispatch: {"owner": "wikipedia", "kind": "data", "projectionId": "wikipedia.read.response"}
+    documentation: {"resource":"encyclopedia","group":"Wikipedia","title":"Ping the encyclopedia service","summary":"Check by status alone whether the encyclopedia service answers. Requires the household wikipedia.read grant."}
+    publication: {"visibility":"withheld","reason":"Verify against the household’s encyclopedia service, including its failure answers, before release."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"The response has no body to replay."}
     http:
       description: "Check that the encyclopedia is running."
       responses: {"200": {"description": "Its state."}, "401": {"description": "Sign in first."}, "403": {"description": "The caller lacks this permission."}, "502": {"description": "The encyclopedia did not answer."}}
