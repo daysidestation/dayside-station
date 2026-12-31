@@ -2715,6 +2715,10 @@ operationGroups:
   paths: &paths156
   - {"path": "/api/v1/fitness/zone_led/status", "id": "fitness.zone_led.status"}
 - defaults:
+    documentation: {"resource": "zone-lights", "group": "Room lighting", "title": "Check zone light availability", "summary": "Check that the light controller is present without reading its state. A missing controller returns 503. Requires the household fitness.read grant."}
+    publication: {"visibility": "withheld", "reason": "Confirm the status codes and headers of this bodyless request against a running household before release."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "A HEAD request returns no body, so there is nothing to replay."}
     <<: *route156
     http:
       <<: *http156
