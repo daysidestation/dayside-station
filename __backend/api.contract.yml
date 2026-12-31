@@ -406,7 +406,7 @@ operations:
     description: "Assign an enrolled phone to a household member. A new owner gets a new secret; the same owner gets none."
     security: [{"session": []}, {"sessionCookie": []}]
     requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["credentialId", "expectedVersion", "expectedBindingRevision", "personId"], "properties": {"credentialId": {"type": "string", "minLength": 1, "maxLength": 128, "description": "Letters, digits and _ . : - only, starting with a letter or digit."}, "expectedVersion": {"type": "integer", "minimum": 1}, "expectedBindingRevision": {"type": "integer", "minimum": 0}, "personId": {"type": "string"}}}, "examples": {"sample": {"value": {"credentialId": "den-phone", "expectedVersion": 1, "expectedBindingRevision": 1, "personId": "alex"}}}}}}
-    responses: {"200": {"description": "Bound", "content": {"application/json": {"schema": {"type": "object", "required": ["credential", "metadata"], "properties": {"credential": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "metadata": {"type": "object", "required": ["householdId", "credentialId", "kind", "id", "version", "usages", "revoked", "previousVersionExpiresAt"], "properties": {"householdId": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"}, "credentialId": {"type": "string", "minLength": 1, "maxLength": 128, "description": "Letters, digits and _ . : - only, starting with a letter or digit."}, "kind": {"enum": ["device", "service"]}, "id": {"type": "string"}, "version": {"type": "integer"}, "usages": {"type": "array", "items": {"type": "string"}}, "revoked": {"type": "boolean"}, "previousVersionExpiresAt": {"anyOf": [{"type": "integer"}, {"type": "null"}]}}}}}, "examples": {"sample": {"value": {"credential": null, "metadata": {"householdId": "home", "credentialId": "den-agent", "kind": "device", "id": "agent", "version": 1, "usages": ["phone-inbox"], "revoked": false, "previousVersionExpiresAt": null}}}}}}}, "409": {"description": "The credential changed since it was read", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Conflict"}}}}}, "401": {"description": "Current session required", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "Installation owner, change-grants permission, recent sign-in or valid enrollment required", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}}}}
+    responses: {"200": {"description": "Bound", "content": {"application/json": {"schema": {"type": "object", "required": ["credential", "metadata"], "properties": {"credential": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "metadata": {"type": "object", "required": ["householdId", "credentialId", "kind", "id", "version", "usages", "revoked", "previousVersionExpiresAt"], "properties": {"householdId": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"}, "credentialId": {"type": "string", "minLength": 1, "maxLength": 128, "description": "Letters, digits and _ . : - only, starting with a letter or digit."}, "kind": {"enum": ["device", "service"]}, "id": {"type": "string"}, "version": {"type": "integer"}, "usages": {"type": "array", "items": {"type": "string"}}, "revoked": {"type": "boolean"}, "previousVersionExpiresAt": {"anyOf": [{"type": "integer"}, {"type": "null"}]}}}}}, "examples": {"sample": {"value": {"credential": null, "metadata": {"householdId": "home", "credentialId": "den-phone", "kind": "device", "id": "agent", "version": 1, "usages": ["phone-inbox"], "revoked": false, "previousVersionExpiresAt": null}}}}}}}, "409": {"description": "The credential changed since it was read", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Conflict"}}}}}, "401": {"description": "Current session required", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}}, "403": {"description": "Installation owner, change-grants permission, recent sign-in or valid enrollment required", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}}}}
 - {"surfaceId": "browser-socket", "channel": "ws", "operation": "upgrade /ws", "variant": "", "action": "access.sessions.self", "operationId": "socket.upgrade.ws", "access": "protected", "reason": "Mapped origin and current subject session admission.", "registeredDispatch": {"owner": "eventbus", "kind": "data", "socketPolicy": "session", "projectionId": "access.sessions.self"}}
 - {"surfaceId": "browser-socket", "channel": "ws", "operation": "subscribe gaming", "variant": "", "action": "access.sessions.self", "operationId": "socket.subscribe.gaming", "access": "protected", "reason": "Authenticated live session may record topic interest. Delivery requires separate current projection authority.", "registeredDispatch": {"owner": "eventbus", "kind": "data", "socketPolicy": "interest", "projectionId": "access.sessions.self"}}
 - {"surfaceId": "browser-socket", "channel": "ws", "operation": "deliver gaming", "variant": "", "action": "games.party.buzzer.read", "operationId": "socket.deliver.gaming", "access": "protected", "reason": "Server-owned household resource and current actor projection authority.", "registeredDispatch": {"owner": "eventbus", "kind": "data", "socketPolicy": "projection", "projectionId": "games.party.live.buzzer"}}
@@ -5188,8 +5188,8 @@ operations:
     security: [{"session": []}, {"sessionCookie": []}]
     parameters: [{"name": "location", "in": "path", "required": true, "description": "Configured printer name.", "schema": {"type": "string"}, "example": "den"}]
     requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"path": {"type": "string", "minLength": 1, "description": "File path on the server."}, "options": {"type": "object", "properties": {"width": {"type": "number"}, "height": {"type": "number"}, "align": {"type": "string"}, "threshold": {"type": "number"}, "config": {"type": "object"}, "footer": {"anyOf": [{"type": "string"}, {"type": "object"}]}}, "required": []}}, "required": ["path"]}, "examples": {"sample": {"value": {"path": "/srv/images/sample.png"}}}}}}
-    responses: {"200": {"description": "The print attempt finished. success says whether paper came out.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PrinterJobResult"}, "examples": {"sample": {"value": {"success": true, "dispatched": true, "verified": true, "verification": "verified", "faults": null, "printerState": null, "printedOn": "den", "failedOver": false, "message": "Image printed successfully", "printJob": {"items": [{"type": "text", "content": "Sample line"}]}}}}}}}, "400": {"description": "The request body has nothing to print.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Text is required"}}}}}}, "401": {"description": "Sign in again: a current session is required."}, "403": {"description": "The caller lacks the household grant."}, "404": {"description": "No printer has that name, or no default printer is configured.", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"const": false}, "error": {"type": "string"}}, "required": ["success", "error"]}, "examples": {"sample": {"value": {"success": false, "error": "Unknown printer location: \"attic\""}}}}}}}
-    optionalPath: {"operationId": "printer.image.default.post", "description": "Print an image file that the server can read on the default printer.", "responses": {"200": {"description": "The print attempt finished. success says whether paper came out.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PrinterJobResult"}, "examples": {"sample": {"value": {"success": true, "dispatched": true, "verified": true, "verification": "verified", "faults": null, "printerState": null, "printedOn": "den", "failedOver": false, "message": "Image printed successfully", "printJob": {"items": [{"type": "text", "content": "Sample line"}]}}}}}}}, "400": {"description": "The request body has nothing to print.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Text is required"}}}}}}, "401": {"description": "Sign in again: a current session is required."}, "403": {"description": "The caller lacks the household grant."}, "404": {"description": "No printer has that name, or no default printer is configured.", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"const": false}, "error": {"type": "string"}}, "required": ["success", "error"]}, "examples": {"sample": {"value": {"success": false, "error": "Unknown printer location: \"attic\""}}}}}}}}
+    responses: {"200": {"description": "The print attempt finished. success says whether paper came out.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PrinterJobResult"}, "examples": {"sample": {"value": {"success": true, "dispatched": true, "verified": true, "verification": "verified", "faults": null, "printerState": null, "printedOn": "den", "failedOver": false, "message": "Image printed successfully", "printJob": {"items": [{"type": "text", "content": "Sample line"}]}}}}}}}, "400": {"description": "The request body has nothing to print.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Image path is required"}}}}}}, "401": {"description": "Sign in again: a current session is required."}, "403": {"description": "The caller lacks the household grant."}, "404": {"description": "No printer has that name, or no default printer is configured.", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"const": false}, "error": {"type": "string"}}, "required": ["success", "error"]}, "examples": {"sample": {"value": {"success": false, "error": "Unknown printer location: \"attic\""}}}}}}}
+    optionalPath: {"operationId": "printer.image.default.post", "description": "Print an image file that the server can read on the default printer.", "responses": {"200": {"description": "The print attempt finished. success says whether paper came out.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PrinterJobResult"}, "examples": {"sample": {"value": {"success": true, "dispatched": true, "verified": true, "verification": "verified", "faults": null, "printerState": null, "printedOn": "den", "failedOver": false, "message": "Image printed successfully", "printJob": {"items": [{"type": "text", "content": "Sample line"}]}}}}}}}, "400": {"description": "The request body has nothing to print.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Image path is required"}}}}}}, "401": {"description": "Sign in again: a current session is required."}, "403": {"description": "The caller lacks the household grant."}, "404": {"description": "No printer has that name, or no default printer is configured.", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"const": false}, "error": {"type": "string"}}, "required": ["success", "error"]}, "examples": {"sample": {"value": {"success": false, "error": "Unknown printer location: \"attic\""}}}}}}}}
 - surfaceId: http.printer
   channel: http
   operation: "POST /api/v1/printer/receipt{/:location}"
@@ -5207,8 +5207,8 @@ operations:
     security: [{"session": []}, {"sessionCookie": []}]
     parameters: [{"name": "location", "in": "path", "required": true, "description": "Configured printer name.", "schema": {"type": "string"}, "example": "den"}]
     requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"header": {"type": "string"}, "datetime": {"anyOf": [{"type": "string"}, {"const": false}]}, "items": {"type": "array", "items": {"type": "object", "properties": {"name": {"type": "string"}, "price": {"anyOf": [{"type": "string"}, {"type": "number"}]}}, "required": ["name"]}}, "total": {"anyOf": [{"type": "string"}, {"type": "number"}]}, "footer": {"anyOf": [{"type": "string"}, {"type": "object"}]}, "config": {"type": "object"}}, "required": []}, "examples": {"sample": {"value": {"header": "Sample shop", "items": [{"name": "Apple", "price": "1.00"}], "total": "1.00"}}}}}}
-    responses: {"200": {"description": "The print attempt finished. success says whether paper came out.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PrinterJobResult"}, "examples": {"sample": {"value": {"success": true, "dispatched": true, "verified": true, "verification": "verified", "faults": null, "printerState": null, "printedOn": "den", "failedOver": false, "message": "Receipt printed successfully", "printJob": {"items": [{"type": "text", "content": "Sample line"}]}}}}}}}, "400": {"description": "The request body has nothing to print.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Text is required"}}}}}}, "401": {"description": "Sign in again: a current session is required."}, "403": {"description": "The caller lacks the household grant."}, "404": {"description": "No printer has that name, or no default printer is configured.", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"const": false}, "error": {"type": "string"}}, "required": ["success", "error"]}, "examples": {"sample": {"value": {"success": false, "error": "Unknown printer location: \"attic\""}}}}}}}
-    optionalPath: {"operationId": "printer.receipt.default.post", "description": "Print a receipt with a heading, items and a total on the default printer.", "responses": {"200": {"description": "The print attempt finished. success says whether paper came out.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PrinterJobResult"}, "examples": {"sample": {"value": {"success": true, "dispatched": true, "verified": true, "verification": "verified", "faults": null, "printerState": null, "printedOn": "den", "failedOver": false, "message": "Receipt printed successfully", "printJob": {"items": [{"type": "text", "content": "Sample line"}]}}}}}}}, "400": {"description": "The request body has nothing to print.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Text is required"}}}}}}, "401": {"description": "Sign in again: a current session is required."}, "403": {"description": "The caller lacks the household grant."}, "404": {"description": "No printer has that name, or no default printer is configured.", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"const": false}, "error": {"type": "string"}}, "required": ["success", "error"]}, "examples": {"sample": {"value": {"success": false, "error": "Unknown printer location: \"attic\""}}}}}}}}
+    responses: {"200": {"description": "The print attempt finished. success says whether paper came out.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PrinterJobResult"}, "examples": {"sample": {"value": {"success": true, "dispatched": true, "verified": true, "verification": "verified", "faults": null, "printerState": null, "printedOn": "den", "failedOver": false, "message": "Receipt printed successfully", "printJob": {"items": [{"type": "text", "content": "Sample line"}]}}}}}}}, "400": {"description": "The request body has nothing to print.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Receipt data is required"}}}}}}, "401": {"description": "Sign in again: a current session is required."}, "403": {"description": "The caller lacks the household grant."}, "404": {"description": "No printer has that name, or no default printer is configured.", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"const": false}, "error": {"type": "string"}}, "required": ["success", "error"]}, "examples": {"sample": {"value": {"success": false, "error": "Unknown printer location: \"attic\""}}}}}}}
+    optionalPath: {"operationId": "printer.receipt.default.post", "description": "Print a receipt with a heading, items and a total on the default printer.", "responses": {"200": {"description": "The print attempt finished. success says whether paper came out.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PrinterJobResult"}, "examples": {"sample": {"value": {"success": true, "dispatched": true, "verified": true, "verification": "verified", "faults": null, "printerState": null, "printedOn": "den", "failedOver": false, "message": "Receipt printed successfully", "printJob": {"items": [{"type": "text", "content": "Sample line"}]}}}}}}}, "400": {"description": "The request body has nothing to print.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Receipt data is required"}}}}}}, "401": {"description": "Sign in again: a current session is required."}, "403": {"description": "The caller lacks the household grant."}, "404": {"description": "No printer has that name, or no default printer is configured.", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"const": false}, "error": {"type": "string"}}, "required": ["success", "error"]}, "examples": {"sample": {"value": {"success": false, "error": "Unknown printer location: \"attic\""}}}}}}}}
 - surfaceId: http.printer
   channel: http
   operation: "POST /api/v1/printer/table{/:location}"
@@ -5226,8 +5226,8 @@ operations:
     security: [{"session": []}, {"sessionCookie": []}]
     parameters: [{"name": "location", "in": "path", "required": true, "description": "Configured printer name.", "schema": {"type": "string"}, "example": "den"}]
     requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"title": {"type": "string"}, "headers": {"type": "array", "items": {"type": "string"}}, "rows": {"type": "array", "items": {"type": "array", "items": {"anyOf": [{"type": "string"}, {"type": "number"}]}}}, "width": {"type": "number"}, "config": {"type": "object"}, "footer": {"anyOf": [{"type": "string"}, {"type": "object"}]}}, "required": [], "anyOf": [{"required": ["headers"]}, {"required": ["rows"]}]}, "examples": {"sample": {"value": {"title": "Chores", "headers": ["Task", "Done"], "rows": [["Sweep", "yes"]]}}}}}}
-    responses: {"200": {"description": "The print attempt finished. success says whether paper came out.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PrinterJobResult"}, "examples": {"sample": {"value": {"success": true, "dispatched": true, "verified": true, "verification": "verified", "faults": null, "printerState": null, "printedOn": "den", "failedOver": false, "message": "Table printed successfully", "printJob": {"items": [{"type": "text", "content": "Sample line"}]}}}}}}}, "400": {"description": "The request body has nothing to print.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Text is required"}}}}}}, "401": {"description": "Sign in again: a current session is required."}, "403": {"description": "The caller lacks the household grant."}, "404": {"description": "No printer has that name, or no default printer is configured.", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"const": false}, "error": {"type": "string"}}, "required": ["success", "error"]}, "examples": {"sample": {"value": {"success": false, "error": "Unknown printer location: \"attic\""}}}}}}}
-    optionalPath: {"operationId": "printer.table.default.post", "description": "Print a text table on the default printer.", "responses": {"200": {"description": "The print attempt finished. success says whether paper came out.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PrinterJobResult"}, "examples": {"sample": {"value": {"success": true, "dispatched": true, "verified": true, "verification": "verified", "faults": null, "printerState": null, "printedOn": "den", "failedOver": false, "message": "Table printed successfully", "printJob": {"items": [{"type": "text", "content": "Sample line"}]}}}}}}}, "400": {"description": "The request body has nothing to print.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Text is required"}}}}}}, "401": {"description": "Sign in again: a current session is required."}, "403": {"description": "The caller lacks the household grant."}, "404": {"description": "No printer has that name, or no default printer is configured.", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"const": false}, "error": {"type": "string"}}, "required": ["success", "error"]}, "examples": {"sample": {"value": {"success": false, "error": "Unknown printer location: \"attic\""}}}}}}}}
+    responses: {"200": {"description": "The print attempt finished. success says whether paper came out.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PrinterJobResult"}, "examples": {"sample": {"value": {"success": true, "dispatched": true, "verified": true, "verification": "verified", "faults": null, "printerState": null, "printedOn": "den", "failedOver": false, "message": "Table printed successfully", "printJob": {"items": [{"type": "text", "content": "Sample line"}]}}}}}}}, "400": {"description": "The request body has nothing to print.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Table must have either headers or rows with data"}}}}}}, "401": {"description": "Sign in again: a current session is required."}, "403": {"description": "The caller lacks the household grant."}, "404": {"description": "No printer has that name, or no default printer is configured.", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"const": false}, "error": {"type": "string"}}, "required": ["success", "error"]}, "examples": {"sample": {"value": {"success": false, "error": "Unknown printer location: \"attic\""}}}}}}}
+    optionalPath: {"operationId": "printer.table.default.post", "description": "Print a text table on the default printer.", "responses": {"200": {"description": "The print attempt finished. success says whether paper came out.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PrinterJobResult"}, "examples": {"sample": {"value": {"success": true, "dispatched": true, "verified": true, "verification": "verified", "faults": null, "printerState": null, "printedOn": "den", "failedOver": false, "message": "Table printed successfully", "printJob": {"items": [{"type": "text", "content": "Sample line"}]}}}}}}}, "400": {"description": "The request body has nothing to print.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Table must have either headers or rows with data"}}}}}}, "401": {"description": "Sign in again: a current session is required."}, "403": {"description": "The caller lacks the household grant."}, "404": {"description": "No printer has that name, or no default printer is configured.", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"const": false}, "error": {"type": "string"}}, "required": ["success", "error"]}, "examples": {"sample": {"value": {"success": false, "error": "Unknown printer location: \"attic\""}}}}}}}}
 - surfaceId: http.printer
   channel: http
   operation: "POST /api/v1/printer/print{/:location}"
@@ -5245,8 +5245,8 @@ operations:
     security: [{"session": []}, {"sessionCookie": []}]
     parameters: [{"name": "location", "in": "path", "required": true, "description": "Configured printer name.", "schema": {"type": "string"}, "example": "den"}]
     requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"items": {"type": "array", "items": {"type": "object"}}, "config": {"type": "object"}, "footer": {"type": "object"}}, "required": ["items"]}, "examples": {"sample": {"value": {"items": [{"type": "text", "content": "Sample line"}]}}}}}}
-    responses: {"200": {"description": "The print attempt finished. success says whether paper came out.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PrinterJobResult"}, "examples": {"sample": {"value": {"success": true, "dispatched": true, "verified": true, "verification": "verified", "faults": null, "printerState": null, "printedOn": "den", "failedOver": false, "message": "Print job completed successfully", "printJob": {"items": [{"type": "text", "content": "Sample line"}]}}}}}}}, "400": {"description": "The request body has nothing to print.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Text is required"}}}}}}, "401": {"description": "Sign in again: a current session is required."}, "403": {"description": "The caller lacks the household grant."}, "404": {"description": "No printer has that name, or no default printer is configured.", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"const": false}, "error": {"type": "string"}}, "required": ["success", "error"]}, "examples": {"sample": {"value": {"success": false, "error": "Unknown printer location: \"attic\""}}}}}}}
-    optionalPath: {"operationId": "printer.print.default.post", "description": "Print a complete print job on the default printer.", "responses": {"200": {"description": "The print attempt finished. success says whether paper came out.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PrinterJobResult"}, "examples": {"sample": {"value": {"success": true, "dispatched": true, "verified": true, "verification": "verified", "faults": null, "printerState": null, "printedOn": "den", "failedOver": false, "message": "Print job completed successfully", "printJob": {"items": [{"type": "text", "content": "Sample line"}]}}}}}}}, "400": {"description": "The request body has nothing to print.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Text is required"}}}}}}, "401": {"description": "Sign in again: a current session is required."}, "403": {"description": "The caller lacks the household grant."}, "404": {"description": "No printer has that name, or no default printer is configured.", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"const": false}, "error": {"type": "string"}}, "required": ["success", "error"]}, "examples": {"sample": {"value": {"success": false, "error": "Unknown printer location: \"attic\""}}}}}}}}
+    responses: {"200": {"description": "The print attempt finished. success says whether paper came out.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PrinterJobResult"}, "examples": {"sample": {"value": {"success": true, "dispatched": true, "verified": true, "verification": "verified", "faults": null, "printerState": null, "printedOn": "den", "failedOver": false, "message": "Print job completed successfully", "printJob": {"items": [{"type": "text", "content": "Sample line"}]}}}}}}}, "400": {"description": "The request body has nothing to print.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Valid print object with items array is required"}}}}}}, "401": {"description": "Sign in again: a current session is required."}, "403": {"description": "The caller lacks the household grant."}, "404": {"description": "No printer has that name, or no default printer is configured.", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"const": false}, "error": {"type": "string"}}, "required": ["success", "error"]}, "examples": {"sample": {"value": {"success": false, "error": "Unknown printer location: \"attic\""}}}}}}}
+    optionalPath: {"operationId": "printer.print.default.post", "description": "Print a complete print job on the default printer.", "responses": {"200": {"description": "The print attempt finished. success says whether paper came out.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PrinterJobResult"}, "examples": {"sample": {"value": {"success": true, "dispatched": true, "verified": true, "verification": "verified", "faults": null, "printerState": null, "printedOn": "den", "failedOver": false, "message": "Print job completed successfully", "printJob": {"items": [{"type": "text", "content": "Sample line"}]}}}}}}}, "400": {"description": "The request body has nothing to print.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Valid print object with items array is required"}}}}}}, "401": {"description": "Sign in again: a current session is required."}, "403": {"description": "The caller lacks the household grant."}, "404": {"description": "No printer has that name, or no default printer is configured.", "content": {"application/json": {"schema": {"type": "object", "properties": {"success": {"const": false}, "error": {"type": "string"}}, "required": ["success", "error"]}, "examples": {"sample": {"value": {"success": false, "error": "Unknown printer location: \"attic\""}}}}}}}}
 - surfaceId: http.printer
   channel: http
   operation: "GET /api/v1/printer/feed-button{/:location}"
@@ -8353,12 +8353,44 @@ operationGroups:
       - {device: []}
   methods: [GET]
   paths:
-  - {path: /api/v1/proxy/immich, id: proxy.immich.base}
   - {path: /api/v1/proxy/komga, id: proxy.komga.base}
   - {path: /api/v1/proxy/plex, id: proxy.plex.base}
   - {path: /api/v1/proxy/plex-live, id: proxy.plex-live.base}
   - {path: /api/v1/proxy/plex-live-art, id: proxy.plex-live-art.base}
   - {path: /api/v1/proxy/reddit, id: proxy.reddit.base}
+- defaults:
+    documentation: {"resource": "immich-delivery", "group": "Media delivery", "title": "Read from Immich at its root", "summary": "Forward a read of its root to Immich using the server’s stored credential and return its answer. An unconfigured server answers 503. Requires the media.play grant and admission for that exact playback target."}
+    publication: {"visibility": "withheld", "reason": "Verify provider responses, ranges and playback refusals with a disposable provider."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "Delivery needs a configured provider and an admitted playback target."}
+    surfaceId: http.proxy
+    channel: http
+    variant: ''
+    action: media.play
+    access: protected
+    registeredDispatch:
+      owner: proxy
+      kind: command
+      effectTarget: media.delivery
+    http:
+      description: Provider media delivery with exact current playback audience and complete query-bearing target. Provider
+        GET/HEAD may create, stop or update upstream resources, including Plex HLS sessions. Accounts use media.play;
+        admitted media stations retain independent current station and audience checks.
+      parameters:
+      - {$ref: '#/components/parameters/ProxyRange'}
+      - {$ref: '#/components/parameters/ProxyProviderQuery'}
+      responses:
+        '200': {$ref: '#/components/responses/ProxyProviderBody'}
+        '206': {$ref: '#/components/responses/ProxyProviderBody'}
+        '403': {$ref: '#/components/responses/ProxyForbidden'}
+        default: {$ref: '#/components/responses/ProxyProviderBody'}
+      security:
+      - {session: []}
+      - {sessionCookie: []}
+      - {device: []}
+  methods: [GET]
+  paths:
+  - {path: /api/v1/proxy/immich, id: proxy.immich.base}
 - defaults:
     documentation: {"resource": "audiobookshelf-delivery", "group": "Media delivery", "title": "Read from Audiobookshelf at its root", "summary": "Forward a read of its root to Audiobookshelf using the server’s stored credential and return its answer. An unconfigured server answers 503. Requires the media.play grant and admission for that exact playback target."}
     publication: {"visibility": "withheld", "reason": "Verify provider responses, ranges and playback refusals with a disposable provider."}
@@ -8420,12 +8452,44 @@ operationGroups:
       - {device: []}
   methods: [HEAD]
   paths:
-  - {path: /api/v1/proxy/immich, id: proxy.immich.base}
   - {path: /api/v1/proxy/komga, id: proxy.komga.base}
   - {path: /api/v1/proxy/plex, id: proxy.plex.base}
   - {path: /api/v1/proxy/plex-live, id: proxy.plex-live.base}
   - {path: /api/v1/proxy/plex-live-art, id: proxy.plex-live-art.base}
   - {path: /api/v1/proxy/reddit, id: proxy.reddit.base}
+- defaults:
+    documentation: {"resource": "immich-delivery", "group": "Media delivery", "title": "Probe Immich at its root", "summary": "Forward a header-only request for its root to Immich and pass back its status and headers without a body. Requires the media.play grant and admission for that exact playback target."}
+    publication: {"visibility": "withheld", "reason": "Verify provider responses, ranges and playback refusals with a disposable provider."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "Delivery needs a configured provider and an admitted playback target."}
+    surfaceId: http.proxy
+    channel: http
+    variant: ''
+    action: media.play
+    access: protected
+    registeredDispatch:
+      owner: proxy
+      kind: command
+      effectTarget: media.delivery
+    http:
+      description: Provider media delivery with exact current playback audience and complete query-bearing target. Provider
+        GET/HEAD may create, stop or update upstream resources, including Plex HLS sessions. Accounts use media.play;
+        admitted media stations retain independent current station and audience checks.
+      parameters:
+      - {$ref: '#/components/parameters/ProxyRange'}
+      - {$ref: '#/components/parameters/ProxyProviderQuery'}
+      responses:
+        '200': {$ref: '#/components/responses/ProxyHead'}
+        '206': {$ref: '#/components/responses/ProxyHead'}
+        '403': {$ref: '#/components/responses/ProxyHeadForbidden'}
+        default: {$ref: '#/components/responses/ProxyHead'}
+      security:
+      - {session: []}
+      - {sessionCookie: []}
+      - {device: []}
+  methods: [HEAD]
+  paths:
+  - {path: /api/v1/proxy/immich, id: proxy.immich.base}
 - defaults:
     documentation: {"resource": "audiobookshelf-delivery", "group": "Media delivery", "title": "Probe Audiobookshelf at its root", "summary": "Forward a header-only request for its root to Audiobookshelf and pass back its status and headers without a body. Requires the media.play grant and admission for that exact playback target."}
     publication: {"visibility": "withheld", "reason": "Verify provider responses, ranges and playback refusals with a disposable provider."}
@@ -8478,12 +8542,51 @@ operationGroups:
     OPTIONS, PATCH, POST, PROPFIND, PROPPATCH, PURGE, PUT, QUERY, REBIND, REPORT, SEARCH, SOURCE, SUBSCRIBE, TRACE, UNBIND,
     UNLINK, UNLOCK, UNSUBSCRIBE]
   paths:
-  - {path: /api/v1/proxy/immich, id: proxy.immich.base}
   - {path: /api/v1/proxy/komga, id: proxy.komga.base}
   - {path: /api/v1/proxy/plex, id: proxy.plex.base}
   - {path: /api/v1/proxy/plex-live, id: proxy.plex-live.base}
   - {path: /api/v1/proxy/plex-live-art, id: proxy.plex-live-art.base}
   - {path: /api/v1/proxy/reddit, id: proxy.reddit.base}
+- defaults:
+    surfaceId: http.proxy
+    channel: http
+    variant: ''
+    action: null
+    access: refused
+    reason: Scoped playback delivery accepts only GET and HEAD.
+    http:
+      description: Scoped playback refuses this method before reaching a provider.
+      parameters:
+      - {$ref: '#/components/parameters/ProxyRange'}
+      - {$ref: '#/components/parameters/ProxyProviderQuery'}
+      responses:
+        '403': {$ref: '#/components/responses/ProxyForbidden'}
+      security: []
+  methods: [OPTIONS, PATCH, POST, PROPFIND, PROPPATCH, PURGE, PUT, QUERY, REBIND, REPORT, SEARCH, SOURCE, SUBSCRIBE, TRACE, UNBIND, UNLINK, UNLOCK, UNSUBSCRIBE]
+  paths:
+  - {path: /api/v1/proxy/immich, id: proxy.immich.base}
+- defaults:
+    documentation: {"resource": "immich-delivery", "group": "Media delivery", "title": "Refuse other methods on the Immich root", "summary": "While scoped playback access applies, any method other than GET or HEAD at /api/v1/proxy/immich is refused with 403 before the provider is contacted. No grant admits it."}
+    publication: {"visibility": "internal", "reason": "A guard on the provider mount; it offers a household no action."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "The operation exists only to be refused."}
+    surfaceId: http.proxy
+    channel: http
+    variant: ''
+    action: null
+    access: refused
+    reason: Scoped playback delivery accepts only GET and HEAD.
+    http:
+      description: Scoped playback refuses this method before reaching a provider.
+      parameters:
+      - {$ref: '#/components/parameters/ProxyRange'}
+      - {$ref: '#/components/parameters/ProxyProviderQuery'}
+      responses:
+        '403': {$ref: '#/components/responses/ProxyForbidden'}
+      security: []
+  methods: [ACL, BIND, CHECKOUT, COPY, DELETE, LINK, LOCK, M-SEARCH, MERGE, MKACTIVITY, MKCALENDAR, MKCOL, MOVE, NOTIFY]
+  paths:
+  - {path: /api/v1/proxy/immich, id: proxy.immich.base}
 - defaults:
     documentation: {"resource": "audiobookshelf-delivery", "group": "Media delivery", "title": "Refuse other methods on the Audiobookshelf root", "summary": "While scoped playback access applies, any method other than GET or HEAD at /api/v1/proxy/abs is refused with 403 before the provider is contacted. No grant admits it."}
     publication: {"visibility": "internal", "reason": "A guard on the provider mount; it offers a household no action."}
@@ -8693,6 +8796,10 @@ operationGroups:
   - {path: /api/v1/proxy/plex-live-art/*splat, id: proxy.plex-live-art.nested}
   - {path: /api/v1/proxy/reddit/*splat, id: proxy.reddit.nested}
 - defaults:
+    documentation: {"resource": "audiobookshelf-delivery", "group": "Media delivery", "title": "Refuse other methods on Audiobookshelf paths", "summary": "While scoped playback access applies, any method other than GET or HEAD at /api/v1/proxy/abs/* is refused with 403 before the provider is contacted. No grant admits it."}
+    publication: {"visibility": "internal", "reason": "A guard on the provider mount; it offers a household no action."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "The operation exists only to be refused."}
     surfaceId: http.proxy
     channel: http
     variant: ''
@@ -8735,6 +8842,10 @@ operationGroups:
   paths:
   - {path: /api/v1/proxy/abs/*splat, id: proxy.abs.nested}
 - defaults:
+    documentation: {"resource": "audio-delivery", "group": "Media delivery", "title": "Stream the sound of a media item", "summary": "Receive an MP3 audio rendition of provider media. Missing capability answers 422 and no free capacity 503. Requires stream=audio, the proxy.read grant and admission for that exact playback target."}
+    publication: {"visibility": "withheld", "reason": "Verify provider responses, ranges and playback refusals with a disposable provider."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "Delivery needs a configured provider and an admitted playback target."}
     surfaceId: http.proxy
     channel: http
     variant: ''
@@ -8763,6 +8874,10 @@ operationGroups:
   paths:
   - {path: '/api/v1/proxy/audio/:source/*splat', id: proxy.audio}
 - defaults:
+    documentation: {"resource": "audio-delivery", "group": "Media delivery", "title": "Check an audio rendition", "summary": "Resolve the audio rendition and receive its headers without starting the stream. Requires stream=audio, the proxy.read grant and admission for that exact playback target."}
+    publication: {"visibility": "withheld", "reason": "Verify provider responses, ranges and playback refusals with a disposable provider."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "Delivery needs a configured provider and an admitted playback target."}
     surfaceId: http.proxy
     channel: http
     variant: ''
