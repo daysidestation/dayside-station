@@ -53,6 +53,10 @@ corrected(['proxy.plex-live.base.get', 'proxy.plex-live.base.head'],
   'The live TV mount serves channel paths only: its root answers 404, or 503 without a token.');
 corrected(['proxy.plex-live-art.base.get', 'proxy.plex-live-art.base.head'], ['missing-status-206', 'missing-status-default'],
   'The artwork mount serves files under epg/cms only: its root answers 404, or a whole placeholder picture.');
+corrected(['school.progress.reflections.post'], ['required-field'],
+  'RecordLearningReflection.mjs accepts a reflection without a learning block: it is optional.');
+corrected(['recording', 'transcribe'].map(action => `school.sentence-ladder.users.userId.${action}.post`), ['media'],
+  'language.mjs also takes wav audio on these routes.');
 
 function refusal(row) {
   const owner = row.registeredDispatch?.owner;

@@ -14058,7 +14058,7 @@ operationGroups:
       http:
         description: Make a code that replaces a lost answer sheet.
         responses:
-          '200': {"description": "The ticket, as data or a picture.", "content": {"application/json": {"schema": {"type": "object", "properties": {"status": {"type": "string"}, "cardId": {"type": "string"}, "code": {"type": "string"}, "expiresAt": {"type": "string"}, "label": {"type": "string"}, "document": {"type": "object"}}, "required": ["status", "cardId", "code", "expiresAt"]}, "examples": {"sample": {"value": {"status": "issued", "cardId": "1234567", "code": "sample-code", "expiresAt": "2026-12-14T12:30:00Z", "label": "Replace lost answer sheet", "document": {}}}}}}}
+          '200': {"description": "The ticket, as data or a picture.", "content": {"image/png": {"schema": {"type": "string", "format": "binary"}, "example": "PNG bytes"}, "application/json": {"schema": {"type": "object", "properties": {"status": {"type": "string"}, "cardId": {"type": "string"}, "code": {"type": "string"}, "expiresAt": {"type": "string"}, "label": {"type": "string"}, "document": {"type": "object"}}, "required": ["status", "cardId", "code", "expiresAt"]}, "examples": {"sample": {"value": {"status": "issued", "cardId": "1234567", "code": "sample-code", "expiresAt": "2026-12-14T12:30:00Z", "label": "Replace lost answer sheet", "document": {}}}}}}}
           '401': *ref_406
           '403': *ref_407
           '500': {"description":"The server could not complete the request."}
