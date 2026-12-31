@@ -64,6 +64,29 @@ const PLACEHOLDER_SVG = Buffer.from(
   '</svg>'
 );
 
+// Bytes fetched from elsewhere are served from the station's own origin, so only
+// a picture type may leave: a page served there would run as the station.
+const IMAGE_TYPE = /^image\/(png|jpeg|jpg|pjpeg|gif|webp|avif|bmp|x-icon|vnd\.microsoft\.icon|ico|heic|heif|tiff|svg\+xml)$/;
+const MAGIC = [
+  ['image/png', [0x89, 0x50, 0x4e, 0x47]],
+  ['image/jpeg', [0xff, 0xd8, 0xff]],
+  ['image/gif', [0x47, 0x49, 0x46, 0x38]],
+  ['image/x-icon', [0x00, 0x00, 0x01, 0x00]],
+];
+
+/**
+ * The picture type to serve a remote body as, or null when it is not a picture.
+ * A server that sends no type, or a generic one, is judged by the first bytes.
+ */
+function imageTypeOf(header, data) {
+  const declared = String(header || '').split(';')[0].trim().toLowerCase();
+  if (IMAGE_TYPE.test(declared)) return declared;
+  if (declared && declared !== 'application/octet-stream' && declared !== 'binary/octet-stream') return null;
+  const found = MAGIC.find(([, bytes]) => bytes.every((byte, i) => data[i] === byte));
+  if (found) return found[0];
+  return data.subarray(0, 4).toString() === 'RIFF' && data.subarray(8, 12).toString() === 'WEBP' ? 'image/webp' : null;
+}
+
 export class WebContentAdapter {
   #iconCache = new Map();
   #logger;
@@ -108,7 +131,8 @@ export class WebContentAdapter {
       if (!iconRes.ok) return null;
 
       const buffer = iconRes.data;
-      const contentType = iconRes.headers['content-type'] || 'image/png';
+      const contentType = imageTypeOf(iconRes.headers['content-type'], buffer);
+      if (!contentType) return null;
 
       this.#iconCache.set(url, { data: buffer, contentType, time: Date.now() });
       this.#evictStaleIcons();
@@ -242,8 +266,12 @@ export class WebContentAdapter {
         return { data: PLACEHOLDER_SVG, contentType: 'image/svg+xml' };
       }
 
-      const contentType = res.headers['content-type'] || 'image/png';
       const buffer = res.data;
+      const contentType = imageTypeOf(res.headers['content-type'], buffer);
+      if (!contentType) {
+        this.#logger.debug?.('webcontent.image.not-an-image', { url, contentType: res.headers['content-type'] || null });
+        return { data: PLACEHOLDER_SVG, contentType: 'image/svg+xml' };
+      }
       this.#logger.debug?.('webcontent.image.proxied', {
         url,
         contentType,
