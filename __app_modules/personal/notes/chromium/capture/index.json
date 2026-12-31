@@ -1,5 +1,5 @@
 {
   "entry": "notes-capture.js",
-  "files": ["page-picture.js", "take-picture.js"],
+  "files": ["page-picture.js", "take-picture.js", "take-text.js"],
   "manifest": { "permissions": ["scripting"] }
 }

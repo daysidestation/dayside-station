@@ -1,4 +1,7 @@
+import { isNoteKey, noteKey } from '../../shared/noteKey.mjs';
 import { InvalidNote, InvalidPicture, MAX_PICTURE_BYTES, NoteIdTaken, PageUnreadable, isNewNoteId, isNoteId, pictureType, webAddress } from '../domain/Note.mjs';
+
+const MAX_TIDY = 50_000;
 
 /**
  * What a person may do with their notes. Checks our own rules, then asks the
@@ -8,14 +11,17 @@ export class NotesService {
   #notes;
   #openPage;
   #titlePicture;
+  #tidyText;
   #making = new Map();
 
-  /** `openPage(url)` answers a public page as `{ html }`. `titlePicture({ type, data })` a headline for it, or null. */
-  constructor({ repository, openPage = async () => { throw new PageUnreadable(); }, titlePicture = async () => null }) {
+  /** `openPage(url)` answers a public page as `{ html }`. `titlePicture({ type, data })` a headline for it, or null.
+   * `tidyText(text, { written })` answers `{ title, body }`, each null where there is none. */
+  constructor({ repository, openPage = async () => { throw new PageUnreadable(); }, titlePicture = async () => null, tidyText = async () => ({ title: null, body: null }) }) {
     if (!repository) throw new Error('NotesService requires a repository');
     this.#notes = repository;
     this.#openPage = openPage;
     this.#titlePicture = titlePicture;
+    this.#tidyText = tidyText;
   }
 
   async list(query) {
@@ -41,7 +47,7 @@ export class NotesService {
   }
 
   async read(id) {
-    return this.#notes.getNote(this.#id(id));
+    return this.#notes.getNote(await this.#id(id));
   }
 
   /**
@@ -72,7 +78,8 @@ export class NotesService {
   }
 
   async update(id, draft) {
-    return this.#notes.updateNote(this.#id(id), this.#draft(draft));
+    const changed = this.#draft(draft);
+    return this.#notes.updateNote(await this.#id(id), changed);
   }
 
   /** Keeps a picture, sent as base64, for a note that names its ID. The same ID can be sent again. */
@@ -88,6 +95,14 @@ export class NotesService {
     return { title: await this.#titlePicture(this.#sent(data)) };
   }
 
+  /** `{ title, body }` for words that are not kept yet: a title, and the same words laid out in Markdown. With `markdown`, they are
+   * Markdown already and keep their marks. Nothing is kept here. */
+  async tidy({ text, markdown = false } = {}) {
+    if (typeof text !== 'string' || !text.trim() || text.length > MAX_TIDY) throw new InvalidNote(`Between 1 and ${MAX_TIDY} characters are required`);
+    if (typeof markdown !== 'boolean') throw new InvalidNote('Whether the text is Markdown is true or false');
+    return this.#tidyText(text.trim(), { written: markdown });
+  }
+
   /** `{ type, data }`. What it is comes from its bytes, whatever the store says. */
   async picture(id) {
     if (!isNewNoteId(String(id).toLowerCase())) throw new InvalidNote('Invalid picture ID');
@@ -98,7 +113,7 @@ export class NotesService {
   }
 
   async trash(id) {
-    await this.#notes.trashNote(this.#id(id));
+    await this.#notes.trashNote(await this.#id(id));
   }
 
   async #createOnce(id, note) {
@@ -115,9 +130,12 @@ export class NotesService {
     return { type, data: bytes };
   }
 
-  #id(id) {
+  /** A note's ID, or its short key. */
+  async #id(id) {
     if (!isNoteId(id)) throw new InvalidNote('Invalid note ID');
-    return id;
+    if (!isNoteKey(id)) return id;
+    const all = await this.#notes.listNotes();
+    return (all.find(note => note.id === id) ?? all.find(note => noteKey(note.id) === id))?.id ?? id;
   }
 
   #draft({ title, body, notebookId } = {}) {

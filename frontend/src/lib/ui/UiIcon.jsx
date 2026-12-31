@@ -2,7 +2,7 @@ import { useState } from 'react';
 import {
   IconAdjustmentsHorizontal, IconArchive, IconArrowBackUp, IconBrain, IconCalendarEvent, IconCar, IconCast, IconChartLine,
   IconCheck, IconChevronDown, IconChevronLeft, IconChevronRight, IconCircle, IconCircleFilled, IconDiamond,
-  IconDeviceTv, IconDoor, IconDots, IconDownload, IconExternalLink, IconFolder, IconGasStation, IconHeart, IconLayoutGrid,
+  IconDeviceTv, IconDoor, IconDots, IconDownload, IconExternalLink, IconFolder, IconGasStation, IconHeart, IconLayoutGrid, IconLink,
   IconMapPin, IconMaximize, IconMenu2, IconMessageCircle, IconMusic, IconNotebook, IconNotes,
   IconPlayerPauseFilled, IconPlayerPlayFilled, IconPencil, IconPlus, IconRefresh, IconRewindBackward15,
   IconRewindForward15, IconSearch, IconShield, IconStar, IconStarFilled, IconTarget,
@@ -34,6 +34,7 @@ const icons = {
   fuel: IconGasStation,
   heart: IconHeart,
   home: IconDoor,
+  link: IconLink,
   menu: IconMenu2,
   more: IconDots,
   mosaic: IconLayoutGrid,

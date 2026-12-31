@@ -27,5 +27,6 @@
     table { display: block; overflow-x: auto; }
     td, th { overflow-wrap: break-word; padding: .125rem .75rem .125rem 0; text-align: left; vertical-align: top; }
   }
+  &__copied { white-space: pre-line; }
   &__link { text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 30%, transparent); text-underline-offset: .2em; }
 }
