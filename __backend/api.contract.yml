@@ -435,6 +435,10 @@ operations:
     workloadAuthority: ambient
     source: __backend/src/app.mjs
 - operationId: job.fitness.recap-sweep
+  documentation: {"resource": "fitness.recap-sweep", "group": "Fitness", "title": "Render missing workout recaps", "summary": "Every ten minutes, render recaps for recent settled sessions that have camera captures and no finished recap. Needs the job.run grant for this job."}
+  publication: {"visibility": "internal", "reason": "Delegated job identity used by the scheduler; a caller has no request to send."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "Runs only inside the scheduler, against household data and configured services."}
   surfaceId: delegated-job
   channel: job
   operation: 'fitness:recap-sweep'
@@ -448,6 +452,10 @@ operations:
     workloadAuthority: agent_scheduler
     source: __backend/src/app.mjs
 - operationId: job.fitness.transport-incident-retry
+  documentation: {"resource": "fitness.transport-incident-retry", "group": "Fitness", "title": "Retry equipment link alerts", "summary": "Every minute, retry recorded equipment link-loss alerts that are still pending or failed. A tick cannot create an incident. Needs the job.run grant for this job."}
+  publication: {"visibility": "internal", "reason": "Delegated job identity used by the scheduler; a caller has no request to send."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "Runs only inside the scheduler, against household data and configured services."}
   surfaceId: delegated-job
   channel: job
   operation: 'fitness:transport-incident-retry'
@@ -461,6 +469,10 @@ operations:
     workloadAuthority: agent_scheduler
     source: __backend/src/app.mjs
 - operationId: job.fitness.trash-retention
+  documentation: {"resource": "fitness.trash-retention", "group": "Fitness", "title": "Purge old recap frames", "summary": "Daily, permanently delete recap frames that have been in the trash for seven days or more. Needs the job.run grant for this job."}
+  publication: {"visibility": "internal", "reason": "Delegated job identity used by the scheduler; a caller has no request to send."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "Runs only inside the scheduler, against household data and configured services."}
   surfaceId: delegated-job
   channel: job
   operation: 'fitness:trash-retention'
@@ -474,6 +486,10 @@ operations:
     workloadAuthority: agent_scheduler
     source: __backend/src/app.mjs
 - operationId: job.fitness.voice-memo-retry
+  documentation: {"resource": "fitness.voice-memo-retry", "group": "Fitness", "title": "Retry workout voice memos", "summary": "Every minute, retry transcription of stored voice memos and remove recordings past their retention. Needs the job.run grant for this job."}
+  publication: {"visibility": "internal", "reason": "Delegated job identity used by the scheduler; a caller has no request to send."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "Runs only inside the scheduler, against household data and configured services."}
   surfaceId: delegated-job
   channel: job
   operation: 'fitness:voice-memo-retry'
@@ -487,6 +503,10 @@ operations:
     workloadAuthority: agent_scheduler
     source: __backend/src/app.mjs
 - operationId: job.hardware.device-registry
+  documentation: {"resource": "hardware.device-registry", "group": "Devices", "title": "Refresh the device registry", "summary": "Every five minutes, read every device source and save what each reports. Needs the job.run grant for this job."}
+  publication: {"visibility": "internal", "reason": "Delegated job identity used by the scheduler; a caller has no request to send."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "Runs only inside the scheduler, against household data and configured services."}
   surfaceId: delegated-job
   channel: job
   operation: 'hardware:device-registry'
@@ -500,6 +520,10 @@ operations:
     workloadAuthority: agent_scheduler
     source: __backend/src/app.mjs
 - operationId: job.hardware.relay-watchdog
+  documentation: {"resource": "hardware.relay-watchdog", "group": "Devices", "title": "Check for a silent kitchen relay", "summary": "Every half hour, send a notification when a watched kitchen relay has sent nothing past its limit. Virtual hardware is not checked. Needs the job.run grant for this job."}
+  publication: {"visibility": "internal", "reason": "Delegated job identity used by the scheduler; a caller has no request to send."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "Runs only inside the scheduler, against household data and configured services."}
   surfaceId: delegated-job
   channel: job
   operation: 'hardware:relay-watchdog'
@@ -513,6 +537,10 @@ operations:
     workloadAuthority: agent_scheduler
     source: __backend/src/app.mjs
 - operationId: job.health-coach.daily-dashboard
+  documentation: {"resource": "health-coach.daily-dashboard", "group": "Health coaching", "title": "Prepare the fitness dashboard", "summary": "At 04:00, gather health and workout records, have the AI service draft the day’s dashboard and save it. Needs the job.run grant for this job."}
+  publication: {"visibility": "internal", "reason": "Delegated job identity used by the scheduler; a caller has no request to send."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "Runs only inside the scheduler, against household data and configured services."}
   surfaceId: delegated-job
   channel: job
   operation: 'health-coach:daily-dashboard'
@@ -526,6 +554,10 @@ operations:
     workloadAuthority: agent_scheduler
     source: __backend/src/app.mjs
 - operationId: job.health.catalog-audit
+  documentation: {"resource": "health.catalog-audit", "group": "Health", "title": "Audit the food catalog", "summary": "Sunday at 04:10, log food catalog entries whose serving disagrees with logged history. No nutrition record is changed. Needs the job.run grant for this job."}
+  publication: {"visibility": "internal", "reason": "Delegated job identity used by the scheduler; a caller has no request to send."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "Runs only inside the scheduler, against household data and configured services."}
   surfaceId: delegated-job
   channel: job
   operation: 'health:catalog-audit'
@@ -539,6 +571,10 @@ operations:
     workloadAuthority: agent_scheduler
     source: __backend/src/app.mjs
 - operationId: job.health.template-curation
+  documentation: {"resource": "health.template-curation", "group": "Health", "title": "Propose meal templates", "summary": "Sunday at 04:10, propose meal templates from repeated food combinations. A person approves or dismisses each proposal. Needs the job.run grant for this job."}
+  publication: {"visibility": "internal", "reason": "Delegated job identity used by the scheduler; a caller has no request to send."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "Runs only inside the scheduler, against household data and configured services."}
   surfaceId: delegated-job
   channel: job
   operation: 'health:template-curation'
@@ -552,6 +588,10 @@ operations:
     workloadAuthority: agent_scheduler
     source: __backend/src/app.mjs
 - operationId: job.lifeplan-guide.cadence-check
+  documentation: {"resource": "lifeplan-guide.cadence-check", "group": "Life plan", "title": "Nudge about due ceremonies", "summary": "At 07:00, check for due or overdue ceremonies and value drift, and send a nudge when something needs attention. Needs the job.run grant for this job."}
+  publication: {"visibility": "internal", "reason": "Delegated job identity used by the scheduler; a caller has no request to send."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "Runs only inside the scheduler, against household data and configured services."}
   surfaceId: delegated-job
   channel: job
   operation: 'lifeplan-guide:cadence-check'
@@ -565,6 +605,10 @@ operations:
     workloadAuthority: agent_scheduler
     source: __backend/src/app.mjs
 - operationId: job.lifeplan.ceremony-check
+  documentation: {"resource": "lifeplan.ceremony-check", "group": "Life plan", "title": "Send ceremony reminders", "summary": "Every hour, remind each person with a life plan about a due ceremony at its delivery hour. A completed period is not reminded again. Needs the job.run grant for this job."}
+  publication: {"visibility": "internal", "reason": "Delegated job identity used by the scheduler; a caller has no request to send."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "Runs only inside the scheduler, against household data and configured services."}
   surfaceId: delegated-job
   channel: job
   operation: 'lifeplan:ceremony-check'
@@ -578,6 +622,10 @@ operations:
     workloadAuthority: agent_scheduler
     source: __backend/src/app.mjs
 - operationId: job.lifeplan.drift-refresh
+  documentation: {"resource": "lifeplan.drift-refresh", "group": "Life plan", "title": "Save value drift snapshots", "summary": "At 02:00, calculate how time is spent against each life plan’s values and save a snapshot. Needs the job.run grant for this job."}
+  publication: {"visibility": "internal", "reason": "Delegated job identity used by the scheduler; a caller has no request to send."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "Runs only inside the scheduler, against household data and configured services."}
   surfaceId: delegated-job
   channel: job
   operation: 'lifeplan:drift-refresh'
@@ -743,6 +791,10 @@ operations:
     workloadExecutor: media
     source: __backend/src/app.mjs
 - operationId: job.feed-headlines
+  documentation: {"resource": "feed-headlines", "group": "Data collectors", "title": "Refresh headlines", "summary": "On the schedule set for it in jobs.yml, refresh the cached headlines from the configured feed sources. A source that returns nothing keeps its cached items. Needs the job.run grant for this job."}
+  publication: {"visibility": "internal", "reason": "Delegated job identity used by the scheduler; a caller has no request to send."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "Runs only inside the scheduler, against household data and configured services."}
   surfaceId: delegated-job
   channel: job
   operation: 'feed-headlines'
@@ -758,6 +810,10 @@ operations:
     workloadExecutor: harvester
     source: __backend/src/app.mjs
 - operationId: job.fitsync
+  documentation: {"resource": "fitsync", "group": "Data collectors", "title": "Collect FitnessSyncer activity", "summary": "On the schedule set for it in jobs.yml, collect activity and step records from FitnessSyncer into the lifelog. Needs the job.run grant for this job."}
+  publication: {"visibility": "internal", "reason": "Delegated job identity used by the scheduler; a caller has no request to send."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "Runs only inside the scheduler, against household data and configured services."}
   surfaceId: delegated-job
   channel: job
   operation: 'fitsync'
@@ -773,6 +829,10 @@ operations:
     workloadExecutor: harvester
     source: __backend/src/app.mjs
 - operationId: job.foursquare
+  documentation: {"resource": "foursquare", "group": "Data collectors", "title": "Collect check-ins", "summary": "On the schedule set for it in jobs.yml, collect Foursquare or Swarm check-ins. Needs the job.run grant for this job."}
+  publication: {"visibility": "internal", "reason": "Delegated job identity used by the scheduler; a caller has no request to send."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "Runs only inside the scheduler, against household data and configured services."}
   surfaceId: delegated-job
   channel: job
   operation: 'foursquare'
@@ -788,6 +848,10 @@ operations:
     workloadExecutor: harvester
     source: __backend/src/app.mjs
 - operationId: job.freshvideo
+  documentation: {"resource": "freshvideo", "group": "Media", "title": "Refresh news videos", "summary": "On the schedule set for it in jobs.yml, download new videos from the configured sources and delete files older than the retention period. Needs the job.run grant for this job."}
+  publication: {"visibility": "internal", "reason": "Delegated job identity used by the scheduler; a caller has no request to send."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "Runs only inside the scheduler, against household data and configured services."}
   surfaceId: delegated-job
   channel: job
   operation: 'freshvideo'
@@ -803,6 +867,10 @@ operations:
     workloadExecutor: media
     source: __backend/src/app.mjs
 - operationId: job.gcal
+  documentation: {"resource": "gcal", "group": "Data collectors", "title": "Collect calendar events", "summary": "On the schedule set for it in jobs.yml, collect past and upcoming Google Calendar events. Needs the job.run grant for this job."}
+  publication: {"visibility": "internal", "reason": "Delegated job identity used by the scheduler; a caller has no request to send."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "Runs only inside the scheduler, against household data and configured services."}
   surfaceId: delegated-job
   channel: job
   operation: 'gcal'
@@ -818,6 +886,10 @@ operations:
     workloadExecutor: harvester
     source: __backend/src/app.mjs
 - operationId: job.github
+  documentation: {"resource": "github", "group": "Data collectors", "title": "Collect GitHub activity", "summary": "On the schedule set for it in jobs.yml, collect commits and repository events from GitHub into the lifelog. Needs the job.run grant for this job."}
+  publication: {"visibility": "internal", "reason": "Delegated job identity used by the scheduler; a caller has no request to send."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "Runs only inside the scheduler, against household data and configured services."}
   surfaceId: delegated-job
   channel: job
   operation: 'github'
@@ -833,6 +905,10 @@ operations:
     workloadExecutor: harvester
     source: __backend/src/app.mjs
 - operationId: job.gmail
+  documentation: {"resource": "gmail", "group": "Data collectors", "title": "Collect Gmail messages", "summary": "On the schedule set for it in jobs.yml, collect inbox and sent mail from Gmail. Needs the job.run grant for this job."}
+  publication: {"visibility": "internal", "reason": "Delegated job identity used by the scheduler; a caller has no request to send."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "Runs only inside the scheduler, against household data and configured services."}
   surfaceId: delegated-job
   channel: job
   operation: 'gmail'
@@ -848,6 +924,10 @@ operations:
     workloadExecutor: harvester
     source: __backend/src/app.mjs
 - operationId: job.goodreads
+  documentation: {"resource": "goodreads", "group": "Data collectors", "title": "Collect reading history", "summary": "On the schedule set for it in jobs.yml, collect read books from the Goodreads feed. Needs the job.run grant for this job."}
+  publication: {"visibility": "internal", "reason": "Delegated job identity used by the scheduler; a caller has no request to send."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "Runs only inside the scheduler, against household data and configured services."}
   surfaceId: delegated-job
   channel: job
   operation: 'goodreads'
@@ -863,6 +943,10 @@ operations:
     workloadExecutor: harvester
     source: __backend/src/app.mjs
 - operationId: job.health
+  documentation: {"resource": "health", "group": "Health", "title": "Rebuild daily health summaries", "summary": "On the schedule set for it in jobs.yml, rebuild the daily health summaries for recent days, 15 unless the job sets another span. Needs the job.run grant for this job."}
+  publication: {"visibility": "internal", "reason": "Delegated job identity used by the scheduler; a caller has no request to send."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "Runs only inside the scheduler, against household data and configured services."}
   surfaceId: delegated-job
   channel: job
   operation: 'health'
@@ -878,6 +962,10 @@ operations:
     workloadExecutor: application
     source: __backend/src/app.mjs
 - operationId: job.jamcorder
+  documentation: {"resource": "jamcorder", "group": "Piano", "title": "Archive recorder sessions", "summary": "On the schedule set for it in jobs.yml, download recordings the archive does not yet hold from the piano MIDI recorder. Needs the job.run grant for this job."}
+  publication: {"visibility": "internal", "reason": "Delegated job identity used by the scheduler; a caller has no request to send."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "Runs only inside the scheduler, against household data and configured services."}
   surfaceId: delegated-job
   channel: job
   operation: 'jamcorder'
@@ -893,6 +981,10 @@ operations:
     workloadExecutor: harvester
     source: __backend/src/app.mjs
 - operationId: job.lastfm
+  documentation: {"resource": "lastfm", "group": "Data collectors", "title": "Collect listening history", "summary": "On the schedule set for it in jobs.yml, collect new Last.fm scrobbles. Needs the job.run grant for this job."}
+  publication: {"visibility": "internal", "reason": "Delegated job identity used by the scheduler; a caller has no request to send."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "Runs only inside the scheduler, against household data and configured services."}
   surfaceId: delegated-job
   channel: job
   operation: 'lastfm'
@@ -908,6 +1000,10 @@ operations:
     workloadExecutor: harvester
     source: __backend/src/app.mjs
 - operationId: job.letterboxd
+  documentation: {"resource": "letterboxd", "group": "Data collectors", "title": "Collect film diary", "summary": "On the schedule set for it in jobs.yml, collect watched films from the Letterboxd feed. Needs the job.run grant for this job."}
+  publication: {"visibility": "internal", "reason": "Delegated job identity used by the scheduler; a caller has no request to send."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "Runs only inside the scheduler, against household data and configured services."}
   surfaceId: delegated-job
   channel: job
   operation: 'letterboxd'
@@ -923,6 +1019,10 @@ operations:
     workloadExecutor: harvester
     source: __backend/src/app.mjs
 - operationId: job.location-history
+  documentation: {"resource": "location-history", "group": "Data collectors", "title": "Save location history", "summary": "On the schedule set for it in jobs.yml, copy stays from the location store into the lifelog. Needs the job.run grant for this job."}
+  publication: {"visibility": "internal", "reason": "Delegated job identity used by the scheduler; a caller has no request to send."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "Runs only inside the scheduler, against household data and configured services."}
   surfaceId: delegated-job
   channel: job
   operation: 'location-history'
@@ -938,6 +1038,10 @@ operations:
     workloadExecutor: harvester
     source: __backend/src/app.mjs
 - operationId: job.media-memory-validator
+  documentation: {"resource": "media-memory-validator", "group": "Media", "title": "Repair media memory links", "summary": "On the schedule set for it in jobs.yml, check saved playback entries against the media server and fill in replacement identifiers. Entries without a match are kept. Needs the job.run grant for this job."}
+  publication: {"visibility": "internal", "reason": "Delegated job identity used by the scheduler; a caller has no request to send."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "Runs only inside the scheduler, against household data and configured services."}
   surfaceId: delegated-job
   channel: job
   operation: 'media-memory-validator'
@@ -953,6 +1057,10 @@ operations:
     workloadExecutor: application
     source: __backend/src/app.mjs
 - operationId: job.media-occasions
+  documentation: {"resource": "media-occasions", "group": "Media", "title": "Rebuild media occasions", "summary": "Rebuild the media occasions from lists and plays. Runs at 03:20 unless jobs.yml gives another time. Needs the job.run grant for this job."}
+  publication: {"visibility": "internal", "reason": "Delegated job identity used by the scheduler; a caller has no request to send."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "Runs only inside the scheduler, against household data and configured services."}
   surfaceId: delegated-job
   channel: job
   operation: 'media-occasions'
@@ -968,6 +1076,10 @@ operations:
     workloadExecutor: media
     source: __backend/src/app.mjs
 - operationId: job.newsreporter.report
+  documentation: {"resource": "newsreporter.report", "group": "News", "title": "Run a news reporter", "summary": "On the schedule set for it in jobs.yml, gather a configured reporter’s sources, compose the report and send it to the reporter’s outputs. Needs the job.run grant for this job."}
+  publication: {"visibility": "internal", "reason": "Delegated job identity used by the scheduler; a caller has no request to send."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "Runs only inside the scheduler, against household data and configured services."}
   surfaceId: delegated-job
   channel: job
   operation: 'newsreporter:report'
@@ -983,6 +1095,10 @@ operations:
     workloadExecutor: newsreporter
     source: __backend/src/app.mjs
 - operationId: job.piano-lesson-expectations
+  documentation: {"resource": "piano-lesson-expectations", "group": "Piano", "title": "Refresh the piano lesson index", "summary": "On the schedule set for it in jobs.yml, add new lessons of engagement-gated courses to the lesson index without rewriting existing records. Needs the job.run grant for this job."}
+  publication: {"visibility": "internal", "reason": "Delegated job identity used by the scheduler; a caller has no request to send."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "Runs only inside the scheduler, against household data and configured services."}
   surfaceId: delegated-job
   channel: job
   operation: 'piano-lesson-expectations'
@@ -998,6 +1114,10 @@ operations:
     workloadExecutor: harvester
     source: __backend/src/app.mjs
 - operationId: job.piano-mp3
+  documentation: {"resource": "piano-mp3", "group": "Piano", "title": "Render piano recordings to audio", "summary": "On the schedule set for it in jobs.yml, convert pending piano MIDI recordings to MP3. Likely junk recordings are skipped. Needs the job.run grant for this job."}
+  publication: {"visibility": "internal", "reason": "Delegated job identity used by the scheduler; a caller has no request to send."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "Runs only inside the scheduler, against household data and configured services."}
   surfaceId: delegated-job
   channel: job
   operation: 'piano-mp3'
@@ -1013,6 +1133,10 @@ operations:
     workloadExecutor: harvester
     source: __backend/src/app.mjs
 - operationId: job.piano-png
+  documentation: {"resource": "piano-png", "group": "Piano", "title": "Render piano roll images", "summary": "On the schedule set for it in jobs.yml, draw piano roll images for pending MIDI recordings. Likely junk recordings are skipped. Needs the job.run grant for this job."}
+  publication: {"visibility": "internal", "reason": "Delegated job identity used by the scheduler; a caller has no request to send."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "Runs only inside the scheduler, against household data and configured services."}
   surfaceId: delegated-job
   channel: job
   operation: 'piano-png'
@@ -1028,6 +1152,10 @@ operations:
     workloadExecutor: harvester
     source: __backend/src/app.mjs
 - operationId: job.reddit
+  documentation: {"resource": "reddit", "group": "Data collectors", "title": "Collect Reddit activity", "summary": "On the schedule set for it in jobs.yml, collect public Reddit activity. Needs the job.run grant for this job."}
+  publication: {"visibility": "internal", "reason": "Delegated job identity used by the scheduler; a caller has no request to send."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "Runs only inside the scheduler, against household data and configured services."}
   surfaceId: delegated-job
   channel: job
   operation: 'reddit'
@@ -1043,6 +1171,10 @@ operations:
     workloadExecutor: harvester
     source: __backend/src/app.mjs
 - operationId: job.school-stale-sweep
+  documentation: {"resource": "school-stale-sweep", "group": "School", "title": "Close stale school sessions", "summary": "On the schedule set for it in jobs.yml, abandon untouched school sessions, older than 14 days unless configured otherwise, and recover stranded answer sheet entries. Needs the job.run grant for this job."}
+  publication: {"visibility": "internal", "reason": "Delegated job identity used by the scheduler; a caller has no request to send."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "Runs only inside the scheduler, against household data and configured services."}
   surfaceId: delegated-job
   channel: job
   operation: 'school-stale-sweep'
@@ -1088,6 +1220,10 @@ operations:
     workloadExecutor: harvester
     source: __backend/src/app.mjs
 - operationId: job.journalist.morning-debrief
+  documentation: {"resource": "journalist.morning-debrief", "group": "Journal", "title": "Send the morning debrief", "summary": "Build a debrief from recent lifelog data and send it with questions to the head of household in chat. Runs at 07:00 unless the journalist settings give another schedule. Needs the job.run grant for this job."}
+  publication: {"visibility": "internal", "reason": "Delegated job identity used by the scheduler; a caller has no request to send."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "Runs only inside the scheduler, against household data and configured services."}
   surfaceId: delegated-job
   channel: job
   operation: 'journalist:morning-debrief'
@@ -1192,6 +1328,10 @@ operations:
     workloadAuthority: agent_scheduler
     source: __backend/src/app.mjs
 - operationId: job.fitness.strava-reconcile
+  documentation: {"resource": "fitness.strava-reconcile", "group": "Fitness", "title": "Reconcile sessions with Strava", "summary": "Every hour, carry notes and titles between recent fitness sessions and their Strava activities. Needs the job.run grant for this job."}
+  publication: {"visibility": "internal", "reason": "Delegated job identity used by the scheduler; a caller has no request to send."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "Runs only inside the scheduler, against household data and configured services."}
   surfaceId: delegated-job
   channel: job
   operation: 'fitness:strava-reconcile'
@@ -1206,6 +1346,10 @@ operations:
     workloadAuthority: agent_scheduler
     source: __backend/src/app.mjs
 - operationId: job.fitness.strava-sync-health
+  documentation: {"resource": "fitness.strava-sync-health", "group": "Fitness", "title": "Watch Strava sync health", "summary": "Every fifteen minutes, judge from recorded state whether a Strava sync stage went stale or recovered, and send one notification on a change. Strava is not contacted. Needs the job.run grant for this job."}
+  publication: {"visibility": "internal", "reason": "Delegated job identity used by the scheduler; a caller has no request to send."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "Runs only inside the scheduler, against household data and configured services."}
   surfaceId: delegated-job
   channel: job
   operation: 'fitness:strava-sync-health'
@@ -1220,6 +1364,10 @@ operations:
     workloadAuthority: agent_scheduler
     source: __backend/src/app.mjs
 - operationId: job.school.parent-digest
+  documentation: {"resource": "school.parent-digest", "group": "School", "title": "Send the school day digest", "summary": "On the configured schedule, send teachers a digest of each learner’s school day and flag a run of days with no work. Needs the job.run grant for this job."}
+  publication: {"visibility": "internal", "reason": "Delegated job identity used by the scheduler; a caller has no request to send."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "Runs only inside the scheduler, against household data and configured services."}
   surfaceId: delegated-job
   channel: job
   operation: 'school:parent-digest'
@@ -1234,6 +1382,10 @@ operations:
     workloadAuthority: agent_scheduler
     source: __backend/src/app.mjs
 - operationId: job.school.parent-digest-retry
+  documentation: {"resource": "school.parent-digest-retry", "group": "School", "title": "Resend held school digests", "summary": "Resend school digest notifications that were held back. Needs the job.run grant for this job."}
+  publication: {"visibility": "internal", "reason": "Delegated job identity used by the scheduler; a caller has no request to send."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "Runs only inside the scheduler, against household data and configured services."}
   surfaceId: delegated-job
   channel: job
   operation: 'school:parent-digest-retry'
@@ -1307,6 +1459,10 @@ operations:
     workloadExecutor: harvester
     source: __backend/src/app.mjs
 - operationId: job.school.content-manifest
+  documentation: {"resource": "school.content-manifest", "group": "School", "title": "Track school content changes", "summary": "At 03:50, record a hash of each school content file and log what changed since the previous run. Needs the job.run grant for this job."}
+  publication: {"visibility": "internal", "reason": "Delegated job identity used by the scheduler; a caller has no request to send."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "Runs only inside the scheduler, against household data and configured services."}
   surfaceId: delegated-job
   channel: job
   operation: 'school:content-manifest'
@@ -1320,6 +1476,10 @@ operations:
     workloadAuthority: agent_scheduler
     source: __backend/src/app.mjs
 - operationId: job.school.retention-sweep
+  documentation: {"resource": "school.retention-sweep", "group": "School", "title": "Prune school request records", "summary": "At 03:30, archive old print log entries and drop old print and fulfilled quiz requests. Attempts and session events are kept. Needs the job.run grant for this job."}
+  publication: {"visibility": "internal", "reason": "Delegated job identity used by the scheduler; a caller has no request to send."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "Runs only inside the scheduler, against household data and configured services."}
   surfaceId: delegated-job
   channel: job
   operation: 'school:retention-sweep'
