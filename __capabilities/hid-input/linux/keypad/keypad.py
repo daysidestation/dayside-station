@@ -20,7 +20,7 @@ import time
 import yaml
 from evdev import InputDevice, UInput, ecodes as e, list_devices
 
-from input_rules import Filter, choose, read_config
+from input_rules import Filter, choose, leaves_app, read_config
 
 CONFIG = "/etc/dayside/keypad.yml"
 SOCKET = "/run/dayside-kiosk/control.sock"
@@ -91,9 +91,20 @@ def press(ui, mods, key):
     ui.syn()
 
 
+def on_desktop(what, keyboard, app):
+    """A shortcut for the desktop: put the app away first, or it covers what the shortcut opens."""
+    app.refresh()
+    if not app.on_desktop:
+        app.send("desktop")
+        time.sleep(0.3)
+    press(keyboard, *what)
+
+
 def act(binding, keyboard, app):
     kind, what = binding
-    if kind == "chord":
+    if kind == "chord" and leaves_app(*what):
+        threading.Thread(target=on_desktop, args=(what, keyboard, app), daemon=True).start()
+    elif kind == "chord":
         press(keyboard, *what)
     elif kind == "app":
         threading.Thread(target=app.send, args=(what,), daemon=True).start()

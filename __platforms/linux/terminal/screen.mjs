@@ -1,4 +1,4 @@
-import { hold, lock, touch, watchdog } from './policy.mjs'
+import { hold, keepsFront, lock, touch, watchdog } from './policy.mjs'
 import { judge, PROBE } from './sound.mjs'
 
 /**
@@ -7,7 +7,7 @@ import { judge, PROBE } from './sound.mjs'
  * `Window` is Electron's BrowserWindow. `place()` puts the window on its own output, for a terminal with more than one.
  * Without it, the window is full screen wherever the desktop opens it. Call `tick()` every second or two.
  */
-export function screen({ name, Window, store, config, place = null, log = () => {}, quitting = () => false, clock = Date.now }) {
+export function screen({ name, Window, store, config, place = null, log = () => {}, quitting = () => false, clock = Date.now, front = keepsFront(process.env, place) }) {
   const title = 'dayside-' + name
   const look = `({ ready: !!document.querySelector(${JSON.stringify(config.ready)}), mark: document.documentElement.dataset.companion ?? null })`
   let win = null, shown = true, healthy = false, probing = false, mark = null, lastInputAt = null, lastSound = null
@@ -31,6 +31,7 @@ export function screen({ name, Window, store, config, place = null, log = () => 
     next.on('page-title-updated', event => event.preventDefault())
     next.setVisibleOnAllWorkspaces(true)
     hold(next, () => quitting() || !shown || win !== next, place && (() => { placed = false }))
+    if (front) next.on('blur', () => setTimeout(comeBack, 200))
     const contents = next.webContents
     if (muted) contents.setAudioMuted(true)
     lock(contents, config)
@@ -68,6 +69,15 @@ export function screen({ name, Window, store, config, place = null, log = () => 
     if (win !== target) placed = false
   }
 
+  /** Only `desktop` and `close` put the app away. Whatever else came in front of it, a gesture or a program, goes behind it. */
+  function comeBack() {
+    if (!front || !win || !shown || quitting() || win.isFocused()) return
+    win.show()
+    win.setKiosk(true)
+    win.moveTop()
+    win.focus()
+  }
+
   function show() {
     shown = true
     win.show()
@@ -99,7 +109,7 @@ export function screen({ name, Window, store, config, place = null, log = () => 
     get mark() { return mark },
     get lastInputAt() { return lastInputAt },
     get sounding() { return win?.webContents.isCurrentlyAudible() ?? false },
-    async tick() { if (win) await Promise.all([settle(), probe()]) },
+    async tick() { comeBack(); if (win) await Promise.all([settle(), probe()]) },
     /** This page's part of the health in a report. */
     health: () => [
       { id: 'page', state: healthy ? 'ok' : 'warn', detail: !win ? 'closed' : !healthy ? 'not ready' : !shown ? 'behind the desktop' : resting ? 'display asleep' : undefined },
