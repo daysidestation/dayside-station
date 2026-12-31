@@ -1190,6 +1190,10 @@ operations:
     workloadExecutor: school
     source: __backend/src/app.mjs
 - operationId: job.shopping
+  documentation: {"resource": "shopping", "group": "Data collectors", "title": "Collect purchases from receipts", "summary": "On the schedule set for it in jobs.yml, scan Gmail shopping receipts and extract purchases with the AI service. Needs the job.run grant for this job."}
+  publication: {"visibility": "internal", "reason": "Delegated job identity used by the scheduler; a caller has no request to send."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "Runs only inside the scheduler, against household data and configured services."}
   surfaceId: delegated-job
   channel: job
   operation: 'shopping'
@@ -1205,6 +1209,10 @@ operations:
     workloadExecutor: harvester
     source: __backend/src/app.mjs
 - operationId: job.strava
+  documentation: {"resource": "strava", "group": "Data collectors", "title": "Collect Strava activities", "summary": "On the schedule set for it in jobs.yml, collect Strava activities and their heart rate data into the lifelog. Needs the job.run grant for this job."}
+  publication: {"visibility": "internal", "reason": "Delegated job identity used by the scheduler; a caller has no request to send."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "Runs only inside the scheduler, against household data and configured services."}
   surfaceId: delegated-job
   channel: job
   operation: 'strava'
@@ -1400,6 +1408,10 @@ operations:
     workloadAuthority: agent_scheduler
     source: __backend/src/app.mjs
 - operationId: job.triage.pass
+  documentation: {"resource": "triage.pass", "group": "Triage", "title": "Run the inbox triage pass", "summary": "On each enrolled person’s schedule, review mail and open work items, apply the safe actions their policy allows, draft replies and queue the rest as cards. Needs the job.run grant for this job."}
+  publication: {"visibility": "internal", "reason": "Delegated job identity used by the scheduler; a caller has no request to send."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "Runs only inside the scheduler, against household data and configured services."}
   surfaceId: delegated-job
   channel: job
   operation: 'triage:pass'
@@ -1414,6 +1426,10 @@ operations:
     workloadAuthority: agent_scheduler
     source: __backend/src/app.mjs
 - operationId: job.todoist
+  documentation: {"resource": "todoist", "group": "Data collectors", "title": "Collect Todoist tasks", "summary": "On the schedule set for it in jobs.yml, collect recent Todoist tasks into the lifelog. Needs the job.run grant for this job."}
+  publication: {"visibility": "internal", "reason": "Delegated job identity used by the scheduler; a caller has no request to send."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "Runs only inside the scheduler, against household data and configured services."}
   surfaceId: delegated-job
   channel: job
   operation: 'todoist'
@@ -1429,6 +1445,10 @@ operations:
     workloadExecutor: harvester
     source: __backend/src/app.mjs
 - operationId: job.weather
+  documentation: {"resource": "weather", "group": "Data collectors", "title": "Collect the weather forecast", "summary": "On the schedule set for it in jobs.yml, collect the household forecast and air quality from Open-Meteo. Needs the job.run grant for this job."}
+  publication: {"visibility": "internal", "reason": "Delegated job identity used by the scheduler; a caller has no request to send."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "Runs only inside the scheduler, against household data and configured services."}
   surfaceId: delegated-job
   channel: job
   operation: 'weather'
@@ -1444,6 +1464,10 @@ operations:
     workloadExecutor: harvester
     source: __backend/src/app.mjs
 - operationId: job.withings
+  documentation: {"resource": "withings", "group": "Data collectors", "title": "Collect body measurements", "summary": "On the schedule set for it in jobs.yml, collect weight and body composition from Withings into the lifelog. Needs the job.run grant for this job."}
+  publication: {"visibility": "internal", "reason": "Delegated job identity used by the scheduler; a caller has no request to send."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "Runs only inside the scheduler, against household data and configured services."}
   surfaceId: delegated-job
   channel: job
   operation: 'withings'
@@ -1493,6 +1517,10 @@ operations:
     workloadAuthority: agent_scheduler
     source: __backend/src/app.mjs
 - operationId: job.school.teacher-backlog-nudge
+  documentation: {"resource": "school.teacher-backlog-nudge", "group": "School", "title": "Remind teachers of waiting work", "summary": "Every hour, notify the listed teachers when marks or print approvals are waiting, at most once a day each. Needs the job.run grant for this job."}
+  publication: {"visibility": "internal", "reason": "Delegated job identity used by the scheduler; a caller has no request to send."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "Runs only inside the scheduler, against household data and configured services."}
   surfaceId: delegated-job
   channel: job
   operation: 'school:teacher-backlog-nudge'
@@ -2794,6 +2822,10 @@ operations:
   operation: "POST /api/v1/piano/activity/seat"
   variant: ""
   operationId: "piano.activity.seat.post"
+  documentation: {"resource": "activity-seats", "group": "Piano", "title": "Take a piano activity seat", "summary": "Issue a short-lived seat for a guest (empty body) or a signed reader payload. Only a paired screen over its secure origin, with no person signed in and both activity.record and room.view grants for piano, is accepted."}
+  publication: {"visibility": "withheld", "reason": "Pairing and signed reader flows need a disposable station run."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples are synthetic; a real call needs a paired station cookie."}
   action: "activity.record"
   access: "protected"
   registeredDispatch: {"owner": "household-identity", "kind": "command", "effectTarget": "activity.seat"}
@@ -5940,6 +5972,10 @@ operations:
   operation: "GET /api/v1/admin/notifications"
   variant: ""
   operationId: notifications.settings.read.get
+  documentation: {"resource": "notification-settings", "group": "Notifications", "title": "See quiet hours and repeat limits", "summary": "Read the hours without notifications and the repeat limits in minutes, with defaults filled in. Requires the installation.notifications.read grant."}
+  publication: {"visibility": "withheld", "reason": "Verify settings and ledger responses on a disposable installation."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples are synthetic; a live call reads or replaces household settings."}
   action: installation.notifications.read
   access: protected
   registeredDispatch: {"owner": "notifications", "kind": "data", "projectionId": "installation.notifications.read.response"}
@@ -5952,6 +5988,10 @@ operations:
   operation: "HEAD /api/v1/admin/notifications"
   variant: ""
   operationId: notifications.settings.read.head
+  documentation: {"resource": "notification-settings", "group": "Notifications", "title": "Check notification settings", "summary": "Get the settings status without the values. Requires the installation.notifications.read grant."}
+  publication: {"visibility": "withheld", "reason": "Verify settings and ledger responses on a disposable installation."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "A HEAD request returns no body to replay."}
   action: installation.notifications.read
   access: protected
   registeredDispatch: {"owner": "notifications", "kind": "data", "projectionId": "installation.notifications.read.response"}
@@ -5964,6 +6004,10 @@ operations:
   operation: "PUT /api/v1/admin/notifications"
   variant: ""
   operationId: notifications.settings.write.put
+  documentation: {"resource": "notification-settings", "group": "Notifications", "title": "Set quiet hours and repeat limits", "summary": "Replace both settings. Start and end must be 24-hour HH:MM times, and an omitted enabled flag turns quiet hours off. Requires the installation.notifications.write grant."}
+  publication: {"visibility": "withheld", "reason": "Verify settings and ledger responses on a disposable installation."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples are synthetic; a live call reads or replaces household settings."}
   action: installation.notifications.write
   access: protected
   registeredDispatch: {"owner": "notifications", "kind": "command", "effectTarget": "installation.notifications.write"}
@@ -5977,6 +6021,10 @@ operations:
   operation: "GET /api/v1/admin/notifications/ledger"
   variant: ""
   operationId: notifications.ledger.get
+  documentation: {"resource": "notification-settings", "group": "Notifications", "title": "Review recent notifications", "summary": "See recently sent and held notifications, 50 by default and at most 200. Requires the installation.notifications.read grant."}
+  publication: {"visibility": "withheld", "reason": "Verify settings and ledger responses on a disposable installation."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples are synthetic; a live call reads or replaces household settings."}
   action: installation.notifications.read
   access: protected
   registeredDispatch: {"owner": "notifications", "kind": "data", "projectionId": "installation.notifications.read.response"}
@@ -5990,6 +6038,10 @@ operations:
   operation: "HEAD /api/v1/admin/notifications/ledger"
   variant: ""
   operationId: notifications.ledger.head
+  documentation: {"resource": "notification-settings", "group": "Notifications", "title": "Check the notification ledger", "summary": "Get the ledger status without its entries. Requires the installation.notifications.read grant."}
+  publication: {"visibility": "withheld", "reason": "Verify settings and ledger responses on a disposable installation."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "A HEAD request returns no body to replay."}
   action: installation.notifications.read
   access: protected
   registeredDispatch: {"owner": "notifications", "kind": "data", "projectionId": "installation.notifications.read.response"}
@@ -6003,6 +6055,10 @@ operations:
   operation: "POST /api/v1/notifications/actions"
   variant: ""
   operationId: notifications.action.post
+  documentation: {"resource": "notification-actions", "group": "Notifications", "title": "Carry out a notification button", "summary": "Run the action a person pressed on a notification, for the app that sent it. Unknown fields answer 400. Where device trust is required, the signed proof is checked before acting. Requires the household notifications.write grant."}
+  publication: {"visibility": "withheld", "reason": "The signed device proof flow needs a disposable-household run before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The example is synthetic; a real press needs a notification and a trusted device."}
   action: notifications.write
   access: protected
   registeredDispatch: {"owner": "notifications", "kind": "command", "effectTarget": "notifications.write"}
@@ -6932,6 +6988,10 @@ operations:
   operation: "GET /api/v1/notes"
   variant: ""
   operationId: notes.list.get
+  documentation: {"resource": "notes", "group": "Notes", "title": "List or search your notes", "summary": "List your notes without their text, or search them with q. Only the signed-in person’s notes are reachable. Requires the notes.history grant."}
+  publication: {"visibility": "withheld", "reason": "Verify behaviour against a disposable notes service before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples are synthetic; a live call needs a configured notes service."}
   action: notes.history
   access: protected
   registeredDispatch: {"owner": "notes", "kind": "data", "projectionId": "notes.history.response"}
@@ -6945,6 +7005,10 @@ operations:
   operation: "HEAD /api/v1/notes"
   variant: ""
   operationId: notes.list.head
+  documentation: {"resource": "notes", "group": "Notes", "title": "Check your note list", "summary": "Run the list or search and receive only the status code. Only the signed-in person’s notes are reachable. Requires the notes.history grant."}
+  publication: {"visibility": "withheld", "reason": "Verify behaviour against a disposable notes service before release."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "A HEAD request returns no body to replay."}
   action: notes.history
   access: protected
   registeredDispatch: {"owner": "notes", "kind": "data", "projectionId": "notes.history.response"}
@@ -6958,6 +7022,10 @@ operations:
   operation: "GET /api/v1/notes/notebooks"
   variant: ""
   operationId: notes.notebooks.get
+  documentation: {"resource": "notes", "group": "Notes", "title": "List your notebooks", "summary": "List the notebooks, and say whether the notes service has notebooks at all. Only the signed-in person’s notes are reachable. Requires the notes.history grant."}
+  publication: {"visibility": "withheld", "reason": "Verify behaviour against a disposable notes service before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples are synthetic; a live call needs a configured notes service."}
   action: notes.history
   access: protected
   registeredDispatch: {"owner": "notes", "kind": "data", "projectionId": "notes.history.response"}
@@ -6970,6 +7038,10 @@ operations:
   operation: "HEAD /api/v1/notes/notebooks"
   variant: ""
   operationId: notes.notebooks.head
+  documentation: {"resource": "notes", "group": "Notes", "title": "Check your notebooks", "summary": "Get the status of the notebook list without its entries. Only the signed-in person’s notes are reachable. Requires the notes.history grant."}
+  publication: {"visibility": "withheld", "reason": "Verify behaviour against a disposable notes service before release."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "A HEAD request returns no body to replay."}
   action: notes.history
   access: protected
   registeredDispatch: {"owner": "notes", "kind": "data", "projectionId": "notes.history.response"}
@@ -6982,6 +7054,10 @@ operations:
   operation: "GET /api/v1/notes/:id"
   variant: ""
   operationId: notes.read.get
+  documentation: {"resource": "notes", "group": "Notes", "title": "Read a note", "summary": "Fetch one note with its text. Only the signed-in person’s notes are reachable. Requires the notes.history grant."}
+  publication: {"visibility": "withheld", "reason": "Verify behaviour against a disposable notes service before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples are synthetic; a live call needs a configured notes service."}
   action: notes.history
   access: protected
   registeredDispatch: {"owner": "notes", "kind": "data", "projectionId": "notes.history.response"}
@@ -6995,6 +7071,10 @@ operations:
   operation: "HEAD /api/v1/notes/:id"
   variant: ""
   operationId: notes.read.head
+  documentation: {"resource": "notes", "group": "Notes", "title": "Check a note", "summary": "Get the status for a note ID without the note. Only the signed-in person’s notes are reachable. Requires the notes.history grant."}
+  publication: {"visibility": "withheld", "reason": "Verify behaviour against a disposable notes service before release."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "A HEAD request returns no body to replay."}
   action: notes.history
   access: protected
   registeredDispatch: {"owner": "notes", "kind": "data", "projectionId": "notes.history.response"}
@@ -7008,6 +7088,10 @@ operations:
   operation: "POST /api/v1/notes"
   variant: ""
   operationId: notes.create.post
+  documentation: {"resource": "notes", "group": "Notes", "title": "Create a note", "summary": "Add a note. Sending your own ID again with the same content returns the first note; different content under that ID answers 409. Only the signed-in person’s notes are reachable. Requires the notes.write grant."}
+  publication: {"visibility": "withheld", "reason": "Verify behaviour against a disposable notes service before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples are synthetic; a live call needs a configured notes service."}
   action: notes.write
   access: protected
   registeredDispatch: {"owner": "notes", "kind": "command", "effectTarget": "notes.write"}
@@ -7021,6 +7105,10 @@ operations:
   operation: "GET /api/v1/notes/pictures/:id"
   variant: ""
   operationId: notes.picture.get
+  documentation: {"resource": "notes", "group": "Notes", "title": "Open a note picture", "summary": "Retrieve the bytes of a stored picture, typed from its content. Only the signed-in person’s notes are reachable. Requires the notes.history grant."}
+  publication: {"visibility": "withheld", "reason": "Verify behaviour against a disposable notes service before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples are synthetic; a live call needs a configured notes service."}
   action: notes.history
   access: protected
   registeredDispatch: {"owner": "notes", "kind": "data", "projectionId": "notes.history.response"}
@@ -7034,6 +7122,10 @@ operations:
   operation: "HEAD /api/v1/notes/pictures/:id"
   variant: ""
   operationId: notes.picture.head
+  documentation: {"resource": "notes", "group": "Notes", "title": "Check a note picture", "summary": "Get the status and headers for a picture without its bytes. Only the signed-in person’s notes are reachable. Requires the notes.history grant."}
+  publication: {"visibility": "withheld", "reason": "Verify behaviour against a disposable notes service before release."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "A HEAD request returns no body to replay."}
   action: notes.history
   access: protected
   registeredDispatch: {"owner": "notes", "kind": "data", "projectionId": "notes.history.response"}
@@ -7047,6 +7139,10 @@ operations:
   operation: "POST /api/v1/notes/pictures"
   variant: ""
   operationId: notes.picture.create.post
+  documentation: {"resource": "notes", "group": "Notes", "title": "Store a note picture", "summary": "Keep a PNG, JPEG, GIF or WebP picture, sent as base64 under an ID you choose, for a note that names it. Only the signed-in person’s notes are reachable. Requires the notes.write grant."}
+  publication: {"visibility": "withheld", "reason": "Verify behaviour against a disposable notes service before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples are synthetic; a live call needs a configured notes service."}
   action: notes.write
   access: protected
   registeredDispatch: {"owner": "notes", "kind": "command", "effectTarget": "notes.write"}
@@ -7077,6 +7173,10 @@ operations:
   operation: "POST /api/v1/notes/page"
   variant: ""
   operationId: notes.page.post
+  documentation: {"resource": "notes", "group": "Notes", "title": "Fetch a web page to clip", "summary": "Open a public web page and return its HTML so an article can be picked from it. Nothing is saved. Only the signed-in person’s notes are reachable. Requires the notes.write grant."}
+  publication: {"visibility": "withheld", "reason": "Verify behaviour against a disposable notes service before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples are synthetic; a live call needs a configured notes service."}
   action: notes.write
   access: protected
   registeredDispatch: {"owner": "notes", "kind": "command", "effectTarget": "notes.write"}
@@ -7090,6 +7190,10 @@ operations:
   operation: "POST /api/v1/notes/notebooks"
   variant: ""
   operationId: notes.notebooks.create.post
+  documentation: {"resource": "notes", "group": "Notes", "title": "Create a notebook", "summary": "Add a notebook. A top-level notebook with the same title is returned with 200 instead of making a second one. Only the signed-in person’s notes are reachable. Requires the notes.write grant."}
+  publication: {"visibility": "withheld", "reason": "Verify behaviour against a disposable notes service before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples are synthetic; a live call needs a configured notes service."}
   action: notes.write
   access: protected
   registeredDispatch: {"owner": "notes", "kind": "command", "effectTarget": "notes.write"}
@@ -7103,6 +7207,10 @@ operations:
   operation: "PUT /api/v1/notes/:id"
   variant: ""
   operationId: notes.update.put
+  documentation: {"resource": "notes", "group": "Notes", "title": "Replace a note", "summary": "Replace the title, text and notebook of a note. Only the signed-in person’s notes are reachable. Requires the notes.write grant."}
+  publication: {"visibility": "withheld", "reason": "Verify behaviour against a disposable notes service before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples are synthetic; a live call needs a configured notes service."}
   action: notes.write
   access: protected
   registeredDispatch: {"owner": "notes", "kind": "command", "effectTarget": "notes.write"}
@@ -7117,6 +7225,10 @@ operations:
   operation: "DELETE /api/v1/notes/:id"
   variant: ""
   operationId: notes.delete.delete
+  documentation: {"resource": "notes", "group": "Notes", "title": "Move a note to the trash", "summary": "Trash one note. Only the signed-in person’s notes are reachable. Requires the notes.write grant."}
+  publication: {"visibility": "withheld", "reason": "Verify behaviour against a disposable notes service before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples are synthetic; a live call needs a configured notes service."}
   action: notes.write
   access: protected
   registeredDispatch: {"owner": "notes", "kind": "command", "effectTarget": "notes.write"}
@@ -7324,6 +7436,10 @@ operations:
   operation: "GET /api/v1/presentation/catalogs/:packId/assets/:assetId/image"
   variant: ""
   operationId: presentation.asset.get
+  documentation: {"resource": "artwork", "group": "Presentation", "title": "Open an approved picture", "summary": "Retrieve the PNG of an approved asset, with a cache tag and byte range support. An unapproved or unknown asset answers 404. Requires the presentation.read grant."}
+  publication: {"visibility": "withheld", "reason": "Verify catalog and picture responses with a disposable artwork pack."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples are synthetic; a live answer needs an installed artwork pack."}
   action: presentation.read
   access: protected
   registeredDispatch: {"owner": "presentation", "kind": "data", "projectionId": "presentation.read.response"}
@@ -7337,6 +7453,10 @@ operations:
   operation: "HEAD /api/v1/presentation/catalogs/:packId/assets/:assetId/image"
   variant: ""
   operationId: presentation.asset.head
+  documentation: {"resource": "artwork", "group": "Presentation", "title": "Check a picture", "summary": "Get the headers for an approved picture without its bytes. Requires the presentation.read grant."}
+  publication: {"visibility": "withheld", "reason": "Verify catalog and picture responses with a disposable artwork pack."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "A HEAD request returns no body to replay."}
   action: presentation.read
   access: protected
   registeredDispatch: {"owner": "presentation", "kind": "data", "projectionId": "presentation.read.response"}
@@ -7403,6 +7523,10 @@ operations:
   operation: "POST /api/v1/launch"
   variant: ""
   operationId: launch.start.post
+  documentation: {"resource": "launch", "group": "Games and apps", "title": "Start a game or app on a screen", "summary": "Resolve a content item and start it on the named screen. Items that cannot be launched and screens that cannot launch answer 400; play limits can refuse with 409. Requires the launch.write grant."}
+  publication: {"visibility": "withheld", "reason": "Verify launch and refusal responses on a disposable screen before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples are synthetic; starting an item needs a real screen."}
   action: launch.write
   access: protected
   registeredDispatch: {"owner": "launch", "kind": "command", "effectTarget": "launch.write"}
@@ -7416,6 +7540,10 @@ operations:
   operation: "GET /api/v1/launch/intent{/*splat}"
   variant: ""
   operationId: launch.intent.get
+  documentation: {"resource": "launch", "group": "Games and apps", "title": "Get a launch intent for a screen", "summary": "Return the app and values a screen uses to start an item itself. The play checks run, the game may be prepared and the start is recorded before the answer. Requires the launch.read grant."}
+  publication: {"visibility": "withheld", "reason": "Verify launch and refusal responses on a disposable screen before release."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples are synthetic; starting an item needs a real screen."}
   action: launch.read
   access: protected
   registeredDispatch: {"owner": "launch", "kind": "data", "projectionId": "launch.read.response"}
@@ -7430,6 +7558,10 @@ operations:
   operation: "HEAD /api/v1/launch/intent{/*splat}"
   variant: ""
   operationId: launch.intent.head
+  documentation: {"resource": "launch", "group": "Games and apps", "title": "Run a launch check without the intent", "summary": "Run the same checks, preparation and start recording as GET and receive only the status code. Requires the launch.read grant."}
+  publication: {"visibility": "withheld", "reason": "Verify launch and refusal responses on a disposable screen before release."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "A HEAD request returns no body to replay."}
   action: launch.read
   access: protected
   registeredDispatch: {"owner": "launch", "kind": "data", "projectionId": "launch.read.response"}
@@ -7596,6 +7728,10 @@ operations:
   operation: "* /healthz"
   variant: ""
   operationId: platform.health.root
+  documentation: {"resource": "platform", "group": "Server status", "title": "Check liveness at the root", "summary": "Get the same liveness answer at the short health path. It does not test the services behind the server. Open without a grant."}
+  publication: {"visibility": "withheld", "reason": "Confirm which deployment details may be published."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples are synthetic."}
   action: null
   access: public
   reason: "Answers uptime checks before anyone signs in. It carries no household data."
@@ -7607,6 +7743,10 @@ operations:
   operation: "* /api/v1/health/live"
   variant: ""
   operationId: platform.health.live
+  documentation: {"resource": "platform", "group": "Server status", "title": "Check the server is alive", "summary": "Get a small JSON liveness answer with uptime from the API path. It does not test the services behind the server. Open without a grant."}
+  publication: {"visibility": "withheld", "reason": "Confirm which deployment details may be published."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples are synthetic."}
   action: null
   access: public
   reason: "Answers uptime checks before anyone signs in. It carries no household data."
@@ -7618,6 +7758,10 @@ operations:
   operation: "GET /api/v1/ping"
   variant: ""
   operationId: platform.ping.get
+  documentation: {"resource": "platform", "group": "Server status", "title": "Ping the API", "summary": "Confirm the API answers and get its clock in milliseconds. Open without a grant."}
+  publication: {"visibility": "withheld", "reason": "Confirm which deployment details may be published."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples are synthetic."}
   action: null
   access: public
   reason: "Answers uptime checks before anyone signs in. It carries no household data."
@@ -7629,6 +7773,10 @@ operations:
   operation: "HEAD /api/v1/ping"
   variant: ""
   operationId: platform.ping.head
+  documentation: {"resource": "platform", "group": "Server status", "title": "Ping without a body", "summary": "Confirm the API answers by status code alone. Open without a grant."}
+  publication: {"visibility": "withheld", "reason": "Confirm which deployment details may be published."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "A HEAD request returns no body to replay."}
   action: null
   access: public
   reason: "Answers uptime checks before anyone signs in. It carries no household data."
@@ -7640,17 +7788,25 @@ operations:
   operation: "GET /build.txt"
   variant: ""
   operationId: platform.build.get
+  documentation: {"resource": "platform", "group": "Server status", "title": "See the running build", "summary": "Read the build time and source commit as plain text. A checkout that was not built reports dev and its current commit. Open without a grant."}
+  publication: {"visibility": "withheld", "reason": "Confirm which deployment details may be published."}
+  stability: "experimental"
+  sandbox: {"support": "example-only", "reason": "The examples are synthetic."}
   action: null
   access: public
   reason: "Pages read it before sign-in to notice a new version. It carries no household data."
   http:
     description: "Show which build is running."
-    responses: {"200": {"description": "Build time and source revision.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "2026-01-01 08:00:00"}}}}}}
+    responses: {"200": {"description": "Build time and source revision.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Build Time: 2026-01-01 08:00:00 UTC\nCommit: unknown\n"}}}}}}
 - surfaceId: http.platform
   channel: http
   operation: "HEAD /build.txt"
   variant: ""
   operationId: platform.build.head
+  documentation: {"resource": "platform", "group": "Server status", "title": "Check the build file", "summary": "Get the status and headers of the build information without the text. Open without a grant."}
+  publication: {"visibility": "withheld", "reason": "Confirm which deployment details may be published."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "A HEAD request returns no body to replay."}
   action: null
   access: public
   reason: "Pages read it before sign-in to notice a new version. It carries no household data."
@@ -7662,6 +7818,10 @@ operations:
   operation: "* /api/v1/test/{*splat}"
   variant: ""
   operationId: platform.test.refused
+  documentation: {"resource": "test-controls", "group": "Server status", "title": "Refuse test controls", "summary": "Requests under the test control path are refused by the access rules, and no grant admits them."}
+  publication: {"visibility": "internal", "reason": "Test fixtures use this path; it is not a household feature."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "The operation exists only to be refused."}
   action: null
   access: refused
   reason: "Test controls are not installed on a running station."
