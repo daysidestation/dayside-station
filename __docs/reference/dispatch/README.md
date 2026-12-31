@@ -132,6 +132,8 @@ When the screen has it, the tab turns into its remote, and does so again wheneve
   a picture's address works in that one tab only. Dispatch copies the picture out of the page. Where another site keeps the page from reading it,
   Dispatch asks that site for it, without your sign-in there, and at last takes it as it is shown. It says so then, because that can be smaller.
   A page that draws something over its pictures gets no such item, as Chrome does not see a picture there.
+  The station reads the picture for a headline, such as `Miller Open House 8 Jan 4:30pm`, and puts it in the title, unless you typed one. For
+  that the picture goes to the [AI service](../core/ai-structured-wire-layer.md) your station uses, as soon as this opens. Without one, or without an answer in eight seconds, the title is what the page says.
 - **Journal** and **Food** save what you write as an entry of that kind.
 
 ### Share your screen
