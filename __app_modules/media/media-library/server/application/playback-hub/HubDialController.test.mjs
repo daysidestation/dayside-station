@@ -91,9 +91,9 @@ it('bounds a held turn if release is lost and stops on disconnect', async () => 
   } finally { vi.useRealTimers(); }
 });
 
-it('rejects missing volume and cancels repeat on a failed command', async () => {
+it('does nothing for a speaker with nothing playing, and cancels repeat on a failed command', async () => {
   const missing = dial({ volume: null });
-  await expect(missing.send('up')).rejects.toThrow('No live volume');
+  await expect(missing.send('up')).resolves.toBe(true); // nothing plays, so nothing to turn
   expect(missing.gateway.playback).not.toHaveBeenCalled();
   const failed = dial({ playback: async () => ({ ok: false, reason: 'not_playing' }) });
   await expect(failed.send('up')).rejects.toThrow('not_playing');
