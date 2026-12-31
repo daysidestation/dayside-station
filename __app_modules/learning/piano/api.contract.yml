@@ -1638,6 +1638,10 @@ operationGroups:
   paths: &paths56
   - {"path": "/api/v1/piano/producer/songs/:id", "id": "piano.piano.producer.songs.id"}
 - defaults: &route57
+    documentation: {"resource": "recordings", "group": "Piano", "title": "Rename or favorite a recording", "summary": "Change a take’s title or favorite mark. Blank titles are ignored. Requires the piano.personal.write grant on your own signed-in account for your own record."}
+    publication: {"visibility": "withheld", "reason": "Verify own-record access and refusal of another person’s record with a disposable household."}
+    stability: experimental
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic and sending the request would change data or act on the household."}
     surfaceId: http.piano
     channel: http
     variant: ""
@@ -2194,6 +2198,10 @@ operationGroups:
   paths: &paths84
   - {"path": "/api/v1/piano/users/:userId/school-piano-challenges/:descriptorId/completion", "id": "piano.piano.users.userId.school.piano.challenges.descriptorId.completion"}
 - defaults: &route85
+    documentation: {"resource": "recordings", "group": "Piano", "title": "Save a recording", "summary": "Save a new take from a non-empty list of MIDI events. An untitled take is named for its identifier. Requires the piano.personal.write grant on your own signed-in account for your own record."}
+    publication: {"visibility": "withheld", "reason": "Verify own-record access and refusal of another person’s record with a disposable household."}
+    stability: experimental
+    sandbox: {"support": "example-only", "reason": "The examples are synthetic and sending the request would change data or act on the household."}
     surfaceId: http.piano
     channel: http
     variant: ""
