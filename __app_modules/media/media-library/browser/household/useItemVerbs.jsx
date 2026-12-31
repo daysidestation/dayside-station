@@ -15,6 +15,7 @@ import { useNav } from "../shell/NavProvider.jsx";
 import { isContainer } from "../../../../../__capabilities/content-catalog/browser/combobox-state.mjs";
 import { isGame } from "../cast/gameTargets.js";
 import { ItemDestinationPicker } from "../actions/ItemDestinationPicker.jsx";
+import { isReadKind } from '../habits/useReading.js';
 import mediaLog from "../logging/mediaLog.js";
 import { HOUSEHOLD_PATHS } from "./householdApi.js";
 import { fixedStart, resolveHouseholdEntry, resumePlan } from "./householdModel.js";
@@ -87,7 +88,7 @@ export function useItemVerbs() {
     };
     const record = collection ? null : ctx.entry === undefined ? householdEntryFor(item.id) : ctx.entry;
     const start = fixedStart(record);
-    switch (kind) {
+    switch (isReadKind(kind) ? 'read' : kind) {
       // A tap is a look: a collection opens its list, an item opens its
       // detail page. Playing is the tile's ▶ (`playNow`), never the tap.
       case 'tap':
@@ -126,7 +127,6 @@ export function useItemVerbs() {
         return route;
       }
       case 'read':
-      case 'readHere':
       case 'add':
       case 'playNext':
       case 'playFirst': {

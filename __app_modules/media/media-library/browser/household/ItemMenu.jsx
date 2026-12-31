@@ -22,11 +22,7 @@ import { useMediaQuery } from '@mantine/hooks';
 import { ActionMenu } from '@/lib/ui/ActionMenu.jsx';
 import { ContextMenu } from '@/lib/ui/ContextMenu.jsx';
 import { Sheet } from '@/lib/ui/Sheet.jsx';
-import {
-  IconAdjustments, IconArrowsShuffle, IconCarouselHorizontal, IconAppWindow, IconCast, IconChevronDown, IconDeviceMobile, IconDeviceRemote, IconDeviceLaptop, IconDotsVertical,
-  IconEye, IconEyeOff, IconHeart, IconHeartFilled, IconInfoCircle, IconNotebook, IconPlayerPlay, IconPlayerTrackNext, IconPlaylist,
-  IconPlaylistAdd, IconPlaylistX, IconRowInsertTop,
-} from '@tabler/icons-react';
+import { IconChevronDown, IconDotsVertical } from '@tabler/icons-react';
 import { Button } from '@/lib/ui/Button.jsx';
 import { PlainButton } from "../shared/PlainButton.jsx";
 import { isCollection } from "./useItemVerbs.jsx";
@@ -41,6 +37,7 @@ import { stillPlays } from '../cast/castCopy.js';
 import { FleetContext } from '../fleet/FleetProvider.jsx';
 import { entryIn, statusIn } from '../fleet/fleetStatus.js';
 import { titleProps } from './titleAt.js';
+import { entryIcon } from './entryIcon.js';
 import { itemMenuEntries, menuItemKind, MENU_LABELS, splitItemMenu } from "../actions/itemMenuTable.js";
 import { holdsGames, isGame } from "../cast/gameTargets.js";
 import { offersShuffle } from "../../../../../__capabilities/content-catalog/browser/kind-labels.mjs";
@@ -50,14 +47,6 @@ import { useOpenWindow } from '../cast/useOpenWindow.js';
 import { usePutOnDisplay } from '../browse/PutOnDisplay.jsx';
 import "./ItemMenu.scss";
 
-// The mark beside each verb. A Keep on Phone entry carries its target in the kind.
-const ENTRY_ICON = {
-  read: IconNotebook, readHere: IconNotebook,
-  continue: IconPlayerPlay, playNow: IconPlayerPlay, playHere: IconDeviceLaptop, openScreen: IconDeviceRemote, shuffle: IconArrowsShuffle,
-  playNext: IconPlayerTrackNext, playFirst: IconRowInsertTop, playNextFront: IconRowInsertTop, add: IconPlaylistAdd, playOn: IconCast, addOn: IconPlaylist, openWindow: IconAppWindow,
-  quality: IconAdjustments, details: IconInfoCircle, favourite: IconHeart, unfavourite: IconHeartFilled, putOnDisplay: IconCarouselHorizontal,
-  watched: IconEye, unwatched: IconEyeOff, hide: IconPlaylistX,
-};
 /** What is known of the first of these devices that does not report, in a word or two; null when all do. */
 function useReportNote(devices) {
   const fleet = useContext(FleetContext);
@@ -69,7 +58,7 @@ function useReportNote(devices) {
 }
 const EntryWords = ({ entry }) => <span>{entry.label}{entry.note && <span className="item-menu__note">{entry.note}</span>}</span>;
 function EntryIcon({ kind }) {
-  const Icon = ENTRY_ICON[kind] ?? (keepTestKind(kind) ? IconDeviceMobile : null);
+  const Icon = entryIcon(kind);
   return Icon ? <Icon size={18} aria-hidden /> : <span className="item-menu__no-icon" aria-hidden />;
 }
 

@@ -10,12 +10,13 @@ import './ActionRow.scss';
 
 const NEW_TAB = { target: '_blank', rel: 'noopener noreferrer' };
 
-/** Menu entries: `{ label, icon, onSelect, href, disabled }`. One with `href` is a link to a new tab. Empty ones are skipped. */
+/** Menu entries: `{ label, note, icon, onSelect, href, disabled }`; `note` is a second line in smaller words. One with `href` is a link to a new tab. Empty ones are skipped. */
 function entries(items) {
-  return items.filter(Boolean).map(({ label, icon, onSelect, href, disabled }) => (
+  return items.filter(Boolean).map(({ label, note, icon, onSelect, href, disabled }) => (
     <Menu.Item key={label} disabled={disabled} onClick={onSelect} leftSection={icon ? <UiIcon name={icon} size={16} /> : null}
       {...(href ? { component: 'a', href, ...NEW_TAB } : {})}>
       {label}
+      {note && <span className="ds-action-note">{note}</span>}
     </Menu.Item>
   ));
 }
