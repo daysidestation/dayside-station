@@ -241,13 +241,14 @@ test('compares referenced response bodies without granting request compatibility
   const pick = () => normalize([source]).find(r => r.id === 'explorer.assumption.issue');
   const after = pick();
   const prior = structuredClone(after);
-  delete prior.responseRefs;
+  const shared = '#/components/responses/IamStatus403';
+  delete prior.responseRefs[shared];
   prior.http.responses[403] = { description: 'Refused' };
   expect(compareDocs([prior], [after], 'beta').blocked).toBe(false);
   source.components.responses.IamStatus403.content['application/json'].schema.properties.status.const = 401;
   expect(compareDocs([after], [pick()], 'beta').blocked).toBe(true);
   const unresolved = structuredClone(after);
-  delete unresolved.responseRefs;
+  delete unresolved.responseRefs[shared];
   expect(compareDocs([prior], [unresolved], 'beta').blocked).toBe(true);
 });
 
