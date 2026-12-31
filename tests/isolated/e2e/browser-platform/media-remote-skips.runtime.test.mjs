@@ -26,7 +26,7 @@ function headset() {
       ids: () => [ID], frame: (id) => (id === ID ? frame() : null), startStatus: () => null,
       join: (send) => { state.tell = send; return () => { state.tell = null; }; },
       nextChange: (ms) => new Promise((done) => { setTimeout(done, ms); }),
-      answer: (method, path) => (path.includes('started-by') ? new Promise((done) => {
+      answer: (method, path) => (path.includes('played-earlier') ? Promise.resolve({ status: 200, json: { items: [{ ...track(0), startedAt: new Date(Date.now() - 60_000).toISOString() }] } }) : path.includes('started-by') ? new Promise((done) => {
         setTimeout(() => done({ status: 200, json: { deviceId: `fleet:${ID}`, startedBy: { kind: 'device', name: 'Hall button' }, at: new Date().toISOString() } }), 150);
       }) : null),
     },
@@ -85,11 +85,15 @@ for (const width of [390, 1000, 1440]) {
     await expect(page.getByTestId('peek-item-title')).toHaveText('Song 1', { timeout: 20_000 });
     speaker.say({ link: { code: 'absent', detail: 'reconnecting — 1 try failed, next in 5 s' } });
     await expect(page.getByTestId('peek-status')).toHaveText('Not connected');
-    await expect(page.getByTestId('peek-away')).toContainText('The music goes on by itself.');
+    await expect(page.getByTestId('peek-away')).toContainText('Its music then plays by itself.');
+    await expect(page.getByText('Nothing is lined up here')).toHaveCount(0);
+    await expect(page.getByTestId('peek-add-to-queue')).toBeVisible();
+    await expect(page.getByTestId('peek-last-on')).toContainText('Song 1');
     await page.waitForTimeout(500);
     await page.screenshot({ path: info.outputPath('away.png') });
     const boxes = await page.evaluate(() => ['.np-art--remote', '.np-titles'].map((at) => document.querySelector(at)?.getBoundingClientRect().toJSON()).filter(Boolean));
-    if (boxes.length === 2) expect(boxes[0].right <= boxes[1].left + 1 || boxes[0].bottom <= boxes[1].top + 1).toBe(true);
+    expect(boxes).toHaveLength(2); // the song it was on keeps its picture
+    expect(boxes[0].right <= boxes[1].left + 1 || boxes[0].bottom <= boxes[1].top + 1).toBe(true);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     speaker.say({ link: null });
     await expect(page.getByTestId('peek-item-title')).toHaveText('Song 1');

@@ -4,7 +4,7 @@
  * The household play ledger (History, Carry on, started-by) is fed by play/log
  * heartbeats, which only a Player sends. The hub is headless, so plays on the
  * speakers were never recorded. It does publish lane status on
- * `playback-hub:status` every ~3 s; this turns those lanes into the same
+ * `playback-hub:status` at each change and every ~3 s; this turns those lanes into the same
  * PlayLedgerRecorder calls a screen's play/log makes.
  *
  * Composition, like plexHubSessions: `playback-hub` must not know the ledger

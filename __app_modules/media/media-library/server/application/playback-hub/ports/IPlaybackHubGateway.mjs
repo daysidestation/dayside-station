@@ -49,8 +49,8 @@
  *   without it is polled.
  *
  * features: string[]
- *   What the hub last said it supports (`shuffle`, `start`, `repeat`,
- *   `prewarm`, `skip_reasons`, `fast_play`). Empty until seen; the base class always answers empty.
+ *   What the hub last said it supports (HUB_FEATURES in the
+ *   hub's web.py). Empty until seen; the base class always answers empty.
  */
 
 /**

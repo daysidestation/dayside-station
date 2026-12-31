@@ -95,9 +95,22 @@ it('does nothing for a speaker with nothing playing, and cancels repeat on a fai
   const missing = dial({ volume: null });
   await expect(missing.send('up')).resolves.toBe(true); // nothing plays, so nothing to turn
   expect(missing.gateway.playback).not.toHaveBeenCalled();
+  const dark = dial({ getStatus: async () => { throw new Error('hub unreachable'); } });
+  await expect(dark.send('up')).rejects.toThrow('hub unreachable');
   const failed = dial({ playback: async () => ({ ok: false, reason: 'not_playing' }) });
   await expect(failed.send('up')).rejects.toThrow('not_playing');
   await failed.controller.stop();
+});
+
+it('does not go on turning while held when nothing plays', async () => {
+  vi.useFakeTimers();
+  try {
+    const { send, gateway } = dial({ volume: null });
+    await send('up');
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(gateway.getStatus).toHaveBeenCalledTimes(1);
+    expect(vi.getTimerCount()).toBe(0);
+  } finally { vi.useRealTimers(); }
 });
 
 it('drops stale volume after a hub stall and never restarts the released dial', async () => {

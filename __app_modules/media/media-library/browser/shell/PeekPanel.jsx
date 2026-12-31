@@ -271,7 +271,8 @@ function DevicePage({ deviceId }) {
   }, [noteStop]);
 
   const name = deviceName(device, deviceId);
-  const away = shownItem ? null : speakerAway(snap, name);
+  // Of a hub that cannot be heard nothing is known, so nothing is promised.
+  const away = shownItem || !availability.available ? null : speakerAway(snap, name);
   const knownName = device ? name : null;
   useEffect(() => { nameEntry?.(knownName); }, [nameEntry, knownName]);
   // Nothing on: the hero says what this screen last played.

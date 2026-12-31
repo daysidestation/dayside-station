@@ -54,7 +54,7 @@ describe('HubStatusBroadcaster read ordering', () => {
     let at = 0;
     const gateway = { getStatus: vi.fn(() => new Promise((resolve) => answers.push(resolve))) };
     const broadcaster = new HubStatusBroadcaster({
-      gateway, eventPublisher: { publish: vi.fn() }, sleepFn: () => new Promise(() => {}), logger, clock: { now: () => (at += 40) },
+      gateway, eventPublisher: { publish: vi.fn() }, sleepFn: () => new Promise(() => {}), logger, clock: { now: () => at },
     });
     const under = broadcaster.refreshNow();
     const told = [broadcaster.hubChanged(), broadcaster.hubChanged()];
@@ -63,8 +63,9 @@ describe('HubStatusBroadcaster read ordering', () => {
     await under;
     await vi.waitFor(() => expect(gateway.getStatus).toHaveBeenCalledTimes(2));
     answers.shift()([]);
+    at = 700;
     await Promise.all(told);
     expect(gateway.getStatus).toHaveBeenCalledTimes(2);
-    expect(logger.info).toHaveBeenCalledWith('playback-hub.change_shown', { ms: expect.any(Number) });
+    expect(logger.info).toHaveBeenLastCalledWith('playback-hub.change_shown', { ms: 700 });
   });
 });

@@ -4,10 +4,12 @@
  * Started at container boot. Polls IPlaybackHubGateway.getStatus() every
  * `intervalMs` (default 3000 — matches the design's 3s tick); publishes the
  * snapshot to the event bus under topic `playback-hub:status` with type
- * `playback-hub.status.snapshot`.
+ * `playback-hub.status.snapshot`. Between ticks refreshNow (a remote's press)
+ * and hubChanged (the hub said a player changed) read and publish at once.
  *
  * Loop semantics (per design):
- *   - SERIAL — never two concurrent gateway calls (no overlap).
+ *   - SERIAL — the loop never overlaps itself. A read between ticks may overlap
+ *     it; the older answer of two is dropped.
  *   - SUBTRACT elapsed from interval (so 3s tick stays a 3s cadence even
  *     when fetches take 200ms).
  *   - On gateway failure: increment `consecutiveFailures`, emit one actionable

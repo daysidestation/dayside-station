@@ -109,12 +109,12 @@ export function speakerLinkStep(snapshot) {
 
 /**
  * What to say of a speaker that is off or out of range, and what happens next. Null for one that is connected.
- * The hub's detail begins with "reconnecting" only while it means to play there again.
+ * The hub's detail begins with "reconnecting" only while it means to play there: the song it was on, or what is planned.
  * @returns {{ status: string, help: string|null }|null}
  */
 export function speakerAway(snapshot, name) {
   const link = snapshot?.link;
   if (link?.code !== 'absent') return null;
   const goesOn = /^reconnecting/.test(link.detail ?? '');
-  return { status: 'Not connected', help: goesOn ? `Turn ${name} on, or bring it closer. The music goes on by itself.` : null };
+  return { status: 'Not connected', help: goesOn ? `Turn ${name} on, or bring it closer. Its music then plays by itself.` : null };
 }

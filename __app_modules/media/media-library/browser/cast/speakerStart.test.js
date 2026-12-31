@@ -122,9 +122,9 @@ describe('speakerLinkStep: what the hub says it is doing while a speaker connect
 
 describe('speakerAway', () => {
   const link = (code, detail = '') => ({ state: 'idle', link: { code, detail } });
-  it('says a headset is not connected, and that it goes on by itself only while the hub is trying', () => {
+  it('says a headset is not connected, and that its music plays by itself only while the hub is trying', () => {
     expect(speakerAway(link('absent', 'reconnecting — 2 tries failed, next in 8 s'), 'Red Headset'))
-      .toEqual({ status: 'Not connected', help: 'Turn Red Headset on, or bring it closer. The music goes on by itself.' });
+      .toEqual({ status: 'Not connected', help: 'Turn Red Headset on, or bring it closer. Its music then plays by itself.' });
     expect(speakerAway(link('absent'), 'Red Headset')).toEqual({ status: 'Not connected', help: null });
   });
   it('has nothing to say of one that is connected, or gives no reason', () => {

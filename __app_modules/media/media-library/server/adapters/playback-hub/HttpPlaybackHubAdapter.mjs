@@ -30,7 +30,7 @@
  *     timeout → throw HUB_TIMEOUT; no connection → throw HUB_NETWORK_ERROR
  *
  *   GET /api/features
- *     200 → {features: ["shuffle","start","skip_reasons","fast_play"]}
+ *     200 → {features: ["shuffle","start","events",...]} (HUB_FEATURES in web.py)
  *     404 on a hub that predates it → no features.
  *
  *   GET /api/events

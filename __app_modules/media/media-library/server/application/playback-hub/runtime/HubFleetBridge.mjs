@@ -2,7 +2,7 @@
  * HubFleetBridge - projects playback-hub lane status into Fleet device-state.
  *
  * Long-running service (sibling of HubStatusBroadcaster). Subscribes to the
- * `playback-hub:status` snapshots the broadcaster publishes every ~3s and,
+ * `playback-hub:status` snapshots the broadcaster publishes at each change and every ~3s and,
  * for each Bluetooth speaker lane, broadcasts a Fleet-compatible
  * SessionSnapshot on `device-state:<deviceId>` so the /media app's Fleet
  * ("Devices") view shows the speakers with live now-playing state.

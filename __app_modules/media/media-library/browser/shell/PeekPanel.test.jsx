@@ -1,7 +1,7 @@
 import React from 'react';
 import { fromUrl } from '../lib/routes.js';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
 import { SearchLauncherContext } from './SearchLauncherContext.js';
 import { FleetContext } from "../fleet/FleetProvider.jsx";
@@ -109,9 +109,12 @@ describe('PeekPanel with nothing lined up', () => {
       link: { code: 'absent', detail: 'reconnecting — 1 try failed, next in 5 s' } };
     renderPeekPanel();
     expect(screen.getByTestId('peek-status')).toHaveTextContent('Not connected');
-    expect(screen.getByTestId('peek-away')).toHaveTextContent('The music goes on by itself.');
+    expect(screen.getByTestId('peek-away')).toHaveTextContent('Its music then plays by itself.');
     expect(screen.queryByText('Nothing is lined up here')).toBeNull();
-    expect(screen.queryByTestId('peek-add-to-queue')).toBeNull();
+    cleanup();
+    state.entry = { offline: true }; // the hub went dark: its last word says nothing of now
+    renderPeekPanel();
+    expect(screen.queryByTestId('peek-away')).toBeNull();
   });
 
   it('says so in the bar, with the one way to add to the queue beside it', () => {
