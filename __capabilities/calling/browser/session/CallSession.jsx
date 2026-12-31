@@ -1,0 +1,58 @@
+import { createContext, useCallback, useContext, useMemo } from 'react';
+import { useCaller } from '../useCaller.js';
+import { useCallEntry, useOpenPageEntry } from './useCallEntry.js';
+import { useDirectMedia } from './useDirectMedia.js';
+import { useCallMessages } from './useCallMessages.js';
+import { SpeechSource } from './useSpeaking.js';
+
+const Call = createContext(null);
+const Stage = createContext(null);
+const Report = createContext(null);
+
+export function useCall() { return useContext(Call); }
+export function useCallStage() { return useContext(Stage); }
+export function useCallReport() { return useContext(Report); }
+
+function SessionContexts({ call, children }) {
+  const { session, end, pcRef } = call;
+  const { stage, change, report, sendReport, setLevel } = useCallMessages({ session, end });
+  const activity = useMemo(() => ({ stage, change }), [stage, change]);
+  const status = useMemo(() => ({ report, sendReport, setLevel }), [report, sendReport, setLevel]);
+  return <Call.Provider value={call}>
+    <Stage.Provider value={activity}>
+      <Report.Provider value={status}>
+        <SpeechSource.Provider value={session ? pcRef : null}>{children}</SpeechSource.Provider>
+      </Report.Provider>
+    </Stage.Provider>
+  </Call.Provider>;
+}
+
+function Caller({ children, ...options }) {
+  const caller = useCaller(options);
+  const { finish } = caller;
+  const leave = useCallback((reason = 'left') => finish(reason), [finish]);
+  return <SessionContexts call={{ ...caller, end: 'caller', leave }}>{children}</SessionContexts>;
+}
+
+function Called({ children, channels, onMessage, ...options }) {
+  const { onEnd, bindHangUp, ...entry } = useCallEntry(options);
+  const media = useDirectMedia({
+    end: 'called', session: entry.session, channels, onMessage, onEnd,
+    ...(!entry.answered && { audio: null, video: null }),
+  });
+  bindHangUp(media.hangUp);
+  return <SessionContexts call={{ ...entry, ...media, end: 'called', callId: entry.session?.callId ?? null }}>
+    {children}
+  </SessionContexts>;
+}
+
+/** One session per call. Callers supply useCaller options, screens supply a deviceId or an already joined lease. */
+export function CallSession({ end = 'called', ...props }) {
+  return end === 'caller' ? <Caller {...props} /> : <Called key={props.lease?.callId ?? props.deviceId} {...props} />;
+}
+
+/** Keep the page mounted across calls. Its owner decides where to draw the ring and the joined session. */
+export function OpenPageCalls({ deviceId, kind, children, renderRing, renderCall }) {
+  const { joined, ring } = useOpenPageEntry({ deviceId, kind });
+  return <>{children}{ring && renderRing?.(ring)}{joined && renderCall(joined)}</>;
+}

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import bus from '../../../../frontend/src/services/WebSocketService.js';
 import { emptyStage, newerStage } from '../../portable/stageLedger.mjs';
 
@@ -73,6 +73,7 @@ export function useCallMessages({ session, end }) {
     return send('report', { ...report, number: reportNumber.current });
   }, [send]);
   const setLevel = useCallback((id, value) => send('level.set', { id, value }), [send]);
-  const stage = state.move ? { ...state.stage, place: state.move.place } : state.stage;
+  const stage = useMemo(() => state.move ? { ...state.stage, place: state.move.place } : state.stage,
+    [state.stage, state.move]);
   return { stage, report: state.report, change, sendReport, setLevel };
 }

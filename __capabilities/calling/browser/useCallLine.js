@@ -115,5 +115,5 @@ export function useCallLine({ role, session: suppliedSession, audio = null, vide
   }, [base.reset, session]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const hangUp = useCallback(reason => send('hangup', { reason }), [send]);
-  return { live, ended, reconnecting: down, remoteStream: session ? peer.remoteStream : null, sendMessage: base.sendData, hangUp };
+  return { pcRef: base.pcRef, live, ended, reconnecting: down, remoteStream: session ? peer.remoteStream : null, sendMessage: base.sendData, hangUp };
 }

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import getLogger from '../../../frontend/src/lib/logging/Logger.js';
-import { useCallLine } from './useCallLine.js';
+import { useDirectMedia } from './session/useDirectMedia.js';
 
 const storedCall = 'calling.caller.callId';
 export function savedCallId() {
@@ -56,7 +56,7 @@ export function useCaller({ place, calls, channels, camera: cameraFirst = false,
     latest.current.onDone(reason);
   }, [logger]);
 
-  const line = useCallLine({ role: 'phone', session, audio: muted ? null : microphone?.getAudioTracks()[0] ?? null,
+  const line = useDirectMedia({ end: 'caller', session, audio: muted ? null : microphone?.getAudioTracks()[0] ?? null,
     video: camera?.getVideoTracks()[0] ?? null, channels, onMessage, onEnd: finish });
   lineRef.current = line;
 
@@ -148,6 +148,5 @@ export function useCaller({ place, calls, channels, camera: cameraFirst = false,
     return () => clearTimeout(timer);
   }, [connectWithinMs, finish, waiting]);
 
-  return { callId: session?.callId ?? null, live: line.live, reconnecting: line.reconnecting, answered, remoteStream: line.remoteStream,
-    sendMessage: line.sendMessage, microphone, muted, setMuted, camera, switchCamera, problem, finish };
+  return { ...line, session, callId: session?.callId ?? null, answered, microphone, muted, setMuted, camera, switchCamera, problem, finish };
 }
