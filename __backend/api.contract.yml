@@ -260,10 +260,10 @@ permissions:
 - {"id": "wikipedia.read", "label": "Read the household's copy of Wikipedia", "serviceId": "wikipedia", "resourceType": "router", "scope": "household", "defaultRoles": ["admin", "owner"], "sensitive": false, "resolver": "registered.dispatch", "effects": ["read"], "callerKinds": ["account", "device"], "surfaces": ["browser", "kiosk", "room"], "proof": ["session", "device"], "authority": null, "relationship": null}
 - {"id": "admin.integrations.connect", "label": "Connect a Withings scale", "serviceId": "integrations", "resourceType": "router", "scope": "household", "defaultRoles": [], "sensitive": true, "resolver": "registered.dispatch", "effects": ["read", "write", "execute"], "callerKinds": ["account"], "surfaces": ["browser"], "proof": ["session"], "authority": "admin", "relationship": null}
 operations:
-- {"surfaceId": "browser-socket", "channel": "ws", "operation": "subscribe instruct.media.v1", "variant": "", "action": "instruct.media.read", "operationId": "socket.subscribe.instruct.media", "access": "protected", "reason": "Only private signaling for a bound lesson endpoint. Check both identities and scopes on every delivery.", "registeredDispatch": {"owner": "instruct", "kind": "data", "socketPolicy": "lesson-interest", "projectionId": "instruct.media.signaling"}, "documentation": {"resource": "lessons", "group": "Instruct", "title": "Join a lesson call channel", "summary": "On the instruct.media.v1 channel, the first message joins with a token and overlay flag. Requires the household instruct.media.read grant where access rules apply. The private channel closes with 1008 for an invalid message or lost access and 1011 for a service failure."}, "publication": {"visibility": "withheld", "reason": "Verify the message shapes and refusal cases on a disposable socket before release."}, "stability": "experimental", "sandbox": {"support": "unavailable", "reason": "Needs a live signed-in socket connection."}}
-- {"surfaceId": "browser-socket", "channel": "ws", "operation": "subscribe instruct.participant.v1", "variant": "", "action": "instruct.participant.read", "operationId": "socket.subscribe.instruct.participant", "access": "protected", "reason": "Only released work for the signed participant on this native host. Recheck membership, provider and current grants.", "registeredDispatch": {"owner": "instruct", "kind": "data", "socketPolicy": "lesson-interest", "projectionId": "instruct.participant.assignments"}, "documentation": {"resource": "lessons", "group": "Instruct", "title": "Ask for your lesson assignments", "summary": "On the instruct.participant.v1 channel, send assignments with a host. A screen where nobody signs in also names the learner, once. Requires the household instruct.participant.read grant where access rules apply. The private channel closes with 1008 for an invalid message or lost access and 1011 for a service failure."}, "publication": {"visibility": "withheld", "reason": "Verify the message shapes and refusal cases on a disposable socket before release."}, "stability": "experimental", "sandbox": {"support": "unavailable", "reason": "Needs a live signed-in socket connection."}}
-- {"surfaceId": "browser-socket", "channel": "ws", "operation": "subscribe instruct.activity.v1", "variant": "", "action": "instruct.activity.read", "operationId": "socket.subscribe.instruct.activity", "access": "protected", "reason": "Assigned lesson status only. Recheck scope and conditions on every delivery. Guidance requires separate permission and local approval.", "registeredDispatch": {"owner": "instruct", "kind": "data", "socketPolicy": "lesson-interest", "projectionId": "instruct.activity.status"}, "documentation": {"resource": "lessons", "group": "Instruct", "title": "Watch assigned lesson status", "summary": "On the instruct.activity.v1 channel, send observe with a session ID, or watch. Offered only with scoped sign-in. Requires the household instruct.activity.read grant. The private channel closes with 1008 for an invalid message or lost access and 1011 for a service failure."}, "publication": {"visibility": "withheld", "reason": "Verify the message shapes and refusal cases on a disposable socket before release."}, "stability": "experimental", "sandbox": {"support": "unavailable", "reason": "Needs a live signed-in socket connection."}}
-- {"surfaceId": "browser-socket", "channel": "ws", "operation": "subscribe instruct.v1", "variant": "", "action": "instruct.observe.read", "operationId": "socket.subscribe.instruct", "access": "protected", "reason": "Current household administrator, private endpoint and verified lesson access.", "registeredDispatch": {"owner": "instruct", "kind": "data", "socketPolicy": "lesson-interest", "projectionId": "instruct.live.snapshot"}, "documentation": {"resource":"lessons","group":"Instruct","title":"Follow a live lesson","summary":"On the instruct.v1 channel, send observe with a session ID to start receiving that lesson. Requires the household instruct.observe.read grant. It is held by administrators. The private channel closes with 1008 for an invalid message or lost access and 1011 for a service failure."}, "publication": {"visibility":"withheld","reason":"Verify the message shapes and refusal cases on a disposable socket before release."}, "stability": "experimental", "sandbox": {"support":"unavailable","reason":"Needs a live signed-in socket connection."}}
+- {"surfaceId": "browser-socket", "channel": "ws", "operation": "subscribe instruct.media.v1", "variant": "", "action": "instruct.media.read", "operationId": "socket.subscribe.instruct.media", "access": "protected", "reason": "Only private signaling for a bound lesson endpoint. Check both identities and scopes on every delivery.", "registeredDispatch": {"owner": "instruct", "kind": "data", "socketPolicy": "lesson-interest", "projectionId": "instruct.media.signaling"}, "documentation": {"resource": "lessons", "group": "Instruct", "title": "Join a lesson call channel", "summary": "On the instruct.media.v1 channel, the first message joins with a token and overlay flag. Requires the household instruct.media.read grant where access rules apply. A connection that sends nothing for 45 seconds is dropped. The private channel closes with 1008 for an invalid message or lost access and 1011 for a service failure."}, "publication": {"visibility": "withheld", "reason": "Verify the message shapes and refusal cases on a disposable socket before release."}, "stability": "experimental", "sandbox": {"support": "unavailable", "reason": "Needs a live signed-in socket connection."}}
+- {"surfaceId": "browser-socket", "channel": "ws", "operation": "subscribe instruct.participant.v1", "variant": "", "action": "instruct.participant.read", "operationId": "socket.subscribe.instruct.participant", "access": "protected", "reason": "Only released work for the signed participant on this native host. Recheck membership, provider and current grants.", "registeredDispatch": {"owner": "instruct", "kind": "data", "socketPolicy": "lesson-interest", "projectionId": "instruct.participant.assignments"}, "documentation": {"resource": "lessons", "group": "Instruct", "title": "Ask for your lesson assignments", "summary": "On the instruct.participant.v1 channel, send assignments with a host. A screen where nobody signs in also names the learner in that message, and cannot change learner on the same connection. Requires the household instruct.participant.read grant where access rules apply. A connection that sends nothing for 45 seconds is dropped. The private channel closes with 1008 for an invalid message or lost access and 1011 for a service failure."}, "publication": {"visibility": "withheld", "reason": "Verify the message shapes and refusal cases on a disposable socket before release."}, "stability": "experimental", "sandbox": {"support": "unavailable", "reason": "Needs a live signed-in socket connection."}}
+- {"surfaceId": "browser-socket", "channel": "ws", "operation": "subscribe instruct.activity.v1", "variant": "", "action": "instruct.activity.read", "operationId": "socket.subscribe.instruct.activity", "access": "protected", "reason": "Assigned lesson status only. Recheck scope and conditions on every delivery. Guidance requires separate permission and local approval.", "registeredDispatch": {"owner": "instruct", "kind": "data", "socketPolicy": "lesson-interest", "projectionId": "instruct.activity.status"}, "documentation": {"resource": "lessons", "group": "Instruct", "title": "Watch assigned lesson status", "summary": "On the instruct.activity.v1 channel, send observe with a session ID, or watch. Offered only with scoped sign-in. Requires the household instruct.activity.read grant. A connection that sends nothing for 45 seconds is dropped. The private channel closes with 1008 for an invalid message or lost access and 1011 for a service failure."}, "publication": {"visibility": "withheld", "reason": "Verify the message shapes and refusal cases on a disposable socket before release."}, "stability": "experimental", "sandbox": {"support": "unavailable", "reason": "Needs a live signed-in socket connection."}}
+- {"surfaceId": "browser-socket", "channel": "ws", "operation": "subscribe instruct.v1", "variant": "", "action": "instruct.observe.read", "operationId": "socket.subscribe.instruct", "access": "protected", "reason": "Current household administrator, private endpoint and verified lesson access.", "registeredDispatch": {"owner": "instruct", "kind": "data", "socketPolicy": "lesson-interest", "projectionId": "instruct.live.snapshot"}, "documentation": {"resource":"lessons","group":"Instruct","title":"Follow a live lesson","summary":"On the instruct.v1 channel, send observe with a session ID to start receiving that lesson. Requires the household instruct.observe.read grant. It is held by administrators. A connection that sends nothing for 45 seconds is dropped. The private channel closes with 1008 for an invalid message or lost access and 1011 for a service failure."}, "publication": {"visibility":"withheld","reason":"Verify the message shapes and refusal cases on a disposable socket before release."}, "stability": "experimental", "sandbox": {"support":"unavailable","reason":"Needs a live signed-in socket connection."}}
 - {"surfaceId": "browser-socket", "channel": "ws", "operation": "deliver instruct.media.v1", "variant": "", "action": "instruct.media.read", "operationId": "socket.deliver.instruct.media", "access": "protected", "reason": "Only private signaling for a bound lesson endpoint. Check both identities and scopes on every delivery.", "registeredDispatch": {"owner": "instruct", "kind": "data", "socketPolicy": "lesson-delivery", "projectionId": "instruct.media.signaling"}, "documentation": {"resource": "lessons", "group": "Instruct", "title": "Receive lesson call signals", "summary": "The server sends invitations and call signals only to the bound endpoint. Requires the household instruct.media.read grant where access rules apply. The private channel closes with 1008 for an invalid message or lost access and 1011 for a service failure."}, "publication": {"visibility": "withheld", "reason": "Verify the message shapes and refusal cases on a disposable socket before release."}, "stability": "experimental", "sandbox": {"support": "unavailable", "reason": "Needs a live signed-in socket connection."}}
 - {"surfaceId": "browser-socket", "channel": "ws", "operation": "deliver instruct.participant.v1", "variant": "", "action": "instruct.participant.read", "operationId": "socket.deliver.instruct.participant", "access": "protected", "reason": "Only released work for the signed participant on this native host. Recheck membership, provider and current grants.", "registeredDispatch": {"owner": "instruct", "kind": "data", "socketPolicy": "lesson-delivery", "projectionId": "instruct.participant.assignments"}, "documentation": {"resource": "lessons", "group": "Instruct", "title": "Receive lesson assignments", "summary": "The server sends the current assignments, and confirms a stop with a withdrawal message. Requires the household instruct.participant.read grant where access rules apply. The private channel closes with 1008 for an invalid message or lost access and 1011 for a service failure."}, "publication": {"visibility": "withheld", "reason": "Verify the message shapes and refusal cases on a disposable socket before release."}, "stability": "experimental", "sandbox": {"support": "unavailable", "reason": "Needs a live signed-in socket connection."}}
 - {"surfaceId": "browser-socket", "channel": "ws", "operation": "deliver instruct.activity.v1", "variant": "", "action": "instruct.activity.read", "operationId": "socket.deliver.instruct.activity", "access": "protected", "reason": "Assigned lesson status only. Recheck scope and conditions on every delivery. Guidance requires separate permission and local approval.", "registeredDispatch": {"owner": "instruct", "kind": "data", "socketPolicy": "lesson-delivery", "projectionId": "instruct.activity.status"}, "documentation": {"resource": "lessons", "group": "Instruct", "title": "Receive assigned lesson status", "summary": "The server sends the observer the activity status of the lesson. Offered only with scoped sign-in. Requires the household instruct.activity.read grant. The private channel closes with 1008 for an invalid message or lost access and 1011 for a service failure."}, "publication": {"visibility": "withheld", "reason": "Verify the message shapes and refusal cases on a disposable socket before release."}, "stability": "experimental", "sandbox": {"support": "unavailable", "reason": "Needs a live signed-in socket connection."}}
@@ -3162,7 +3162,7 @@ operations:
   action: "activity.record"
   access: "protected"
   registeredDispatch: {"owner": "household-identity", "kind": "command", "effectTarget": "activity.seat"}
-  documentation: {"resource":"activity-seats","group":"Shared screens","title":"Take a seat for a school activity","summary":"A paired screen gets a seat ID: send an empty body for a guest seat of one minute, or a reader-signed claim naming a person. Needs an HTTPS station cookie, matching Origin, no personal sign-in, and the screen’s activity.record and room.view grants for School. Refused claims get 403."}
+  documentation: {"resource":"activity-seats","group":"Shared screens","title":"Take a seat for a school activity","summary":"A paired screen gets a seat ID: send an empty body for a guest seat of one minute, or a reader-signed claim naming a person. Needs an HTTPS station cookie, matching Origin, no personal sign-in, and the screen’s activity.record and room.view grants for School. Refused claims, and a household with no School activity rules, get 403."}
   publication: {"visibility":"withheld","reason":"Verify signed and expired claims with a disposable reader key and paired screen before release."}
   stability: "experimental"
   sandbox: {"support":"example-only","reason":"The examples are synthetic; a real seat needs a paired screen and reader key."}
@@ -13382,7 +13382,7 @@ operationGroups:
         resource: media-proxy
         group: Media proxy
         title: Get media from Plex
-        summary: Read video, audio, artwork or library data at a Plex path; the server adds its Plex credentials. Positive w and h values ask for a resized picture. A released stream session answers 410. A GET can start, stop or change a transcode session. Requires the household media.play grant for the current playback audience. An admitted media station is checked separately.
+        summary: Read video, audio, artwork or library data at a Plex path; the server adds its Plex credentials. Positive w and h values together ask for a resized picture. A released stream session answers 410, and a media file Plex cannot read for now answers 503. A caller with content limits gets 404 for a title they do not allow or a path, other than a transcode session’s own, that names no known item. A GET can start, stop or change a transcode session. Requires the household media.play grant for the current playback audience. An admitted media station is checked separately.
       publication:
         visibility: withheld
         reason: Verify range handling, transcode effects and audience refusal against a disposable Plex server before release.
@@ -13431,7 +13431,7 @@ operationGroups:
         resource: plex-live-art-proxy
         group: Media proxy
         title: Fetch live channel artwork
-        summary: Read a png, jpg, jpeg, webp or svg file under epg/cms from the public Plex artwork host without an account token. A successful reply is marked cacheable for a year. Other paths answer 404, and an upstream failure or missing adapter answers 200 with a 1x1 transparent SVG. Requires the household media.play grant under scoped access, and the playback rules must allow the exact path and query. An admitted media station is checked under its own station grants.
+        summary: Read a png, jpg, jpeg, webp or svg file under epg/cms from the public Plex artwork host without an account token. A successful reply is marked cacheable for a year, except under scoped access, where it stays private. Other paths answer 404, and an upstream failure or missing adapter answers 200 with a 1x1 transparent SVG. Requires the household media.play grant under scoped access, and the playback rules must allow the exact path and query. An admitted media station is checked under its own station grants.
       publication: &ref_46
         visibility: withheld
         reason: Review the cache headers before release.
@@ -13500,7 +13500,7 @@ operationGroups:
         resource: immich-proxy
         group: Media proxy
         title: Check an Immich API resource
-        summary: Ask Immich for the headers of an API path without a body. An upstream error can still report 200 with transparent-image headers and X-Proxy-Fallback, so the status alone does not show that the resource exists. Requires the household media.play grant under scoped access, and the playback rules must allow the exact path and query. An admitted media station is checked under its own station grants.
+        summary: Ask Immich for the headers of an API path without a body. An upstream error can still report 200 with transparent-image headers and X-Proxy-Fallback, so the status alone does not show that the resource exists. Content limits can answer 404 for a picture. Requires the household media.play grant under scoped access, and the playback rules must allow the exact path and query. An admitted media station is checked under its own station grants.
       publication: *ref_6
       stability: experimental
       sandbox: *ref_15
@@ -13541,7 +13541,7 @@ operationGroups:
         resource: media-proxy
         group: Media proxy
         title: Check a Plex media path
-        summary: Read the status and headers for a Plex path without a body. The request still goes to Plex and can start, stop or change a transcode session. Requires the household media.play grant for the current playback audience. An admitted media station is checked separately.
+        summary: Read the status and headers for a Plex path without a body. The request still goes to Plex and can start, stop or change a transcode session. A caller with content limits gets 404 for a title they do not allow or a path, other than a transcode session’s own, that names no known item. Requires the household media.play grant for the current playback audience. An admitted media station is checked separately.
       publication:
         visibility: withheld
         reason: Verify headers, range handling and audience refusal against a disposable Plex server before release.
@@ -13656,7 +13656,7 @@ operationGroups:
         resource: immich-proxy
         group: Media proxy
         title: Refuse ACL on a path under the Immich proxy
-        summary: Under scoped playback access, ACL on a path under the Immich proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Immich mount, which uses the household credential when configured.
+        summary: Under scoped playback access, ACL on a path under the Immich proxy answers 403 and nothing is sent to the provider. A caller whose content limits hide a picture gets 404 for that picture instead. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Immich mount, which uses the household credential when configured.
       publication: *ref_22
       stability: experimental
       sandbox: *ref_23
@@ -13697,7 +13697,7 @@ operationGroups:
         resource: media-proxy
         group: Media proxy
         title: Refuse other methods on the Plex proxy paths
-        summary: Only GET and HEAD deliver media here. Where playback access rules apply to the household, this method receives 403 before the provider is contacted, and no grant allows it. Where they do not apply, the mount passes it on to Plex with the server’s credentials.
+        summary: Only GET and HEAD deliver media here. Where playback access rules apply to the household, this method receives 403 before the provider is contacted, and no grant allows it. A caller with content limits gets 404 instead for a title they do not allow or a path, other than a transcode session’s own, that names no known item. Where they do not apply, the mount passes it on to Plex with the server’s credentials.
       publication: *ref_31
       stability: experimental
       sandbox: *ref_32
@@ -13720,7 +13720,7 @@ operationGroups:
         resource: plex-live-proxy
         group: Media proxy
         title: Refuse ACL on a path under the Plex live TV proxy
-        summary: Under scoped playback access, ACL on a path under the Plex live TV proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for paths under library/parts only.
+        summary: Under scoped playback access, ACL on a path under the Plex live TV proxy answers 403 and nothing is sent to the provider. A caller whose content limits refuse unrated material gets 404 instead. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for paths under library/parts only.
       publication: *ref_22
       stability: experimental
       sandbox: *ref_23
@@ -13789,7 +13789,7 @@ operationGroups:
         resource: immich-proxy
         group: Media proxy
         title: Refuse BIND on a path under the Immich proxy
-        summary: Under scoped playback access, BIND on a path under the Immich proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Immich mount, which uses the household credential when configured.
+        summary: Under scoped playback access, BIND on a path under the Immich proxy answers 403 and nothing is sent to the provider. A caller whose content limits hide a picture gets 404 for that picture instead. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Immich mount, which uses the household credential when configured.
       publication: *ref_22
       stability: experimental
       sandbox: *ref_23
@@ -13836,7 +13836,7 @@ operationGroups:
         resource: plex-live-proxy
         group: Media proxy
         title: Refuse BIND on a path under the Plex live TV proxy
-        summary: Under scoped playback access, BIND on a path under the Plex live TV proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for paths under library/parts only.
+        summary: Under scoped playback access, BIND on a path under the Plex live TV proxy answers 403 and nothing is sent to the provider. A caller whose content limits refuse unrated material gets 404 instead. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for paths under library/parts only.
       publication: *ref_22
       stability: experimental
       sandbox: *ref_23
@@ -13888,7 +13888,7 @@ operationGroups:
         resource: immich-proxy
         group: Media proxy
         title: Refuse CHECKOUT on a path under the Immich proxy
-        summary: Under scoped playback access, CHECKOUT on a path under the Immich proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Immich mount, which uses the household credential when configured.
+        summary: Under scoped playback access, CHECKOUT on a path under the Immich proxy answers 403 and nothing is sent to the provider. A caller whose content limits hide a picture gets 404 for that picture instead. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Immich mount, which uses the household credential when configured.
       publication: *ref_22
       stability: experimental
       sandbox: *ref_23
@@ -13935,7 +13935,7 @@ operationGroups:
         resource: plex-live-proxy
         group: Media proxy
         title: Refuse CHECKOUT on a path under the Plex live TV proxy
-        summary: Under scoped playback access, CHECKOUT on a path under the Plex live TV proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for paths under library/parts only.
+        summary: Under scoped playback access, CHECKOUT on a path under the Plex live TV proxy answers 403 and nothing is sent to the provider. A caller whose content limits refuse unrated material gets 404 instead. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for paths under library/parts only.
       publication: *ref_22
       stability: experimental
       sandbox: *ref_23
@@ -13987,7 +13987,7 @@ operationGroups:
         resource: immich-proxy
         group: Media proxy
         title: Refuse COPY on a path under the Immich proxy
-        summary: Under scoped playback access, COPY on a path under the Immich proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Immich mount, which uses the household credential when configured.
+        summary: Under scoped playback access, COPY on a path under the Immich proxy answers 403 and nothing is sent to the provider. A caller whose content limits hide a picture gets 404 for that picture instead. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Immich mount, which uses the household credential when configured.
       publication: *ref_22
       stability: experimental
       sandbox: *ref_23
@@ -14034,7 +14034,7 @@ operationGroups:
         resource: plex-live-proxy
         group: Media proxy
         title: Refuse COPY on a path under the Plex live TV proxy
-        summary: Under scoped playback access, COPY on a path under the Plex live TV proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for paths under library/parts only.
+        summary: Under scoped playback access, COPY on a path under the Plex live TV proxy answers 403 and nothing is sent to the provider. A caller whose content limits refuse unrated material gets 404 instead. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for paths under library/parts only.
       publication: *ref_22
       stability: experimental
       sandbox: *ref_23
@@ -14086,7 +14086,7 @@ operationGroups:
         resource: immich-proxy
         group: Media proxy
         title: Refuse DELETE on a path under the Immich proxy
-        summary: Under scoped playback access, DELETE on a path under the Immich proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Immich mount, which uses the household credential when configured.
+        summary: Under scoped playback access, DELETE on a path under the Immich proxy answers 403 and nothing is sent to the provider. A caller whose content limits hide a picture gets 404 for that picture instead. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Immich mount, which uses the household credential when configured.
       publication: *ref_22
       stability: experimental
       sandbox: *ref_23
@@ -14133,7 +14133,7 @@ operationGroups:
         resource: plex-live-proxy
         group: Media proxy
         title: Refuse DELETE on a path under the Plex live TV proxy
-        summary: Under scoped playback access, DELETE on a path under the Plex live TV proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for paths under library/parts only.
+        summary: Under scoped playback access, DELETE on a path under the Plex live TV proxy answers 403 and nothing is sent to the provider. A caller whose content limits refuse unrated material gets 404 instead. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for paths under library/parts only.
       publication: *ref_22
       stability: experimental
       sandbox: *ref_23
@@ -14185,7 +14185,7 @@ operationGroups:
         resource: immich-proxy
         group: Media proxy
         title: Refuse LINK on a path under the Immich proxy
-        summary: Under scoped playback access, LINK on a path under the Immich proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Immich mount, which uses the household credential when configured.
+        summary: Under scoped playback access, LINK on a path under the Immich proxy answers 403 and nothing is sent to the provider. A caller whose content limits hide a picture gets 404 for that picture instead. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Immich mount, which uses the household credential when configured.
       publication: *ref_22
       stability: experimental
       sandbox: *ref_23
@@ -14232,7 +14232,7 @@ operationGroups:
         resource: plex-live-proxy
         group: Media proxy
         title: Refuse LINK on a path under the Plex live TV proxy
-        summary: Under scoped playback access, LINK on a path under the Plex live TV proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for paths under library/parts only.
+        summary: Under scoped playback access, LINK on a path under the Plex live TV proxy answers 403 and nothing is sent to the provider. A caller whose content limits refuse unrated material gets 404 instead. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for paths under library/parts only.
       publication: *ref_22
       stability: experimental
       sandbox: *ref_23
@@ -14284,7 +14284,7 @@ operationGroups:
         resource: immich-proxy
         group: Media proxy
         title: Refuse LOCK on a path under the Immich proxy
-        summary: Under scoped playback access, LOCK on a path under the Immich proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Immich mount, which uses the household credential when configured.
+        summary: Under scoped playback access, LOCK on a path under the Immich proxy answers 403 and nothing is sent to the provider. A caller whose content limits hide a picture gets 404 for that picture instead. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Immich mount, which uses the household credential when configured.
       publication: *ref_22
       stability: experimental
       sandbox: *ref_23
@@ -14331,7 +14331,7 @@ operationGroups:
         resource: plex-live-proxy
         group: Media proxy
         title: Refuse LOCK on a path under the Plex live TV proxy
-        summary: Under scoped playback access, LOCK on a path under the Plex live TV proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for paths under library/parts only.
+        summary: Under scoped playback access, LOCK on a path under the Plex live TV proxy answers 403 and nothing is sent to the provider. A caller whose content limits refuse unrated material gets 404 instead. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for paths under library/parts only.
       publication: *ref_22
       stability: experimental
       sandbox: *ref_23
@@ -14383,7 +14383,7 @@ operationGroups:
         resource: immich-proxy
         group: Media proxy
         title: Refuse M-SEARCH on a path under the Immich proxy
-        summary: Under scoped playback access, M-SEARCH on a path under the Immich proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Immich mount, which uses the household credential when configured.
+        summary: Under scoped playback access, M-SEARCH on a path under the Immich proxy answers 403 and nothing is sent to the provider. A caller whose content limits hide a picture gets 404 for that picture instead. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Immich mount, which uses the household credential when configured.
       publication: *ref_22
       stability: experimental
       sandbox: *ref_23
@@ -14430,7 +14430,7 @@ operationGroups:
         resource: plex-live-proxy
         group: Media proxy
         title: Refuse M-SEARCH on a path under the Plex live TV proxy
-        summary: Under scoped playback access, M-SEARCH on a path under the Plex live TV proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for paths under library/parts only.
+        summary: Under scoped playback access, M-SEARCH on a path under the Plex live TV proxy answers 403 and nothing is sent to the provider. A caller whose content limits refuse unrated material gets 404 instead. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for paths under library/parts only.
       publication: *ref_22
       stability: experimental
       sandbox: *ref_23
@@ -14482,7 +14482,7 @@ operationGroups:
         resource: immich-proxy
         group: Media proxy
         title: Refuse MERGE on a path under the Immich proxy
-        summary: Under scoped playback access, MERGE on a path under the Immich proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Immich mount, which uses the household credential when configured.
+        summary: Under scoped playback access, MERGE on a path under the Immich proxy answers 403 and nothing is sent to the provider. A caller whose content limits hide a picture gets 404 for that picture instead. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Immich mount, which uses the household credential when configured.
       publication: *ref_22
       stability: experimental
       sandbox: *ref_23
@@ -14529,7 +14529,7 @@ operationGroups:
         resource: plex-live-proxy
         group: Media proxy
         title: Refuse MERGE on a path under the Plex live TV proxy
-        summary: Under scoped playback access, MERGE on a path under the Plex live TV proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for paths under library/parts only.
+        summary: Under scoped playback access, MERGE on a path under the Plex live TV proxy answers 403 and nothing is sent to the provider. A caller whose content limits refuse unrated material gets 404 instead. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for paths under library/parts only.
       publication: *ref_22
       stability: experimental
       sandbox: *ref_23
@@ -14581,7 +14581,7 @@ operationGroups:
         resource: immich-proxy
         group: Media proxy
         title: Refuse MKACTIVITY on a path under the Immich proxy
-        summary: Under scoped playback access, MKACTIVITY on a path under the Immich proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Immich mount, which uses the household credential when configured.
+        summary: Under scoped playback access, MKACTIVITY on a path under the Immich proxy answers 403 and nothing is sent to the provider. A caller whose content limits hide a picture gets 404 for that picture instead. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Immich mount, which uses the household credential when configured.
       publication: *ref_22
       stability: experimental
       sandbox: *ref_23
@@ -14628,7 +14628,7 @@ operationGroups:
         resource: plex-live-proxy
         group: Media proxy
         title: Refuse MKACTIVITY on a path under the Plex live TV proxy
-        summary: Under scoped playback access, MKACTIVITY on a path under the Plex live TV proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for paths under library/parts only.
+        summary: Under scoped playback access, MKACTIVITY on a path under the Plex live TV proxy answers 403 and nothing is sent to the provider. A caller whose content limits refuse unrated material gets 404 instead. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for paths under library/parts only.
       publication: *ref_22
       stability: experimental
       sandbox: *ref_23
@@ -14682,7 +14682,7 @@ operationGroups:
         resource: immich-proxy
         group: Media proxy
         title: Refuse MKCALENDAR on a path under the Immich proxy
-        summary: Under scoped playback access, MKCALENDAR on a path under the Immich proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Immich mount, which uses the household credential when configured.
+        summary: Under scoped playback access, MKCALENDAR on a path under the Immich proxy answers 403 and nothing is sent to the provider. A caller whose content limits hide a picture gets 404 for that picture instead. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Immich mount, which uses the household credential when configured.
       publication: *ref_22
       stability: experimental
       sandbox: *ref_23
@@ -14729,7 +14729,7 @@ operationGroups:
         resource: plex-live-proxy
         group: Media proxy
         title: Refuse MKCALENDAR on a path under the Plex live TV proxy
-        summary: Under scoped playback access, MKCALENDAR on a path under the Plex live TV proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for paths under library/parts only.
+        summary: Under scoped playback access, MKCALENDAR on a path under the Plex live TV proxy answers 403 and nothing is sent to the provider. A caller whose content limits refuse unrated material gets 404 instead. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for paths under library/parts only.
       publication: *ref_22
       stability: experimental
       sandbox: *ref_23
@@ -14781,7 +14781,7 @@ operationGroups:
         resource: immich-proxy
         group: Media proxy
         title: Refuse MKCOL on a path under the Immich proxy
-        summary: Under scoped playback access, MKCOL on a path under the Immich proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Immich mount, which uses the household credential when configured.
+        summary: Under scoped playback access, MKCOL on a path under the Immich proxy answers 403 and nothing is sent to the provider. A caller whose content limits hide a picture gets 404 for that picture instead. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Immich mount, which uses the household credential when configured.
       publication: *ref_22
       stability: experimental
       sandbox: *ref_23
@@ -14828,7 +14828,7 @@ operationGroups:
         resource: plex-live-proxy
         group: Media proxy
         title: Refuse MKCOL on a path under the Plex live TV proxy
-        summary: Under scoped playback access, MKCOL on a path under the Plex live TV proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for paths under library/parts only.
+        summary: Under scoped playback access, MKCOL on a path under the Plex live TV proxy answers 403 and nothing is sent to the provider. A caller whose content limits refuse unrated material gets 404 instead. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for paths under library/parts only.
       publication: *ref_22
       stability: experimental
       sandbox: *ref_23
@@ -14880,7 +14880,7 @@ operationGroups:
         resource: immich-proxy
         group: Media proxy
         title: Refuse MOVE on a path under the Immich proxy
-        summary: Under scoped playback access, MOVE on a path under the Immich proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Immich mount, which uses the household credential when configured.
+        summary: Under scoped playback access, MOVE on a path under the Immich proxy answers 403 and nothing is sent to the provider. A caller whose content limits hide a picture gets 404 for that picture instead. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Immich mount, which uses the household credential when configured.
       publication: *ref_22
       stability: experimental
       sandbox: *ref_23
@@ -14927,7 +14927,7 @@ operationGroups:
         resource: plex-live-proxy
         group: Media proxy
         title: Refuse MOVE on a path under the Plex live TV proxy
-        summary: Under scoped playback access, MOVE on a path under the Plex live TV proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for paths under library/parts only.
+        summary: Under scoped playback access, MOVE on a path under the Plex live TV proxy answers 403 and nothing is sent to the provider. A caller whose content limits refuse unrated material gets 404 instead. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for paths under library/parts only.
       publication: *ref_22
       stability: experimental
       sandbox: *ref_23
@@ -14979,7 +14979,7 @@ operationGroups:
         resource: immich-proxy
         group: Media proxy
         title: Refuse NOTIFY on a path under the Immich proxy
-        summary: Under scoped playback access, NOTIFY on a path under the Immich proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Immich mount, which uses the household credential when configured.
+        summary: Under scoped playback access, NOTIFY on a path under the Immich proxy answers 403 and nothing is sent to the provider. A caller whose content limits hide a picture gets 404 for that picture instead. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Immich mount, which uses the household credential when configured.
       publication: *ref_22
       stability: experimental
       sandbox: *ref_23
@@ -15026,7 +15026,7 @@ operationGroups:
         resource: plex-live-proxy
         group: Media proxy
         title: Refuse NOTIFY on a path under the Plex live TV proxy
-        summary: Under scoped playback access, NOTIFY on a path under the Plex live TV proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for paths under library/parts only.
+        summary: Under scoped playback access, NOTIFY on a path under the Plex live TV proxy answers 403 and nothing is sent to the provider. A caller whose content limits refuse unrated material gets 404 instead. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for paths under library/parts only.
       publication: *ref_22
       stability: experimental
       sandbox: *ref_23
@@ -15078,7 +15078,7 @@ operationGroups:
         resource: immich-proxy
         group: Media proxy
         title: Refuse OPTIONS on a path under the Immich proxy
-        summary: Under scoped playback access, OPTIONS on a path under the Immich proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Immich mount, which uses the household credential when configured. A cross-origin preflight from a configured extra origin is answered 204 by the CORS layer before it reaches this route.
+        summary: Under scoped playback access, OPTIONS on a path under the Immich proxy answers 403 and nothing is sent to the provider. A caller whose content limits hide a picture gets 404 for that picture instead. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Immich mount, which uses the household credential when configured. A cross-origin preflight from a configured extra origin is answered 204 by the CORS layer before it reaches this route.
       publication: *ref_22
       stability: experimental
       sandbox: *ref_23
@@ -15119,7 +15119,7 @@ operationGroups:
         resource: media-proxy
         group: Media proxy
         title: Send OPTIONS to the Plex proxy paths
-        summary: Only GET and HEAD deliver media here. Where playback access rules apply to the household, this method receives 403 before the provider is contacted, and no grant allows it. Where they do not apply, the mount passes it on to Plex with the server’s credentials. A cross-origin preflight from an allowed origin is answered before it reaches the proxy.
+        summary: Only GET and HEAD deliver media here. Where playback access rules apply to the household, this method receives 403 before the provider is contacted, and no grant allows it. A caller with content limits gets 404 instead for a title they do not allow or a path, other than a transcode session’s own, that names no known item. Where they do not apply, the mount passes it on to Plex with the server’s credentials. A cross-origin preflight from an allowed origin is answered before it reaches the proxy.
       publication: *ref_31
       stability: experimental
       sandbox: *ref_32
@@ -15141,7 +15141,7 @@ operationGroups:
         resource: plex-live-proxy
         group: Media proxy
         title: Refuse OPTIONS on a path under the Plex live TV proxy
-        summary: Under scoped playback access, OPTIONS on a path under the Plex live TV proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for paths under library/parts only. A cross-origin preflight from a configured extra origin is answered 204 by the CORS layer before it reaches this route.
+        summary: Under scoped playback access, OPTIONS on a path under the Plex live TV proxy answers 403 and nothing is sent to the provider. A caller whose content limits refuse unrated material gets 404 instead. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for paths under library/parts only. A cross-origin preflight from a configured extra origin is answered 204 by the CORS layer before it reaches this route.
       publication: *ref_22
       stability: experimental
       sandbox: *ref_23
@@ -15209,7 +15209,7 @@ operationGroups:
         resource: immich-proxy
         group: Media proxy
         title: Refuse PATCH on a path under the Immich proxy
-        summary: Under scoped playback access, PATCH on a path under the Immich proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Immich mount, which uses the household credential when configured.
+        summary: Under scoped playback access, PATCH on a path under the Immich proxy answers 403 and nothing is sent to the provider. A caller whose content limits hide a picture gets 404 for that picture instead. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Immich mount, which uses the household credential when configured.
       publication: *ref_22
       stability: experimental
       sandbox: *ref_23
@@ -15256,7 +15256,7 @@ operationGroups:
         resource: plex-live-proxy
         group: Media proxy
         title: Refuse PATCH on a path under the Plex live TV proxy
-        summary: Under scoped playback access, PATCH on a path under the Plex live TV proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for paths under library/parts only.
+        summary: Under scoped playback access, PATCH on a path under the Plex live TV proxy answers 403 and nothing is sent to the provider. A caller whose content limits refuse unrated material gets 404 instead. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for paths under library/parts only.
       publication: *ref_22
       stability: experimental
       sandbox: *ref_23
@@ -15308,7 +15308,7 @@ operationGroups:
         resource: immich-proxy
         group: Media proxy
         title: Refuse POST on a path under the Immich proxy
-        summary: Under scoped playback access, POST on a path under the Immich proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Immich mount, which uses the household credential when configured.
+        summary: Under scoped playback access, POST on a path under the Immich proxy answers 403 and nothing is sent to the provider. A caller whose content limits hide a picture gets 404 for that picture instead. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Immich mount, which uses the household credential when configured.
       publication: *ref_22
       stability: experimental
       sandbox: *ref_23
@@ -15355,7 +15355,7 @@ operationGroups:
         resource: plex-live-proxy
         group: Media proxy
         title: Refuse POST on a path under the Plex live TV proxy
-        summary: Under scoped playback access, POST on a path under the Plex live TV proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for paths under library/parts only.
+        summary: Under scoped playback access, POST on a path under the Plex live TV proxy answers 403 and nothing is sent to the provider. A caller whose content limits refuse unrated material gets 404 instead. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for paths under library/parts only.
       publication: *ref_22
       stability: experimental
       sandbox: *ref_23
@@ -15407,7 +15407,7 @@ operationGroups:
         resource: immich-proxy
         group: Media proxy
         title: Refuse PROPFIND on a path under the Immich proxy
-        summary: Under scoped playback access, PROPFIND on a path under the Immich proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Immich mount, which uses the household credential when configured.
+        summary: Under scoped playback access, PROPFIND on a path under the Immich proxy answers 403 and nothing is sent to the provider. A caller whose content limits hide a picture gets 404 for that picture instead. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Immich mount, which uses the household credential when configured.
       publication: *ref_22
       stability: experimental
       sandbox: *ref_23
@@ -15454,7 +15454,7 @@ operationGroups:
         resource: plex-live-proxy
         group: Media proxy
         title: Refuse PROPFIND on a path under the Plex live TV proxy
-        summary: Under scoped playback access, PROPFIND on a path under the Plex live TV proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for paths under library/parts only.
+        summary: Under scoped playback access, PROPFIND on a path under the Plex live TV proxy answers 403 and nothing is sent to the provider. A caller whose content limits refuse unrated material gets 404 instead. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for paths under library/parts only.
       publication: *ref_22
       stability: experimental
       sandbox: *ref_23
@@ -15506,7 +15506,7 @@ operationGroups:
         resource: immich-proxy
         group: Media proxy
         title: Refuse PROPPATCH on a path under the Immich proxy
-        summary: Under scoped playback access, PROPPATCH on a path under the Immich proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Immich mount, which uses the household credential when configured.
+        summary: Under scoped playback access, PROPPATCH on a path under the Immich proxy answers 403 and nothing is sent to the provider. A caller whose content limits hide a picture gets 404 for that picture instead. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Immich mount, which uses the household credential when configured.
       publication: *ref_22
       stability: experimental
       sandbox: *ref_23
@@ -15555,7 +15555,7 @@ operationGroups:
         resource: plex-live-proxy
         group: Media proxy
         title: Refuse PROPPATCH on a path under the Plex live TV proxy
-        summary: Under scoped playback access, PROPPATCH on a path under the Plex live TV proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for paths under library/parts only.
+        summary: Under scoped playback access, PROPPATCH on a path under the Plex live TV proxy answers 403 and nothing is sent to the provider. A caller whose content limits refuse unrated material gets 404 instead. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for paths under library/parts only.
       publication: *ref_22
       stability: experimental
       sandbox: *ref_23
@@ -15607,7 +15607,7 @@ operationGroups:
         resource: immich-proxy
         group: Media proxy
         title: Refuse PURGE on a path under the Immich proxy
-        summary: Under scoped playback access, PURGE on a path under the Immich proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Immich mount, which uses the household credential when configured.
+        summary: Under scoped playback access, PURGE on a path under the Immich proxy answers 403 and nothing is sent to the provider. A caller whose content limits hide a picture gets 404 for that picture instead. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Immich mount, which uses the household credential when configured.
       publication: *ref_22
       stability: experimental
       sandbox: *ref_23
@@ -15654,7 +15654,7 @@ operationGroups:
         resource: plex-live-proxy
         group: Media proxy
         title: Refuse PURGE on a path under the Plex live TV proxy
-        summary: Under scoped playback access, PURGE on a path under the Plex live TV proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for paths under library/parts only.
+        summary: Under scoped playback access, PURGE on a path under the Plex live TV proxy answers 403 and nothing is sent to the provider. A caller whose content limits refuse unrated material gets 404 instead. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for paths under library/parts only.
       publication: *ref_22
       stability: experimental
       sandbox: *ref_23
@@ -15706,7 +15706,7 @@ operationGroups:
         resource: immich-proxy
         group: Media proxy
         title: Refuse PUT on a path under the Immich proxy
-        summary: Under scoped playback access, PUT on a path under the Immich proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Immich mount, which uses the household credential when configured.
+        summary: Under scoped playback access, PUT on a path under the Immich proxy answers 403 and nothing is sent to the provider. A caller whose content limits hide a picture gets 404 for that picture instead. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Immich mount, which uses the household credential when configured.
       publication: *ref_22
       stability: experimental
       sandbox: *ref_23
@@ -15753,7 +15753,7 @@ operationGroups:
         resource: plex-live-proxy
         group: Media proxy
         title: Refuse PUT on a path under the Plex live TV proxy
-        summary: Under scoped playback access, PUT on a path under the Plex live TV proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for paths under library/parts only.
+        summary: Under scoped playback access, PUT on a path under the Plex live TV proxy answers 403 and nothing is sent to the provider. A caller whose content limits refuse unrated material gets 404 instead. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for paths under library/parts only.
       publication: *ref_22
       stability: experimental
       sandbox: *ref_23
@@ -15805,7 +15805,7 @@ operationGroups:
         resource: immich-proxy
         group: Media proxy
         title: Refuse QUERY on a path under the Immich proxy
-        summary: Under scoped playback access, QUERY on a path under the Immich proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Immich mount, which uses the household credential when configured.
+        summary: Under scoped playback access, QUERY on a path under the Immich proxy answers 403 and nothing is sent to the provider. A caller whose content limits hide a picture gets 404 for that picture instead. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Immich mount, which uses the household credential when configured.
       publication: *ref_22
       stability: experimental
       sandbox: *ref_23
@@ -15852,7 +15852,7 @@ operationGroups:
         resource: plex-live-proxy
         group: Media proxy
         title: Refuse QUERY on a path under the Plex live TV proxy
-        summary: Under scoped playback access, QUERY on a path under the Plex live TV proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for paths under library/parts only.
+        summary: Under scoped playback access, QUERY on a path under the Plex live TV proxy answers 403 and nothing is sent to the provider. A caller whose content limits refuse unrated material gets 404 instead. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for paths under library/parts only.
       publication: *ref_22
       stability: experimental
       sandbox: *ref_23
@@ -15904,7 +15904,7 @@ operationGroups:
         resource: immich-proxy
         group: Media proxy
         title: Refuse REBIND on a path under the Immich proxy
-        summary: Under scoped playback access, REBIND on a path under the Immich proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Immich mount, which uses the household credential when configured.
+        summary: Under scoped playback access, REBIND on a path under the Immich proxy answers 403 and nothing is sent to the provider. A caller whose content limits hide a picture gets 404 for that picture instead. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Immich mount, which uses the household credential when configured.
       publication: *ref_22
       stability: experimental
       sandbox: *ref_23
@@ -15951,7 +15951,7 @@ operationGroups:
         resource: plex-live-proxy
         group: Media proxy
         title: Refuse REBIND on a path under the Plex live TV proxy
-        summary: Under scoped playback access, REBIND on a path under the Plex live TV proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for paths under library/parts only.
+        summary: Under scoped playback access, REBIND on a path under the Plex live TV proxy answers 403 and nothing is sent to the provider. A caller whose content limits refuse unrated material gets 404 instead. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for paths under library/parts only.
       publication: *ref_22
       stability: experimental
       sandbox: *ref_23
@@ -16003,7 +16003,7 @@ operationGroups:
         resource: immich-proxy
         group: Media proxy
         title: Refuse REPORT on a path under the Immich proxy
-        summary: Under scoped playback access, REPORT on a path under the Immich proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Immich mount, which uses the household credential when configured.
+        summary: Under scoped playback access, REPORT on a path under the Immich proxy answers 403 and nothing is sent to the provider. A caller whose content limits hide a picture gets 404 for that picture instead. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Immich mount, which uses the household credential when configured.
       publication: *ref_22
       stability: experimental
       sandbox: *ref_23
@@ -16050,7 +16050,7 @@ operationGroups:
         resource: plex-live-proxy
         group: Media proxy
         title: Refuse REPORT on a path under the Plex live TV proxy
-        summary: Under scoped playback access, REPORT on a path under the Plex live TV proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for paths under library/parts only.
+        summary: Under scoped playback access, REPORT on a path under the Plex live TV proxy answers 403 and nothing is sent to the provider. A caller whose content limits refuse unrated material gets 404 instead. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for paths under library/parts only.
       publication: *ref_22
       stability: experimental
       sandbox: *ref_23
@@ -16102,7 +16102,7 @@ operationGroups:
         resource: immich-proxy
         group: Media proxy
         title: Refuse SEARCH on a path under the Immich proxy
-        summary: Under scoped playback access, SEARCH on a path under the Immich proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Immich mount, which uses the household credential when configured.
+        summary: Under scoped playback access, SEARCH on a path under the Immich proxy answers 403 and nothing is sent to the provider. A caller whose content limits hide a picture gets 404 for that picture instead. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Immich mount, which uses the household credential when configured.
       publication: *ref_22
       stability: experimental
       sandbox: *ref_23
@@ -16149,7 +16149,7 @@ operationGroups:
         resource: plex-live-proxy
         group: Media proxy
         title: Refuse SEARCH on a path under the Plex live TV proxy
-        summary: Under scoped playback access, SEARCH on a path under the Plex live TV proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for paths under library/parts only.
+        summary: Under scoped playback access, SEARCH on a path under the Plex live TV proxy answers 403 and nothing is sent to the provider. A caller whose content limits refuse unrated material gets 404 instead. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for paths under library/parts only.
       publication: *ref_22
       stability: experimental
       sandbox: *ref_23
@@ -16201,7 +16201,7 @@ operationGroups:
         resource: immich-proxy
         group: Media proxy
         title: Refuse SOURCE on a path under the Immich proxy
-        summary: Under scoped playback access, SOURCE on a path under the Immich proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Immich mount, which uses the household credential when configured.
+        summary: Under scoped playback access, SOURCE on a path under the Immich proxy answers 403 and nothing is sent to the provider. A caller whose content limits hide a picture gets 404 for that picture instead. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Immich mount, which uses the household credential when configured.
       publication: *ref_22
       stability: experimental
       sandbox: *ref_23
@@ -16248,7 +16248,7 @@ operationGroups:
         resource: plex-live-proxy
         group: Media proxy
         title: Refuse SOURCE on a path under the Plex live TV proxy
-        summary: Under scoped playback access, SOURCE on a path under the Plex live TV proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for paths under library/parts only.
+        summary: Under scoped playback access, SOURCE on a path under the Plex live TV proxy answers 403 and nothing is sent to the provider. A caller whose content limits refuse unrated material gets 404 instead. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for paths under library/parts only.
       publication: *ref_22
       stability: experimental
       sandbox: *ref_23
@@ -16300,7 +16300,7 @@ operationGroups:
         resource: immich-proxy
         group: Media proxy
         title: Refuse SUBSCRIBE on a path under the Immich proxy
-        summary: Under scoped playback access, SUBSCRIBE on a path under the Immich proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Immich mount, which uses the household credential when configured.
+        summary: Under scoped playback access, SUBSCRIBE on a path under the Immich proxy answers 403 and nothing is sent to the provider. A caller whose content limits hide a picture gets 404 for that picture instead. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Immich mount, which uses the household credential when configured.
       publication: *ref_22
       stability: experimental
       sandbox: *ref_23
@@ -16347,7 +16347,7 @@ operationGroups:
         resource: plex-live-proxy
         group: Media proxy
         title: Refuse SUBSCRIBE on a path under the Plex live TV proxy
-        summary: Under scoped playback access, SUBSCRIBE on a path under the Plex live TV proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for paths under library/parts only.
+        summary: Under scoped playback access, SUBSCRIBE on a path under the Plex live TV proxy answers 403 and nothing is sent to the provider. A caller whose content limits refuse unrated material gets 404 instead. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for paths under library/parts only.
       publication: *ref_22
       stability: experimental
       sandbox: *ref_23
@@ -16399,7 +16399,7 @@ operationGroups:
         resource: immich-proxy
         group: Media proxy
         title: Refuse TRACE on a path under the Immich proxy
-        summary: Under scoped playback access, TRACE on a path under the Immich proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Immich mount, which uses the household credential when configured.
+        summary: Under scoped playback access, TRACE on a path under the Immich proxy answers 403 and nothing is sent to the provider. A caller whose content limits hide a picture gets 404 for that picture instead. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Immich mount, which uses the household credential when configured.
       publication: *ref_22
       stability: experimental
       sandbox: *ref_23
@@ -16446,7 +16446,7 @@ operationGroups:
         resource: plex-live-proxy
         group: Media proxy
         title: Refuse TRACE on a path under the Plex live TV proxy
-        summary: Under scoped playback access, TRACE on a path under the Plex live TV proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for paths under library/parts only.
+        summary: Under scoped playback access, TRACE on a path under the Plex live TV proxy answers 403 and nothing is sent to the provider. A caller whose content limits refuse unrated material gets 404 instead. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for paths under library/parts only.
       publication: *ref_22
       stability: experimental
       sandbox: *ref_23
@@ -16498,7 +16498,7 @@ operationGroups:
         resource: immich-proxy
         group: Media proxy
         title: Refuse UNBIND on a path under the Immich proxy
-        summary: Under scoped playback access, UNBIND on a path under the Immich proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Immich mount, which uses the household credential when configured.
+        summary: Under scoped playback access, UNBIND on a path under the Immich proxy answers 403 and nothing is sent to the provider. A caller whose content limits hide a picture gets 404 for that picture instead. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Immich mount, which uses the household credential when configured.
       publication: *ref_22
       stability: experimental
       sandbox: *ref_23
@@ -16545,7 +16545,7 @@ operationGroups:
         resource: plex-live-proxy
         group: Media proxy
         title: Refuse UNBIND on a path under the Plex live TV proxy
-        summary: Under scoped playback access, UNBIND on a path under the Plex live TV proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for paths under library/parts only.
+        summary: Under scoped playback access, UNBIND on a path under the Plex live TV proxy answers 403 and nothing is sent to the provider. A caller whose content limits refuse unrated material gets 404 instead. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for paths under library/parts only.
       publication: *ref_22
       stability: experimental
       sandbox: *ref_23
@@ -16599,7 +16599,7 @@ operationGroups:
         resource: immich-proxy
         group: Media proxy
         title: Refuse UNLINK on a path under the Immich proxy
-        summary: Under scoped playback access, UNLINK on a path under the Immich proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Immich mount, which uses the household credential when configured.
+        summary: Under scoped playback access, UNLINK on a path under the Immich proxy answers 403 and nothing is sent to the provider. A caller whose content limits hide a picture gets 404 for that picture instead. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Immich mount, which uses the household credential when configured.
       publication: *ref_22
       stability: experimental
       sandbox: *ref_23
@@ -16646,7 +16646,7 @@ operationGroups:
         resource: plex-live-proxy
         group: Media proxy
         title: Refuse UNLINK on a path under the Plex live TV proxy
-        summary: Under scoped playback access, UNLINK on a path under the Plex live TV proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for paths under library/parts only.
+        summary: Under scoped playback access, UNLINK on a path under the Plex live TV proxy answers 403 and nothing is sent to the provider. A caller whose content limits refuse unrated material gets 404 instead. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for paths under library/parts only.
       publication: *ref_22
       stability: experimental
       sandbox: *ref_23
@@ -16698,7 +16698,7 @@ operationGroups:
         resource: immich-proxy
         group: Media proxy
         title: Refuse UNLOCK on a path under the Immich proxy
-        summary: Under scoped playback access, UNLOCK on a path under the Immich proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Immich mount, which uses the household credential when configured.
+        summary: Under scoped playback access, UNLOCK on a path under the Immich proxy answers 403 and nothing is sent to the provider. A caller whose content limits hide a picture gets 404 for that picture instead. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Immich mount, which uses the household credential when configured.
       publication: *ref_22
       stability: experimental
       sandbox: *ref_23
@@ -16745,7 +16745,7 @@ operationGroups:
         resource: plex-live-proxy
         group: Media proxy
         title: Refuse UNLOCK on a path under the Plex live TV proxy
-        summary: Under scoped playback access, UNLOCK on a path under the Plex live TV proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for paths under library/parts only.
+        summary: Under scoped playback access, UNLOCK on a path under the Plex live TV proxy answers 403 and nothing is sent to the provider. A caller whose content limits refuse unrated material gets 404 instead. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for paths under library/parts only.
       publication: *ref_22
       stability: experimental
       sandbox: *ref_23
@@ -16797,7 +16797,7 @@ operationGroups:
         resource: immich-proxy
         group: Media proxy
         title: Refuse UNSUBSCRIBE on a path under the Immich proxy
-        summary: Under scoped playback access, UNSUBSCRIBE on a path under the Immich proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Immich mount, which uses the household credential when configured.
+        summary: Under scoped playback access, UNSUBSCRIBE on a path under the Immich proxy answers 403 and nothing is sent to the provider. A caller whose content limits hide a picture gets 404 for that picture instead. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the request is handed to the Immich mount, which uses the household credential when configured.
       publication: *ref_22
       stability: experimental
       sandbox: *ref_23
@@ -16844,7 +16844,7 @@ operationGroups:
         resource: plex-live-proxy
         group: Media proxy
         title: Refuse UNSUBSCRIBE on a path under the Plex live TV proxy
-        summary: Under scoped playback access, UNSUBSCRIBE on a path under the Plex live TV proxy answers 403 and nothing is sent to the provider. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for paths under library/parts only.
+        summary: Under scoped playback access, UNSUBSCRIBE on a path under the Plex live TV proxy answers 403 and nothing is sent to the provider. A caller whose content limits refuse unrated material gets 404 instead. Only GET and HEAD are delivered, so no grant allows this call. Where scoped access is off, this router check does not apply and the configured mount forwards the method for paths under library/parts only.
       publication: *ref_22
       stability: experimental
       sandbox: *ref_23
@@ -17101,7 +17101,7 @@ operationGroups:
         resource: local-content
         group: Media proxy
         title: Play a local talk or reading
-        summary: Stream the media for a talk, scripture, hymn, primary or poem item, with byte ranges. With stream=audio only a talk is served, and its sound track is copied to a stored M4A on first use; other types answer 422. An unknown type answers 400, a missing item or file 404, and an unconfigured source or failed audio copy 503. Requires the household proxy.read grant under scoped access, and the playback rules must also allow the exact path and query.
+        summary: Stream the media for a talk, scripture, hymn, primary or poem item, with byte ranges. With stream=audio only a talk is served, and its sound track is copied to a stored M4A on first use; any other type answers 422. Without it, an unknown type answers 400. A missing item or file answers 404, and an unconfigured source or failed audio copy 503. Requires the household proxy.read grant under scoped access, and the playback rules must also allow the exact path and query.
       publication: &ref_73
         visibility: withheld
         reason: Verify the missing-file reply and ranges on disposable media before release.
@@ -17285,7 +17285,7 @@ operationGroups:
         resource: media-proxy
         group: Media proxy
         title: Get a Plex text subtitle
-        summary: Get one text subtitle stream as WebVTT to draw over the video. Image subtitles answer 415. A media server that does not answer gives 503 with Retry-After. Requires the proxy.read grant and permission to play that exact item.
+        summary: Get one text subtitle stream as WebVTT to draw over the video. Image subtitles answer 415. A media server that does not answer gives 503 with Retry-After. Requires the proxy.read grant and permission to play that exact item. A caller with content limits gets 404 for a title they do not allow.
       publication:
         visibility: withheld
         reason: Verify the sidecar against a disposable Plex item, including image subtitles and audience refusal, before release.
@@ -17322,7 +17322,7 @@ operationGroups:
         resource: media-proxy
         group: Media proxy
         title: Check a Plex text subtitle
-        summary: Get the status and headers for one subtitle without its text. The server still fetches the subtitle from Plex. Requires the proxy.read grant and permission to play that exact item.
+        summary: Get the status and headers for one subtitle without its text. The server still reads the subtitle from Plex unless it holds a recent copy. A caller with content limits gets 404 for a title they do not allow. Requires the proxy.read grant and permission to play that exact item.
       publication:
         visibility: withheld
         reason: Verify headers, unsupported image subtitles and audience refusal before release.
@@ -17351,7 +17351,7 @@ operationGroups:
         resource: media-proxy
         group: Media proxy
         title: Get a game cover thumbnail
-        summary: Get a RetroArch thumbnail by its path under the thumbnail folder. A cached copy is used first; otherwise it is read from the device that holds it, with one retry, and cached. A path containing two dots gets 403 and an unreachable source 503. Requires the proxy.read grant and permission for that exact request.
+        summary: Get a RetroArch thumbnail by its path under the thumbnail folder. A cached copy is used first; otherwise it is read from the device that holds it, with one retry, and cached. A path containing two dots gets 403 and a thumbnail that cannot be read, or an unconfigured source, 503. Requires the proxy.read grant and permission for that exact request.
       publication:
         visibility: withheld
         reason: Verify cache misses, a disconnected device and audience refusal against a disposable setup before release.
@@ -17454,7 +17454,7 @@ operationGroups:
         resource: media-proxy
         group: Media proxy
         title: Check a web stream
-        summary: Get the status and headers for a stream without the body. The server still fetches the address and reads the upstream body to its end, so use it for streams that end. Requires the proxy.read grant and permission for that exact request.
+        summary: Get the status and headers for a stream without the body. The server still fetches the address. A media body is then dropped unread, while a playlist is read in full to be rewritten. Requires the proxy.read grant and permission for that exact request.
       publication:
         visibility: withheld
         reason: Review HEAD behaviour before release.
