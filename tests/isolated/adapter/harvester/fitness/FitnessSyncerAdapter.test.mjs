@@ -193,6 +193,35 @@ describe('FitnessSyncerAdapter', () => {
       expect(params.get('client_secret')).toBe('test-client-secret');
     });
 
+    test('a renewed token is saved for its user and returned', async () => {
+      const { YamlAuthDatastore } = await import('#adapters/harvester/YamlAuthDatastore.mjs');
+      const saved = vi.fn();
+      const configService = {
+        // The argument order and refusal of ConfigService.setUserAuth.
+        setUserAuth: (service, value, username) => {
+          if (typeof username !== 'string' || !username.trim()) throw new Error('username required');
+          saved(username, service, value);
+        },
+        getSystemAuth: () => null,
+      };
+      const renewing = new FitnessSyncerAdapter({
+        httpClient: mockHttpClient,
+        configService,
+        logger: mockLogger,
+        // Wired as app.mjs wires it.
+        authStore: new YamlAuthDatastore({ logger: mockLogger, io: {
+          userLoadAuth: async () => mockAuthData,
+          userSaveAuth: (username, service, data) => configService.setUserAuth(service, data, username),
+        } }),
+      });
+      mockHttpClient.post.mockResolvedValue(mockTokenResponse);
+
+      expect(await renewing.getAccessToken('test-user')).toBe('new-access-token');
+      expect(saved).toHaveBeenCalledTimes(1);
+      expect(saved).toHaveBeenCalledWith('test-user', 'fitnesssyncer', expect.objectContaining({ refresh: 'new-refresh-token' }));
+      expect(mockLogger.error).not.toHaveBeenCalled();
+    });
+
     test('persists new tokens to authStore', async () => {
       mockAuthStore.get.mockResolvedValue({
         refresh: 'old-refresh-token',

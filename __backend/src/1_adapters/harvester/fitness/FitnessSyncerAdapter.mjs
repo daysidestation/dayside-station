@@ -219,8 +219,6 @@ export class FitnessSyncerAdapter {
       };
 
       await this.#authStore?.save?.(username, 'fitnesssyncer', newAuthData);
-      // Also update via configService if available
-      this.#configService?.setUserAuth?.('fitnesssyncer', username, newAuthData);
 
       this.#logger.info?.('fitsync.auth.token_refreshed', {
         expiresAt: new Date(expiresAt).toISOString(),
