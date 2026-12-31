@@ -1326,3 +1326,10 @@ it('limits station hardware to the current paired Fitness host in mounted contra
     if (method === 'get') await send('head', suffix, 'revoked').expect(401);
   }
 });
+
+it('says that live TV is not set up at the root of its mount', async () => {
+  const app = express().use('/api/v1/proxy', createProxyRouter({ logger: {}, passthroughHandlers: {}, proxyMediaService: {} }));
+  for (const method of ['get', 'head']) {
+    observeOutcome('proxy.plex-live.base.' + method, 'unavailable', await request(app)[method]('/api/v1/proxy/plex-live').expect(503));
+  }
+});

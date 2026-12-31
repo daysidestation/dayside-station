@@ -1,3 +1,6 @@
+import express from 'express';
+import { observeOutcome } from '../../tests/_lib/api-contract/observeOutcome.mjs';
+import { roomRouter } from './server/api/rooms.mjs';
 import request from 'supertest';
 import { Jimp } from 'jimp';
 import { createArtwork } from './server/adapters/Artwork.mjs';
@@ -172,3 +175,10 @@ it('reconciles learning mounts, preserves person scope and rechecks asset visibi
   regular.http.security.push({});
   expect(compileContracts({ catalog, manifests: changed, rows }).issues).toContainEqual(expect.objectContaining({ code: 'invalid_security' }));
 }, 90000);
+
+it('says that a room cannot be read just now', async () => {
+  const rooms = { read: async () => { throw Object.assign(new Error('out'), { code: 'service_unavailable' }); } };
+  const app = express().use('/api/v1/participant-launches/rooms', roomRouter({ rooms, actorFor: () => ({}), logger: {} }));
+  observeOutcome('learning.participant-launches.rooms.id.head', 'unavailable',
+    await request(app).head('/api/v1/participant-launches/rooms/la_1').expect(503));
+});

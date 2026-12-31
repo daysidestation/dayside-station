@@ -1,3 +1,4 @@
+import { observeOutcome } from '../../../tests/_lib/api-contract/observeOutcome.mjs';
 import express from 'express';
 import request from 'supertest';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -386,6 +387,29 @@ describe('a person\'s own displays', () => {
       if (body) await f.as('member')[method](path).send({ ...body, userId: 'other' }).expect(403);
     }
     expect(new Set(whose(own))).toEqual(new Set(['member']));
+  });
+
+  it('answers each of these routes by session, permission and what the service can do', async () => {
+    const own = service();
+    const f = await routerFixture({ owner, partial: true, count: 9, owned: row => row.operation.includes(' ' + base + 'my-display'), mount: mount(own) });
+    const reads = ['arrangement', 'display'], writes = ['saveTabs', 'undo', 'makeDisplay', 'saveDisplay', 'removeDisplay'];
+    const names = ['media.media.my.display.tabs', 'media.media.my.displays.id.settings', 'media.media.my.display.tabs.put',
+      'media.media.my.display.tabs.undo.post', 'media.media.my.displays.post', 'media.media.my.displays.id.put', 'media.media.my.displays.id.delete'];
+    const route = path => path.replace('~mine-1', '{id}').replace(/\?.*/, '');
+    for (const [n, [action, verb, path, body]] of requests.entries()) {
+      for (const method of n < reads.length ? ['get', 'head'] : [verb]) {
+        const id = n < reads.length ? names[n] + '.' + method : names[n];
+        const send = who => f.as(who)[method](path).send(body);
+        f.revoke(action);
+        observeOutcome(id, 'invalid-context', await send(null).expect(401));
+        observeOutcome(id, 'denied', await send('member').expect(403));
+        f.grant(action);
+        observeOutcome(id, 'positive', await send('member').expect(status(path)));
+        if (n < reads.length) continue;
+        own[writes[n - reads.length]].mockRejectedValueOnce(Object.assign(new Error('refused'), { code: 'CANNOT_CHECK' }));
+        f.valid(method, route(path), observeOutcome(id, 'unavailable', await send('member').expect(503)));
+      }
+    }
   });
 
   it('under Warn: a plain sign-in is enough, and nobody signed in is told so', async () => {
