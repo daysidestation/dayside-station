@@ -12,7 +12,7 @@ import { CallLeaseService } from '../../../__capabilities/calling/server/applica
 import { createHomelineRouter } from '../../../__app_modules/household/homeline/server/api/homeline.mjs'
 import { pageVisitKind, visitCallKind } from '../../../__app_modules/learning/instruct/server/application/visits.mjs'
 
-let server, origin, browser, lease, context, tv, answer
+let server, origin, browser, lease, context, tv, answer, blockIce
 const sockets = new Map()
 const svg = (n, wide) => `<svg xmlns="http://www.w3.org/2000/svg" width="${wide}" height="1500" viewBox="0 0 1000 1500"><rect width="1000" height="1500" fill="hsl(${n * 40} 60% 80%)"/><text x="500" y="850" font-size="400" text-anchor="middle">${n}</text></svg>`
 
@@ -28,6 +28,29 @@ test.beforeAll(async () => {
       import VisitPlace from './src/composition/visitScreen.jsx'
       import { visitActivities } from './src/composition/visitActivities.js'
       import { VisitDoor } from '../__app_modules/learning/instruct/browser/visit-door.mjs'
+      import { useDirectMedia } from '../__capabilities/calling/browser/session/useDirectMedia.js'
+      import { useCallMessages } from '../__capabilities/calling/browser/session/useCallMessages.js'
+      function Session({ session, end, stream }) {
+        const media = useDirectMedia({ session, end, onEnd: reason => { window.ended = reason } })
+        const messages = useCallMessages({ session, end })
+        React.useEffect(() => {
+          media.put('voice', stream.getAudioTracks()[0])
+          media.put('camera', stream.getVideoTracks()[0])
+          return media.listenDirect(message => { window.received = message })
+        }, [media.put, media.listenDirect])
+        React.useEffect(() => {
+          const track = media.theirs.camera
+          document.querySelector('video').srcObject = track ? new MediaStream([track]) : null
+        }, [media.theirs.camera])
+        window.call = { media, messages }
+        return <video autoPlay muted />
+      }
+      window.startSession = async (session, end) => {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: true })
+        const root = createRoot(document.getElementById('app'))
+        window.stopSession = () => { root.unmount(); stream.getTracks().forEach(track => track.stop()) }
+        root.render(<Session session={session} end={end} stream={stream} />)
+      }
       const post = path => input => fetch('/lesson/' + path, { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input) }).then(r => r.json())
       const calls = { start: post('start'), ring: post('ring'), end: post('end'), Tutor: () => null,
         places: async () => ({ places: [{ id: 'den-tv', name: 'Den TV', location: 'Den', answer: 'ask', kind: 'screen', busy: false, people: [] }, { id: 'gym', name: 'Gym', location: 'Garage', answer: 'ask', kind: 'page', busy: false, people: [] }] }) }
@@ -35,7 +58,7 @@ test.beforeAll(async () => {
       if (screen) window.__DAYSIDE_DEVICE_ID = 'den-tv'
       const gym = location.pathname === '/gym'
       function Screen() { const [open, setOpen] = useState(true); return open ? <VisitPlace device="den-tv" clear={() => setOpen(false)} /> : <p>Den TV menu</p> }
-      createRoot(document.getElementById('app')).render(<MantineProvider>{gym ? <main style={{ minHeight: '100vh', background: '#234', color: '#fff' }}><h1>Gym page</h1><VisitDoor activities={visitActivities} deviceId="gym" /></main> : screen ? <Screen />
+      if (location.pathname !== '/session') createRoot(document.getElementById('app')).render(<MantineProvider>{gym ? <main style={{ minHeight: '100vh', background: '#234', color: '#fff' }}><h1>Gym page</h1><VisitDoor activities={visitActivities} deviceId="gym" /></main> : screen ? <Screen />
         : <MemoryRouter initialEntries={['/instruct?view=live']}><InstructApp api={{ sessions: async () => ({ sessions: [] }), calls, visitActivities }} /></MemoryRouter>}</MantineProvider>)
     ` },
     alias: { '@shared-contracts': absolute('shared/contracts'), '@shared-interaction': absolute('shared/interaction'), '@': absolute('frontend/src'), react: absolute('frontend/node_modules/react'),
@@ -83,7 +106,8 @@ test.beforeAll(async () => {
       if (message.type === 'bus_command' || message.action === 'subscribe') return
       if (!String(message.topic).startsWith('homeline-call:')) return
       const checked = lease.validateSignal(id, message)
-      if (!checked.ok) return
+      if (checked.reply) return socket.send(JSON.stringify(checked.reply))
+      if (!checked.ok || (blockIce && message.type === 'candidate')) return
       for (const [other, to] of sockets) if (lease.canSubscribe(other, message.topic)) to.send(JSON.stringify(checked.message))
     })
   })
@@ -94,7 +118,7 @@ test.beforeAll(async () => {
 test.afterAll(async () => { await browser?.close(); server?.closeAllConnections(); server?.close() })
 
 test.beforeEach(async () => {
-  answer = 'ask'; tv = null
+  answer = 'ask'; tv = null; blockIce = false
   context = await browser.newContext({ viewport: { width: 1280, height: 720 } })
   await context.addInitScript(() => {
     const media = navigator.mediaDevices, open = media.getUserMedia.bind(media)
@@ -275,4 +299,57 @@ test('it drops in without a ring, and one activity follows another in the same v
   await expect(teacher.getByRole('timer')).toHaveText(await tv.getByRole('timer').textContent())
   await teacher.getByRole('button', { name: 'Close timer' }).click()
   await expect(tv.getByRole('timer')).toHaveCount(0)
+})
+
+test('a page turn outlives a 30 second media outage and both cameras recover', async () => {
+  const { body } = await lease.reserve({ deviceId: 'den-tv', attemptId: 'attempt', phonePeerId: 'phone', kind: 'visit', callerId: 'teacher' })
+  const { tvCredential, tvPeerId } = lease.joinActive({ deviceId: 'den-tv', declaredDeviceId: 'den-tv', isLocal: true }).body
+  const { callId, topic, attemptId } = body
+  await context.addInitScript(() => {
+    window.peers = []
+    window.RTCPeerConnection = class extends RTCPeerConnection {
+      constructor(options) { super(options); window.peers.push(this) }
+    }
+  })
+  const start = async (end, credential, peerId) => {
+    const page = await context.newPage()
+    await page.goto(origin + '/session')
+    await page.evaluate(({ session, end }) => window.startSession(session, end), { session: { callId, topic, attemptId, credential, peerId }, end })
+    return page
+  }
+  const caller = await start('caller', body.phoneCredential, 'phone')
+  const called = await start('called', tvCredential, tvPeerId)
+  const pages = [caller, called]
+  const state = page => page.evaluate(() => window.ended || window.call?.media.state)
+  const connected = async page => {
+    await expect.poll(() => state(page), { timeout: 20000 }).toBe('live')
+    await expect.poll(() => page.evaluate(async () => {
+      const video = document.querySelector('video')
+      const before = video.getVideoPlaybackQuality().totalVideoFrames
+      await new Promise(done => setTimeout(done, 500))
+      return !window.call.media.theirs.voice.muted && video.videoWidth > 0 && video.getVideoPlaybackQuality().totalVideoFrames > before
+    })).toBe(true)
+  }
+  await Promise.all(pages.map(connected))
+  expect(lease.get(callId).state).toBe('active')
+  await caller.evaluate(() => window.call.messages.change({ do: 'open', item: { opening: 'book', provider: 'reader', id: 'issue', title: 'Issue' } }))
+  await expect.poll(() => called.evaluate(() => window.call.messages.stage.item?.opening)).toBe('book')
+  blockIce = true
+  await Promise.all(pages.map(page => page.evaluate(() => window.peers.at(-1).close())))
+  for (const page of pages) await expect.poll(() => state(page)).toBe('reconnecting')
+  await caller.waitForTimeout(30000)
+  for (const page of pages) expect(await state(page)).toBe('reconnecting')
+  expect(lease.hasActive('den-tv')).toBe(true)
+  await caller.evaluate(() => window.call.messages.change({ do: 'place', opening: 'book', place: { page: 3 } }))
+  await expect.poll(() => called.evaluate(() => window.call.messages.stage.place?.page)).toBe(3)
+  blockIce = false
+  await Promise.all(pages.map(connected))
+  expect(lease.get(callId).state).toBe('active')
+  await caller.evaluate(() => window.call.media.sendDirect({ note: 1 }))
+  await expect.poll(() => called.evaluate(() => window.received)).toEqual({ note: 1 })
+  await called.close()
+  await expect.poll(() => state(caller), { timeout: 30000 }).toBe('lost')
+  expect(lease.hasActive('den-tv')).toBe(false)
+  await caller.evaluate(() => window.stopSession())
+  expect(await caller.evaluate(() => window.peers.every(peer => peer.connectionState === 'closed'))).toBe(true)
 })

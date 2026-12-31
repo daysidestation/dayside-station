@@ -370,6 +370,17 @@ export class CallLeaseService {
       }
       return { ok: false, code };
     };
+    // Expiry revoked both credentials. Tell only the last participant on
+    // this very socket, by private reply to its next heartbeat.
+    if (!record && message.type === 'heartbeat') {
+      const expired = this.#byCall.get(message.callId);
+      const participant = expired?.participants.get(message.role);
+      if (expired?.state === 'expired' && expired.topic === message.topic && expired.attemptId === message.attemptId
+        && participant && participant.clientId === clientId && participant.peerId === message.peerId) {
+        const { topic, callId, attemptId } = expired;
+        return { ...reject('UNAUTHORIZED_SIGNAL'), reply: { type: 'hangup', topic, callId, attemptId, payload: { reason: 'lost' } } };
+      }
+    }
     if (!lease || lease.topic !== message.topic || TERMINAL.has(lease.state)
       || message.attemptId !== lease.attemptId) return reject('UNAUTHORIZED_SIGNAL');
     if (['stage.change', 'stage.read', 'report', 'level.set'].includes(message.type)) {

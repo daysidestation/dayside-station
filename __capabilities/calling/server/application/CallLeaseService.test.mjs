@@ -402,6 +402,13 @@ describe('CallLeaseService', () => {
     now += 15_001; scheduled.at(-1).fn();
     await Promise.resolve(); await Promise.resolve();
     expect(service.hasActive('tv')).toBe(false);
+    expect(send('p', 'phone', 'p1', 'heartbeat', 3)).toEqual({
+      ok: false, code: 'UNAUTHORIZED_SIGNAL',
+      reply: { type: 'hangup', topic: body.topic, callId: body.callId, attemptId: 'a1', payload: { reason: 'lost' } },
+    });
+    expect(send('other', 'phone', 'p1', 'heartbeat', 3).reply).toBeUndefined();
+    expect(send('p', 'phone', 'wrong', 'heartbeat', 3).reply).toBeUndefined();
+    expect(send('p', 'phone', 'p1', 'offer', 3).reply).toBeUndefined();
   });
 
   it('holds the TV volume when the call goes active, feeds TV heartbeats, and releases on end', async () => {
