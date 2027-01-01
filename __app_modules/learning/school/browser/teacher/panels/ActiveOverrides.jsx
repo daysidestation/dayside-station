@@ -33,9 +33,9 @@ export default function ActiveOverrides({ kids = [] }) {
   const nameFor = (id) => kids.find((k) => k.id === id)?.name ?? id;
   // Learners by the roster's kid names, grown-ups by the teacher roster's.
   const actorName = useActorName();
-  const overrides = usePanelFetch(() => schoolApi.passOverrides(), { panel: 'active-overrides', nullAs: 'empty' });
-  const attestations = usePanelFetch(() => schoolApi.attestations(), { panel: 'active-attestations', nullAs: 'empty' });
-  const bypasses = usePanelFetch(() => schoolApi.programDayBypasses(), { panel: 'active-program-bypasses', nullAs: 'empty', notFoundAs: 'unavailable' });
+  const overrides = usePanelFetch(() => schoolApi.passOverrides(), { panel: 'active-overrides', policy: 'retain-absence' });
+  const attestations = usePanelFetch(() => schoolApi.attestations(), { panel: 'active-attestations', policy: 'retain-absence' });
+  const bypasses = usePanelFetch(() => schoolApi.programDayBypasses(), { panel: 'active-program-bypasses', policy: 'retain-absence', notFoundAs: 'unavailable' });
   const catalog = usePanelFetch(() => schoolApi.curriculumUnits(), { panel: 'active-overrides-catalog', notFoundAs: 'unavailable' });
   const titles = curriculumTitles(catalog.data?.units ?? []);
 

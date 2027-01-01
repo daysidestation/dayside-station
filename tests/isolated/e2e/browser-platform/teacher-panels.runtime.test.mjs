@@ -53,8 +53,14 @@ for (const width of [360, 1440]) {
     await page.route('**/fixture', route => route.fulfill({ contentType: 'text/html', body: html }));
     const reads = Array.from({ length: 4 }, () => Promise.withResolvers());
     let count = 0;
+    let bypasses = 0;
+    const bypassRefresh = Promise.withResolvers();
     const probe = await openHeld(page, { name: 'ActiveOverrides', width, url: '/fixture',
-      answer: ({ pathname }) => pathname === '/api/passOverrides' ? reads[count++].promise : {},
+      answer: ({ pathname }) => {
+        if (pathname === '/api/passOverrides') return reads[count++].promise;
+        if (pathname === '/api/programDayBypasses') return ++bypasses === 3 ? bypassRefresh.promise : { status: 404 };
+        return {};
+      },
     });
     const held = page.locator('.ds-slot--loading');
     await expect(held).toBeVisible();
@@ -87,7 +93,14 @@ for (const width of [360, 1440]) {
       await expect.poll(() => count).toBe(index + 1);
       await expect(known).toBeVisible();
       await expect(held).toHaveCount(0);
-      reads[index].resolve(index === 2 ? { status: 503 } : { overrides: {} });
+      if (index === 2) {
+        await expect.poll(() => bypasses).toBe(3);
+        reads[index].resolve({ overrides: { lesson: 60 } });
+        await check();
+        await expect(known).toBeVisible();
+        await expect(held).toHaveCount(0);
+        bypassRefresh.resolve({ status: 503 });
+      } else reads[index].resolve({ overrides: {} });
       await check();
       if (index === 2) await expect(known).toBeVisible();
       else await expect(page.getByText(/Nothing is overridden/)).toBeVisible();

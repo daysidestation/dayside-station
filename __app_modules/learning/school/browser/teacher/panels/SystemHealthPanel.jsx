@@ -80,19 +80,17 @@ export default function SystemHealthPanel({ kids = [] }) {
     if (!periodId && periodList.length) setPeriodId(currentPeriodId(periodList));
   }, [periodId, periodList]);
 
-  // No learner/period selected yet resolves to an empty list rather than
-  // skipping the fetch conditionally — usePanelFetch's hook order must stay
-  // fixed regardless of selection state.
+  const canReadVersions = Boolean(learnerId && periodId)
+    && kids.some(kid => kid.id === learnerId)
+    && periodList.some(period => period.periodId === periodId);
   // `{versions: [...]}` always has the `versions` key, even when the array
   // is empty — never treated as usePanelFetch's 'empty' state (that would
   // route an empty read through PanelFrame's generic empty copy instead of
   // the reassuring sentence below, exactly the bug this shape avoids for
   // bank health too).
   const versions = usePanelFetch(
-    () => (learnerId && periodId
-      ? schoolApi.reportCardFrozenVersions({ learnerId, periodId })
-      : Promise.resolve({ ok: true, status: 200, data: { versions: [] } })),
-    { deps: [learnerId, periodId], panel: 'system-health-versions' },
+    () => schoolApi.reportCardFrozenVersions({ learnerId, periodId }),
+    { enabled: canReadVersions, deps: [learnerId, periodId], panel: 'system-health-versions' },
   );
   const versionRows = versions.data?.versions ?? [];
   const learnerName = kids.find((k) => k.id === learnerId)?.name ?? learnerId;
@@ -150,8 +148,8 @@ export default function SystemHealthPanel({ kids = [] }) {
         )}
         <PanelFrame componentId="SystemHealthPanel" regionId="Superseded-report-card-versions"
           title="Superseded report-card versions"
-          state={versions.state}
-          resource={versions}
+          state={canReadVersions ? versions.state : 'ok'}
+          resource={canReadVersions ? versions : null}
           alwaysRender
           unavailableCopy="Report-card versions are not available on this install."
         >
@@ -159,7 +157,7 @@ export default function SystemHealthPanel({ kids = [] }) {
               an error banner and a reassuring "all clear" must never render
               side by side (the exact contradiction this panel exists to
               prevent). */}
-          {versions.state === 'ok' && periodId && (
+          {canReadVersions && versions.state === 'ok' && (
             versionRows.length ? (
               <ul className="teacher-health__list" data-testid="system-health-frozen-versions">
                 {versionRows.map(({ version, record }) => (

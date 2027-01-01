@@ -2,6 +2,7 @@ import { StrictMode } from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import PanelFrame from './PanelFrame.jsx';
+import SystemHealthPanel from './SystemHealthPanel.jsx';
 import ActiveOverrides from './ActiveOverrides.jsx';
 import FlashcardReviewsPanel from './FlashcardReviewsPanel.jsx';
 import { schoolApi } from '../../schoolApi.js';
@@ -17,11 +18,12 @@ vi.mock('#frontend/lib/ui/createAppLogger.js', async importOriginal => {
     } };
   } };
 });
-const bus = vi.hoisted(() => ({}));
+const bus = vi.hoisted(() => ({ listeners: new Set() }));
 vi.mock('../../runtime/useSchoolInvalidation.js', () => ({
-  useSchoolInvalidation: ({ refresh }) => { bus.refresh = refresh; },
+  useSchoolInvalidation: ({ refresh }) => { bus.refresh = refresh; bus.listeners.add(refresh); },
 }));
 vi.mock('../../schoolApi.js', () => ({ schoolApi: {
+  bankHealth: vi.fn(), periods: vi.fn(), reportCardFrozenVersions: vi.fn(),
   flashcardTeacherReport: vi.fn(), passOverrides: vi.fn(), attestations: vi.fn(),
   programDayBypasses: vi.fn(), curriculumUnits: vi.fn(),
 } }));
@@ -33,6 +35,7 @@ const failure = { ok: false, status: 503 };
 const outcomes = () => events.map(({ waitType, outcome }) => [waitType, outcome]);
 beforeEach(() => {
   events.length = 0;
+  bus.listeners.clear();
   vi.resetAllMocks();
 });
 
@@ -55,14 +58,25 @@ it('waits for the last override source, exposes failure, and settles retry exact
   })));
 });
 
-it('reports a successful override read before teardown', async () => {
+it('keeps overrides after a bypass 404 and reports its failed revalidation as refresh', async () => {
+  const refresh = Promise.withResolvers();
   schoolApi.passOverrides.mockResolvedValue(ok({ overrides: { lesson: 60 } }));
   schoolApi.curriculumUnits.mockResolvedValue(ok({ units: [] }));
   schoolApi.attestations.mockResolvedValue(ok({ entries: [] }));
-  schoolApi.programDayBypasses.mockResolvedValue({ ok: false, status: 404 });
+  schoolApi.programDayBypasses.mockResolvedValueOnce({ ok: false, status: 404 })
+    .mockReturnValueOnce(refresh.promise);
   await act(async () => { render(<ActiveOverrides />); });
   expect(screen.getByText('bar 60%')).toBeVisible();
   expect(events).toMatchObject([{ componentId: 'ActiveOverrides', outcome: 'loaded', visibleMs: 0 }]);
+  await act(async () => bus.listeners.forEach(invalidate => invalidate()));
+  expect(schoolApi.programDayBypasses).toHaveBeenCalledTimes(2);
+  expect(screen.getByText('bar 60%')).toBeVisible();
+  expect(screen.queryByRole('status')).toBeNull();
+  expect(outcomes()).toEqual([['api', 'loaded']]);
+  await act(async () => refresh.resolve(failure));
+  expect(screen.getByText('bar 60%')).toBeVisible();
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(outcomes()).toEqual([['api', 'loaded'], ['refresh', 'failed']]);
 });
 
 it('counts suppressed empty, late learner replacement, and stale history refresh separately', async () => {
@@ -147,4 +161,29 @@ it('keeps counting an already visible shape when another read takes over', async
   } finally {
     now.mockRestore();
   }
+});
+
+it.each(['learner', 'period'])('starts the versions clock only after the missing %s arrives', async missing => {
+  const kids = [{ id: 'private-learner', name: 'Learner' }];
+  const periods = Promise.withResolvers();
+  const versions = Promise.withResolvers();
+  schoolApi.bankHealth.mockResolvedValue(ok({ banks: 1, failed: [] }));
+  schoolApi.periods.mockReturnValue(periods.promise);
+  schoolApi.reportCardFrozenVersions.mockReturnValue(versions.promise);
+  const view = render(<SystemHealthPanel kids={missing === 'learner' ? [] : kids} />);
+  const releasePeriods = () => periods.resolve(ok([{ periodId: 'private-period', label: 'Term' }]));
+  if (missing === 'learner') await act(async () => releasePeriods());
+  await screen.findByTestId('system-health-banks-ok');
+  const measured = () => events.filter(event => event.regionId === 'Superseded-report-card-versions');
+  expect(schoolApi.reportCardFrozenVersions).not.toHaveBeenCalled();
+  expect(measured()).toEqual([]);
+  expect(screen.queryByTestId('system-health-versions-ok')).toBeNull();
+  if (missing === 'learner') view.rerender(<SystemHealthPanel kids={kids} />);
+  else await act(async () => releasePeriods());
+  expect(schoolApi.reportCardFrozenVersions).toHaveBeenCalledTimes(1);
+  expect(screen.getByRole('status', { name: /Loading Superseded/ })).toBeVisible();
+  expect(measured()).toEqual([]);
+  await act(async () => versions.resolve(ok({ versions: [] })));
+  expect(screen.getByTestId('system-health-versions-ok')).toBeVisible();
+  expect(measured()).toMatchObject([{ componentId: 'SystemHealthPanel', waitType: 'api', outcome: 'loaded' }]);
 });
