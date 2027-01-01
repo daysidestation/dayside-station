@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createClosedGames } from './closedGames.js';
 
-function shelf() {
+function shelf({ quota = Infinity } = {}) {
   const kept = new Map();
   const logger = { warn: vi.fn() };
-  const storage = { getItem: (key) => kept.get(key) ?? null, setItem: (key, value) => { kept.set(key, value); } };
+  const storage = { getItem: (key) => kept.get(key) ?? null, setItem: (key, value) => { if (value.length > quota) throw new Error('quota'); kept.set(key, value); } };
   const games = createClosedGames({ userId: 'player-a', storage, logger });
   const finish = (id) => {
     games.note({ game_id: id, initial_fen: null, moves: [{ ply: 1, from: 'e2', to: 'e4', undone: false }] });
@@ -36,8 +36,27 @@ describe('games that ended on this screen', () => {
 
   it('stops at a far higher number of results, and says which were lost', () => {
     const s = shelf();
-    ids(1, 213).forEach((id) => s.games.noteResult({ game_id: id, result: 'win' }));
-    expect(s.unsentResults()).toEqual(ids(2, 213));
+    ids(1, 100).forEach((id) => s.games.noteResult({ game_id: id, result: 'win' }));
+    expect(s.unsentResults()).toEqual(ids(1, 100));
+    expect(s.logger.warn).not.toHaveBeenCalled();
+    s.games.noteResult({ game_id: 'g101', result: 'win' });
+    expect(s.unsentResults()).toEqual(ids(2, 101));
     expect(s.logger.warn).toHaveBeenCalledWith('chess.closed.results-dropped', { userId: 'player-a', gameIds: ['g1'] });
+  });
+
+  it('when the storage is full it lets the archives go and keeps every result, the newest too', () => {
+    const s = shelf({ quota: 900 });
+    ids(1, 8).forEach(s.finish);
+    expect(s.unsentResults()).toEqual(ids(1, 8));
+    expect(s.logger.warn).toHaveBeenCalledWith('chess.closed.archives-dropped', { userId: 'player-a', error: 'quota' });
+    expect(s.logger.warn).not.toHaveBeenCalledWith('chess.closed.save-failed', expect.anything());
+  });
+
+  it('when not even the results fit, it says so and keeps what was there', () => {
+    const s = shelf({ quota: 120 });
+    s.games.noteResult({ game_id: 'g1', result: 'win' });
+    ids(2, 9).forEach((id) => s.games.noteResult({ game_id: id, result: 'win' }));
+    expect(s.unsentResults()[0]).toBe('g1');
+    expect(s.logger.warn).toHaveBeenCalledWith('chess.closed.save-failed', { userId: 'player-a', error: 'quota' });
   });
 });

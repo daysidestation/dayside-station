@@ -90,6 +90,7 @@ export function useChessAuthority({
   sendArchiveRef.current = sendArchive;
   const sendResultRef = useRef(sendResult);
   sendResultRef.current = sendResult;
+  const resendingRef = useRef(null); // the closed games whose results are on their way, if any
   /**
    * Tell the server of every game it has not heard the end of, so that it does
    * not offer one of them. The wait is short and apart from the ask that follows:
@@ -103,17 +104,27 @@ export function useChessAuthority({
       return has;
     };
     const archives = [];
+    const results = [];
     for (const { archive, result } of closedGames?.unsent() ?? []) {
       if (archive) {
         archives.push(again('chess.archive.sent-again', archive.game_id, () => sendArchiveRef.current(archive), (answer) => Boolean(answer?.archived))
           .then((has) => { if (has) closedGames.received(archive.game_id); }));
       }
-      // Nothing below depends on the ladder, so nothing waits for it.
-      if (result) {
-        again('chess.result.sent-again', result.game_id, () => sendResultRef.current(who, result), (answer) => Boolean(answer?.ladder))
-          .then((has) => { if (has) closedGames.resultReceived(result.game_id); });
-      }
+      if (result) results.push(result);
     }
+    // A promotion depends on the order of the results: oldest first, each once the one
+    // before it is on file. One that fails ends it until the next launch.
+    const sendResults = async () => {
+      if (!results.length || resendingRef.current === closedGames) return;
+      resendingRef.current = closedGames;
+      for (const result of results) {
+        const has = await again('chess.result.sent-again', result.game_id, () => sendResultRef.current(who, result), (answer) => Boolean(answer?.ladder));
+        if (!has) break;
+        closedGames.resultReceived(result.game_id);
+      }
+      if (resendingRef.current === closedGames) resendingRef.current = null;
+    };
+    sendResults(); // nothing below depends on the ladder, so nothing waits for it
     if (!archives.length) return;
     let timer;
     const limit = new Promise((resolve) => { timer = setTimeout(resolve, RESEND_TIMEOUT_MS); });

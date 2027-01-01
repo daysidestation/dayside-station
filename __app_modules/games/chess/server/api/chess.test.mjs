@@ -590,4 +590,26 @@ describe("a player's chess files on disk", () => {
       expect(s.load('ladder').results.map((entry) => entry.game_id)).toEqual(['g1', 'g9']);
     });
   });
+
+  describe('the unfinished game', () => {
+    it.each([
+      ['cut off', 'version: 1\ngames:\n  earlier: [unclosed\n'],
+      ['empty', ''],
+      ['a list', '- earlier\n'],
+      ['without its games', 'version: 1\npinned: earlier\n'],
+      ['holding its games as a list', 'version: 1\ngames:\n  - earlier\n'],
+      ['holding a game that is cut short', 'version: 1\ngames:\n  earlier:\n'],
+      ['of a version it does not know', 'version: 2\ngames: {}\n'],
+    ])('never puts a new game over a file that is %s, and saves again once it is repaired', async (_what, damaged) => {
+      const s = station();
+      s.put('resume', damaged);
+      const refused = await s.progress();
+      expect([refused.status, refused.body]).toEqual([202, { saved: false }]);
+      expect(s.bytes('resume')).toBe(damaged);
+      expect(s.warnings).toEqual([expect.objectContaining({ event: 'chess.resume.record-failed', gameId: 'new-game' })]);
+      s.put('resume', YAML.stringify({ version: 1, pinned: null, games: {} }));
+      expect((await s.progress()).status).toBe(201);
+      expect(Object.keys(s.load('resume').games)).toEqual(['new-game']);
+    });
+  });
 });

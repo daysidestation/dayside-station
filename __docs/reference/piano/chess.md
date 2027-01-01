@@ -485,9 +485,12 @@ requests: the archive, which closes the game on the server, and the result
 server answers that it has it, and sends it again at the next launch
 (`chess.archive.sent-again`, `chess.result.sent-again`). The launch waits at most
 1 s for the archives, then asks for a game to resume, which has its own 3 s; it
-does not wait for the results. The twelve newest games are kept whole. An older
-one is kept, without its archive, while its result is still waiting; past 200 of
-those the oldest is dropped and logged (`chess.closed.results-dropped`). Until the archive is received a server copy of that
+does not wait for the results. Those go oldest first, one at a time, and stop at the
+first that fails. The twelve newest games are kept whole. An older one is kept,
+without its archive, while its result is still waiting. At most 100 results wait,
+fewer than the 147 the ladder remembers by default; past that the oldest is dropped
+and logged (`chess.closed.results-dropped`). When the browser's storage is full the
+archives are let go and the results kept (`chess.closed.archives-dropped`). Until the archive is received a server copy of that
 game is not offered (`chess.resume.server-copy-closed-here`).
 
 The server files a finished game once per `game_id`, and the ladder counts it
@@ -779,8 +782,8 @@ A result is added to a strict read of `ladder.yml`. A missing file is a new clim
 there but cannot be read, parsed or recognised, or a link whose target is gone, is left as it is and the result is refused:
 `POST /games` answers 500 `save_failed`, logged `chess.ladder.unusable`. The result card still says
 who won, without the lines about the climb and with no message that the result was not kept, and the
-game does not count toward the day. The tablet keeps the result and sends it once at each launch
-of chess until it is on file, however many games follow, up to 200 waiting results (see
+game does not count toward the day. The tablet keeps the result, among up to 100 waiting, and sends
+them in order at each launch of chess until one fails or all are on file (see
 [Resuming a game](#resuming-a-game-the-server-holds-it)). Until the
 file is repaired the player is shown at, and plays, the first level. A repaired file is used at the
 next request, without a restart. Fields the server does not know are kept.
