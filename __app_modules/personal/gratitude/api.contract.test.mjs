@@ -1,3 +1,4 @@
+import { observeOutcome } from '../../../tests/_lib/api-contract/observeOutcome.mjs';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -41,6 +42,13 @@ async function setup(onTestFinished) {
 const row = (id, userId, text = 'Fresh bread') => ({ id, userId, item: { id: 'item-' + id, text }, datetime: '2026-01-02 09:00:00', printed: [] });
 const untouched = f => { for (const spy of [f.read, f.write, f.publish, f.print, f.card]) expect(spy).not.toHaveBeenCalled(); };
 
+// The two card-print URLs are two observations of the same optional selector.
+function observe(fixture, method, route, scenario, response) {
+  const path = route.startsWith('/card/print') ? '/card/print{/:location}' : route.replace(/\{(\w+)\}/g, ':$1');
+  const operation = method.toUpperCase() + ' ' + base + path;
+  return observeOutcome(fixture.compiled.operations.find(row => row.operation === operation).operationId, scenario, response);
+}
+
 const calls = [
   ['gratitude.board.read', 'get', '/bootstrap'], ['gratitude.board.read', 'get', '/users'], ['gratitude.board.read', 'get', '/options'],
   ['gratitude.board.read', 'get', '/options/hopes', '/options/{category}'], ['gratitude.board.read', 'get', '/selections/gratitude', '/selections/{category}'],
@@ -59,10 +67,10 @@ const send = (caller, method, path, body) => body ? caller[method](base + path).
 
 it('refuses every board, print and administrator route without a session or a grant, and touches nothing', async ({ onTestFinished }) => {
   const f = await setup(onTestFinished);
-  for (const [action, method, path, , body] of calls) {
-    await send(f.as(null), method, path, body).expect(401);
-    await send(f.as('member'), method, path, body).expect(403);
-    if (method === 'get') await f.as('member').head(base + path).expect(403);
+  for (const [action, method, path, route = path, body] of calls) {
+    observe(f, method, route, 'invalid-context', await send(f.as(null), method, path, body).expect(401));
+    observe(f, method, route, 'denied', await send(f.as('member'), method, path, body).expect(403));
+    if (method === 'get') observe(f, 'head', route, 'denied', await f.as('member').head(base + path).expect(403));
     if (action.startsWith('gratitude.manage')) {
       f.grant(action, 'member');
       await send(f.as('member'), method, path, body).expect(403);
@@ -82,10 +90,10 @@ it('answers every granted route as declared, and one grant never opens another',
     const account = action.startsWith('gratitude.manage') ? 'admin' : 'member';
     await send(caller, method, path, body).expect(403);
     f.grant(action, account);
-    const response = await send(caller, method, path, body).expect(status);
+    const response = observe(f, method, route, 'positive', await send(caller, method, path, body).expect(status));
     if (path === '/card') expect(response.headers['content-type']).toContain('image/png');
     else f.valid(method, base + route, response);
-    if (method === 'get') expect((await caller.head(base + path).expect(200)).text).toBeFalsy();
+    if (method === 'get') expect(observe(f, 'head', route, 'positive', await caller.head(base + path).expect(200)).text).toBeFalsy();
     f.revoke(action, account);
   }
   // The printer and the screens are reached only through their own grants.

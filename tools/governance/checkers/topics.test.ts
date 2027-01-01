@@ -293,3 +293,35 @@ test('shadowed bindings and non-topic filters do not invent subscriptions', () =
   `});
   assert.deepEqual(topic.discovered, ['quiz']);
 });
+
+const firmware = '__app_modules/learning/quiz/esp32/pad/Receiver.h';
+const subscription = String.raw`String request = String("{\"type\":\"bus_command\",\"action\":\"subscribe\",\"topic\":\"pad:")
+  + DEVICE_ID + "\"}";
+  ws.sendTXT(request);`;
+
+test('full scope identifies an ESP32 subscription request, independently of access or delivery', () => {
+  const [, result] = inspect({[firmware]: subscription}, true);
+  assert.deepEqual(result.discovered, ['pad', 'quiz', 'screen']);
+  assert.ok(result.findings.some(f => f.code === 'missing' && f.path === firmware && f.subject === 'pad'));
+  assert.ok(result.limits?.some(line => line.includes('1 firmware subscription')));
+  const fixed = String.raw`String request = String("{\"type\":\"bus_command\",\"action\":\"subscribe\",\"topic\":\"pad:7\"}");
+    ws.sendTXT(request);`;
+  assert.deepEqual(inspect({[firmware]: fixed}, true)[1].discovered, result.discovered);
+  assert.deepEqual(inspect({[firmware]: subscription})[1].discovered, ['quiz', 'screen']);
+});
+
+test('unresolved firmware expressions and unused frames supply no named receiver', () => {
+  const [, result] = inspect({
+    [firmware]: [
+      '/* ' + subscription + ' */',
+      subscription.split('\n').map(line => '// ' + line).join('\n'),
+      subscription.replace('ws.sendTXT(request)', 'ws.sendTXT(other)'),
+      subscription.replace('ws.sendTXT', 'request = other; ws.sendTXT'),
+      subscription.replace('subscribe', 'unsubscribe'),
+      subscription.replace('pad:', ''),
+    ].join('\n'),
+    [firmware.replace('/pad/', '/fixtures/')]: subscription,
+  }, true);
+  assert.deepEqual(result.discovered, ['quiz', 'screen']);
+  assert.ok(result.limits?.some(line => line.includes('1 unresolved firmware')));
+});

@@ -95,6 +95,12 @@ A receive rule can outlive a caller or cover a client outside the browser scan.
 Before changing a rule, trace both ends and verify delivery with the relevant
 identity under the intended enforcement settings.
 
+The full governance scan also looks under app and capability `esp32/` directories
+for a `String` subscription frame followed immediately by `ws.sendTXT` with the
+same variable. A literal family followed by a device ID counts as a request.
+A wholly computed topic stays unresolved. The scan cannot determine which build
+runs on a mat, whether the relay is authorized or whether the device acts on the command.
+
 | Family | Where to check | What that establishes |
 | --- | --- | --- |
 | `approvals` | [Approval notifier](../../../__capabilities/approvals/server/adapters/NotificationServiceApprovalNotifier.mjs) | A decision is broadcast. Confirm how the requester listens or rereads it. |

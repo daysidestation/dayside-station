@@ -84,7 +84,7 @@ export function createTriggerApiRouter(config) {
 
   const observedStore = new YamlObservedStateStore({ loadFile, loadForUpdate, saveFile });
   observedStore.load();
-  const triggerConfigRepository = new YamlTriggerConfigRepository({ saveFile, observedStore });
+  const triggerConfigRepository = new YamlTriggerConfigRepository({ saveFile, observedStore, loadForUpdate });
   let triggerConfig;
   try {
     // One bad source or tag disables only itself; ERROR so it shows in a

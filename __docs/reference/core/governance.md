@@ -216,8 +216,8 @@ For example, `doorbell` names a family with a safety decision. Check the actual 
 and service identities before changing a grant.
 
 **Checks.** Run `npm run test:file -- tests/isolated/api/access/liveTopics.test.mjs`.
-A missing permission needs a reviewed rule or a corrected caller. Check dynamic names and
-firmware separately. [Trace a family without a visible listener](../iam/live-updates.md#trace-a-family-without-a-visible-listener). Prove both allowed and denied delivery under the intended
+A missing permission needs a reviewed rule or a corrected caller. The full check recognizes direct ESP32 subscription requests with a literal
+family. Verify dynamic names, the installed firmware and its actual grants separately. [Trace a family without a visible listener](../iam/live-updates.md#trace-a-family-without-a-visible-listener). Prove both allowed and denied delivery under the intended
 [live enforcement settings](../iam/live-updates.md). A repository mode never switches runtime authorization.
 
 ## Check your change

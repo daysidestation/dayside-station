@@ -3,7 +3,8 @@ id: piano.game-records
 compatibility: >-
   Preserve player and archive filenames, original fields and timestamp stamps.
   A same-tick collision adds a numeric suffix before .yml. Keep ladder annotations
-  and applied_game_ids through promotions and series rollover.
+  and applied_game_ids through promotions and series rollover. The list grows
+  by one ID per credited game. Removing old IDs can allow duplicate credit.
 migration: >-
   No rewrites. New player records include player_save with a version and the
   server's study date, when available. Older unmarked records are treated as

@@ -128,7 +128,7 @@ export function findFaults({ has = null } = {}) {
     if (box.width < 2 || box.height < 2) continue;
     // Shortened to whole lines is meant; squeezed until half a line shows is not.
     for (let up = el, n = 0; up && n < 4; up = up.parentElement, n++) {
-      const style = getComputedStyle(up), line = parseFloat(style.lineHeight);
+      const style = window.getComputedStyle(up), line = parseFloat(style.lineHeight);
       if (style.webkitLineClamp === 'none' || !(line > 0)) continue;
       const part = ((up.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom)) / line) % 1;
       if (up.scrollHeight > up.clientHeight + 2 && part > 0.15 && part < 0.85) say('cut', node.textContent);

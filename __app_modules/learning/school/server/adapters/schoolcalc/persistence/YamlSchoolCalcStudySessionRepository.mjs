@@ -1,7 +1,9 @@
 import path from 'node:path';
 import { ISchoolCalcStudySessionRepository } from "../../../application/ports/ISchoolCalcStudySessionRepository.mjs";
 import { DomainInvariantError } from '#domains/core/errors/index.mjs';
-import { loadYamlFromPath, saveYamlToPathAtomic } from '#system/utils/FileIO.mjs';
+import { saveYamlToPathAtomic } from '#system/utils/FileIO.mjs';
+import { isRecord } from '#system/utils/canonicalJson.mjs';
+import { readSchoolCalcRecord } from './readSchoolCalcRecord.mjs';
 
 const CODE = /^\d{6}$/;
 const SAFE_ID = /^[A-Za-z0-9][A-Za-z0-9_.:-]{2,127}$/;
@@ -14,7 +16,7 @@ export class YamlSchoolCalcStudySessionRepository extends ISchoolCalcStudySessio
     super();
     if (typeof directory !== 'string' || !directory) throw new Error('Study session repository requires directory');
     this.#file = path.join(directory, 'adaptive-study-sessions.yml');
-    this.#io = { load: io.load ?? loadYamlFromPath, save: io.save ?? saveYamlToPathAtomic };
+    this.#io = { load: io.load ?? readSchoolCalcRecord, save: io.save ?? saveYamlToPathAtomic };
   }
 
   async getByWorkSession(workSessionId) {
@@ -98,7 +100,7 @@ export class YamlSchoolCalcStudySessionRepository extends ISchoolCalcStudySessio
     const operation = this.#writeChain.then(() => {
       const document = this.#load();
       const result = mutation(document);
-      this.#io.save(this.#file, document, { noRefs: true });
+      this.#io.save(this.#file, document, { noRefs: true, preserveMode: true });
       return result;
     });
     this.#writeChain = operation.catch(() => {});
@@ -107,9 +109,8 @@ export class YamlSchoolCalcStudySessionRepository extends ISchoolCalcStudySessio
 
   #load() {
     const loaded = this.#io.load(this.#file);
-    if (!loaded) return emptyDocument();
-    if (loaded.schema !== 'school.calc.adaptive-study-registry/v1'
-      || !plainObject(loaded.sessions) || !plainObject(loaded.byWorkSession) || !plainObject(loaded.byCode)) {
+    if (loaded === null) return emptyDocument();
+    if (loaded?.schema !== 'school.calc.adaptive-study-registry/v1' || !consistentIndexes(loaded)) {
       throw new DomainInvariantError('SchoolCalc adaptive study registry is invalid', {
         code: 'INVALID_SCHOOLCALC_STUDY_REGISTRY',
       });
@@ -118,26 +119,39 @@ export class YamlSchoolCalcStudySessionRepository extends ISchoolCalcStudySessio
   }
 }
 
+// Missing index entries would let a later issuance reuse another session's
+// code. Keep both indexes in sync with every open and closed session.
+function consistentIndexes({ sessions, byWorkSession, byCode }) {
+  if (![sessions, byWorkSession, byCode].every(isRecord)) return false;
+  const entries = Object.entries(sessions);
+  return entries.length === Object.keys(byWorkSession).length && entries.length === Object.keys(byCode).length
+    && entries.every(([id, row]) => isRecord(row) && row.studySessionId === id && SAFE_ID.test(id)
+      && row.schema === 'school.calc.adaptive-study-session/v1'
+      && SAFE_ID.test(row.workSessionId || '') && byWorkSession[row.workSessionId] === id
+      && CODE.test(row.code || '') && byCode[row.code] === id
+      && (row.status === 'open' || (row.status === 'closed' && typeof row.result?.resultDigest === 'string' && row.result.resultDigest)));
+}
+
 function emptyDocument() {
   return { schema: 'school.calc.adaptive-study-registry/v1', sessions: {}, byWorkSession: {}, byCode: {} };
 }
 
 function validateSession(value) {
-  if (!plainObject(value)) throw new Error('Study session is required');
+  if (!isRecord(value)) throw new Error('Study session is required');
   assertSafeId(value.studySessionId, 'studySessionId');
   assertSafeId(value.workSessionId, 'workSessionId');
   assertSafeId(value.learnerId, 'learnerId');
   assertCode(value.code);
   if (value.status !== 'open' || !isTimestamp(value.createdAt)) throw new Error('New study session must be open and timestamped');
-  if (value.schema !== 'school.calc.adaptive-study-session/v1' || !plainObject(value.curation)
-      || !plainObject(value.artifact) || typeof value.artifact.artifactId !== 'string'
+  if (value.schema !== 'school.calc.adaptive-study-session/v1' || !isRecord(value.curation)
+      || !isRecord(value.artifact) || typeof value.artifact.artifactId !== 'string'
       || typeof value.artifact.byteDigest !== 'string') {
     throw new Error('Study session requires canonical curation');
   }
 }
 
 function validateResolution(value) {
-  if (!plainObject(value) || !SAFE_ID.test(value.deviceId || '')
+  if (!isRecord(value) || !SAFE_ID.test(value.deviceId || '')
       || !Number.isInteger(value.requestId) || value.requestId < 0 || value.requestId > 0xff_ffff
       || !Number.isInteger(value.learnerKey) || value.learnerKey < 1 || value.learnerKey > 0xffff
       || typeof value.prescriptionId !== 'string' || !value.prescriptionId
@@ -150,7 +164,6 @@ function assertSafeId(value, label) {
   if (!SAFE_ID.test(value || '')) throw new Error(`Study ${label} is unsafe`);
 }
 function assertCode(value) { if (!CODE.test(value || '')) throw new Error('Study code must contain exactly six digits'); }
-function plainObject(value) { return Boolean(value) && typeof value === 'object' && !Array.isArray(value); }
 function isTimestamp(value) { const d = new Date(value); return typeof value === 'string' && Number.isFinite(d.valueOf()) && d.toISOString() === value; }
 
 export default YamlSchoolCalcStudySessionRepository;

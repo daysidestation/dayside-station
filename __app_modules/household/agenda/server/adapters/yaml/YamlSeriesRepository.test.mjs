@@ -37,6 +37,24 @@ describe('YamlSeriesRepository', () => {
   });
   afterEach(() => deleteDir(home));
 
+  it.each(['item order', 'empty options', 'null label'])('allows item edits with legacy %s', async variant => {
+    const original = { schema: 'agenda-series/v3', version: 1, ...plain() };
+    original.sections[0].items.push('item-b');
+    original.items.push({ id: 'item-b', title: 'Item B', target: 'song:2' });
+    if (variant === 'item order') original.items.reverse();
+    if (variant === 'empty options') original.items[1].options = {};
+    if (variant === 'null label') original.items[1].label = null;
+    ensureDir(path.dirname(file()));
+    writeFile(file(), yaml.dump(original));
+    const stored = await repository.get({ householdId: HOUSEHOLD, seriesId: original.id });
+    const data = stored.toPlain();
+    data.items = data.items.map(row => row.id === 'item-b' ? { ...row, title: 'Edited' } : row);
+    await repository.save({ householdId: HOUSEHOLD, series: Series.fromPlain(data), expectedVersion: 1 });
+    expect(yaml.load(readTextFromPath(file())).items).toMatchObject([
+      { id: 'item-a', options: { shuffle: true } }, { id: 'item-b', title: 'Edited' },
+    ]);
+  });
+
   it('preserves series extensions and clears an optional field on a versioned save', async () => {
     const original = { schema: 'agenda-series/v3', version: 1, ...plain(), label: 'Old',
       extension: { values: [1, 'two'] } };
@@ -142,4 +160,3 @@ describe('YamlSeriesRepository', () => {
     expect(await repository.list({ householdId: HOUSEHOLD })).toEqual(['series-a', 'series-b']);
   });
 });
-
