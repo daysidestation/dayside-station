@@ -17,27 +17,33 @@ import {
 } from './courseTabPolicy.js';
 import { listPath } from '../../contentPaths.js';
 
-// The first matching tab wins. Walk backwards from the default (no speed)
-// so a known owner replaces all later possibilities. Only an undecided tab
-// that could change the answer needs to hold the speed control.
-function speedDependencies(tabs, courseId, items) {
-  const needed = new Set();
-  let canAllow = false;
-  let canDeny = true;
-  for (let index = tabs.length - 1; index >= 0; index--) {
-    const tab = tabs[index];
+// A collection can only select its first eligible tab. If it contains the
+// course, that tab wins over every later mention. Otherwise none can match it.
+function speedDependencies(tabs, courseId, items, collections) {
+  const candidates = new Map();
+  let fallback = false;
+  for (const tab of tabs) {
     const owns = tabOwnsCourse(tab, courseId, items);
     if (owns) {
-      needed.clear();
-      canAllow = tab.allowSpeed;
-      canDeny = !tab.allowSpeed;
-    } else if (owns === null && (tab.allowSpeed ? canDeny : canAllow)) {
-      for (const id of tab.collections) if (items[id] == null) needed.add(id);
-      if (tab.allowSpeed) canAllow = true;
-      else canDeny = true;
+      fallback = tab.allowSpeed;
+      break;
+    }
+    if (owns === null) {
+      for (const id of tab.collections) {
+        if (items[id] == null && collections.includes(id) && !candidates.has(id)) {
+          candidates.set(id, tab.allowSpeed);
+        }
+      }
     }
   }
-  return [...needed];
+
+  // Skip trailing candidates that agree with the first confirmed owner (or
+  // default denial). Once both answers are possible, any earlier match matters.
+  const needed = [];
+  for (const [id, allow] of [...candidates].reverse()) {
+    if (needed.length || allow !== fallback) needed.push(id);
+  }
+  return needed;
 }
 
 export function useCourseTabPolicy(videos, courseId, userPolicy) {
@@ -69,10 +75,10 @@ export function useCourseTabPolicy(videos, courseId, userPolicy) {
   const policy = resolveEffectivePolicy(userPolicy, tabs, courseId, items);
   // Keep the slot mounted through a negative result, but skip it entirely if
   // the config alone rules out speed (including explicit exclusions).
-  const reserve = userPolicy.allowSpeed && speedDependencies(tabs, courseId, {}).some(id => collections.includes(id));
+  const reserve = userPolicy.allowSpeed && speedDependencies(tabs, courseId, {}, collections).length > 0;
   if (!reserve) return { ...policy, speedLookup: null };
 
-  const needed = speedDependencies(tabs, courseId, items).filter(id => collections.includes(id));
+  const needed = speedDependencies(tabs, courseId, items, collections);
   const failed = needed.filter(id => items[id] === null);
   const loading = needed.some(id => items[id] === undefined);
   const retry = () => {

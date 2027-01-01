@@ -244,11 +244,14 @@ for (const width of [360, 1440]) {
     expect(events.filter(e => e.waitType === 'refresh').map(e => e.outcome)).toEqual(['failed', 'loaded']);
   });
 
-  for (const excluded of [true, false]) test('Unrelated policy failure with ' + (excluded ? 'excluded' : 'absent') + ' speed course ' + width, async ({ page }) => {
+  for (const scenario of ['excluded', 'absent', 'overlapping']) test('Unrelated policy failure with ' + scenario + ' speed course ' + width, async ({ page }) => {
+    const excluded = scenario === 'excluded';
     const gate = Promise.withResolvers();
     const engagement = Promise.withResolvers();
     const replies = { read: () => full, videos: { user_policies: { sample: { allow_speed: true } },
-      collections: [{ plex: '91', allow_speed: true, exclude_shows: excluded ? ['88'] : [] },
+      collections: scenario === 'overlapping'
+        ? [{ plex: '92', engagement_gate: false }, { plex: ['92', '91'], allow_speed: true }]
+        : [{ plex: '91', allow_speed: true, exclude_shows: excluded ? ['88'] : [] },
         { plex: '92', engagement_gate: false }] }, policy: gate.promise, engagement: engagement.promise };
     const { result, events, probe, still } = await open(page, width, routes[4], replies);
     const controls = await still();

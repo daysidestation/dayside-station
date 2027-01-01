@@ -48,3 +48,52 @@ it('ignores a failed later collection after the first matching tab settles speed
   await waitFor(() => expect(result.current.allowSpeed).toBe(true));
   expect(result.current.speedLookup).toMatchObject({ loading: false, failed: false });
 });
+
+const first = { plex: '91', engagement_gate: false };
+const shared = { plex: ['91', '92'], allow_speed: true };
+
+it('settles denied when the only unresolved speed collection belongs to an earlier denial', async () => {
+  const late = Promise.withResolvers();
+  read.mockReturnValueOnce(late.promise).mockResolvedValueOnce({ items: [] });
+  const result = mount(first, shared);
+  await act(async () => {});
+  expect(result.current.speedLookup).toMatchObject({ loading: false, failed: false });
+  await act(async () => late.reject(new Error('offline')));
+  expect(result.current.speedLookup).toMatchObject({ loading: false, failed: false });
+  expect(result.current.allowSpeed).toBe(false);
+});
+
+it('skips a fully shadowed speed tab even if the shared read fails', async () => {
+  read.mockRejectedValueOnce(new Error('offline'));
+  const result = mount(first, speed);
+  await act(async () => {});
+  expect(result.current.speedLookup).toBeNull();
+  expect(result.current.allowSpeed).toBe(false);
+});
+
+it('lets an excluded earlier tab yield the shared membership to the speed tab', async () => {
+  read.mockResolvedValueOnce(owner);
+  const result = mount({ ...first, exclude_shows: ['88'] }, speed);
+  await act(async () => {});
+  expect(result.current.allowSpeed).toBe(true);
+});
+
+it('retries the earlier denial when the independent speed collection matches', async () => {
+  read.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(owner)
+    .mockResolvedValueOnce({ items: [] });
+  const result = mount(first, shared);
+  await act(async () => {});
+  expect(result.current.speedLookup.failed).toBe(true);
+  expect(result.current.allowSpeed).toBe(false);
+  await act(async () => result.current.speedLookup.retry());
+  expect(result.current.allowSpeed).toBe(true);
+});
+
+it('keeps an earlier positive override relevant when its shared denial cannot win', async () => {
+  read.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(owner);
+  const result = mount(speed, first);
+  await act(async () => {});
+  expect(result.current.speedLookup.failed).toBe(true);
+  await act(async () => result.current.speedLookup.retry());
+  expect(result.current.allowSpeed).toBe(true);
+});
