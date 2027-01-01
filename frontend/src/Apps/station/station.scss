@@ -571,9 +571,13 @@
   }
 }
 
-.station-setup {
-  min-height: var(--station-target);
-  justify-content: center;
+.ds-slot.station-setup {
+  // The setup link stays on its row when a recheck needs a retry.
+  display: grid;
+  grid-template-rows: repeat(2, minmax(var(--station-target), auto));
+  grid-template-columns: minmax(0, 1fr);
+  > a { justify-self: start; }
+  > .ds-slot__stale { grid-row: 2; }
   .ds-slot__body { justify-content: center; }
   .ds-slot__body > div { display: flex; align-items: center; }
 }

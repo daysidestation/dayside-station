@@ -248,3 +248,144 @@ for (const width of [360, 1440]) {
     } finally { units.forEach(unit => unit.resolve({})); }
   });
 }
+
+async function retained(probe, controls, count = 1) {
+  await expect(controls).toHaveCount(count);
+  await probe.settle();
+  const nodes = await controls.elementHandles();
+  const positions = () => Promise.all(nodes.map(node => node.boundingBox()));
+  const before = await positions();
+  return async () => {
+    await probe.settle();
+    const after = await positions();
+    const shift = Math.max(...after.flatMap((box, index) =>
+      ['x', 'y'].map(axis => Math.abs(before[index][axis] - box[axis]))));
+    console.log('retained controls', nodes.length, 'movement', shift);
+    expect(shift).toBeLessThanOrEqual(8);
+  };
+}
+
+for (const width of [360, 1440]) {
+  for (const count of [1, 12, 100]) test(`fleet controls with ${count} tablets at ${width}`, async ({ page }) => {
+    const fleet = routes.find(route => route.id === 'DevicesIndex');
+    const devices = Array.from({ length: count }, (_, i) => ({ ...fleet.loaded.devices[0], id: 'tablet' + i }));
+    let list = Promise.withResolvers();
+    const equipment = Promise.withResolvers();
+    const probe = await openHeld(page, { name: 'fleet controls', url: fleet.url, width, answer: ({ pathname }) => {
+      if (pathname.endsWith(fleet.main)) return list.promise;
+      if (pathname.endsWith(fleet.other)) return equipment.promise;
+    } });
+    await expect(page.locator(fleet.slot + '.ds-slot--loading')).toBeVisible();
+    const controls = page.locator('.devices__links :is(a, button), .devices__tabs button, .devices__find input');
+    const check = await retained(probe, controls, 9);
+    equipment.resolve(fleet.extra);
+    await expect(page.locator('.devices__stations .ds-slot--empty')).toHaveCount(1);
+    await check();
+    if (count === 100) {
+      list.resolve({ status: 500 });
+      const retry = page.locator(fleet.slot).getByRole('button', { name: 'Retry' });
+      await expect(retry).toBeVisible();
+      await check();
+      list = Promise.withResolvers();
+      await retry.evaluate(button => button.click());
+      await expect(page.locator(fleet.slot + '.ds-slot--loading')).toBeVisible();
+      await check();
+    }
+    list.resolve({ devices });
+    const tabs = page.locator('.devices__tabs button');
+    await expect(tabs.locator('span')).toHaveText([String(count), String(count), '0', '0', '0']);
+    await check();
+    await probe.expectNoShift();
+    await tabs.first().focus();
+    for (const button of await tabs.all()) {
+      await expect(button).toBeFocused();
+      await expect(button).toBeInViewport({ ratio: 1 });
+      expect(await button.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+      await page.keyboard.press('Tab');
+    }
+  });
+
+  for (const first of ['goals', 'program-state']) test(`coach documents ${first} first at ${width}`, async ({ page }) => {
+    const docs = { goals: Promise.withResolvers(), 'program-state': Promise.withResolvers() };
+    const unit = Promise.withResolvers();
+    let context = unit.promise;
+    const probe = await openHeld(page, { name: 'coach documents', url: '/admin/agents/health-coach#config', width,
+      answer: ({ pathname }) => {
+        if (pathname.endsWith('/auth/context')) return adminContext('same');
+        if (pathname.endsWith('/admin/household')) return { members: [{ username: 'fixture' }] };
+        if (pathname.endsWith('/health/context')) return context;
+        return docs[pathname.split('/').at(-1)]?.promise;
+      },
+    });
+    await expect(page.locator('[aria-label="Loading configuration"]')).toHaveCount(2);
+    const second = first === 'goals' ? 'program-state' : 'goals';
+    const selector = page.getByLabel('User:');
+    const checkHeader = await retained(probe, selector);
+    await page.evaluate(() => { window.shifts = []; });
+    docs[first].resolve({ parsed: {} });
+    const calories = page.getByLabel('Daily calorie target');
+    const clear = page.getByRole('button', { name: 'Clear Program' });
+    const sibling = first === 'goals' ? calories : clear;
+    await expect(sibling).toBeVisible();
+    await checkHeader();
+    const check = await retained(probe, sibling);
+    docs[second].resolve({ status: 500 });
+    await expect(page.getByRole('alert')).toBeVisible();
+    await check();
+    docs[second] = Promise.withResolvers();
+    await page.getByRole('button', { name: 'Retry' }).evaluate(el => el.click());
+    await expect(page.locator('[aria-label="Loading configuration"]')).toHaveCount(1);
+    await check();
+    docs[second].resolve({ parsed: {} });
+    await expect(clear).toBeVisible();
+    await expect(calories).toBeVisible();
+    await check();
+    await checkHeader();
+    const fields = await retained(probe, calories.or(clear), 2);
+    unit.resolve(Response.json(null));
+    await expect(page.getByRole('alert')).toBeVisible();
+    await fields();
+    context = { units: { mass: 'kg' } };
+    await page.getByRole('button', { name: 'Retry' }).evaluate(el => el.click());
+    await expect(page.getByLabel('Weight target (kg)')).toBeVisible();
+    await fields();
+    await probe.expectNoShift();
+  });
+
+  test(`coach cached unit recheck at ${width}`, async ({ page }) => {
+    const refresh = Promise.withResolvers();
+    let reads = 0;
+    const probe = await openHeld(page, { name: 'weight refresh', url: '/admin/agents/health-coach#config', width,
+      answer: ({ pathname }) => {
+        if (pathname.endsWith('/auth/context')) return adminContext('same');
+        if (pathname.endsWith('/admin/household')) return { members: [{ username: 'fixture' }] };
+        if (pathname.endsWith('/health/context')) return ++reads === 2 ? refresh.promise : { units: { mass: 'kg' } };
+        if (/\/(goals|program-state)$/.test(pathname)) return { parsed: {} };
+      },
+    });
+    const weight = page.getByLabel('Weight target (kg)');
+    await expect(weight).toBeVisible();
+    const visit = path => page.evaluate(url => {
+      history.pushState({ key: String(history.length), idx: history.length }, '', url);
+      dispatchEvent(new PopStateEvent('popstate', { state: history.state }));
+    }, path);
+    await visit('/admin/household/devices');
+    await expect(page.locator('.devices__head h1')).toBeVisible();
+    await visit('/admin/agents/health-coach#config');
+    await expect.poll(() => reads).toBe(2);
+    await expect(weight).toBeVisible();
+    const calories = page.getByLabel('Daily calorie target');
+    await calories.fill('1950');
+    const check = await retained(probe, calories.or(weight).or(page.getByRole('button', { name: 'Clear Program' })), 3);
+    await page.evaluate(() => { window.shifts = []; });
+    refresh.resolve({ status: 500 });
+    await expect(page.locator('.ds-slot__stale')).toBeVisible();
+    await check();
+    await page.getByRole('button', { name: 'Retry' }).click();
+    await expect.poll(() => reads).toBe(3);
+    await expect(page.locator('.ds-slot__stale')).toHaveCount(0);
+    await expect(calories).toHaveValue('1950');
+    await check();
+    await probe.expectNoShift();
+  });
+}

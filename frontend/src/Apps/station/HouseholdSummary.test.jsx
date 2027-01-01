@@ -5,13 +5,14 @@ import { MemoryRouter } from 'react-router-dom';
 import { MantineProvider } from '@mantine/core';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { DaysideAPI } from '../../lib/api.mjs';
-import { useApiResource } from '../../lib/hooks/useApiResource.js';
-import { HouseholdSummary } from './HouseholdSummary.jsx';
+import { pollApiResources, useApiResource } from '../../lib/hooks/useApiResource.js';
+import { HouseholdSummary, StationSetup } from './HouseholdSummary.jsx';
 
 vi.mock('../../lib/api.mjs', () => ({ DaysideAPI: vi.fn() }));
-vi.mock('../../lib/hooks/useApiResource.js', async original => ({
-  useApiResource: vi.fn((await original()).useApiResource),
-}));
+vi.mock('../../lib/hooks/useApiResource.js', async original => {
+  const hooks = await original();
+  return { ...hooks, useApiResource: vi.fn(hooks.useApiResource) };
+});
 
 function viewport(width) {
   vi.stubGlobal('matchMedia', query => ({
@@ -251,4 +252,24 @@ it('keeps independent placeholders and never exposes refused private results', (
   resources['/api/v1/admin/household'] = { data, error: { status: 403 } };
   rerender(<HouseholdSummary adminScope="one" />);
   expect(screen.queryByText('Taylor')).toBeNull();
+});
+
+it.each([StationSetup, HouseholdSummary])('keeps the setup link through a failed poll and retry in $name', async Owner => {
+  useApiResource.mockReset();
+  const held = Promise.withResolvers();
+  const action = { apps: [], onboarding: { step: 'services' } };
+  let answer = action;
+  DaysideAPI.mockImplementation(async path => path.endsWith('/setup') ? answer : resources[path].data);
+  render(<MemoryRouter><MantineProvider><Owner adminScope="one" /></MantineProvider></MemoryRouter>);
+  const link = await screen.findByRole('link', { name: 'Continue setup' });
+  answer = held.promise;
+  await act(async () => pollApiResources(path => path.endsWith('/setup')));
+  expect(link).toBeVisible();
+  await act(async () => held.reject(Object.assign(new Error('Unavailable'), { status: 500 })));
+  expect(link).toBeVisible();
+  expect(screen.getByRole('status')).toHaveTextContent(/refresh/);
+  answer = action;
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Retry App setup' })));
+  expect(screen.queryByRole('status')).toBeNull();
+  expect(link).toBeVisible();
 });

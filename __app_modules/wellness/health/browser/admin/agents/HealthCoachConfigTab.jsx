@@ -1,27 +1,28 @@
 import { DataSlot } from '#frontend/lib/ui/DataSlot.jsx';
 import { dataOutcome } from '#frontend/lib/ui/dataOutcome.js';
 import { Skeleton, SkeletonText } from '#frontend/lib/ui/Skeleton.jsx';
-import { FormShape } from '#frontend/lib/ui/LoadingLayouts.jsx';
+import './HealthCoachConfigTab.scss';
 // Health Coach Admin goals and program configuration.
 
 import React, { useRef, useState } from 'react';
 import {
-  Stack, Paper, Text, Group, Button, NumberInput, TextInput, Select, Alert,
+  Input, Stack, Paper, Text, Group, Button, NumberInput, TextInput, Select, Alert,
   TagsInput,
 } from '@mantine/core';
 import { IconDeviceFloppy, IconAlertCircle } from '@tabler/icons-react';
 import { useApiResource } from "../../../../../../frontend/src/lib/hooks/useApiResource.js";
-import { ErrorState } from '../../../../../../frontend/src/lib/ui/states.jsx';
 import { DaysideAPI } from "../../../../../../frontend/src/lib/api.mjs";
 import { fromPounds, toPounds, massLabel, massUnit } from "../../../portable/contracts/health/mass.mjs";
 
-function WeightTargetShape() {
+function GoalFieldShape() {
   return <div aria-hidden="true">
-    <SkeletonText width="16ch" />
+    <Input.Label component="div"><SkeletonText width="16ch" /></Input.Label>
     <Skeleton height="var(--input-height-sm, 2.25rem)" />
   </div>;
 }
 
+// Mantine sets --button-height-xs on its buttons. Share the scaled height with the shapes.
+const actionHeight = 'var(--button-height-xs, calc(1.875rem * var(--mantine-scale)))';
 const DEFAULT_GOALS = { weight: {}, nutrition: {} };
 const DEFAULT_PROGRAM = { program: null };
 
@@ -30,23 +31,32 @@ function HealthCoachConfigTab({ userId }) {
   const base = `/api/v1/admin/health-coach/members/${encodeURIComponent(userId)}/config`;
   return (
     <Stack key={base} gap="md">
-      <ConfigDocument path={`${base}/goals`} label="User goals" fallback={DEFAULT_GOALS} Form={GoalsForm} />
-      <ConfigDocument path={`${base}/program-state`} label="Program state" fallback={DEFAULT_PROGRAM} Form={ProgramForm} />
+      <ConfigDocument path={`${base}/goals`} label="User goals" fallback={DEFAULT_GOALS} Form={GoalsForm} Shape={GoalsShape} />
+      <ConfigDocument path={`${base}/program-state`} label="Program state" fallback={DEFAULT_PROGRAM} Form={ProgramForm} Shape={ProgramShape} />
     </Stack>
   );
 }
 
-function ConfigDocument({ path, label, fallback, Form }) {
+function ConfigDocument({ path, label, fallback, Form, Shape }) {
   const { data, loading, error, reload } = useApiResource(path);
-  if (loading && !data) return <DataSlot componentId="ConfigDocument" regionId="content" name="configuration" outcome="loading"
-    placeholder={ConfigDocumentShape} role="status" aria-label="Loading configuration" />;
   const missing = error?.status === 404 && error?.body?.code === 'NOT_FOUND';
-  if (error && !missing) return <ErrorState error={error} label={label} onRetry={reload} />;
   const parsed = missing ? fallback : data?.parsed;
-  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-    return <ErrorState error={new Error('The file does not contain a configuration object.')} label={label} onRetry={reload} />;
-  }
-  return <DocumentDraft path={path} initial={parsed} Form={Form} />;
+  const valid = parsed != null && typeof parsed === 'object' && !Array.isArray(parsed);
+  const outcome = dataOutcome({ data: valid ? parsed : null, loading, error: error || !loading });
+  const problem = error ? error.message : 'The file does not contain a configuration object.';
+  return <DataSlot componentId="ConfigDocument" regionId="content"
+    name={label}
+    refused={outcome === 'failed' ? <>
+      <span>{label} failed to load</span>
+      {problem && <details><summary>Details</summary>{problem}</details>}
+      <Button size="xs" onClick={reload}>Retry</Button>
+    </> : null}
+    className="coach-config__document" outcome={outcome} placeholder={Shape} onRetry={reload}
+    refreshing={valid && loading} refreshFailed={Boolean(valid && error && !missing)}
+    role={outcome === 'loading' ? 'status' : undefined}
+    aria-label={outcome === 'loading' ? 'Loading configuration' : undefined}>
+    <DocumentDraft path={path} initial={parsed} Form={Form} />
+  </DataSlot>;
 }
 
 function DocumentDraft({ path, initial, Form }) {
@@ -75,16 +85,19 @@ function DocumentDraft({ path, initial, Form }) {
     }
   }
 
-  return <>
+  return <div>
     {error && <Alert color="red" icon={<IconAlertCircle size={16} />} withCloseButton onClose={() => setError(null)}>
       {error.message || 'Failed to save'}
     </Alert>}
     <Form draft={draft} setDraft={setDraft} dirty={draft !== saved} saving={saving} save={save} />
-  </>;
+  </div>;
 }
 
 function GoalsForm({ draft: goals, setDraft, dirty, saving, save }) {
   const context = useApiResource('api/v1/health/context', { swr: true });
+  // A null response can itself be cached. Its retry is still a cold wait for the field.
+  const loading = context.loading || context.revalidating;
+  const outcome = dataOutcome({ data: context.data, loading, error: context.error || !loading });
   const unit = massUnit(context.data?.units?.mass);
   function updateGoals(path, value) {
     const [group, key] = path.split('.');
@@ -97,7 +110,7 @@ function GoalsForm({ draft: goals, setDraft, dirty, saving, save }) {
           User Goals
         </Text>
         <Button
-          size="xs"
+          size="xs" h={actionHeight}
           leftSection={<IconDeviceFloppy size={14} />}
           disabled={!dirty || saving}
           loading={saving}
@@ -108,9 +121,9 @@ function GoalsForm({ draft: goals, setDraft, dirty, saving, save }) {
       </Group>
 
       <Stack gap="sm">
-        <DataSlot componentId="GoalsForm" regionId="weight" name="weight unit"
-          outcome={dataOutcome(context)} placeholder={WeightTargetShape} onRetry={context.reload}
-          refreshing={context.revalidating} refreshFailed={Boolean(context.data && context.error)}>
+        <DataSlot componentId="GoalsForm" regionId="weight" name="weight unit" className="coach-config__weight"
+          outcome={outcome} placeholder={GoalFieldShape} onRetry={context.reload}
+          refreshing={Boolean(context.data && context.revalidating)} refreshFailed={Boolean(context.data && context.error)}>
           <NumberInput
             label={`Weight target (${massLabel(unit, { plural: true })})`}
             value={goals?.weight?.target_lbs ? Math.round(fromPounds(Number(goals.weight.target_lbs), unit) * 10) / 10 : ''}
@@ -165,11 +178,11 @@ function ProgramForm({ draft: programState, setDraft, dirty, saving, save }) {
           Program State
         </Text>
         <Group gap="xs">
-          <Button size="xs" variant="light" color="red" disabled={saving} onClick={() => save({ ...programState, program: null })}>
+          <Button size="xs" h={actionHeight} variant="light" color="red" disabled={saving} onClick={() => save({ ...programState, program: null })}>
             Clear Program
           </Button>
           <Button
-            size="xs"
+            size="xs" h={actionHeight}
             leftSection={<IconDeviceFloppy size={14} />}
             disabled={!dirty || saving}
             loading={saving}
@@ -241,6 +254,25 @@ function ProgramForm({ draft: programState, setDraft, dirty, saving, save }) {
 
 export default HealthCoachConfigTab;
 
-function ConfigDocumentShape() {
-  return <FormShape count={4} inline />;
+function GoalsShape() {
+  return <Paper p="md" aria-hidden="true">
+    <Group justify="space-between" mb="md">
+      <div><SkeletonText width="10ch" /></div>
+      <Skeleton width="8em" height={actionHeight} />
+    </Group>
+    <Stack gap="sm">
+      <div className="coach-config__weight"><GoalFieldShape /></div>
+      {[0, 1, 2, 3].map(i => <GoalFieldShape key={i} />)}
+    </Stack>
+  </Paper>;
+}
+
+function ProgramShape() {
+  return <Paper p="md" aria-hidden="true">
+    <Group justify="space-between" mb="md">
+      <div><SkeletonText width="12ch" /></div>
+      <Skeleton width="13em" height={actionHeight} />
+    </Group>
+    <Text size="sm"><SkeletonText width="70%" /></Text>
+  </Paper>;
 }

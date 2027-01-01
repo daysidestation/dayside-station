@@ -34,7 +34,7 @@ function useSection(path, enabled, field) {
 function sectionProps(resource, label) {
   return {
     name: label, outcome: resource.outcome, refreshing: resource.refreshing, refreshFailed: resource.refreshFailed,
-    refused: <><span>{label} unavailable</span>
+    refused: <><span>{resource.refreshFailed && label === 'App setup' ? 'Setup refresh failed' : `${label} unavailable`}</span>
       <Button aria-label={`Retry ${label}`} variant="subtle" onClick={resource.reload}>Retry</Button></>,
   };
 }

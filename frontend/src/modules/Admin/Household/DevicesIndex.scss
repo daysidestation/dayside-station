@@ -36,7 +36,7 @@
   flex-wrap: wrap;
   button { padding: 10px 0; border-bottom: 2px solid transparent; color: var(--ds-text-mid); font-size: 1rem; }
   button[aria-pressed='true'] { color: var(--ds-text-high); border-color: var(--ds-accent); }
-  span { display: inline-block; min-inline-size: 2ch; margin-left: 5px; color: var(--ds-text-low); }
+  span { display: inline-block; min-inline-size: 4ch; font-variant-numeric: tabular-nums; margin-left: 5px; color: var(--ds-text-low); }
 }
 .devices__find { width: 14rem; margin-bottom: 6px; }
 

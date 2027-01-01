@@ -166,3 +166,69 @@ it('keeps an unclaimed Health disk unit out of the editor while the live context
     scope.dispose();
   }
 });
+
+const info = vi.hoisted(() => vi.fn());
+vi.mock('#frontend/lib/ui/createAppLogger.js', () => ({
+  createAppLogger: () => ({ info, debug() {}, warn() {} }),
+}));
+const completions = id => info.mock.calls.filter(([event, data]) =>
+  event === 'ui.loading.complete' && data.componentId === id).map(([, data]) => data);
+
+it('finishes independent configuration reads and settles a null context with a retry', async () => {
+  const { resetApiResourceCache } = await import('#frontend/lib/hooks/useApiResource.js');
+  resetApiResourceCache();
+  info.mockClear();
+  const held = Promise.withResolvers();
+  let unit = null;
+  DaysideAPI.mockImplementation(async path => {
+    if (path.endsWith('/health/context')) return unit;
+    return path.endsWith('/goals') ? { parsed: goals } : held.promise;
+  });
+  mount();
+  await screen.findByLabelText('Daily calorie target');
+  await act(async () => held.resolve({ parsed: program }));
+  const clocks = completions('ConfigDocument');
+  expect(clocks.map(c => c.outcome)).toEqual(['loaded', 'loaded']);
+  expect(new Set(clocks.map(c => c.waitId)).size).toBe(2);
+  expect(completions('GoalsForm').map(c => c.outcome)).toEqual(['failed']);
+  unit = { units: { mass: 'kg' } };
+  fireEvent.click(within(screen.getByRole('alert')).getByRole('button', { name: 'Retry' }));
+  await screen.findByLabelText('Weight target (kg)');
+  expect(completions('GoalsForm').map(c => c.outcome)).toEqual(['failed', 'loaded']);
+  resetApiResourceCache();
+});
+
+it('retains a draft through a failed recheck but removes it on refusal', async () => {
+  const { pollApiResources } = await import('#frontend/lib/hooks/useApiResource.js');
+  let status;
+  DaysideAPI.mockImplementation(async path => {
+    if (path.endsWith('/health/context')) return { units: { mass: 'lb' } };
+    if (path.endsWith('/program-state')) return { parsed: program };
+    if (status) throw Object.assign(new Error('unavailable'), { status });
+    return { parsed: goals };
+  });
+  info.mockClear();
+  mount();
+  const calories = await screen.findByLabelText('Daily calorie target');
+  fireEvent.change(calories, { target: { value: '2200' } });
+  status = 500;
+  await act(async () => pollApiResources(path => path.endsWith('/goals')));
+  expect(await screen.findByRole('status')).toHaveTextContent(/refresh/);
+  expect(screen.getByLabelText('Daily calorie target')).toHaveValue('2200');
+  expect(completions('ConfigDocument').at(-1)).toMatchObject({ waitType: 'refresh', outcome: 'failed' });
+  status = 403;
+  fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+  await screen.findByRole('alert');
+  expect(screen.queryByLabelText('Daily calorie target')).toBeNull();
+});
+
+it('cancels only the still-pending document when the editor closes', async () => {
+  const goalsRead = Promise.withResolvers();
+  DaysideAPI.mockImplementation(async path => path.endsWith('/goals') ? goalsRead.promise : { parsed: program });
+  info.mockClear();
+  mount();
+  await screen.findByLabelText('Program ID');
+  cleanup();
+  await act(async () => goalsRead.resolve({ parsed: goals }));
+  expect(completions('ConfigDocument').map(c => c.outcome)).toEqual(['loaded', 'cancelled']);
+});
