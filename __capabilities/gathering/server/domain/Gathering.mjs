@@ -5,18 +5,22 @@ const isId = value => isText(value, /^[\w-]{1,64}$/);
 /** A person's or a screen's id, as the household names them. */
 const isNamedId = value => isText(value, /^[^\s/\\]{1,64}$/);
 const FROM = ['home', 'outside'];
+/** How many screens and people one gathering holds, and after how long an unused screen may be dropped. */
+export const GATHERING_LIMITS = Object.freeze({ visits: 40, attendees: 20, staleMs: 5 * 60 * 1000 });
 
 const invalid = (code, message) => new GatheringError(code, message, 'invalid');
 const missing = (code, message) => new GatheringError(code, message, 'missing');
 const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const optional = (value, type) => value === undefined || typeof value === type;
+const checkFrom = from => { if (!FROM.includes(from)) throw new TypeError('A request comes from home or from outside'); };
 
 /**
  * Who is together, on which screens, what is open and who has which part in it.
  *
  * A plain container. It names activities by their kind and knows nothing else about them, and it outlives each one.
  *
- * - An attendee is a person. A visit is one screen in use; a shared screen may have no attendee.
+ * - An attendee is a person. A visit is one screen in use; a shared screen may have no attendee. Visits are in the order
+ *   in which they last said something.
  * - At most one activity is open. The others wait, in the order they were last open.
  * - A person has one part in an activity.
  * - `number` counts the changes, so a page can tell a newer snapshot from an older one. An activity's `since` is the
@@ -49,55 +53,91 @@ export class Gathering {
 
   /**
    * A screen comes in, with a person or without one. One screen has one visit, so coming in again replaces the old one.
+   *
+   * Every visit of a person comes from where the person does. So nobody from outside can be somebody who is here from
+   * home, and somebody at home who takes the place of a person from outside puts that person's other screens out.
+   *
    * @param {Object} asked
-   * @param {{id?: string, person?: string, name?: string, visitor?: boolean, from: string}|null} asked.attendee
+   * @param {{id?: string, person?: string, name?: string, visitor?: boolean}|null} asked.attendee
    *   `id` is somebody who is already here, `person` one of the household. Anybody else gives a name, as a visitor.
    * @param {{id: string, shared?: boolean}} asked.screen
+   * @param {'home'|'outside'} asked.from  how the request came in
    * @param {() => string} newId
+   * @param {number} at
    */
-  join({ attendee = null, screen } = {}, newId) {
+  join({ attendee = null, screen, from } = {}, newId, at) {
+    checkFrom(from);
     if (!isObject(screen) || !isNamedId(screen.id) || !optional(screen.shared, 'boolean')) {
       throw invalid('screen_required', 'A screen needs an id, and shared is true or false');
     }
-    const who = attendee === null ? null : this.#arrive(attendee, newId);
-    const visit = { id: newId(), attendeeId: who?.id ?? null, screenId: screen.id, shared: screen.shared === true, ready: null };
-    this.#visits = [...this.#visits.filter(row => row.screenId !== screen.id), visit];
+    if (attendee === null && from !== 'home') throw invalid('name_required', 'Say who you are');
+    const who = attendee === null ? null : this.#whoIs(attendee, from, newId);
+    const visits = this.#visits.filter(row => !(row.screenId === screen.id && (from === 'home' || this.#cameFrom(row) === from))
+      && !(who && who.from !== from && row.attendeeId === who.id));
+    const room = this.#makeRoom(visits, who, from, at);
+    if (who) who.from = from;
+    const visit = { id: newId(), attendeeId: who?.id ?? null, screenId: screen.id, shared: screen.shared === true, ready: null, usedAt: at };
+    this.#attendees = room.attendees;
+    this.#visits = [...room.visits, visit];
     return visit;
   }
 
-  #arrive(given, newId) {
+  /** The attendee that is meant: one who is here, or a new one who is not added yet. */
+  #whoIs(given, from, newId) {
     if (!isObject(given)) throw invalid('invalid_attendee', 'An attendee has an id, or a person, or a name');
-    const { id, person, name, visitor, from } = given;
-    if (!FROM.includes(from)) throw new TypeError('An attendee comes from home or from outside');
-    if (id !== undefined) {
-      const known = this.attendee(id);
-      known.from = from;
-      return known;
-    }
+    const { id, person, name, visitor } = given;
     if (person !== undefined && (!isNamedId(person) || person.startsWith('visitor-'))) {
       throw invalid('invalid_attendee', 'A person is one household id');
     }
-    if (!optional(visitor, 'boolean') || (visitor !== undefined && visitor !== (person === undefined))) {
+    if (id === undefined && visitor !== undefined && visitor !== (person === undefined)) {
       throw invalid('invalid_attendee', 'A visitor is somebody without a household id');
     }
     if (!optional(name, 'string')) throw invalid('invalid_attendee', 'A name is text');
-    const called = name?.trim().slice(0, 40) || person;
-    if (!called) throw invalid('name_required', 'A visitor gives a name');
-    const known = person && this.#attendees.find(row => row.person === person);
+    const known = id !== undefined ? this.attendee(id) : person && this.#attendees.find(row => row.person === person);
     if (known) {
-      known.from = from;
+      if (known.from === 'home' && from !== 'home') throw new GatheringError('already_here', 'This person is already here, at home');
       return known;
     }
-    const arrived = { id: newId(), person: person ?? null, name: called, visitor: person === undefined, from };
-    this.#attendees.push(arrived);
-    return arrived;
+    const called = name?.trim().slice(0, 40) || person;
+    if (!called) throw invalid('name_required', 'A visitor gives a name');
+    return { id: newId(), person: person ?? null, name: called, visitor: person === undefined, from };
   }
 
-  visit(id) {
+  /**
+   * The visits and people that stay when one more comes in. At the limit, screens that nobody uses any more go first, and
+   * for somebody at home also screens outside. People go with their last screen, unless they have a part.
+   */
+  #makeRoom(before, who, from, at) {
+    let visits = before;
+    let attendees = who && !this.#attendees.includes(who) ? [...this.#attendees, who] : this.#attendees;
+    const isFull = () => visits.length >= GATHERING_LIMITS.visits || attendees.length > GATHERING_LIMITS.attendees;
+    const hasPart = ({ id }) => this.#activities.some(({ holders }) => holders.some(row => row.attendeeId === id || row.creditId === id));
+    const drop = gone => {
+      visits = visits.filter(row => !gone(row));
+      attendees = attendees.filter(row => row === who || hasPart(row) || visits.some(({ attendeeId }) => attendeeId === row.id));
+    };
+    if (isFull()) drop(row => at - row.usedAt >= GATHERING_LIMITS.staleMs);
+    while (from === 'home' && isFull()) {
+      const outside = visits.find(row => this.#cameFrom(row) !== 'home');
+      if (!outside) break;
+      drop(row => row === outside);
+    }
+    if (isFull()) throw new GatheringError('gathering_full', 'This gathering has no room for more screens or people');
+    return { visits, attendees };
+  }
+
+  #cameFrom(visit) { return this.attendeeOf(visit)?.from ?? 'home'; }
+
+  /** `from` is how the request came in: one from outside gets no visit from home, whatever handle it has. */
+  visit(id, from) {
+    checkFrom(from);
     const visit = this.#visits.find(row => row.id === id);
-    if (!visit) throw missing('no_such_visit', 'This screen is not in the gathering');
+    if (!visit || (from !== 'home' && this.#cameFrom(visit) === 'home')) throw missing('no_such_visit', 'This screen is not in the gathering');
     return visit;
   }
+
+  /** This screen said something of itself, after all the others. */
+  see(visit) { this.#visits = [...this.#visits.filter(row => row !== visit), visit]; }
 
   attendee(id) {
     const attendee = this.#attendees.find(row => row.id === id);
@@ -108,8 +148,8 @@ export class Gathering {
   /** Who a visit belongs to, or null for a screen without a person. */
   attendeeOf(visit) { return visit.attendeeId === null ? null : this.attendee(visit.attendeeId); }
 
-  /** False once one of this person's screens says that it cannot show what is open. */
-  isReady(attendeeId) { return !this.#visits.some(row => row.attendeeId === attendeeId && row.ready === false); }
+  /** False when this person's screen that was seen last says that it cannot show what is open. */
+  isReady(attendeeId) { return this.#visits.findLast(row => row.attendeeId === attendeeId)?.ready !== false; }
 
   activity(id) {
     const activity = this.#activities.find(row => row.id === id);
@@ -169,12 +209,12 @@ export class Gathering {
     };
   }
 
-  /** From a record that `isGatheringRecord` accepts. */
-  static fromRecord({ id, number, openedAt, lastInputAt, attendees, visits, activities }) {
+  /** From an open record that `isGatheringRecord` accepts. Every screen counts as used `at` this time. */
+  static fromRecord({ id, number, openedAt, lastInputAt, attendees, visits, activities }, at) {
     return new Gathering({
       id, number, openedAt: Date.parse(openedAt), lastInputAt: Date.parse(lastInputAt),
       attendees: attendees.map(row => ({ ...row })),
-      visits: visits.map(row => ({ ...row, ready: null })),
+      visits: visits.map(row => ({ ...row, ready: null, usedAt: at })),
       activities: activities.map(({ saved: _saved, ...row }) => ({ ...row, holders: row.holders.map(holder => ({ ...holder })) })),
     });
   }
@@ -187,7 +227,7 @@ const areRows = (rows, accepts) => Array.isArray(rows) && rows.every(row => isOb
 
 /** Whether a saved document is a whole gathering, with nobody and nothing named that is not in it. */
 export function isGatheringRecord(value) {
-  if (!isObject(value) || value.version !== 1 || value.state !== 'open' || !isId(value.id)
+  if (!isObject(value) || value.version !== 1 || !['open', 'ended'].includes(value.state) || !isId(value.id)
     || !isCount(value.number) || !isTime(value.openedAt) || !isTime(value.lastInputAt)) return false;
   if (!areRows(value.attendees, row => typeof row.name === 'string' && typeof row.visitor === 'boolean' && FROM.includes(row.from)
     && (row.visitor ? row.person === null : typeof row.person === 'string'))) return false;

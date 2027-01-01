@@ -8,6 +8,7 @@ export const IDLE_MS = 4 * 60 * 60 * 1000;
 const SAVE_INPUT_MS = 5 * 60 * 1000;
 
 const invalid = (code, message) => new GatheringError(code, message, 'invalid');
+const notFromOutside = () => new GatheringError('ask_somebody_at_home', 'Somebody at home can do this');
 const isFlag = value => value === undefined || typeof value === 'boolean';
 const asPerson = ({ id, person, name, visitor }) => ({ id, person, name, visitor });
 
@@ -21,12 +22,17 @@ const asPerson = ({ id, person, name, visitor }) => ({ id, person, name, visitor
  * may see with `viewFor`.
  *
  * Changes to one gathering happen one after another.
+ *
+ * Every call says with `from` how the request came in, `home` or `outside`. What it may do follows from that (see
+ * `mayChange`), and not from what an earlier request of the same person could do.
  */
 export class GatheringService {
   #gatherings = new Map();
   /** activityId → { gatheringId, provider, ref } */
   #running = new Map();
   #turns = new Map();
+  /** The ids of what ended and is still on the disk. */
+  #leftover = new Set();
   #providers; #store; #announcer; #clock; #newId; #logger;
 
   /**
@@ -45,26 +51,27 @@ export class GatheringService {
     for (const provider of activities) provider.onChange(change => this.#heard(provider, change));
   }
 
-  async start({ attendee = null, screen } = {}) {
+  async start({ attendee = null, screen, from } = {}) {
+    if (!mayChange({ from }, { what: 'start' })) throw notFromOutside();
     const gathering = new Gathering({ id: this.#newId(), openedAt: this.#clock() });
-    const visit = gathering.join({ attendee, screen }, this.#newId);
+    const visit = gathering.join({ attendee, screen, from }, this.#newId, this.#clock());
     this.#gatherings.set(gathering.id, gathering);
     this.#logger.info?.('gathering.started', { gatheringId: gathering.id });
     this.#commit(gathering);
-    return { gathering: this.viewFor(gathering.id, visit.id), visit: visit.id };
+    return { gathering: this.viewFor(gathering.id, visit.id, { from }), visit: visit.id };
   }
 
-  join(id, { attendee = null, screen } = {}) {
+  join(id, { attendee = null, screen, from } = {}) {
     return this.#inTurn(id, gathering => {
-      const visit = gathering.join({ attendee, screen }, this.#newId);
+      const visit = gathering.join({ attendee, screen, from }, this.#newId, this.#clock());
       this.#logger.info?.('gathering.joined', { gatheringId: id, people: gathering.attendees.length, screens: gathering.visits.length });
       this.#commit(gathering);
-      return { gathering: this.viewFor(id, visit.id), visit: visit.id };
+      return { gathering: this.viewFor(id, visit.id, { from }), visit: visit.id };
     });
   }
 
-  openActivity(id, { visit, kind, setup = null } = {}) {
-    return this.#change(id, visit, { what: 'open-activity', kind }, async gathering => {
+  openActivity(id, { visit, kind, setup = null, from } = {}) {
+    return this.#change(id, { visit, from }, { what: 'open-activity', kind }, async gathering => {
       const provider = this.#providers.get(kind);
       if (!provider) throw invalid('unknown_activity', 'The station has no such activity');
       const activityId = this.#newId();
@@ -77,16 +84,16 @@ export class GatheringService {
     });
   }
 
-  pauseActivity(id, { visit, activityId } = {}) {
-    return this.#change(id, visit, { what: 'pause-activity' }, async gathering => {
+  pauseActivity(id, { visit, activityId, from } = {}) {
+    return this.#change(id, { visit, from }, { what: 'pause-activity' }, async gathering => {
       const activity = gathering.activity(activityId);
       await this.#tell(activity, 'pause');
       activity.state = 'paused';
     });
   }
 
-  resumeActivity(id, { visit, activityId } = {}) {
-    return this.#change(id, visit, { what: 'resume-activity' }, async gathering => {
+  resumeActivity(id, { visit, activityId, from } = {}) {
+    return this.#change(id, { visit, from }, { what: 'resume-activity' }, async gathering => {
       const activity = gathering.activity(activityId);
       if (activity.state === 'open') return;
       await this.#inPlaceOf(gathering.current, () => this.#tell(activity, 'resume'));
@@ -94,8 +101,8 @@ export class GatheringService {
     });
   }
 
-  closeActivity(id, { visit, activityId } = {}) {
-    return this.#change(id, visit, { what: 'close-activity' }, async gathering => {
+  closeActivity(id, { visit, activityId, from } = {}) {
+    return this.#change(id, { visit, from }, { what: 'close-activity' }, async gathering => {
       const activity = gathering.activity(activityId);
       await this.#tell(activity, 'close');
       this.#running.delete(activityId);
@@ -114,8 +121,8 @@ export class GatheringService {
   }
 
   /** The person of this visit takes a part, or the one named by `attendeeId` does. */
-  takePart(id, { visit, activityId, part, attendeeId } = {}) {
-    return this.#change(id, visit, { what: 'take-part', part }, async (gathering, asking) => {
+  takePart(id, { visit, activityId, part, attendeeId, from } = {}) {
+    return this.#change(id, { visit, from }, { what: 'take-part', part }, async (gathering, asking) => {
       const activity = gathering.activity(activityId);
       const wanted = this.#providers.get(activity.kind).parts.find(row => row.id === part);
       if (!wanted) throw invalid('unknown_part', 'This activity has no such part');
@@ -130,9 +137,9 @@ export class GatheringService {
   }
 
   /** What a person does in their part. The activity says itself what changed (`onChange`). */
-  act(id, { visit, activityId, action } = {}) {
+  act(id, { visit, activityId, action, from } = {}) {
     return this.#inTurn(id, async gathering => {
-      const attendee = this.#allowed(gathering, visit, { what: 'act' });
+      const attendee = this.#allowed(gathering, { visit, from }, { what: 'act' });
       const activity = gathering.activity(activityId);
       if (action === null || typeof action !== 'object' || Array.isArray(action)) throw invalid('action_required', 'An action is an object');
       if (activity.state !== 'open') throw new GatheringError('activity_paused', 'This activity is waiting');
@@ -142,31 +149,35 @@ export class GatheringService {
         throw new GatheringError('only_watching', 'Take a part first');
       }
       await provider.act({ ref, part: held.part, attendee: asPerson(attendee), action });
-      return this.viewFor(id, visit);
+      return this.viewFor(id, visit, { from });
     });
   }
 
-  /** A screen says that somebody used it (`input`), or whether it can show what is open (`ready`). */
-  seen(id, { visit, input, ready } = {}) {
+  /** A screen says that somebody used it (`input`), or whether it can show what is open (`ready`). Who may not say so is only answered. */
+  seen(id, { visit, input, ready, from } = {}) {
     return this.#inTurn(id, gathering => {
       if (!isFlag(input) || !isFlag(ready)) throw invalid('invalid_seen', 'input and ready are true or false');
-      const screen = gathering.visit(visit);
+      const screen = gathering.visit(visit, from);
+      if (!this.#may(gathering, screen, from, { what: 'seen' })) return this.viewFor(id, visit, { from });
+      const wasReady = gathering.isReady(screen.attendeeId);
+      gathering.see(screen);
       const before = gathering.lastInputAt;
       if (input) gathering.touch(this.#clock());
-      if (ready !== undefined && ready !== screen.ready) {
-        screen.ready = ready;
+      if (ready !== undefined) screen.ready = ready;
+      if (gathering.isReady(screen.attendeeId) !== wasReady) {
         this.#commit(gathering);
       } else if (Math.floor(before / SAVE_INPUT_MS) !== Math.floor(gathering.lastInputAt / SAVE_INPUT_MS)) {
         this.#save(gathering);
       }
-      return this.viewFor(id, visit);
+      return this.viewFor(id, visit, { from });
     });
   }
 
   /** The whole snapshot, as this screen may see it. */
-  viewFor(id, visitId) {
+  viewFor(id, visitId, { from } = {}) {
     const gathering = this.#find(id);
-    const visit = gathering.visit(visitId);
+    const visit = gathering.visit(visitId, from);
+    visit.usedAt = this.#clock();
     const open = gathering.current;
     const part = open && (gathering.holding(open, visit.attendeeId)?.part ?? null);
     let activity = null;
@@ -195,9 +206,9 @@ export class GatheringService {
   }
 
   /** It is over for everybody, and so is whatever waits in it. */
-  end(id, { visit } = {}) {
+  end(id, { visit, from } = {}) {
     return this.#inTurn(id, gathering => {
-      this.#allowed(gathering, visit, { what: 'end' });
+      this.#allowed(gathering, { visit, from }, { what: 'end' });
       return this.#end(gathering, 'asked');
     });
   }
@@ -210,8 +221,9 @@ export class GatheringService {
     }));
   }
 
-  /** Ends what nobody has used for a long time. */
+  /** Ends what nobody has used for a long time, and deletes what could not be deleted before. */
   async sweep() {
+    for (const id of [...this.#leftover]) this.#erase(id);
     for (const gathering of [...this.#gatherings.values()].filter(row => this.#isIdle(row))) {
       // Somebody may use it, or end it, before its turn comes.
       await this.#inTurn(gathering.id, () => this.#isIdle(gathering) && this.#end(gathering, 'idle')).catch(() => {});
@@ -225,9 +237,13 @@ export class GatheringService {
     for (const { id, record, error } of saved) {
       try {
         if (error) throw error;
+        if (record.state === 'ended') {
+          this.#forget(record);
+          continue;
+        }
         await this.#restoreOne(record);
       } catch (failure) {
-        await this.#letGo(id);
+        await this.#letGo(id, 'release');
         this.#failed('gathering.restore-failed', failure, { gatheringId: id });
       }
     }
@@ -236,7 +252,7 @@ export class GatheringService {
   // --- internals ---
 
   async #restoreOne(record) {
-    const gathering = Gathering.fromRecord(record);
+    const gathering = Gathering.fromRecord(record, this.#clock());
     const person = id => asPerson(gathering.attendee(id));
     for (const activity of gathering.activities) {
       const provider = this.#providers.get(activity.kind);
@@ -268,21 +284,23 @@ export class GatheringService {
     return turn;
   }
 
-  #change(id, visitId, change, work) {
+  #change(id, { visit, from }, change, work) {
     return this.#inTurn(id, async gathering => {
-      await work(gathering, this.#allowed(gathering, visitId, change));
+      await work(gathering, this.#allowed(gathering, { visit, from }, change));
       gathering.touch(this.#clock());
       this.#commit(gathering);
-      return this.viewFor(id, visitId);
+      return this.viewFor(id, visit, { from });
     });
   }
 
   /** The person asking, null on a screen without one. Throws when they may not. */
-  #allowed(gathering, visitId, change) {
-    const attendee = gathering.attendeeOf(gathering.visit(visitId));
-    if (!mayChange(attendee, change)) throw new GatheringError('ask_somebody_at_home', 'Somebody at home can do this');
-    return attendee;
+  #allowed(gathering, { visit: visitId, from }, change) {
+    const visit = gathering.visit(visitId, from);
+    if (!this.#may(gathering, visit, from, change)) throw notFromOutside();
+    return gathering.attendeeOf(visit);
   }
+
+  #may(gathering, visit, from, change) { return mayChange({ ...gathering.attendeeOf(visit), from }, change); }
 
   #tell(activity, what) {
     const { provider, ref } = this.#running.get(activity.id);
@@ -320,19 +338,34 @@ export class GatheringService {
     // First of all: what its activities say while they close is no change to it any more.
     this.#gatherings.delete(id);
     this.#turns.delete(id);
-    await this.#letGo(id);
-    try { this.#store.remove(id); } catch (error) { this.#failed('gathering.remove-failed', error, { gatheringId: id }); }
+    await this.#letGo(id, 'close');
     gathering.changed();
+    this.#forget({ ...gathering.toRecord(() => null), state: 'ended', activities: [] });
     this.#logger.info?.('gathering.ended', { gatheringId: id, reason });
     this.#announce(gathering);
     return { id, number: gathering.number, state: 'ended' };
   }
 
-  /** Closes every activity of a gathering. One that fails does not keep the others. */
-  async #letGo(gatheringId) {
+  /** Deletes what is saved of a gathering that ended. When that fails the file says so, and the sweep tries again. */
+  #forget(record) {
+    const error = this.#erase(record.id);
+    if (!error) return;
+    this.#leftover.add(record.id);
+    this.#failed('gathering.remove-failed', error, { gatheringId: record.id });
+    try { this.#store.save(record); } catch (failure) { this.#failed('gathering.save-failed', failure, { gatheringId: record.id }); }
+  }
+
+  #erase(id) {
+    try { this.#store.remove(id); } catch (error) { return error; }
+    this.#leftover.delete(id);
+    return null;
+  }
+
+  /** Closes or releases every activity of a gathering. One that fails does not keep the others. */
+  async #letGo(gatheringId, how) {
     for (const [activityId, running] of [...this.#running]) {
       if (running.gatheringId !== gatheringId) continue;
-      try { await running.provider.close(running.ref); } catch (error) { this.#failed('gathering.close-failed', error, { gatheringId, activityId }); }
+      try { await running.provider[how](running.ref); } catch (error) { this.#failed(`gathering.${how}-failed`, error, { gatheringId, activityId }); }
       this.#running.delete(activityId);
     }
   }

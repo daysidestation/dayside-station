@@ -1,9 +1,10 @@
 // A gathering with chess in it, as the station composes them, and a lesson that no app has yet.
-import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import yaml from 'js-yaml';
 import { expect, it, onTestFinished } from 'vitest';
+import { gatheringAsHome } from '../../_lib/gatheringAsHome.mjs';
 import { createLiveChessRuntime } from '../../../__app_modules/games/chess/server/composition/runtime.mjs';
 import { createGatheringsModule } from '../../../__capabilities/gathering/server/composition.mjs';
 import { gatheringActivity } from '../../../__capabilities/gathering/server/public.mjs';
@@ -12,14 +13,14 @@ const silent = { info() {}, warn() {}, error() {} };
 let ids = 0;
 const lesson = () => gatheringActivity({ kind: 'lesson', parts: [{ id: 'student', capacity: 1, leads: false, watches: false }],
   open: ({ activityId }) => activityId, view: ({ part }) => ({ screen: part && { open: 'score', contentId: 'files:song' } }),
-  act() {}, assign() {}, pause() {}, resume() {}, close() {}, save: () => null, onChange() {} });
+  act() {}, assign() {}, pause() {}, resume() {}, close() {}, release() {}, save: () => null, onChange() {} });
 
 function station(directory) {
   const said = [], days = [];
   const live = createLiveChessRuntime({ eventBus: null, rootLogger: { child: () => silent }, boardGameDay: { record: day => days.push(day) }, idFactory: () => `c${ids += 1}` });
   const { service, start } = createGatheringsModule({ activities: [live.activity, lesson()], directory: () => directory, publish: message => said.push(message),
     scheduleEvery: () => () => {}, fromHome: () => true, now: Date.now, newId: () => `n${ids += 1}`, logger: silent });
-  return { chess: live.service, service, start, said, days };
+  return { chess: live.service, service: gatheringAsHome(service), start, said, days };
 }
 
 /** A player at the piano and a visitor as their opponent, with the exercise played and one move made. */
@@ -27,8 +28,8 @@ async function playing() {
   const directory = mkdtempSync(path.join(tmpdir(), 'chess-gathering-'));
   onTestFinished(() => rmSync(directory, { recursive: true, force: true }));
   const on = station(directory);
-  const { gathering: { id }, visit: piano } = await on.service.start({ attendee: { person: 'alex', name: 'Alex', from: 'home' }, screen: { id: 'piano' } });
-  const { visit: page } = await on.service.join(id, { attendee: { name: 'Robin', from: 'home' }, screen: { id: 'page' } });
+  const { gathering: { id }, visit: piano } = await on.service.start({ attendee: { person: 'alex', name: 'Alex' }, screen: { id: 'piano' } });
+  const { visit: page } = await on.service.join(id, { attendee: { name: 'Robin' }, screen: { id: 'page' } });
   const game = (await on.service.openActivity(id, { visit: page, kind: 'chess' })).activity.id;
   await on.service.takePart(id, { visit: piano, activityId: game, part: 'host' });
   await on.service.takePart(id, { visit: page, activityId: game, part: 'guest' });
@@ -67,7 +68,7 @@ it('chess is paused before the piano leaves it', async () => {
 it('a reload of the piano comes back with no second exercise', async () => {
   const { service, id, piano, gameId, screen, said } = await playing();
   const { number } = screen();
-  const { gathering, visit } = await service.join(id, { attendee: { person: 'alex', from: 'home' }, screen: { id: 'piano' } });
+  const { gathering, visit } = await service.join(id, { attendee: { person: 'alex' }, screen: { id: 'piano' } });
   expect(gathering.screen).toEqual({ open: 'chess-live', gameId, learnerId: 'alex', paid: true, number });
   expect(() => service.viewFor(id, piano)).toThrow(expect.objectContaining({ code: 'no_such_visit' }));
   expect(service.viewFor(id, visit).screen.paid).toBe(true);
@@ -104,6 +105,34 @@ it('a restart restores people, parts and the waiting game', async () => {
     await later.service.closeActivity(before.id, { visit: before.page, activityId: after.activity.id });
     expect(before.screen(later)).toMatchObject({ open: 'chess-live', gameId: before.gameId, paid: true });
     expect(later.chess.get(before.gameId).state).toBe('playing');
+  }
+});
+
+it('a gathering that cannot come back leaves its game to the players, paused or not, whoever brings it first', async () => {
+  for (const pianoFirst of [true, false]) {
+    for (const waits of [true, false]) {
+      const before = await playing();
+      if (waits) await before.openLesson();
+      const file = path.join(before.directory, `${before.id}.yml`);
+      const saved = before.file();
+      // The chess comes first and opens. What is after it is an activity this station does not have.
+      saved.activities = [saved.activities[0], { ...saved.activities[0], id: 'gone', kind: 'gone', state: 'paused', holders: [], saved: null }];
+      const text = yaml.dump(saved);
+      writeFileSync(file, text);
+      const later = station(before.directory);
+      const handBack = () => later.chess.offer({ host: { id: 'alex' }, restore: { id: before.gameId, hostColor: 'w',
+        guest: before.chess.get(before.gameId).guest, moves: [{ from: 'f2', to: 'f3' }] } }, { fromRequest: true });
+      if (pianoFirst) await handBack();
+      await later.start();
+      if (!pianoFirst) await handBack();
+      const which = JSON.stringify({ pianoFirst, waits });
+      expect(later.chess.get(before.gameId), which).toMatchObject({ state: 'playing', result: null, moves: [{ san: 'f3' }] });
+      expect(later.days, which).toEqual([]);
+      expect(later.service.listOpen(), which).toEqual([]);
+      expect(readFileSync(file, 'utf8'), which).toBe(text);
+      const { guest } = later.chess.get(before.gameId);
+      expect((await later.chess.move(before.gameId, { by: guest.id, ply: 1, from: 'e7', to: 'e5' })).moves, which).toHaveLength(2);
+    }
   }
 });
 

@@ -172,5 +172,12 @@ A gathering ends four hours after the last input or move. An open page alone doe
 `household/state/gatherings/<id>.yml`, and the file is deleted at the end. A damaged file is left as it is, and the other
 gatherings still come back. Chess keeps no copy of a finished game, so a game cannot be counted twice.
 
-An attendee is from home or from outside by the way the request came in. `mayChange` is the one place that says who may
-change what: everybody at home, and nobody outside yet.
+A request may see and do what the way it came in allows, each time anew. `mayChange` is the one place that says who may
+change what: everybody at home, and nobody outside yet. Somebody outside can join by name and watch. They cannot be a
+person who is here from home, use a visit from home, start a gathering, or keep one open. When somebody at home joins as a
+person from outside, that person's screens outside are out.
+
+A gathering holds 40 screens and 20 people (`GATHERING_LIMITS`). At the limit, screens nobody has used for five minutes go
+first, and then, for somebody at home, screens outside.
+
+A gathering that cannot come back after a restart lets go of its games without ending them, and the players can go on.

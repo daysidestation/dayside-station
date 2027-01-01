@@ -18,7 +18,7 @@ const STATUS = { invalid: 400, missing: 404, conflict: 409 };
  *   POST /:id/activities/:activityId/part   → { gathering }          { visit, part, attendeeId? }
  *   POST /:id/activities/:activityId/act    → { gathering }          { visit, action }
  *
- * `visit` says which screen asks. It is a handle and no secret. A refusal is `{ error, message }`: 400 for a request that
+ * `visit` says which screen asks. It is a handle and no secret: what a request may see and do follows from how it came in. A refusal is `{ error, message }`: 400 for a request that
  * makes no sense, 404 for what is not there, 409 for what cannot be done now.
  *
  * @param {Object} deps
@@ -36,26 +36,27 @@ export function createGatheringsRouter({ service, fromHome, logger }) {
       return sendInternalError(res, { error: 'gathering_failed' });
     }
   });
-  const changed = action => run(async (req, body) => ({ gathering: await action(req.params, body) }));
-
-  const arrival = (req, { attendee = null, screen }) => {
-    const from = fromHome(req) ? 'home' : 'outside';
-    // Only at home may a screen come in with nobody on it: from outside, somebody says who they are.
-    if (attendee === null && from === 'home') return { screen, attendee };
-    return { screen, attendee: attendee === null || (typeof attendee === 'object' && !Array.isArray(attendee)) ? { ...attendee, from } : attendee };
-  };
+  /** How this request came in. It goes with every call, and nothing in a body can say it. */
+  const from = req => (fromHome(req) ? 'home' : 'outside');
+  const arrival = (req, { attendee, screen }) => ({ attendee, screen, from: from(req) });
+  /** `pick` names what is taken from the body and the address, besides the visit. */
+  const changed = (method, pick = () => ({})) => run(async (req, body) => ({
+    gathering: await service[method](req.params.id, { ...pick(body, req.params), visit: body.visit, from: from(req) }),
+  }));
+  const on = '/:id/activities/:activityId';
+  const activity = (_body, { activityId }) => ({ activityId });
 
   router.get('/open', run(() => ({ gatherings: service.listOpen() })));
   router.post('/', run((req, body) => service.start(arrival(req, body))));
-  router.get('/:id', run(req => ({ gathering: service.viewFor(req.params.id, req.query.visit) })));
+  router.get('/:id', run(req => ({ gathering: service.viewFor(req.params.id, req.query.visit, { from: from(req) }) })));
   router.post('/:id/join', run((req, body) => service.join(req.params.id, arrival(req, body))));
-  router.post('/:id/seen', changed(({ id }, { visit, input, ready }) => service.seen(id, { visit, input, ready })));
-  router.post('/:id/end', changed(({ id }, { visit }) => service.end(id, { visit })));
-  router.post('/:id/activities', changed(({ id }, { visit, kind, setup }) => service.openActivity(id, { visit, kind, setup })));
-  router.post('/:id/activities/:activityId/pause', changed(({ id, activityId }, { visit }) => service.pauseActivity(id, { visit, activityId })));
-  router.post('/:id/activities/:activityId/resume', changed(({ id, activityId }, { visit }) => service.resumeActivity(id, { visit, activityId })));
-  router.post('/:id/activities/:activityId/close', changed(({ id, activityId }, { visit }) => service.closeActivity(id, { visit, activityId })));
-  router.post('/:id/activities/:activityId/part', changed(({ id, activityId }, { visit, part, attendeeId }) => service.takePart(id, { visit, activityId, part, attendeeId })));
-  router.post('/:id/activities/:activityId/act', changed(({ id, activityId }, { visit, action }) => service.act(id, { visit, activityId, action })));
+  router.post('/:id/seen', changed('seen', ({ input, ready }) => ({ input, ready })));
+  router.post('/:id/end', changed('end'));
+  router.post('/:id/activities', changed('openActivity', ({ kind, setup }) => ({ kind, setup })));
+  router.post(`${on}/pause`, changed('pauseActivity', activity));
+  router.post(`${on}/resume`, changed('resumeActivity', activity));
+  router.post(`${on}/close`, changed('closeActivity', activity));
+  router.post(`${on}/part`, changed('takePart', ({ part, attendeeId }, { activityId }) => ({ activityId, part, attendeeId })));
+  router.post(`${on}/act`, changed('act', ({ action }, { activityId }) => ({ activityId, action })));
   return router;
 }

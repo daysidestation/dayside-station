@@ -75,7 +75,14 @@ export function createLiveChessRuntime({ eventBus, boardGameDay = null, rootLogg
   const bus = eventBus?.broadcast
     ? new EventBusLiveChessAnnouncer({ eventBus, games: () => service?.list() ?? [], logger })
     : null;
-  const announcer = { changed: (event, game) => { bus?.changed(event, game); screens?.changed(event, game); gathered?.changed(event, game); } };
+  // One that fails keeps the news from nobody else.
+  const announcer = { changed(event, game) {
+    for (const [listener, target] of Object.entries({ bus, screens, gathered })) {
+      try { target?.changed(event, game); } catch (error) {
+        logger.error?.('chess.live.listener-failed', { listener, event, gameId: game.id, error: error.message });
+      }
+    }
+  } };
   service = createLiveChessService({ announcer, boardGameDay, idFactory, logger });
   gathered = createChessActivity({ liveChess: service });
   if (houseScreens) {

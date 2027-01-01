@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { gatheringAsHome } from '../../../../tests/_lib/gatheringAsHome.mjs';
 import { GatheringService, IDLE_MS } from './GatheringService.mjs';
 import { ActivityRefusal, gatheringActivity } from './ports/GatheringActivity.mjs';
 
@@ -27,6 +28,7 @@ function charades({ kind = 'charades', log = [] } = {}) {
     pause(ref) { log.push(['pause', kind]); tables.get(ref).waits = true; },
     resume(ref) { log.push(['resume', kind]); tables.get(ref).waits = false; },
     close(ref) { log.push(['close', kind]); tables.delete(ref); },
+    release(ref) { log.push(['release', kind]); tables.delete(ref); },
     save: ref => ({ clue: tables.get(ref).clue, points: tables.get(ref).points }),
     onChange(listener) { tell = listener; },
   });
@@ -48,17 +50,16 @@ function station({ files, log = [], now = { at: 1_000_000 }, logger = silent, st
     activities: Object.values(apps).map(app => app.activity), store, clock: () => now.at, logger,
     announcer: { changed: (...message) => announced.push(message) }, newId: () => `n${next += 1}-${now.at}`,
   });
-  return { service, apps, log, now, store, announced, files: store.files };
+  return { service: gatheringAsHome(service), raw: service, apps, log, now, store, announced, files: store.files };
 }
 
-const home = rest => ({ from: 'home', ...rest });
 let on;
 beforeEach(() => { on = station(); });
 
 /** Alex at a page, Robin at another, and a TV. */
 async function together({ service } = on) {
-  const { gathering: { id }, visit: alex } = await service.start({ attendee: home({ person: 'alex', name: 'Alex' }), screen: { id: 'page-1' } });
-  const { visit: robin } = await service.join(id, { attendee: home({ name: 'Robin' }), screen: { id: 'page-2' } });
+  const { gathering: { id }, visit: alex } = await service.start({ attendee: { person: 'alex', name: 'Alex' }, screen: { id: 'page-1' } });
+  const { visit: robin } = await service.join(id, { attendee: { name: 'Robin' }, screen: { id: 'page-2' } });
   const { visit: tv } = await service.join(id, { screen: { id: 'tv', shared: true } });
   return { id, alex, robin, tv };
 }
@@ -124,7 +125,7 @@ describe('parts', () => {
     await on.service.takePart(here.id, { visit: here.alex, activityId, part: 'actor' });
     await on.service.takePart(here.id, { visit: here.robin, activityId, part: 'judge' });
     // The actor's own shared screen is a wall everybody can read.
-    const { visit: wall } = await on.service.join(here.id, { attendee: home({ person: 'alex' }), screen: { id: 'wall', shared: true } });
+    const { visit: wall } = await on.service.join(here.id, { attendee: { person: 'alex' }, screen: { id: 'wall', shared: true } });
     expect(on.service.viewFor(here.id, here.alex)).toMatchObject({ activity: { view: { clue: 'a windmill' } }, screen: { open: 'stage' } });
     for (const visit of [here.robin, here.tv, wall]) {
       const view = on.service.viewFor(here.id, visit);
@@ -158,10 +159,51 @@ describe('parts', () => {
 
   it('lets somebody from outside look and change nothing', async () => {
     const here = await together();
-    const { visit } = await on.service.join(here.id, { attendee: { name: 'Sam', from: 'outside' }, screen: { id: 'far' } });
-    await expect(on.service.openActivity(here.id, { visit, kind: 'charades', setup: {} })).rejects.toMatchObject({ code: 'ask_somebody_at_home', kind: 'conflict' });
-    await expect(on.service.end(here.id, { visit })).rejects.toMatchObject({ code: 'ask_somebody_at_home' });
-    expect(on.service.viewFor(here.id, visit).state).toBe('open');
+    const from = 'outside';
+    const { visit } = await on.raw.join(here.id, { attendee: { name: 'Sam' }, screen: { id: 'far' }, from });
+    const activityId = await openOne(here);
+    const refused = { code: 'ask_somebody_at_home', kind: 'conflict' };
+    await expect(on.raw.openActivity(here.id, { visit, kind: 'charades', setup: {}, from })).rejects.toMatchObject(refused);
+    await expect(on.raw.takePart(here.id, { visit, activityId, part: 'actor', from })).rejects.toMatchObject(refused);
+    await expect(on.raw.end(here.id, { visit, from })).rejects.toMatchObject(refused);
+    await expect(on.raw.start({ attendee: { name: 'Sam' }, screen: { id: 'far' }, from })).rejects.toMatchObject(refused);
+    expect(on.raw.viewFor(here.id, visit, { from }).state).toBe('open');
+  });
+
+  it('gives each request the rights of the way it came in, for the same person too, and after a restart', async () => {
+    const here = await together();
+    const activityId = await openOne(here);
+    await on.service.takePart(here.id, { visit: here.alex, activityId, part: 'actor' });
+    const claim = station => station.raw.join(here.id, { attendee: { person: 'alex' }, screen: { id: 'far' }, from: 'outside' });
+    const later = station({ files: on.files });
+    for (const each of [on, later]) {
+      if (each === later) await later.service.restore();
+      // From outside nobody is Alex while Alex is here, and a home page's handle opens nothing.
+      await expect(claim(each)).rejects.toMatchObject({ code: 'already_here', kind: 'conflict' });
+      expect(() => each.raw.viewFor(here.id, here.alex, { from: 'outside' })).toThrow(expect.objectContaining({ code: 'no_such_visit' }));
+      await expect(each.raw.end(here.id, { visit: here.alex, from: 'outside' })).rejects.toMatchObject({ code: 'no_such_visit' });
+      // So the page at home keeps what it may do.
+      expect(await each.service.act(here.id, { visit: here.alex, activityId, action: {} })).toMatchObject({ activity: { part: 'actor' } });
+    }
+  });
+
+  it('a page at home takes its person back from a page outside, which then sees nothing of theirs', async () => {
+    const here = await together();
+    const from = 'outside';
+    const { visit: far } = await on.raw.join(here.id, { attendee: { person: 'sam' }, screen: { id: 'far' }, from });
+    const activityId = await openOne(here);
+    const sam = on.raw.viewFor(here.id, far, { from }).you.attendeeId;
+    await on.service.takePart(here.id, { visit: here.tv, activityId, part: 'actor', attendeeId: sam });
+    const later = station({ files: on.files });
+    await later.service.restore();
+    for (const each of [on, later]) {
+      await expect(each.raw.end(here.id, { visit: far, from })).rejects.toMatchObject({ code: 'ask_somebody_at_home' });
+      const { visit: near } = await each.service.join(here.id, { attendee: { person: 'sam' }, screen: { id: 'near' } });
+      expect(each.service.viewFor(here.id, near)).toMatchObject({ screen: { open: 'stage' }, you: { attendeeId: sam } });
+      expect(() => each.raw.viewFor(here.id, far, { from })).toThrow(expect.objectContaining({ code: 'no_such_visit' }));
+      await expect(each.raw.end(here.id, { visit: far, from })).rejects.toMatchObject({ code: 'no_such_visit' });
+      await each.service.seen(here.id, { visit: near, input: true });
+    }
   });
 });
 
@@ -226,12 +268,47 @@ describe('the end', () => {
     on.now.at += IDLE_MS - 1;
     await on.service.seen(here.id, { visit: here.robin });
     await on.service.seen(here.id, { visit: here.robin, input: false, ready: true });
-    await on.service.join(here.id, { attendee: home({ person: 'alex' }), screen: { id: 'page-1' } });
+    await on.service.join(here.id, { attendee: { person: 'alex' }, screen: { id: 'page-1' } });
     await on.service.sweep();
     expect(on.service.listOpen()).toHaveLength(1);
     on.now.at += 1;
     await on.service.sweep();
     expect(on.service.listOpen()).toEqual([]);
+  });
+
+  it('a page outside neither keeps a gathering alive nor says who is ready', async () => {
+    const here = await together();
+    const { visit } = await on.raw.join(here.id, { attendee: { name: 'Sam' }, screen: { id: 'far' }, from: 'outside' });
+    const [open] = on.service.listOpen();
+    const announced = on.announced.length;
+    on.now.at += IDLE_MS - 1;
+    const view = await on.raw.seen(here.id, { visit, input: true, ready: false, from: 'outside' });
+    expect(view.attendees.find(({ name }) => name === 'Sam').ready).toBe(true);
+    expect(on.service.listOpen()).toEqual([open]);
+    expect(on.announced).toHaveLength(announced);
+    on.now.at += 1;
+    await on.service.sweep();
+    expect(on.service.listOpen()).toEqual([]);
+  });
+
+  it.each(['the delete', 'the delete and then the sweep\'s'])('an ended gathering stays ended when %s fails', async (_which) => {
+    const here = await together();
+    await openOne(here);
+    const { remove } = on.store;
+    on.store.remove = () => { throw Object.assign(new Error('no'), { code: 'EACCES' }); };
+    await on.service.end(here.id, { visit: here.alex });
+    if (_which !== 'the delete') await on.service.sweep();
+    expect(JSON.parse(on.files.get(here.id))).toMatchObject({ state: 'ended', activities: [] });
+    const later = station({ files: on.files });
+    await later.service.restore();
+    expect(later.service.listOpen()).toEqual([]);
+    expect(later.log).toEqual([]);
+    expect(later.files.size).toBe(0);
+    // The one that is running tries again by itself.
+    on.files.set(here.id, 'left');
+    on.store.remove = remove;
+    await on.service.sweep();
+    expect(on.files.size).toBe(0);
   });
 
   it('input or a move keeps it for four hours more', async () => {
@@ -298,7 +375,7 @@ describe('a restart', () => {
     await later.service.restore();
     expect(later.service.listOpen().map(({ id }) => id)).toEqual([good.id]);
     expect(files.get(bad.id)).toBe(text);
-    expect(later.log).toEqual([['open', []], ['resume', 'charades'], ['close', 'charades'], ['open', []], ['resume', 'charades']]);
+    expect(later.log).toEqual([['open', []], ['resume', 'charades'], ['release', 'charades'], ['open', []], ['resume', 'charades']]);
     expect(error.mock.calls).toEqual([['gathering.restore-failed', { gatheringId: bad.id, code: 'unknown_activity' }]]);
   });
 

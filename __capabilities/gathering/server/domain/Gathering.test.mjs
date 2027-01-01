@@ -1,52 +1,88 @@
 import { describe, expect, it } from 'vitest';
-import { Gathering, isGatheringRecord } from './Gathering.mjs';
+import { GATHERING_LIMITS, Gathering, isGatheringRecord } from './Gathering.mjs';
 import { mayChange } from './mayChange.mjs';
 
 const ids = () => { let next = 0; return () => `id-${next += 1}`; };
 const begun = () => ({ gathering: new Gathering({ id: 'g', openedAt: 1000 }), newId: ids() });
-const attendee = (rest) => ({ from: 'home', ...rest });
+const comes = (gathering, asked, newId, at = 1000) => gathering.join({ from: 'home', ...asked }, newId, at);
 
 describe('who comes in', () => {
   it('joining again from one page leaves one visit', () => {
     const { gathering, newId } = begun();
-    const first = gathering.join({ attendee: attendee({ person: 'alex' }), screen: { id: 'page-1' } }, newId);
-    const again = gathering.join({ attendee: attendee({ person: 'alex' }), screen: { id: 'page-1' } }, newId);
+    const first = comes(gathering, { attendee: { person: 'alex' }, screen: { id: 'page-1' } }, newId);
+    const again = comes(gathering, { attendee: { person: 'alex' }, screen: { id: 'page-1' } }, newId);
     expect(gathering.visits).toEqual([again]);
     expect(again.id).not.toBe(first.id);
     expect(gathering.attendees).toHaveLength(1);
-    gathering.join({ attendee: attendee({ person: 'alex' }), screen: { id: 'page-2' } }, newId);
+    comes(gathering, { attendee: { person: 'alex' }, screen: { id: 'page-2' } }, newId);
     expect(gathering.visits).toHaveLength(2);
     expect(gathering.attendees).toHaveLength(1);
   });
 
   it('keeps a visitor who comes back by the id they were given', () => {
     const { gathering, newId } = begun();
-    const { attendeeId } = gathering.join({ attendee: attendee({ name: ' Robin ' }), screen: { id: 'page-1' } }, newId);
-    gathering.join({ attendee: attendee({ id: attendeeId }), screen: { id: 'page-1' } }, newId);
+    const { attendeeId } = comes(gathering, { attendee: { name: ' Robin ' }, screen: { id: 'page-1' } }, newId);
+    comes(gathering, { attendee: { id: attendeeId }, screen: { id: 'page-1' } }, newId);
     expect(gathering.attendees).toEqual([{ id: attendeeId, person: null, name: 'Robin', visitor: true, from: 'home' }]);
   });
 
   it('takes a shared screen with nobody on it', () => {
     const { gathering, newId } = begun();
-    expect(gathering.join({ screen: { id: 'tv', shared: true } }, newId)).toMatchObject({ attendeeId: null, shared: true });
+    expect(comes(gathering, { screen: { id: 'tv', shared: true } }, newId)).toMatchObject({ attendeeId: null, shared: true });
     expect(gathering.attendees).toEqual([]);
   });
 
+  it('refuses somebody from outside who says they are a person here from home, and changes nothing', () => {
+    const { gathering, newId } = begun();
+    const { attendeeId } = comes(gathering, { attendee: { person: 'alex' }, screen: { id: 'page-1' } }, newId);
+    const before = JSON.stringify([gathering.attendees, gathering.visits]);
+    for (const claim of [{ person: 'alex' }, { id: attendeeId }]) {
+      expect(() => comes(gathering, { attendee: claim, screen: { id: 'far' }, from: 'outside' }, newId)).toThrow(expect.objectContaining({ code: 'already_here', kind: 'conflict' }));
+    }
+    expect(JSON.stringify([gathering.attendees, gathering.visits])).toBe(before);
+  });
+
+  it('lets somebody at home take the place of that person from outside, whose screens are then out', () => {
+    const { gathering, newId } = begun();
+    const far = comes(gathering, { attendee: { person: 'alex' }, screen: { id: 'far' }, from: 'outside' }, newId);
+    const near = comes(gathering, { attendee: { person: 'alex' }, screen: { id: 'page-1' } }, newId);
+    expect(near.attendeeId).toBe(far.attendeeId);
+    expect(gathering.attendees).toMatchObject([{ person: 'alex', from: 'home' }]);
+    expect(gathering.visits).toEqual([near]);
+  });
+
+  it('keeps a screen at home when a page outside uses its id', () => {
+    const { gathering, newId } = begun();
+    const near = comes(gathering, { screen: { id: 'tv', shared: true } }, newId);
+    const far = comes(gathering, { attendee: { name: 'Sam' }, screen: { id: 'tv' }, from: 'outside' }, newId);
+    expect(gathering.visits).toEqual([near, far]);
+  });
+
+  it('shows a request from outside no visit from home', () => {
+    const { gathering, newId } = begun();
+    const near = comes(gathering, { attendee: { person: 'alex' }, screen: { id: 'page-1' } }, newId);
+    const far = comes(gathering, { attendee: { name: 'Sam' }, screen: { id: 'far' }, from: 'outside' }, newId);
+    expect(() => gathering.visit(near.id, 'outside')).toThrow(expect.objectContaining({ code: 'no_such_visit' }));
+    expect(gathering.visit(far.id, 'outside')).toBe(far);
+    expect(gathering.visit(far.id, 'home')).toBe(far);
+    expect(() => gathering.visit(far.id)).toThrow(TypeError);
+  });
+
   it.each([
-    [{ attendee: attendee({}), screen: { id: 'p' } }, 'name_required'],
-    [{ attendee: attendee({ person: 'alex', visitor: true }), screen: { id: 'p' } }, 'invalid_attendee'],
-    [{ attendee: attendee({ name: 'Robin', visitor: false }), screen: { id: 'p' } }, 'invalid_attendee'],
-    [{ attendee: attendee({ person: 'visitor-1' }), screen: { id: 'p' } }, 'invalid_attendee'],
-    [{ attendee: attendee({ name: 5 }), screen: { id: 'p' } }, 'invalid_attendee'],
-    [{ attendee: attendee({ person: 'a/b' }), screen: { id: 'p' } }, 'invalid_attendee'],
-    [{ attendee: attendee({ id: 'nobody' }), screen: { id: 'p' } }, 'no_such_attendee'],
+    [{ attendee: {}, screen: { id: 'p' } }, 'name_required'],
+    [{ attendee: { person: 'alex', visitor: true }, screen: { id: 'p' } }, 'invalid_attendee'],
+    [{ attendee: { name: 'Robin', visitor: false }, screen: { id: 'p' } }, 'invalid_attendee'],
+    [{ attendee: { person: 'visitor-1' }, screen: { id: 'p' } }, 'invalid_attendee'],
+    [{ attendee: { name: 5 }, screen: { id: 'p' } }, 'invalid_attendee'],
+    [{ attendee: { person: 'a/b' }, screen: { id: 'p' } }, 'invalid_attendee'],
+    [{ attendee: { id: 'nobody' }, screen: { id: 'p' } }, 'no_such_attendee'],
     [{ attendee: 'alex', screen: { id: 'p' } }, 'invalid_attendee'],
     [{ screen: { id: 'p', shared: 'yes' } }, 'screen_required'],
     [{ screen: {} }, 'screen_required'],
     [{}, 'screen_required'],
   ])('refuses %j', (asked, code) => {
     const { gathering, newId } = begun();
-    expect(() => gathering.join(asked, newId)).toThrow(expect.objectContaining({ code }));
+    expect(() => comes(gathering, asked, newId)).toThrow(expect.objectContaining({ code }));
     expect([gathering.attendees, gathering.visits]).toEqual([[], []]);
   });
 });
@@ -54,15 +90,64 @@ describe('who comes in', () => {
 it('everybody at home may change everything, and nobody elsewhere anything', () => {
   for (const what of ['open-activity', 'take-part', 'end', 'act']) {
     expect(mayChange({ from: 'home' }, { what })).toBe(true);
-    expect(mayChange(null, { what })).toBe(true);
+    expect(mayChange({ id: 'a1', from: 'home' }, { what })).toBe(true);
     expect(mayChange({ from: 'outside' }, { what })).toBe(false);
   }
+});
+
+describe('how many', () => {
+  const { visits: MAX_VISITS, attendees: MAX_ATTENDEES, staleMs } = GATHERING_LIMITS;
+  const tv = (on, name, at, from = 'home') => comes(on.gathering, { attendee: from === 'home' ? null : { name }, screen: { id: name }, from }, on.newId, at);
+
+  it('has room for so many screens, and drops the ones nobody uses any more before it refuses', () => {
+    const on = begun();
+    for (let i = 0; i < MAX_VISITS; i += 1) tv(on, `tv-${i}`, 1000);
+    expect(() => tv(on, 'one-more', 1000)).toThrow(expect.objectContaining({ code: 'gathering_full', kind: 'conflict' }));
+    expect(on.gathering.visits).toHaveLength(MAX_VISITS);
+    tv(on, 'tv-0', 1000);
+    expect(on.gathering.visits).toHaveLength(MAX_VISITS);
+    on.gathering.visits[0].usedAt = 1000 + staleMs;
+    tv(on, 'one-more', 1000 + staleMs);
+    expect(on.gathering.visits).toHaveLength(2);
+  });
+
+  it('has room for so many people, and drops who left, but nobody who has a part', () => {
+    const on = begun();
+    for (let i = 0; i < MAX_ATTENDEES; i += 1) comes(on.gathering, { attendee: { name: `p${i}` }, screen: { id: `s${i}` } }, on.newId, 1000);
+    const late = at => comes(on.gathering, { attendee: { name: 'late' }, screen: { id: 'late' } }, on.newId, at);
+    expect(() => late(1000)).toThrow(expect.objectContaining({ code: 'gathering_full' }));
+    on.gathering.give(on.gathering.add({ id: 'act', kind: 'made-up' }), 'actor', on.gathering.attendees[0].id);
+    late(1000 + staleMs);
+    expect(on.gathering.attendees.map(({ name }) => name)).toEqual(['p0', 'late']);
+  });
+
+  it('never lets people outside keep somebody at home out', () => {
+    const on = begun();
+    for (let i = 0; i < MAX_ATTENDEES; i += 1) tv(on, `far-${i}`, 1000, 'outside');
+    expect(() => tv(on, 'far-more', 1000, 'outside')).toThrow(expect.objectContaining({ code: 'gathering_full' }));
+    comes(on.gathering, { attendee: { person: 'alex' }, screen: { id: 'page' } }, on.newId, 1000);
+    expect(on.gathering.attendees).toHaveLength(MAX_ATTENDEES);
+    expect(on.gathering.attendees.at(-1)).toMatchObject({ person: 'alex', from: 'home' });
+  });
+});
+
+it('a person is as ready as the screen of theirs that was seen last', () => {
+  const { gathering, newId } = begun();
+  const closed = comes(gathering, { attendee: { person: 'alex' }, screen: { id: 'tab-1' } }, newId);
+  closed.ready = false;
+  expect(gathering.isReady(closed.attendeeId)).toBe(false);
+  const open = comes(gathering, { attendee: { person: 'alex' }, screen: { id: 'tab-2' } }, newId);
+  expect(gathering.isReady(closed.attendeeId)).toBe(true);
+  gathering.see(closed);
+  expect(gathering.isReady(closed.attendeeId)).toBe(false);
+  gathering.see(open);
+  expect(gathering.isReady(closed.attendeeId)).toBe(true);
 });
 
 describe('a saved gathering', () => {
   const saved = () => {
     const { gathering, newId } = begun();
-    const { attendeeId } = gathering.join({ attendee: attendee({ person: 'alex', name: 'Alex' }), screen: { id: 'page-1' } }, newId);
+    const { attendeeId } = comes(gathering, { attendee: { person: 'alex', name: 'Alex' }, screen: { id: 'page-1' } }, newId);
     const activity = gathering.add({ id: 'act', kind: 'made-up' });
     gathering.show(activity);
     gathering.give(activity, 'actor', attendeeId);
@@ -81,7 +166,7 @@ describe('a saved gathering', () => {
       program: null,
     });
     expect(isGatheringRecord(record)).toBe(true);
-    expect(Gathering.fromRecord(record).toRecord(() => ({ any: 'thing' }))).toEqual(record);
+    expect(Gathering.fromRecord(record, 1000).toRecord(() => ({ any: 'thing' }))).toEqual(record);
   });
 
   it.each([

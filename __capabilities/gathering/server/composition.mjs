@@ -25,12 +25,19 @@ export function createGatheringsModule({ activities, directory, publish, schedul
   return {
     service,
     router: createGatheringsRouter({ service, fromHome, logger }),
-    /** Brings back what was saved. Call it before the first request is taken, or a page is told that its gathering is over. */
+    /**
+     * Brings back what was saved. Call it before the first request is taken, or a page is told that its gathering is over.
+     * The station starts whatever goes wrong here.
+     */
     async start() {
-      await service.restore();
-      await service.sweep();
-      stop = scheduleEvery(SWEEP_MS, () => service.sweep());
-      logger.info?.('gathering.ready', { open: service.listOpen().length, kinds: activities.map(({ kind }) => kind) });
+      try {
+        stop = scheduleEvery(SWEEP_MS, () => service.sweep());
+        await service.restore();
+        await service.sweep();
+        logger.info?.('gathering.ready', { open: service.listOpen().length, kinds: activities.map(({ kind }) => kind) });
+      } catch (error) {
+        logger.error?.('gathering.start-failed', { code: error?.code ?? error?.name });
+      }
     },
     stop: () => stop(),
   };

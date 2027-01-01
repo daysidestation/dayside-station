@@ -65,6 +65,12 @@ it('a damaged file is refused and left byte for byte', () => {
   expect(store.readAll().find(({ id }) => id === 'torn').record.number).toBe(9);
 });
 
+it('reads one that ended and could not be deleted', () => {
+  store.save(record());
+  store.save(record('g1', { state: 'ended' }));
+  expect(store.readAll()[0].record.state).toBe('ended');
+});
+
 it('refuses a link and two files for one gathering', () => {
   const target = path.join(root, 'elsewhere.yml');
   writeFileSync(target, yaml.dump(record('linked')));

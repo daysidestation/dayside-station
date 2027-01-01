@@ -33,6 +33,22 @@ describe('createLiveChessRuntime', () => {
     expect(heard).toHaveBeenCalledWith({ ref, input: true });
   });
 
+  it('hears the end of a game when another listener fails, and logs that one', async () => {
+    const logger = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
+    const { service, activity } = createLiveChessRuntime({ eventBus: null, rootLogger: { child: () => logger }, idFactory: () => 'r4',
+      scheduler: {}, houseScreens: () => { throw new Error('not built'); } });
+    const ref = await activity.open({ activityId: 'a', setup: null, holders: [], saved: null });
+    for (const [part, id] of [['host', 'kid-a'], ['guest', 'kid-b']]) {
+      await activity.assign({ ref, part, attendee: { id: part, person: id, name: id, visitor: false }, credit: null });
+    }
+    const heard = vi.fn();
+    activity.onChange(heard);
+    await service.resign('live-r4', { by: 'kid-b' });
+    expect(heard).toHaveBeenCalledWith({ ref, input: true });
+    expect(activity.view({ ref, part: null, shared: false }).state).toBe('over');
+    expect(logger.error).toHaveBeenCalledWith('chess.live.listener-failed', { listener: 'screens', event: 'ended', gameId: 'live-r4', error: 'not built' });
+  });
+
   it('runs with no event bus (screens then read by polling)', async () => {
     const { service } = createLiveChessRuntime({ eventBus: null, rootLogger, idFactory: () => 'r2' });
     expect((await service.offer({ host: { id: 'kid-a' } })).state).toBe('open');

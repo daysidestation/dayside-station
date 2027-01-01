@@ -9,6 +9,7 @@ import { captureExpressAssembly } from '#composition/access/httpSurfaceCapture.m
 import { createPairAhead } from '#composition/access/pairAhead.mjs';
 import { observeOutcome } from '../../tests/_lib/api-contract/observeOutcome.mjs';
 import { routerFixture } from '../../tests/_lib/api-contract/routerFixture.mjs';
+import { gatheringAsHome } from '../../tests/_lib/gatheringAsHome.mjs';
 import { createGatheringsModule } from './server/composition.mjs';
 import { ActivityRefusal, gatheringActivity } from './server/public.mjs';
 
@@ -22,7 +23,7 @@ function counting() {
     kind: 'counting', parts: [{ id: 'player', capacity: 1, leads: false, watches: false }],
     open: ({ activityId }) => activityId, view: ({ part }) => ({ count, screen: part && { open: 'count' } }),
     act({ ref, action }) { if (action.type !== 'add') throw new ActivityRefusal('unknown_action', 'Only adding'); count += 1; tell({ ref, input: true }); },
-    assign() {}, pause() {}, resume() {}, close() {}, save: () => null, onChange(listener) { tell = listener; },
+    assign() {}, pause() {}, resume() {}, close() {}, release() {}, save: () => null, onChange(listener) { tell = listener; },
   });
 }
 
@@ -39,8 +40,8 @@ it('asks for the grant on every route', async () => {
   let gatherings;
   const { as, grant, valid, compiled } = await routerFixture({ owner: '__capabilities/gathering', count: 14, owned: () => true,
     mount: app => { gatherings = module(); app.use(root, gatherings.router); } });
-  const { service } = gatherings;
-  const { gathering: { id }, visit } = await service.start({ ...coming, attendee: { ...coming.attendee, from: 'home' } });
+  const service = gatheringAsHome(gatherings.service);
+  const { gathering: { id }, visit } = await service.start(coming);
   const activityId = (await service.openActivity(id, { visit, kind: 'counting' })).activity.id;
   const one = '/:id/activities/:activityId';
   const calls = [
@@ -85,16 +86,24 @@ const plain = options => {
   const app = express();
   app.use(express.json());
   app.use(root, gatherings.router);
-  return { ...gatherings, post: (route, body, came = 'home') => request(app).post(root + route).set('X-Came-In', came).send(body), get: route => request(app).get(root + route) };
+  return { ...gatherings, post: (route, body, came = 'home') => request(app).post(root + route).set('X-Came-In', came).send(body), get: (route, came = 'home') => request(app).get(root + route).set('X-Came-In', came) };
 };
 
 it('a request cannot choose where an attendee is from', async () => {
-  const { post } = plain();
+  const { post, get } = plain();
   const { body: { gathering: { id, ...view }, visit } } = await post('', { ...coming, attendee: { ...coming.attendee, from: 'outside' } });
   expect(JSON.stringify(view)).not.toContain('"from"');
   expect((await post(`/${id}/activities`, { visit, kind: 'counting' })).status).toBe(200);
   const far = await post(`/${id}/join`, { attendee: { name: 'Sam', from: 'home' }, screen: { id: 'far' } }, 'outside');
   expect(far.status).toBe(200);
+  // The same person, a home page's handle, and a body that says otherwise: the way in decides.
+  const claimed = await post(`/${id}/join`, { ...coming, from: 'home' }, 'outside');
+  expect([claimed.status, claimed.body.error]).toEqual([409, 'already_here']);
+  const borrowed = await post(`/${id}/end`, { visit, from: 'home' }, 'outside');
+  expect([borrowed.status, borrowed.body.error]).toEqual([404, 'no_such_visit']);
+  expect((await get(`/${id}?visit=${visit}`, 'outside')).status).toBe(404);
+  const begun = await post('', { attendee: { name: 'Sam' }, screen: { id: 'far' } }, 'outside');
+  expect([begun.status, begun.body.error]).toEqual([409, 'ask_somebody_at_home']);
   const refused = await post(`/${id}/end`, { visit: far.body.visit }, 'outside');
   expect([refused.status, refused.body.error]).toEqual([409, 'ask_somebody_at_home']);
   const nobody = await post(`/${id}/join`, { screen: { id: 'far-2' } }, 'outside');
@@ -149,6 +158,15 @@ it('the live topic says only that a gathering changed', async () => {
   const { post, publish } = plain();
   const { body: { gathering: { id, number } } } = await post('', coming);
   expect(publish.mock.calls).toEqual([[{ event: 'changed', id, number }]]);
+});
+
+it('starts with nothing when everything about the files fails', async () => {
+  const error = vi.fn();
+  const scheduleEvery = vi.fn(() => () => {});
+  const { start } = module({ scheduleEvery, logger: { info() { throw new Error('no log'); }, warn() {}, error } });
+  await start();
+  expect(scheduleEvery).toHaveBeenCalled();
+  expect(error).toHaveBeenCalledWith('gathering.start-failed', { code: 'Error' });
 });
 
 it('is there again after a restart, and looks for abandoned ones from then on', async () => {

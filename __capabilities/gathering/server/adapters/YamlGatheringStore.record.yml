@@ -7,7 +7,8 @@ compatibility: >-
   What an activity saves of itself belongs to that activity.
 migration: >-
   No conversion. A file is created when a gathering starts and deleted when it
-  ends.
+  ends. When it cannot be deleted it is rewritten with state ended, and the next
+  sweep or start deletes it. An ended one never comes back.
 recovery: >-
   A damaged, unreadable, linked or doubled file is refused and left as it is.
   The station starts without that gathering and brings back the others. Restore

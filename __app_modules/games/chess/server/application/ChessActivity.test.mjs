@@ -1,13 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createChessActivity } from './ChessActivity.mjs';
-import { LiveChessService } from './LiveChessService.mjs';
+import { LiveChessError, LiveChessService } from './LiveChessService.mjs';
 
 const alex = { id: 'a1', person: 'alex', name: 'Alex', visitor: false };
 const robin = { id: 'a2', person: null, name: 'Robin', visitor: true };
 const sam = { id: 'a3', person: 'sam', name: 'Sam', visitor: false };
 
 /** A station with live chess and its activity. `days` is what was credited. */
-function station() {
+function station({ tells = true } = {}) {
   const days = [];
   let next = 0;
   let chess = null;
@@ -15,7 +15,7 @@ function station() {
   const service = new LiveChessService({ announcer, idFactory: () => `g${next += 1}`, boardGameDay: { record: day => days.push(day) } });
   chess = createChessActivity({ liveChess: service });
   const heard = vi.fn();
-  announcer.changed.mockImplementation((event, game) => chess.changed(event, game));
+  if (tells) announcer.changed.mockImplementation((event, game) => chess.changed(event, game));
   chess.activity.onChange(heard);
   return { service, activity: chess.activity, heard, days };
 }
@@ -137,6 +137,49 @@ describe('chess in a gathering', () => {
     expect(later.days).toEqual([]);
   });
 
+  it('reads the game from live chess, so a change it was not told of is not lost', async () => {
+    const deaf = station({ tells: false });
+    const ref = await playing(deaf);
+    await play(ref, mate, deaf);
+    expect(view(ref, 'host', false, deaf)).toMatchObject({ state: 'over', game: { state: 'ended', result: { reason: 'checkmate' } } });
+    expect(deaf.activity.save(ref)).toEqual({ game: null, paid: false, over: true });
+    await deaf.activity.close(ref);
+    expect(deaf.service.get('live-g1').result.reason).toBe('checkmate');
+  });
+
+  it('is over when live chess has forgotten its game', async () => {
+    const deaf = station({ tells: false });
+    const ref = await playing(deaf);
+    deaf.service.get = () => { throw new LiveChessError('not_found', 'No such live game', { status: 404 }); };
+    expect(view(ref, 'host', false, deaf)).toEqual({ state: 'over', game: null, screen: null });
+    expect(deaf.activity.save(ref)).toEqual({ game: null, paid: false, over: true });
+    await deaf.activity.close(ref);
+  });
+
+  it('withdraws its offer when the second player cannot join, and no offer of anybody else', async () => {
+    for (const already of [false, true]) {
+      const on = station();
+      if (already) await on.service.offer({ host: { id: 'alex' } });
+      const ref = await open(on);
+      on.service.join = async () => { throw new LiveChessError('not_open', 'No'); };
+      await expect(on.activity.assign({ ref, part: 'guest', attendee: robin, credit: robin })).rejects.toMatchObject({ code: 'not_open' });
+      expect(on.service.get('live-g1')).toMatchObject(already ? { state: 'open' } : { state: 'ended', result: { reason: 'withdrawn' } });
+      expect(view(ref, 'host', false, on)).toMatchObject({ state: 'waiting', game: null });
+    }
+  });
+
+  it('lets go of a game without ending it', async () => {
+    for (const wait of [false, true]) {
+      const on = station();
+      const ref = await playing(on);
+      if (wait) await on.activity.pause(ref);
+      on.heard.mockClear();
+      await on.activity.release(ref);
+      expect(on.service.get('live-g1')).toMatchObject({ state: 'playing', result: null });
+      expect([on.heard.mock.calls, on.days]).toEqual([[], []]);
+    }
+  });
+
   it('closing ends the game with no winner, also while it waits', async () => {
     for (const wait of [false, true]) {
       const on = station();
@@ -174,6 +217,13 @@ describe('chess in a gathering', () => {
         expect(later.service.get('live-g1'), String(pianoFirst)).toMatchObject({ state: 'paused', moves: [{ san: 'e4' }] });
         expect(view(ref, 'host', false, later).screen).toMatchObject({ gameId: 'live-g1', paid: true });
       }
+    });
+
+    it('brings back no game between others than the ones who have the parts', async () => {
+      const saved = await waiting();
+      const later = station();
+      await expect(later.activity.open({ activityId: 'act-1', setup: null, holders: [holders[0]], saved })).rejects.toMatchObject({ code: 'other_game' });
+      expect(later.service.list()).toEqual([]);
     });
 
     it('does not take over a game of that id between other people', async () => {

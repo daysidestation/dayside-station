@@ -39,22 +39,38 @@ async function asked(work) {
  * @returns {{activity: Object, changed: (event: string, game: Object) => void}}  `changed` takes what live chess announces
  */
 export function createChessActivity({ liveChess }) {
-  /** ref → { ref, players: { host, guest }, game, paid, waits, over }. `game` is the last snapshot. */
+  /** ref → { ref, players: { host, guest }, gameId, paid, waits, over } */
   const tables = new Map();
   const listeners = [];
   const tell = (table, input) => { for (const listener of listeners) listener({ ref: table.ref, input }); };
 
+  /** The game as live chess has it now. Null before it began, and once it is over and live chess has forgotten it. */
+  function gameOf(table) {
+    if (!table.gameId) return null;
+    try {
+      const game = liveChess.get(table.gameId);
+      if (game.state === 'ended') table.over = true;
+      return game;
+    } catch (error) {
+      if (error.code !== 'not_found') throw error;
+      table.over = true;
+      return null;
+    }
+  }
+
   async function begin(table, { host, guest }) {
-    if (table.game || table.over || table.waits || !host || !guest) return;
+    if (table.gameId || table.over || table.waits || !host || !guest) return;
+    const hadOffer = liveChess.list().some(game => game.state === 'open' && game.host.id === host.id);
     const offer = await liveChess.offer({ host });
     // A host has one game at a time, so chess gives back the one they are in.
     if (offer.state !== 'open') refuse('in_another_game', 'This player is in another game');
     // Known before anybody joins, so that what chess then announces is heard.
-    table.game = offer;
+    table.gameId = offer.id;
     try {
-      table.game = await liveChess.join(offer.id, { player: guest });
+      await liveChess.join(offer.id, { player: guest });
     } catch (error) {
-      table.game = null;
+      table.gameId = null;
+      if (!hadOffer && liveChess.get(offer.id).state === 'open') await liveChess.leave(offer.id, { by: host.id });
       throw error;
     }
   }
@@ -66,14 +82,18 @@ export function createChessActivity({ liveChess }) {
     open: ({ activityId, holders, saved }) => asked(async () => {
       const player = part => { const held = holders.find(row => row.part === part); return held ? playerOf(held.attendee) : null; };
       const table = { ref: activityId, players: { host: player('host'), guest: player('guest') },
-        game: null, paid: saved?.paid === true, waits: false, over: saved?.over === true };
+        gameId: null, paid: saved?.paid === true, waits: false, over: saved?.over === true };
       if (saved?.game) {
+        const check = ({ host, guest }) => {
+          if (!host || host.id !== table.players.host?.id || !guest || guest.id !== table.players.guest?.id) {
+            refuse('other_game', 'This game is between other players');
+          }
+        };
+        check(saved.game);
         const game = await liveChess.offer({ restore: saved.game });
-        if (game.host.id !== table.players.host?.id || game.guest?.id !== table.players.guest?.id) {
-          refuse('other_game', 'This game is between other players');
-        }
-        table.game = game;
-        table.over = game.state === 'ended';
+        // A game of that id that was here already stays as it is, whoever plays it.
+        check(game);
+        table.gameId = game.id;
       }
       tables.set(activityId, table);
       return activityId;
@@ -84,7 +104,7 @@ export function createChessActivity({ liveChess }) {
       const player = playerOf(attendee);
       const had = Object.keys(table.players).find(id => table.players[id]?.id === player.id);
       if (part === 'audience' && !had) return;
-      if (table.game || table.over) refuse('game_started', 'The game has its two players');
+      if (table.gameId || table.over) refuse('game_started', 'The game has its two players');
       if (part === 'host' && player.visitor) refuse('host_not_household', 'A visitor cannot be the player at the piano');
       const players = { ...table.players };
       if (had) players[had] = null;
@@ -102,9 +122,9 @@ export function createChessActivity({ liveChess }) {
         tell(table, false);
         return;
       }
-      if (!table.game) refuse('not_playing', 'This game is not being played');
+      const id = table.gameId;
+      if (!id) refuse('not_playing', 'This game is not being played');
       const by = table.players[part].id;
-      const { id } = table.game;
       switch (action.type) {
         case 'move': {
           const { ply, from, to, promotion } = action;
@@ -120,7 +140,7 @@ export function createChessActivity({ liveChess }) {
 
     pause: ref => asked(async () => {
       const table = tables.get(ref);
-      if (isUnderWay(table.game)) await liveChess.pause(table.game.id);
+      if (isUnderWay(gameOf(table))) await liveChess.pause(table.gameId);
       table.waits = true;
     }),
 
@@ -129,7 +149,7 @@ export function createChessActivity({ liveChess }) {
       const { waits } = table;
       table.waits = false;
       try {
-        if (isUnderWay(table.game)) await liveChess.resume(table.game.id);
+        if (isUnderWay(gameOf(table))) await liveChess.resume(table.gameId);
         else await begin(table, table.players);
       } catch (error) {
         table.waits = waits;
@@ -138,7 +158,7 @@ export function createChessActivity({ liveChess }) {
     }),
 
     close: ref => asked(async () => {
-      const { game } = tables.get(ref);
+      const game = gameOf(tables.get(ref));
       if (isUnderWay(game)) {
         // Leaving a game that waits does nothing, so it goes on first. Nobody wins.
         await liveChess.resume(game.id);
@@ -147,11 +167,19 @@ export function createChessActivity({ liveChess }) {
       tables.delete(ref);
     }),
 
+    /** The game stays, and its players can go on with it. A game that nobody comes back to ends by chess's own rules. */
+    release: ref => asked(async () => {
+      const game = gameOf(tables.get(ref));
+      tables.delete(ref);
+      if (game?.state === 'paused') await liveChess.resume(game.id);
+    }),
+
     view({ ref, part, shared }) {
-      const { game, over, paid, players } = tables.get(ref);
-      const ended = over || game?.state === 'ended';
+      const table = tables.get(ref);
+      const game = gameOf(table);
+      const { over, paid, players } = table;
       return {
-        state: ended ? 'over' : game?.state ?? 'waiting',
+        state: over ? 'over' : game?.state ?? 'waiting',
         game,
         screen: part === 'host' && !shared && game
           ? { open: 'chess-live', gameId: game.id, learnerId: players.host.id, paid } : null,
@@ -160,7 +188,9 @@ export function createChessActivity({ liveChess }) {
 
     /** A finished game is not kept: a copy that comes back could be credited again. */
     save(ref) {
-      const { game, paid, over } = tables.get(ref);
+      const table = tables.get(ref);
+      const game = gameOf(table);
+      const { paid, over } = table;
       return { game: isUnderWay(game) ? liveChess.exportGame(game.id) : null, paid, over };
     },
 
@@ -170,10 +200,8 @@ export function createChessActivity({ liveChess }) {
   return {
     activity,
     changed(event, game) {
-      const table = [...tables.values()].find(row => row.game?.id === game.id);
+      const table = [...tables.values()].find(row => row.gameId === game.id);
       if (!table) return;
-      table.game = game;
-      if (game.state === 'ended') table.over = true;
       tell(table, DONE_BY_A_PERSON.has(event) || (event === 'ended' && Boolean(game.result.by)));
     },
   };

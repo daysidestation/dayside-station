@@ -5,7 +5,7 @@ export class ActivityRefusal extends GatheringError {
   constructor(code, message) { super(code, message, 'conflict'); }
 }
 
-const METHODS = ['open', 'view', 'act', 'assign', 'pause', 'resume', 'close', 'save', 'onChange'];
+const METHODS = ['open', 'view', 'act', 'assign', 'pause', 'resume', 'close', 'release', 'save', 'onChange'];
 
 /**
  * An app's way into a gathering. The app implements this and composition hands it over; the gathering never names it.
@@ -28,6 +28,8 @@ const METHODS = ['open', 'view', 'act', 'assign', 'pause', 'resume', 'close', 's
  * @param {Function} activity.pause  `(ref)`. Pausing what waits already changes nothing, and so does resuming what is open.
  * @param {Function} activity.resume  `(ref)`
  * @param {Function} activity.close  `(ref)`. It is over, finished or not.
+ * @param {Function} activity.release  `(ref)`. The gathering could not come back and lets go. Nothing ended: forget `ref`, and
+ *   leave what it stands for as the people in it can use it, neither paused nor with a result.
  * @param {Function} activity.save  `(ref) → plain data`, at once. What `open` needs to bring it back.
  * @param {Function} activity.onChange  `(listener)`. Call `listener({ ref, input })` after every change, whoever caused it.
  *   `input` is true when a person did something, such as a move.
