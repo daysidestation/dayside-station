@@ -24,6 +24,7 @@ import { Button } from '@/lib/ui/Button.jsx';
 import getLogger from '@/lib/logging/Logger.js';
 import { DataSlot } from '#frontend/lib/ui/DataSlot.jsx';
 import Skeleton from '#frontend/lib/ui/Skeleton.jsx';
+import { useBankIdentity } from './identityContext.js';
 import { useBank, useIdle } from './useBank.js';
 import { makeNamer, doorPeople, giveTargets } from './people.js';
 import { CoinTile, Face, PausedScreen } from './components.jsx';
@@ -62,7 +63,16 @@ function normalizeScreens(list, here) {
     .filter((s) => s.id && s.id !== here);
 }
 
-export default function BankApp({ config = {}, roster = [], deviceId = null, initialPerson = null, onMount }) {
+// A host can replace the reader without replacing the widget. Never carry
+// an account, pending confirmation or parent proof across that boundary.
+export default function BankHost(props) {
+  const reader = useBankIdentity()?.registerIdentify;
+  const [session, setSession] = useState({ reader, visit: 0 });
+  if (session.reader !== reader) setSession({ reader, visit: session.visit + 1 });
+  return <BankApp key={JSON.stringify([session.visit, props.initialPerson])} {...props} />;
+}
+
+function BankApp({ config = {}, roster = [], deviceId = null, initialPerson = null, onMount }) {
   const logger = useMemo(() => getLogger().child({ component: 'economy-bank' }), []);
   // `initialPerson`: the standalone page's `/app/bank/<id>` opens straight into that bank.
   const [person, setPerson] = useState(initialPerson || null);

@@ -75,7 +75,7 @@ beforeEach(() => {
 
 async function openByFinger(props = {}) {
   render(<BankApp {...props} />);
-  expect(screen.getByText('Your bank: put your finger on the scanner')).toBeInTheDocument();
+  expect(await screen.findByText('Your bank: put your finger on the scanner')).toBeInTheDocument();
   await waitFor(() => expect(ident.registerIdentify).toHaveBeenCalledWith('bank-open'));
   await act(async () => { identity.door({ matched: true, userId: 'kid1' }); });
   await screen.findByText(/Kid One/);
@@ -142,10 +142,10 @@ describe('BankApp door and home', () => {
     await waitFor(() => expect(api.bank).toHaveBeenCalledWith('kid2'));
   });
 
-  it('says so when the finger is unknown', () => {
+  it('says so when the finger is unknown', async () => {
     ident.unlockState = 'denied';
     render(<BankApp />);
-    expect(screen.getByText(/That finger is not known/)).toBeInTheDocument();
+    expect(await screen.findByText(/That finger is not known/)).toBeInTheDocument();
   });
 
   it('shows only the tabs whose features are on', async () => {
@@ -169,7 +169,7 @@ describe('BankApp door and home', () => {
   it('Done closes the bank', async () => {
     await openByFinger();
     fireEvent.click(screen.getByRole('button', { name: 'Done' }));
-    expect(screen.getByText('Your bank: put your finger on the scanner')).toBeInTheDocument();
+    expect(await screen.findByText('Your bank: put your finger on the scanner')).toBeInTheDocument();
   });
 });
 
@@ -203,8 +203,8 @@ describe('BankApp buying', () => {
   });
 
   it("shows the server's words when the intent is refused", async () => {
-    api.openIntent.mockResolvedValue({ ok: false, code: 'UNAFFORDABLE', message: 'You need 3 more gold.' });
     await openByFinger();
+    api.openIntent.mockResolvedValue({ ok: false, code: 'UNAFFORDABLE', message: 'You need 3 more gold.' });
     fireEvent.click(screen.getByRole('button', { name: 'Buy game time' }));
     fireEvent.click(screen.getByRole('button', { name: 'Buy with 20 Silver' }));
     fireEvent.click(screen.getByRole('button', { name: 'Pay 20 silver coins' }));
@@ -516,7 +516,7 @@ describe('Peer score checks', () => {
     vi.useFakeTimers();
     try {
       fireEvent.pointerDown(screen.getByText(/Jump rope/));
-      act(() => vi.advanceTimersByTime(1600));
+      await act(async () => vi.advanceTimersByTimeAsync(1600));
       expect(screen.queryByText(/Jump rope/)).toBeNull();
     } finally { vi.useRealTimers(); }
     api.bank.mockResolvedValue({ ok: true, value: makeBank({ person: 'kid2', name: 'Kid Two' }) });
@@ -543,7 +543,7 @@ describe('Peer score checks', () => {
       fireEvent.pointerDown(screen.getByText('Vouch'));
       fireEvent.click(screen.getByText('Vouch'));
       await act(async () => fireEvent.click(screen.getByText('Yes, I trust it')));
-      act(() => vi.advanceTimersByTime(1600));
+      await act(async () => vi.advanceTimersByTimeAsync(1600));
       expect(api.cancelIntent).toHaveBeenCalledWith('i1');
       expect(screen.getByText('Your bank: put your finger on the scanner')).toBeInTheDocument();
       expect(screen.queryByText(/Jump rope/)).toBeNull();
@@ -558,4 +558,19 @@ it('holds the bank through failure and retries for the active child', async () =
   fireEvent.click(await screen.findByText('Retry'));
   await screen.findByText(/Kid One/);
   expect(api.bank).toHaveBeenCalledTimes(2);
+});
+
+it('guards a refused reader and retries without accepting an obsolete scan', async () => {
+  api.openIntent.mockResolvedValueOnce({ ok: false, status: 403 });
+  render(<BankApp config={{ people: ['kid1'] }} />);
+  const retry = await screen.findByText('Retry');
+  expect(screen.queryByText(/put your finger/)).toBeNull();
+  expect(screen.getByRole('button', { name: /Open Kid1/ })).toBeEnabled();
+  fireEvent.click(retry);
+  await screen.findByText(/put your finger/);
+  const late = identity.door;
+  fireEvent.click(screen.getByRole('button', { name: /Open Kid1/ }));
+  await act(async () => late({ matched: true, userId: 'kid2' }));
+  expect(api.bank).toHaveBeenCalledTimes(1);
+  expect(api.bank).toHaveBeenCalledWith('kid1');
 });

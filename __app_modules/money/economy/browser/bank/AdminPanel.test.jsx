@@ -164,7 +164,7 @@ describe('Grown-up panel', () => {
     await waitFor(() => expect(screen.getByText('Your bank: put your finger on the scanner')).toBeInTheDocument(), { timeout: 1000 });
     fireEvent.click(screen.getByRole('button', { name: 'Grown-up' }));
     fireEvent.click(screen.getByRole('button', { name: 'Done' }));
-    expect(screen.getByText('Your bank: put your finger on the scanner')).toBeInTheDocument();
+    expect(await screen.findByText('Your bank: put your finger on the scanner')).toBeInTheDocument();
   });
 });
 
