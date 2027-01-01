@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  currentGameFor, headlineFor, isMyTurn, mayEnd, offersFor, partnerOf, seatOf, tapSquare,
+  currentGameFor, headlineFor, isMyTurn, mayEnd, offersFor, partnerOf, seatOf, takenBy, tapSquare,
 } from './liveChessView.js';
 
 const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
@@ -56,5 +56,16 @@ describe('a live game as one player sees it', () => {
     const away = (ms) => game({ host: { id: 'kid-a', name: 'A', color: 'w', away: true, awayMs: ms } });
     expect(mayEnd(away(60000), 'kid-b')).toBe(false);
     expect(mayEnd(away(120000), 'kid-b')).toBe(true);
+  });
+});
+
+describe('takenBy', () => {
+  it('names what a colour took, strongest first', () => {
+    const fen = 'r1bqk2r/ppp2ppp/2n5/3Np3/1b2P3/5N2/PPP2PPP/R1BQKB1R b KQkq - 0 7';
+    expect(takenBy(fen, 'w')).toEqual(['bN', 'bP']);
+    expect(takenBy(fen, 'b')).toEqual(['wP']);
+  });
+  it('does not count a promoted pawn as taken', () => {
+    expect(takenBy('QNBQKBNR/8/8/8/8/8/1PPPPPPP/4k3 w - - 0 1', 'b')).toEqual(['wR']);
   });
 });

@@ -312,6 +312,19 @@
     "authority": null
   },
   {
+    "id": "cli.device.hold",
+    "resourceType": "operator-command",
+    "scope": "system",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"local-operator-cli","channel":"cli","operation":"dscli device hold","variant":"","operationId":"cli.device.hold"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
+    "serviceId": "fleet",
+    "authority": null
+  },
+  {
     "id": "cli.device.reboot",
     "resourceType": "operator-command",
     "scope": "system",

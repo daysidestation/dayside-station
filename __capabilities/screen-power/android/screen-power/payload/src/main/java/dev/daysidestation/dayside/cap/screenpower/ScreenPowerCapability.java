@@ -123,6 +123,8 @@ public final class ScreenPowerCapability implements Capability, ScreenControl, S
             if (!(body.opt("on") instanceof Boolean)) throw new IllegalArgumentException("body needs 'on': true or false");
             boolean want = body.getBoolean("on");
             if (!want) {
+                // Such as the station's rule that the piano's screen is off while the piano is.
+                if (held()) return Router.Response.json(409, Replies.err("held").put("screenOn", isOn()));
                 ScreenOffPath.Choice path = offPath();
                 if (path.kind == ScreenOffPath.Kind.NONE) throw new UnsupportedException(path.reason);
             }
@@ -328,7 +330,13 @@ public final class ScreenPowerCapability implements Capability, ScreenControl, S
     @Override public boolean canTurnOff() { return offPath().kind != ScreenOffPath.Kind.NONE; }
 
     @SuppressWarnings("deprecation")
+    private boolean held() {
+        KioskSurface surface = core.services().find(KioskSurface.class);
+        return surface != null && surface.held();
+    }
+
     @Override public boolean setOn(final boolean on, long waitMs) {
+        if (!on && held()) return isOn();
         if (on) {
             PowerManager pm = power;
             if (pm != null) {

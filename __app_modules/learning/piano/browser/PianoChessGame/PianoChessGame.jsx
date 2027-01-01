@@ -351,7 +351,12 @@ export function PianoChessGame({
 
   useEffect(() => {
     if (!chessSession) return;
-    setGame((current) => projectAuthority(chessSession, current));
+    setGame((current) => {
+      const next = projectAuthority(chessSession, current);
+      // A live game is read again every few seconds. The same position read again leaves the piece in the hand.
+      return current.origin && next.game.fen === current.game.fen && next.history.length === current.history.length
+        ? { ...next, origin: current.origin, rejection: current.rejection } : next;
+    });
   }, [chessSession, projectAuthority]);
   // Where the cooldown counts from — the player's own move count at the last
   // takeback, or null when there has not been one this game.

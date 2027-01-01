@@ -48,10 +48,11 @@
 
   &__chess { grid-area: chess; }
 
-  // A live game has the page: the board as tall as the screen allows.
+  // A live game has the whole page.
   &--playing {
     display: block;
-    padding: 1.5rem;
+    height: 100vh;
+    padding: 0;
   }
 
 }

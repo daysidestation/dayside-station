@@ -51,6 +51,7 @@ const HANDS = {
     if (answers !== undefined && !(rehearse === true && answers && typeof answers === 'object' && !Array.isArray(answers) && Object.keys(answers).every(key => key.startsWith('/api/')))) return null;
     return { path, ...(test === true && { test }), ...(rehearse === true && { rehearse }), ...(answers && { answers }) };
   },
+  hold: ({ seconds }) => (time(seconds, 3_600) ? { seconds } : null),
   state: ({ machine }) => (machine === undefined ? {} : words(machine, 60) ? { machine } : null),
   move: ({ machine, move, value }) => (words(machine, 60) && words(move, 60) ? { machine, move, ...(value !== undefined && { value }) } : null),
   measure: ({ seconds = 5 }) => (time(seconds, 20) ? { seconds } : null),
@@ -68,6 +69,7 @@ export const DEVICE_COMMANDS = Object.freeze({
   key: { interrupts: true, hands: true, timeoutMs: 20_000, remote: 'key' },
   notes: { interrupts: true, hands: true, timeoutMs: 45_000, remote: 'notes' },
   open: { interrupts: true, hands: true, timeoutMs: 75_000, remote: 'open' },
+  hold: { interrupts: true, hands: true, timeoutMs: 20_000, remote: 'hold' },
   state: { timeoutMs: 20_000, script: true },
   move: { interrupts: true, hands: true, timeoutMs: 30_000, script: true },
   measure: { timeoutMs: 45_000, script: true },

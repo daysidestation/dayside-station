@@ -87,6 +87,7 @@ const CONFLICT_WORDS = Object.freeze({
   no_kiosk_activity: 'the kiosk window is not open',
   not_in_foreground: 'the kiosk is not in front',
   no_page_in_front: 'no page is in front',
+  held: 'its page is being held up. End the hold first',
   left_the_front: 'the screen changed before the gesture ended',
   update_in_progress: 'an update is already running',
   not_ready: 'the device is not ready yet',
@@ -242,6 +243,7 @@ export class DaysideAndroidRemoteAdministrationAdapter extends IDeviceRemoteAdmi
       return { pressed: params.key ?? 'text' };
     }
     if (what === 'notes') return { notes: this.#data(await target.client.post('/debug/notes', params, { timeout: 40_000 })).notes };
+    if (what === 'hold') return { heldSeconds: this.#data(await target.client.post('/kiosk/hold', { seconds: params.seconds })).heldSec };
     if (what === 'open') {
       const home = new URL(this.#data(await target.client.get('/kiosk/status')).startUrl);
       const url = new URL(params.path, home);
