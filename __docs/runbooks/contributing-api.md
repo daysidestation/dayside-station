@@ -143,12 +143,47 @@ Look up `economy.reviews.by-id.post` for `positive: [200]`, `denied: [403]` and
 `invalid-context: [401]`, plus `unavailable: [503]`. Include [additional applicable scenarios](api-contract-playbook.md#operation-evidence-and-ci)
 such as a conditional prerequisite or an unavailable upstream.
 
+## Trace a command through its reference
+
+For a non-HTTP example, follow `cli.device.hold`. The
+[CLI implementation](../../tools/cli/commands/device.mjs) parses the arguments.
+The [tools contract](../../tools/api.contract.yml) names the operation, action,
+dispatch owner, effect target and delegated authority. The
+[Admin dispatch reference](../../__capabilities/iam/server/application/dispatchReference.mjs)
+describes the accepted arguments, successful result and refusals. Add each
+command there so Admin can explain how to use it. A rendered reference gives
+the reader no grant.
+
+Test the command with a fake device and exercise the actual installed command
+selector with synthetic operator identities. The operator test covers signed-out
+access, the matching grant, a refusal and an unavailable grant. Verify its
+individual observations against the evidence registry. Run the reference test
+to catch a missing mapping even when the command and contract already agree.
+
+```sh
+npm run test:file -- tests/unit/cli/commands/device.test.mjs tests/isolated/api/access/scopedCli.test.mjs scripts/access/reference-links.test.mjs
+```
+
 ## Verify what the tests covered
 
 For an example with both GET and HEAD, follow the [screen reports and pictures](../../tests/isolated/composition/backendContract.hardware.test.mjs).
 The test submits each request to the mounted router. It checks that neither
 reader runs for a signed-out or denied caller. It also checks the response when
 the service is unavailable. Each method and path records its own four outcomes.
+
+The [registry](../../scripts/access/mounted-evidence.json) can list additional
+test files under `testFiles`. Each name refers to a nonempty JSON array under
+`scripts/access/mounted-evidence/`. For example, [account selectors](../../scripts/access/mounted-evidence/account-selectors.json)
+lists fixed cases for School, Fitness, Piano and Chess. Keep each case in one
+place. Both current and historical checks read the named files from the same
+revision as the index.
+
+A 403 can also come from an earlier middleware or a missing participant.
+For a shared fixture such as [Fitness](../../__app_modules/wellness/fitness/api.contract.test.mjs),
+the [account refusal helper](../../tests/_lib/api-contract/observeAccountRefusals.mjs)
+checks the selected operation and the authorization decision for the same request.
+When a room guard stops the request before selection, test that guard separately.
+Do not count its response as proof for each route behind it.
 
 To list gaps for a committed revision, fetch the full history, then run the
 [scenario report](../../scripts/access/operation-evidence-report.mjs) from that checkout.

@@ -4,6 +4,7 @@ import { posix, resolve } from 'node:path';
 import test from 'node:test';
 import { load } from 'js-yaml';
 import { auditPages, linksIn, trackedTree } from '../scripts/audit-doc-links.mjs';
+import { readMountedEvidence } from '../../scripts/access/mounted-evidence.mjs';
 import { registeredRows } from '../../scripts/access/docs/model.mjs';
 import { catalogPath, readCatalog } from './runner.ts';
 
@@ -69,7 +70,7 @@ test('the worked HTTP example matches the declared binding and its mounted test'
   const declared = owner.operations.filter(op => op.operationId === example.operationId && op.variant === example.variant);
   assert.equal(declared.length, 1);
   for (const [key, value] of Object.entries(example)) assert.deepEqual(declared[0][key], value, key);
-  const scenario = JSON.parse(read('scripts/access/mounted-evidence.json')).tests
+  const scenario = readMountedEvidence(read).tests
     .find((row: {id:string}) => row.id === example.operationId);
   assert.ok(scenario, 'Use a worked operation with registered mounted evidence');
   assert.ok(recipe.includes('npm run test:file -- ' + scenario.file));

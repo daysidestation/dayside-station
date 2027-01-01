@@ -1,0 +1,19 @@
+version: 1
+id: school.calculator-device
+compatibility: >-
+  One enrollment per devices/<deviceId>.yml. Keep the original identity,
+  historical learner keys, delivery receipts and extra fields across roster,
+  observation and delivery updates. A batch can advance multiple revisions.
+migration: >-
+  No write on read. Earlier enrollments can lack later optional fields and
+  revision, which starts at zero. Keep single-artifact delivery receipts.
+  Only an absent device file can receive a new enrollment.
+recovery: >-
+  Refuse unreadable files, conflicting extensions and mismatched identity.
+  Restore the verified enrollment for that device including retired learner
+  keys and delivery history before syncing. Reload on a revision conflict.
+  Do not reuse an ID to repair a damaged enrollment.
+test: __app_modules/learning/school/server/adapters/schoolcalc/persistence/YamlSchoolCalcDeviceRepository.test.mjs
+cases:
+  compatibility: keeps legacy enrollment, retired learner keys and delivery receipts when observing a device
+  recovery: refuses to enroll over unreadable calculator history or identify a different device

@@ -2,6 +2,12 @@ import { createAccessModel } from '../../__capabilities/iam/server/public.mjs';
 import { readFileSync } from 'node:fs';
 import yaml from 'js-yaml';
 import { expect, it } from 'vitest';
+import { ActionCatalog } from '#apps/auth/ActionCatalog.mjs';
+import { loadContractManifests } from '#system/config/apiContractLoader.mjs';
+import { compileContracts } from '#composition/access/contractCatalog.mjs';
+import { inventory } from '#composition/access/operationInventory.mjs';
+import { inspectInstalledCli } from '#composition/access/workloadSurfaceInventory.mjs';
+import { registerWorkloadPolicies } from '#composition/access/workloadPolicies.mjs';
 import { readContractManifests } from '#composition/access/accessModelSources.mjs';
 import { validateApiPayload } from '#composition/access/openApiValidation.mjs';
 import { requestExample } from '../../frontend/src/modules/Admin/Explorer/schema.mjs';
@@ -73,6 +79,29 @@ it('blocks a new CLI selector until its arguments, result and errors are documen
   } } }] });
   operation.operation = 'dscli concierge unknown';
   expect(run().issues).toContainEqual({ id: 'sample', code: 'dispatch-reference' });
+});
+
+it('renders every installed CLI selector with the reviewed command reference and source', async () => {
+  const catalog = new ActionCatalog();
+  const { mounted: installed, opaque } = await inspectInstalledCli(catalog);
+  expect(opaque).toEqual([]);
+  const { mounted } = registerWorkloadPolicies(catalog, installed, { scopedCli: true });
+  const capture = () => inventory({ mounted, registrations: catalog.inventory() });
+  const compiled = compileContracts({ catalog, manifests: loadContractManifests(['tools']), rows: capture().rows });
+  expect(compiled.issues).toEqual([]);
+  // Compilation binds the installed selectors to their canonical contract owner.
+  const observed = capture();
+  expect(observed.issues).toEqual([]);
+  const report = referenceLinks(observed, compiled, readContractManifests(['tools']));
+  expect(report.issues).toEqual([]);
+  expect(report.rows).toHaveLength(installed.length);
+  expect(report.rows.find(row => row.id === 'cli.device.hold')).toMatchObject({
+    operation: 'dscli device hold', action: 'cli.device.hold',
+    dispatch: { authority: 'delegated-cli', effectTarget: 'cli.device.hold', reference: {
+      source: 'tools/cli/commands/device.mjs', input: 'ID --allow-write [--minutes 1..60 | --end] [--interrupt]',
+      output: '{id, heldSeconds}', errors: expect.stringContaining('invalid_number'),
+    } },
+  });
 });
 
 it('publishes selectors for standalone Explorer links and distinct socket and job interfaces', () => {

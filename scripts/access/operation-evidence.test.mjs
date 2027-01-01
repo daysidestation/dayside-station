@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import { evidenceIndex } from './operation-evidence.mjs';
+import { readMountedEvidence } from './mounted-evidence.mjs';
 import { verifyHistoricalFlags } from './http-contract-review.mjs';
 import { validateApiDocument } from '#composition/access/openApiValidation.mjs';
 
@@ -323,4 +324,31 @@ it('attributes a wrong decision context even when the observed answer happened t
   expect(proof.issues).toContainEqual(expect.objectContaining({ code: 'decision-context' }));
   const report = measureEvidence([row], proof, input.revision, '2026-12-30T00:00:00Z');
   expect(report.byId[row.id].observations.IAM).toBe('failing');
+});
+
+it('loads all registered cases from the selected snapshot, including before test files were split', () => {
+  const path = 'scripts/access/mounted-evidence.json';
+  const root = { tests: [{ id: 'old' }], exceptions: [], decisionIds: ['a'] };
+  const primary = { ...root, testFiles: ['first.json', 'second.json'] };
+  const files = new Map([[path, JSON.stringify(primary)],
+    ['scripts/access/mounted-evidence/first.json', '[{"id":"one"}]'],
+    ['scripts/access/mounted-evidence/second.json', '[{"id":"two"}]']]);
+  const read = key => files.get(key);
+  expect(readMountedEvidence(read)).toEqual({ ...root, tests: [{ id: 'old' }, { id: 'one' }, { id: 'two' }] });
+  files.set(path, JSON.stringify(root));
+  expect(readMountedEvidence(read)).toEqual(root);
+  expect(readMountedEvidence(() => undefined, { optional: true })).toBeUndefined();
+  expect(() => readMountedEvidence(() => undefined)).toThrow();
+});
+
+it('refuses missing, repeated, malformed and out-of-directory evidence parts even for optional history', () => {
+  for (const [testFiles, part] of [
+    [['absent.json'], undefined], [['duplicate.json', 'duplicate.json'], '[]'],
+    [['bad.json'], '{"exceptions":[]}'], [['../outside.json'], '[]'], [['/root.json'], '[]'],
+    [['first.json'], '[]'], ['first.json', '[]'], [null, '[]'],
+  ]) {
+    const read = key => key === 'scripts/access/mounted-evidence.json'
+      ? JSON.stringify({ tests: [], testFiles }) : part;
+    expect(() => readMountedEvidence(read, { optional: true })).toThrow();
+  }
 });

@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
@@ -28,6 +28,65 @@ describe('YamlConversationStore', () => {
     expect(msgs).toHaveLength(2);
     expect(msgs[0].role).toBe('user');
     expect(msgs[1].role).toBe('assistant');
+  });
+
+  it('keeps older messages and their extra fields across simultaneous appends', async () => {
+    const dir = path.join(tmpDir, 'agent1', 'conversations');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'conv1.yaml'), '- { role: user, content: first, extra: { retained: true } }');
+    expect(await store.listConversations('agent1')).toEqual(['conv1']);
+    await Promise.all(['second', 'third'].map(content => store.saveMessage('agent1', 'conv1', {
+      role: 'assistant', content, timestamp: '2026-12-08T02:00:00Z',
+    })));
+    expect(fs.readdirSync(dir)).toEqual(['conv1.yaml']);
+    expect(await store.getConversation('agent1', 'conv1')).toEqual([
+      { role: 'user', content: 'first', extra: { retained: true } },
+      { role: 'assistant', content: 'second', timestamp: '2026-12-08T02:00:00Z' },
+      { role: 'assistant', content: 'third', timestamp: '2026-12-08T02:00:00Z' },
+    ]);
+    await store.clearConversation('agent1', 'conv1');
+    expect(fs.readdirSync(dir)).toEqual([]);
+  });
+
+  it('appends each simultaneous message to a new conversation exactly once', async () => {
+    await Promise.all(['a', 'b', 'c'].map(content => store.saveMessage('agent1', 'conv1', { role: 'user', content })));
+    expect((await store.getConversation('agent1', 'conv1')).map(row => row.content)).toEqual(['a', 'b', 'c']);
+  });
+
+  it('keeps damaged conversation bytes when the display falls back to an empty history', async () => {
+    const dir = path.join(tmpDir, 'agent1', 'conversations');
+    fs.mkdirSync(dir, { recursive: true });
+    const file = path.join(dir, 'conv1.yml');
+    for (const damaged of ['', 'null', 'private: [unfinished', 'messages: [older]']) {
+      fs.writeFileSync(file, damaged);
+      expect(await store.getConversation('agent1', 'conv1')).toEqual([]);
+      await expect(store.saveMessage('agent1', 'conv1', { role: 'user', content: 'second' })).rejects.toThrow();
+      await expect(store.clearConversation('agent1', 'conv1')).rejects.toThrow();
+      expect(fs.readFileSync(file, 'utf8')).toBe(damaged);
+    }
+  });
+
+  it('refuses uncertain conversation files and surfaces failed deletion', async () => {
+    const dir = path.join(tmpDir, 'agent1', 'conversations');
+    fs.mkdirSync(dir, { recursive: true });
+    const base = path.join(dir, 'conv1');
+    const append = () => store.saveMessage('agent1', 'conv1', { role: 'user', content: 'second' });
+    fs.writeFileSync(base + '.yml', '[]');
+    fs.writeFileSync(base + '.yaml', '[]');
+    await expect(append()).rejects.toThrow();
+    await expect(store.clearConversation('agent1', 'conv1')).rejects.toThrow();
+    fs.unlinkSync(base + '.yaml');
+    fs.symlinkSync('missing', base + '.yaml');
+    await expect(append()).rejects.toMatchObject({ code: 'YAML_DANGLING_LINK' });
+    fs.unlinkSync(base + '.yaml');
+    const denied = () => { throw Object.assign(new Error('read only'), { code: 'EACCES' }); };
+    const read = vi.spyOn(fs, 'readFileSync').mockImplementationOnce(denied);
+    try { await expect(append()).rejects.toMatchObject({ code: 'EACCES' }); }
+    finally { read.mockRestore(); }
+    const unlink = vi.spyOn(fs, 'unlinkSync').mockImplementationOnce(denied);
+    try { await expect(store.clearConversation('agent1', 'conv1')).rejects.toMatchObject({ code: 'EACCES' }); }
+    finally { unlink.mockRestore(); }
+    expect(fs.readFileSync(base + '.yml', 'utf8')).toBe('[]');
   });
 
   it('clears conversation', async () => {

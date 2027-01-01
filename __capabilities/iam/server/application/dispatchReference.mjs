@@ -46,6 +46,7 @@ group('dscli device', {
   type: ['ID TEXT --allow-write [--interrupt]', '{id, pressed}', 'missing_text, in_use or failed command state'],
   notes: ['ID NOTES --allow-write [--interrupt]', '{id, notes}', 'missing_notes, in_use or failed command state'],
   open: ['ID PATH --allow-write [--interrupt]', '{id, opened}', 'missing_path, in_use or failed command state'],
+  hold: ['ID --allow-write [--minutes 1..60 | --end] [--interrupt]', '{id, heldSeconds}', 'invalid_device_id, allow_write_required, invalid_number, in_use or failed command state'],
   screen: ['ID on|off --allow-write [--interrupt]', '{id, screen, result}', 'missing_state, in_use or failed command state'],
   reboot: screenChange,
   test: ['FILE --allow-write [--set NAME=VALUE,…] [--out FOLDER] [--headed] [--interrupt]', '{test, ok, devices, steps[], pictures[]}', 'missing_test, or ok false with the failing step'],

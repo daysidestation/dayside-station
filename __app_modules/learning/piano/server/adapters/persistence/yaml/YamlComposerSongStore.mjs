@@ -1,9 +1,88 @@
 // __backend/src/1_adapters/persistence/yaml/YamlComposerSongStore.mjs
-import path from 'path';
-import { loadYaml, saveYaml, listYamlFiles, deleteYaml, deleteFile, ensureDir, writeBinary, readFile, listFiles } from '#system/utils/FileIO.mjs';
+import path from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
+import sax from 'sax';
+import {
+  deleteFile, deleteYaml, ensureDir, getLinkStatsIfPresent, listFiles, listYamlFiles, loadYaml,
+  loadYamlForUpdate, readBinaryFromPath, readDirectory, readFile, saveYamlToPathAtomic,
+  writeBinaryAtomic, writeBinaryExclusive,
+} from '#system/utils/FileIO.mjs';
+import { isRecord } from '#system/utils/canonicalJson.mjs';
+import { InfrastructureError } from '#system/utils/errors/index.mjs';
 import { shortId } from '#system/utils/id.mjs';
 
 const ID_RE = /^[a-z0-9-]{1,64}$/;
+const replacement = { durable: true, preserveMode: true };
+
+function refused() {
+  return new InfrastructureError('Cannot safely save this composition. Check the score, metadata and saved versions.', {
+    code: 'COMPOSER_RECORD_UNAVAILABLE',
+  });
+}
+
+// The editor accepts empty scores. Check only XML syntax and the container,
+// without interpreting the contents or normalizing the stored bytes.
+function checkScore(bytes) {
+  try {
+    const parser = sax.parser(true);
+    let depth = 0;
+    let roots = 0;
+    parser.onopentag = tag => {
+      if (depth++ === 0 && (++roots !== 1 || tag.name !== 'score-partwise')) throw refused();
+    };
+    parser.onclosetag = () => { depth -= 1; };
+    parser.onerror = () => { throw refused(); };
+    parser.write(new TextDecoder('utf-8', { fatal: true }).decode(bytes)).close();
+    if (roots !== 1 || depth) throw refused();
+  } catch {
+    throw refused(); // parser diagnostics may contain the learner's work
+  }
+}
+
+function scoreBytes(text) {
+  if (typeof text !== 'string') throw refused();
+  const bytes = Buffer.from(text);
+  checkScore(bytes);
+  return bytes;
+}
+
+function readMetadata(base, id) {
+  const entries = ['.yml', '.yaml'].map(ext => getLinkStatsIfPresent(base + ext)).filter(Boolean);
+  if (entries.length === 0) return null;
+  if (entries.length !== 1 || !entries[0].isFile()) throw refused();
+  try {
+    const { file, value } = loadYamlForUpdate(base, row => isRecord(row) && row.id === id
+      && Number.isSafeInteger(row.revision) && row.revision > 0);
+    if (!file) throw refused();
+    return { file, value };
+  } catch {
+    throw refused();
+  }
+}
+
+function readScore(file) {
+  const stat = getLinkStatsIfPresent(file);
+  if (!stat?.isFile()) throw refused();
+  const bytes = readBinaryFromPath(file);
+  checkScore(bytes);
+  return { bytes, mode: stat.mode & 0o777 };
+}
+
+function archiveScore(dir, revision, prior) {
+  ensureDir(dir);
+  if (!getLinkStatsIfPresent(dir)?.isDirectory()) throw refused();
+  const versions = readDirectory(dir).filter(name => /^[1-9]\d*\.musicxml$/.test(name))
+    .map(name => Number.parseInt(name, 10)).sort((a, b) => a - b);
+  if (versions.some(number => number > revision)) throw refused();
+  const target = path.join(dir, `${revision}.musicxml`);
+  if (!getLinkStatsIfPresent(target)) {
+    writeBinaryExclusive(target, prior.bytes, { durable: true, mode: prior.mode });
+    versions.push(revision);
+  }
+  // A retry after an interrupted save may reuse only the exact prior bytes.
+  if (!getLinkStatsIfPresent(target)?.isFile() || !readBinaryFromPath(target).equals(prior.bytes)) throw refused();
+  return versions;
+}
 
 /**
  * ComposerSongStore — per-user Composer-mode composition persistence.
@@ -65,8 +144,10 @@ export class YamlComposerSongStore {
     const id = shortId(12).toLowerCase();
     const now = new Date().toISOString();
     const record = { id, title: title || `Song ${id}`, tags: meta.tags || [], share: !!meta.share, revision: 1, createdAt: now, updatedAt: now };
-    writeBinary(this.#xmlPath(dir, id), musicxml || '');
-    saveYaml(this.#metaPath(dir, id), record);
+    const base = this.#metaPath(dir, id);
+    if (readMetadata(base, id) || getLinkStatsIfPresent(this.#versionsDir(dir, id))) throw refused();
+    writeBinaryExclusive(this.#xmlPath(dir, id), scoreBytes(musicxml), { durable: true });
+    saveYamlToPathAtomic(base + '.yml', record, replacement);
     this.#logger.info?.('composer.song.created', { userId, id });
     return record;
   }
@@ -74,34 +155,47 @@ export class YamlComposerSongStore {
   save(userId, id, { musicxml, meta = {}, revision } = {}) {
     const dir = this.#dir(userId);
     if (!dir || !ID_RE.test(id)) return { conflict: true, current: null };
-    const cur = loadYaml(this.#metaPath(dir, id));
-    if (!cur) return { conflict: true, current: null };
-    if (typeof revision === 'number' && revision !== cur.revision) {
+    const base = this.#metaPath(dir, id);
+    const head = readMetadata(base, id);
+    if (!head) return { conflict: true, current: null };
+    const cur = head.value;
+    if (revision !== cur.revision) {
       this.#logger.info?.('composer.song.save-rejected', { userId, id, client: revision, server: cur.revision });
       return { conflict: true, current: cur };
     }
-    // rotate the prior xml into the versions ring
+    if (!Number.isSafeInteger(revision + 1)) throw refused();
+    const next = {
+      ...cur, title: meta.title ?? cur.title, tags: meta.tags ?? cur.tags,
+      share: meta.share ?? cur.share, revision: revision + 1, updatedAt: new Date().toISOString(),
+    };
+    const bytes = scoreBytes(musicxml);
+    const file = this.#xmlPath(dir, id);
+    const prior = readScore(file);
     const vdir = this.#versionsDir(dir, id);
-    ensureDir(vdir);
-    const priorXml = readFile(this.#xmlPath(dir, id));
-    if (priorXml != null) {
-      writeBinary(path.join(vdir, `${cur.revision}.musicxml`), priorXml);
-      const rawKeep = Number(this.#cfg().versions_keep);
-      const keep = Number.isFinite(rawKeep) ? rawKeep : 5;
-      const versions = listFiles(vdir).filter(n => n.endsWith('.musicxml'))
-        .map(n => Number(n.replace('.musicxml', ''))).filter(Number.isFinite).sort((a, b) => a - b);
-      while (versions.length > keep) {
-        // Version filenames are full ".musicxml" filenames, not YAML basenames —
-        // deleteYaml would look for "N.musicxml.yml"/"N.musicxml.yaml" and never
-        // find them. #deleteBlob uses FileIO's deleteFile, which targets the
-        // literal path.
-        this.#deleteBlob(path.join(vdir, `${versions.shift()}.musicxml`));
+    const rawKeep = Number(this.#cfg().versions_keep ?? 5);
+    const keep = Number.isSafeInteger(rawKeep) && rawKeep >= 0 ? rawKeep : 5;
+    const versions = archiveScore(vdir, revision, prior);
+
+    // The version copy can take time. Refuse any intervening change before
+    // replacing the score, including a second editor using the same revision.
+    if (!isDeepStrictEqual(readMetadata(base, id), head) || !readScore(file).bytes.equals(prior.bytes)) throw refused();
+    try {
+      writeBinaryAtomic(file, bytes, replacement);
+      saveYamlToPathAtomic(head.file, next, replacement);
+    } catch (error) {
+      // Renaming and syncing are separate steps. Restore only when the old
+      // metadata is still current and this writer's exact bytes are visible.
+      // Otherwise retain both the score and verified archive for recovery.
+      if (isDeepStrictEqual(readMetadata(base, id), head) && readScore(file).bytes.equals(bytes)) {
+        writeBinaryAtomic(file, prior.bytes, replacement);
       }
+      throw error;
     }
-    const now = new Date().toISOString();
-    const next = { ...cur, title: meta.title ?? cur.title, tags: meta.tags ?? cur.tags, share: meta.share ?? cur.share, revision: cur.revision + 1, updatedAt: now };
-    writeBinary(this.#xmlPath(dir, id), musicxml || '');
-    saveYaml(this.#metaPath(dir, id), next);
+    // A failed save must never evict an older version, even with keep=0.
+    for (const number of versions.slice(0, Math.max(0, versions.length - keep))) {
+      const version = path.join(vdir, `${number}.musicxml`);
+      if (!this.#deleteBlob(version)) this.#logger.warn?.('composer.song.prune-failed', { revision: number });
+    }
     this.#logger.info?.('composer.song.saved', { userId, id, revision: next.revision });
     return { ok: true, revision: next.revision };
   }

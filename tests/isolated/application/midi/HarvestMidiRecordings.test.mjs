@@ -53,3 +53,21 @@ describe('HarvestMidiRecordings', () => {
     expect(archive.archiveRecording).toHaveBeenCalledTimes(2);
   });
 });
+
+it('reports an unreadable index before fetching any recording', async () => {
+  const source = { listRecordings: async () => [refA], fetchRecording: vi.fn() };
+  const archive = fakeArchive();
+  archive.hasRecording = () => { throw new Error('private filename'); };
+  const result = await new HarvestMidiRecordings({ source, archive, logger: silent }).execute();
+  expect(result).toEqual({ count: 0, status: 'error', reason: 'Cannot read the recorder archive index' });
+  expect(source.fetchRecording).not.toHaveBeenCalled();
+});
+
+it('distinguishes a failed archive write from an unparseable download and reports partial progress', async () => {
+  const source = { listRecordings: async () => [refA, refB], fetchRecording: async () => FIXTURE };
+  const archive = fakeArchive();
+  archive.archiveRecording.mockRejectedValueOnce(Object.assign(new Error('private detail'), { code: 'JAMCORDER_ARCHIVE_FAILED' }));
+  const result = await new HarvestMidiRecordings({ source, archive, logger: silent }).execute();
+  expect(result).toEqual({ count: 1, status: 'error', reason: 'Cannot save the recorder archive' });
+  expect(archive.hasRecording(refB.recordingId)).toBe(true);
+});

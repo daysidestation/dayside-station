@@ -140,6 +140,7 @@ intended background work. Correct the owner manifest when a reference is stale.
 
 ## Record
 
+[Follow a charge through a save, restart and recovery](../../runbooks/contributing-records.md).
 A saved history, progress file or annotation needs a writer that can read old data safely.
 The preservation rule applies to durable data in any format. Reuse a store when possible.
 A new direct YAML, JSON or JSON Lines file writer must pair its source with a

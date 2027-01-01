@@ -1,0 +1,17 @@
+version: 1
+id: approvals.audit-log
+compatibility: >-
+  Keep one ordered list of events per household-local day in history/approvals.
+  Preserve older event fields and write new at, expiresAt and validUntil times
+  in ISO format when supplied as milliseconds.
+migration: >-
+  Append to the existing .yaml or .yml file. Only an absent day starts a new
+  .yml list. No earlier events are pruned or regenerated.
+recovery: >-
+  Approval steps log approvals.audit-failed if the append fails. Restore file
+  access or reconcile the day into one readable list of mappings. Inspect the
+  matching approval events for gaps. Failed appends are not replayed.
+test: __capabilities/approvals/server/adapters/YamlApprovalAuditLog.test.mjs
+cases:
+  compatibility: appends to the existing local day and preserves earlier audit fields and extension
+  recovery: refuses to replace a non-list audit day and reports failure to approval steps

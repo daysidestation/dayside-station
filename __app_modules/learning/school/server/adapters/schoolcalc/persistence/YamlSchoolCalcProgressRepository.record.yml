@@ -3,13 +3,14 @@ id: school.calculator-progress
 compatibility: >-
   Keep the latest progress by artifact within one device ledger. Earlier
   sequences are stale. A repeated sequence must have the original digest.
-  Updating one artifact preserves the other artifacts and ledger extensions.
+  Keep other artifacts and ledger extensions. Preserve snapshot extensions
+  only for the same learner, lesson and module.
 migration: >-
-  Keep progress/<device>.yml in school.calc.progress-ledger/v1 format.
-  Initialize an empty artifact map only when the file is absent.
+  Update the existing progress/<device>.yml or .yaml in place. Create
+  a school.calc.progress-ledger/v1 .yml only when both paths are absent.
 recovery: >-
-  A failed read, wrong device or inconsistent artifact prevents replacement.
-  Restore access or a verified copy with its original sequence and digest
+  A failed read, competing extensions, wrong device or inconsistent artifact
+  prevents replacement. Restore access to one verified copy with its sequence and digest
   before resubmitting the progress update.
 test: __app_modules/learning/school/server/adapters/schoolcalc/persistence/SchoolCalcRecordPreservation.test.mjs
 cases:

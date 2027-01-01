@@ -48,6 +48,11 @@ export class GetSpokenClip {
   #blockedUntil = new Map();
   /** profile and line text -> Promise<SpokenClip> while a synthesis is running */
   #inFlight = new Map();
+  #ledgerTurn = Promise.resolve();
+  #pending = new Set();
+  // A line may have been paid for even if recording it failed. Keep a lower
+  // bound per account and billing period until the ledger confirms the cost.
+  #unconfirmed = new Map();
 
   /**
    * @param {object} deps
@@ -136,7 +141,15 @@ export class GetSpokenClip {
       : { gateway: this.#gateway, budget: this.#budget };
   }
 
-  async #make({ gateway, budget }, line, started, profile) {
+  // Serialize admission and settlement, leaving the provider calls parallel.
+  // No read can observe a charge in both the ledger and the pending set.
+  #withLedger(task) {
+    const result = this.#ledgerTurn.then(task);
+    this.#ledgerTurn = result.then(() => {}, () => {});
+    return result;
+  }
+
+  async #reserve(gateway, budget, line) {
     const sourceId = gateway.sourceId;
     const now = this.#now();
     const blockedUntil = this.#blockedUntil.get(gateway) ?? 0;
@@ -162,6 +175,22 @@ export class GetSpokenClip {
       this.#log('error', 'speech.budget.unreadable', { account, error: errText(err) });
       throw new SpeechUnavailableError('Speech spend could not be checked');
     }
+    const minimum = this.#unconfirmed.get(account) ?? new Map();
+    this.#unconfirmed.set(account, minimum);
+    for (const key of minimum.keys()) if (key < period.month) minimum.delete(key);
+    const before = { ...spent };
+    for (const unit of ['day', 'month']) {
+      const field = unit + 'Usd';
+      const key = period[unit];
+      if (before[field] >= (minimum.get(key) ?? 0)) minimum.delete(key);
+      else before[field] = minimum.get(key);
+    }
+    spent = { ...before };
+    for (const pending of this.#pending) {
+      if (pending.account !== account) continue;
+      if (pending.period.day === period.day) spent.dayUsd += pending.costUsd;
+      if (pending.period.month === period.month) spent.monthUsd += pending.costUsd;
+    }
     const verdict = budget.check(spent, costUsd);
     if (!verdict.allowed) {
       this.#log('warn', 'speech.budget.exhausted', {
@@ -171,17 +200,25 @@ export class GetSpokenClip {
       throw new SpeechUnavailableError('The speech budget is spent');
     }
     this.#made.push(now);
+    const reservation = { account, period, costUsd, before, minimum };
+    this.#pending.add(reservation);
+    return reservation;
+  }
 
-    let produced;
+  async #make({ gateway, budget }, line, started, profile) {
+    const sourceId = gateway.sourceId;
+    const reservation = await this.#withLedger(() => this.#reserve(gateway, budget, line));
+    let clip;
     try {
-      produced = await gateway.synthesize(line, profile);
+      const produced = await gateway.synthesize(line, profile);
+      clip = new SpokenClip({ audio: produced.audio, contentType: produced.contentType, fromCache: false });
     } catch (err) {
+      this.#pending.delete(reservation);
       this.#blockedUntil.set(gateway, this.#now() + this.#backoffMs);
       this.#log('warn', 'speech.clip.failed', { chars: line.length, source: sourceId, error: errText(err), ms: this.#now() - started, backoffMs: this.#backoffMs });
       throw new SpeechUnavailableError('The voice is unavailable right now', { cause: err });
     }
-    const clip = new SpokenClip({ audio: produced.audio, contentType: produced.contentType, fromCache: false });
-    await this.#recordSpend(budget, account, period, costUsd, line, spent);
+    await this.#withLedger(() => this.#recordSpend(budget, reservation, line));
     try {
       await this.#repository.save(sourceId, line, profile, { audio: clip.audio, contentType: clip.contentType });
     } catch (err) {
@@ -192,18 +229,33 @@ export class GetSpokenClip {
   }
 
   /** Never throws: the line is made and paid for; a ledger hiccup must not lose it. */
-  async #recordSpend(budget, account, period, costUsd, line, before) {
+  async #recordSpend(budget, reservation, line) {
+    const { account, period, costUsd, before, minimum } = reservation;
+    let failed = false;
     try {
       await this.#ledger.record(account, { ...period, usd: costUsd, chars: line.length });
-      const after = { dayUsd: before.dayUsd + costUsd, monthUsd: before.monthUsd + costUsd };
-      for (const p of budget.crossedWarning(before, after)) {
-        this.#log('warn', 'speech.budget.nearly-spent', {
-          account, period: p, spentUsd: p === 'day' ? after.dayUsd : after.monthUsd,
-          limitUsd: p === 'day' ? budget.dailyUsd : budget.monthlyUsd,
-        });
-      }
     } catch (err) {
+      failed = true;
       this.#log('error', 'speech.budget.record-failed', { account, usd: costUsd, error: errText(err) });
+    } finally {
+      this.#pending.delete(reservation);
+    }
+    const after = { dayUsd: before.dayUsd + costUsd, monthUsd: before.monthUsd + costUsd };
+    for (const unit of ['day', 'month']) {
+      const key = period[unit];
+      const field = unit + 'Usd';
+      if (failed || minimum.has(key)) minimum.set(key, after[field]);
+      // Another line may finish out of order. Its warning should count only
+      // completed lines, including this one, regardless of admission order.
+      for (const pending of this.#pending) {
+        if (pending.account === account && pending.period[unit] === key) pending.before[field] += costUsd;
+      }
+    }
+    for (const p of budget.crossedWarning(before, after)) {
+      this.#log('warn', 'speech.budget.nearly-spent', {
+        account, period: p, spentUsd: p === 'day' ? after.dayUsd : after.monthUsd,
+        limitUsd: p === 'day' ? budget.dailyUsd : budget.monthlyUsd,
+      });
     }
   }
 

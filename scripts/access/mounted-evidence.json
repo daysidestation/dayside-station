@@ -2508,5 +2508,8 @@
     "starter-library.admin.review.refresh.post/member",
     "trigger.fire.get/screen-credential",
     "trigger.fire.get/screen-missing-credential-grant"
+  ],
+  "testFiles": [
+    "account-selectors.json"
   ]
 }

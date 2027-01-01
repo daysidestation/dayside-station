@@ -1,6 +1,8 @@
 import express from 'express';
 import request from 'supertest';
-import { expect, onTestFinished } from 'vitest';
+import { expect, onTestFinished, TestRunner } from 'vitest';
+import { ungranted } from './observeAccountRefusals.mjs';
+import { observeOutcome } from './observeOutcome.mjs';
 import { DatabaseSync } from 'node:sqlite';
 import { roomAccess, pianoStationResolver } from '#api/middleware/screenIdentityResolver.mjs';
 import { ActivitySeats, HouseholdDelegation, PeopleDirectory } from '../../../__capabilities/household-identity/server/public.mjs';
@@ -39,11 +41,11 @@ export const pianoPrefix = '/api/v1/piano';
 export const gamesPrefix = '/api/v1/piano-games';
 export const fen = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 
-export async function pianoChessFixture({ pairedPractice } = {}) {
+export async function pianoChessFixture({ pairedPractice, owner } = {}) {
   const catalog = new ActionCatalog([]);
   const member = { householdId: 'home', personId: 'player', storageKey: 'player', accountId: 'account',
     ageClass: 'adult', roles: ['member'], active: true };
-  const directory = new MembershipDirectory({ memberships: { read: () => ({ members: [member] }) } });
+  const directory = new MembershipDirectory({ memberships: { read: () => ({ members: [member, ungranted] }) } });
   const actions = ['piano.personal.read', 'piano.personal.write', 'piano.author.write', 'piano.pool.read', 'piano.pool.write',
     'piano.room-recording.read', 'piano.room-recording.write',
     'admin.sheet-music.read', 'admin.sheet-music.write', 'piano.control', 'piano.repair.write', 'piano.assessment.write', 'piano.read', 'piano-games.read', 'piano-games.write', 'piano-games.participant.read'];
@@ -190,6 +192,13 @@ export async function pianoChessFixture({ pairedPractice } = {}) {
   expect(validateApiDocument(compiled.openApi)).toEqual([]);
   expect(compiled.permissions.filter(p => p.defaultRoles.length).map(p => p.id).sort())
     .toEqual(['piano.pool.read', 'piano.read', 'piano.shared.read']);
+  // The assembly is shared. Each suite attests only its own mounted selectors.
+  const operations = compiled.operations.filter(row => row.owner === owner);
+  if (owner) {
+    expect([pianoOwner, chessOwner]).toContain(owner);
+    expect(operations.map(selector).sort()).toEqual(rows.filter(row => row.sourceOwner === owner).map(selector).sort());
+    TestRunner.getCurrentTest().meta.verifiedSelectors = operations.map(row => row.operationId + (row.variant ? '~' + row.variant : ''));
+  }
   const validate = (method, path, body, response) => {
     const document = compiled.openApi;
     const op = document.paths[path][method];
@@ -201,7 +210,15 @@ export async function pianoChessFixture({ pairedPractice } = {}) {
     const schema = op.responses[response.status].content['application/json'].schema;
     expect(validateApiPayload(schema, response.body, document)).toEqual([]);
     expect(validateApiPayload(schema, false, document)).not.toEqual([]);
+    return op.operationId;
+  };
+  const validateSuccess = (method, path, body, response) => {
+    const id = validate(method, path, body, response);
+    expect(operations.some(row => row.operationId === id), id).toBe(true);
+    expect([200, 201, 202]).toContain(response.status);
+    observeOutcome(id, 'positive', response);
   };
   return { call: request(capture.result), auth: req => req.set({ Authorization: 'Bearer account-fixture', Host: 'browser.example', Origin: 'https://browser.example', 'X-Forwarded-Proto': 'https' }),
-    member, session, config, nativeConfig, preferences, records, attempts, liveChess, repairCalls, compiled, validate, coachFixture, station, seats, origin, db, scoreId, learnFiles, dialogueMode, archives, gameRecords, slots, nativeSlots, removedRecordings };
+    app: capture.result, runtime, operations, member, session, config, nativeConfig, preferences, records, attempts, liveChess, repairCalls,
+    compiled, validate, validateSuccess, coachFixture, station, seats, origin, db, scoreId, learnFiles, dialogueMode, archives, gameRecords, slots, nativeSlots, removedRecordings };
 }
