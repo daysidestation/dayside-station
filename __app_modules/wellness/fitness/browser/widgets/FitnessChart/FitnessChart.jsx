@@ -24,7 +24,7 @@ import { resolveTieFan } from "./layout/utils/tieFan.js";
 import { createChartDataSource } from "./sessionDataAdapter.js";
 import { computeScaleBasisValue, isExemptEntry } from "./logScaleBasis.js";
 import { useGovernanceExemptions } from "../../hooks/fitness/useGovernanceExemptions.js";
-import { computeRaceBands, computeSeamLines, computeChallengeMarkers, computeVideoMarkers, withBadgeXs, snapChallengeEndsToZoneTicks } from "../FitnessSessionDetailWidget/timelineOverlay.js";
+import { computeRaceBands, computeSeamLines, computeGapLabels, GAP_LABEL_W, computeChallengeMarkers, computeVideoMarkers, withBadgeXs, snapChallengeEndsToZoneTicks } from "../FitnessSessionDetailWidget/timelineOverlay.js";
 import { resolveSessionStartMs, resolvePrimaryMediaKey } from "../FitnessSessionDetailWidget/sessionDetailUtils.js";
 import { getChallengeMarkerColor } from "../../lib/activities/challengeTypeRegistry.js";
 import { resolveHistoricalParticipant } from "./resolveHistoricalParticipant.js";
@@ -604,6 +604,11 @@ const useRaceChartWithHistory = (roster, getSeries, timebase, historicalParticip
 // NOTE: Avatar/badge positioning is now handled by LayoutManager
 // See: layout/LayoutManager.js for collision resolution, clustering, and connector generation
 
+const gapLabelsFor = (seams, chartWidth) => computeGapLabels(seams, {
+	min: CHART_MARGIN.left + GAP_LABEL_W / 2,
+	max: chartWidth - CHART_MARGIN.right - GAP_LABEL_W / 2,
+});
+
 /**
  * PERF (2026-07-21): the chart re-renders at ~12Hz because `participantRoster`'s
  * identity is keyed on live heart rate, so any ≥1bpm change from any rider
@@ -663,7 +668,7 @@ const RaceChartSvgBase = ({ paths, avatars, badges, connectors = EMPTY_ARRAY, xT
 		</g>
 		<g className="race-chart__axes">
 			<line x1={0} x2={0} y1={CHART_MARGIN.top} y2={height - CHART_MARGIN.bottom} />
-			{xTicks.map((tick) => (
+			{xTicks.filter((tick) => !(overlay?.gapLabels || []).some((g) => Math.abs(g.x - tick.x) < GAP_LABEL_W)).map((tick) => (
 				<g key={tick.label} transform={`translate(${tick.x}, ${height - CHART_MARGIN.bottom})`}>
 					<line x1="0" x2="0" y1="0" y2="6" />
 					<text y="16" textAnchor="middle" fontSize={TICK_FONT_SIZE}>{tick.label}</text>
@@ -750,6 +755,13 @@ const RaceChartSvgBase = ({ paths, avatars, badges, connectors = EMPTY_ARRAY, xT
 				{overlay.seams.map((s, i) => (
 					<line key={`sm-${i}`} x1={s.x} x2={s.x} y1={overlay.top} y2={overlay.bottom}
 						stroke="rgba(255,255,255,0.55)" strokeWidth={1.5} strokeDasharray="3 3" />
+				))}
+				{/* In the time-label row, under the dashed line: the axis skips this much unrecorded time */}
+				{(overlay.gapLabels || []).map((g) => (
+					<g key={`gap-${g.x}`} className="race-chart__gap-label" transform={`translate(${g.x}, ${overlay.bottom + 12})`}>
+						<rect x={-GAP_LABEL_W / 2} y={-9} width={GAP_LABEL_W} height={18} rx={9} fill="#3a3a3e" />
+						<text y="4" textAnchor="middle" fill="#fff">{g.label}</text>
+					</g>
 				))}
 			</g>
 		)}
@@ -1454,6 +1466,7 @@ const FitnessChartViewBase = ({
 				external: true,
 				bands: [],
 				seams: [],
+				gapLabels: gapLabelsFor(marks.seams, chartWidth),
 				challengeMarkers: marks.challenges || [],
 				videoMarkers: [],
 				top: CHART_MARGIN.top,
@@ -1471,6 +1484,7 @@ const FitnessChartViewBase = ({
 		const opts = {
 			intervalMs, effectiveTicks, plotWidth: innerWidth, marginLeft: CHART_MARGIN.left,
 			sessionStartMs: resolveSessionStartMs(src),
+			segments: src?.segments,
 			primaryMediaKey: primaryMediaKey ?? resolvePrimaryMediaKey(src)
 		};
 		// Per-tick zone ids, keyed the same way the timeline/gutter do (entry.id || entry.profileId).
@@ -1490,9 +1504,11 @@ const FitnessChartViewBase = ({
 				max: CHART_MARGIN.left + innerWidth - 11
 			}
 		);
+		const seamLines = computeSeamLines(seams, opts);
 		return {
 			bands: computeRaceBands(activities, opts),
-			seams: computeSeamLines(seams, opts),
+			seams: seamLines,
+			gapLabels: gapLabelsFor(seamLines, chartWidth),
 			challengeMarkers,
 			videoMarkers: computeVideoMarkers(events, opts),
 			top: CHART_MARGIN.top,

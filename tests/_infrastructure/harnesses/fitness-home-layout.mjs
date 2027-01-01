@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 /**
- * Edges on the Fitness home screen and the Bank door, measured in a real browser.
+ * Edges on the Fitness home screen, the workout details and the Bank door, measured in a real browser.
  * Real components and styles, made-up people and workouts, no backend: every
  * request is answered by this file or refused.
  *
- * Run: node tests/_infrastructure/harnesses/fitness-home-layout.mjs [--only=cards,list,bank,window] [--out-dir <dir>]
+ * Run: node tests/_infrastructure/harnesses/fitness-home-layout.mjs [--only=cards,list,bank,window,detail] [--out-dir <dir>]
  * Prints one line per check and exits 1 if any fails. Screenshots go to the
  * printed directory.
  */
@@ -39,6 +39,9 @@ import FitnessFrame from './__app_modules/wellness/fitness/browser/player/frames
 import FitnessModuleContainer from './__app_modules/wellness/fitness/browser/player/FitnessModuleContainer.jsx';
 import FitnessMomentum from './__app_modules/wellness/fitness/browser/widgets/FitnessMomentum/FitnessMomentum.jsx';
 import FitnessSessionsWidget from './__app_modules/wellness/fitness/browser/widgets/FitnessSessionsWidget/FitnessSessionsWidget.jsx';
+import FitnessSessionDetailWidget from './__app_modules/wellness/fitness/browser/widgets/FitnessSessionDetailWidget/FitnessSessionDetailWidget.jsx';
+import FitnessChart from './__app_modules/wellness/fitness/browser/widgets/FitnessChart/FitnessChart.jsx';
+import { getWidgetRegistry } from './__capabilities/screen-host/browser/widgets/registry.js';
 import { useHomePadNav } from './__app_modules/wellness/fitness/browser/lib/homePadNav/useHomePadNav.js';
 import { FitnessRewardsContext } from 'fixture:rewards';
 
@@ -75,6 +78,8 @@ window.renderHome = ({ view, selectable = [] }) => flushSync(() => root.render(<
     </div>
   </FitnessRewardsContext.Provider>
 </div></PadHome></App>));
+getWidgetRegistry().register('fitness:chart', FitnessChart);
+window.renderDetail = id => flushSync(() => root.render(<App><div style={{ position: 'absolute', inset: '0 0 0 33%', padding: '1rem' }}><FitnessSessionDetailWidget key={id} sessionId={id} /></div></App>));
 window.renderBank = () => flushSync(() => root.render(<App><FitnessModuleContainer moduleId="fitness:bank" /></App>));
 `;
 
@@ -87,7 +92,7 @@ const stubs = {
   RewardEpisodeFlow: 'export default () => null;',
   RewardCollection: 'export const RewardCollection = () => null; export default RewardCollection;',
   FitnessSidebar: 'export default () => null;',
-  FitnessContext: 'export const useOptionalFitnessContext = () => ({ userCollections: { all: [] } }); export const useFitnessContext = useOptionalFitnessContext;',
+  FitnessContext: 'export const useOptionalFitnessContext = () => ({ userCollections: { all: [] } }); export const useFitnessContext = useOptionalFitnessContext; export const useFitness = useOptionalFitnessContext; export const useFitnessSelector = () => ({}); export const shallowEqualSelection = Object.is;',
   useIdentity: 'const i = { registerIdentify: () => new Promise(() => {}), clearUnlock() {}, unlockState: "idle" }; export const useIdentity = () => i; export const useOptionalIdentity = () => i;',
   marketApi: 'const never = () => new Promise(() => {}); export const marketApi = new Proxy({}, { get: () => never }); export const waitForIntent = never;',
   Logger: 'const l = { child: () => l, debug() {}, info() {}, warn() {}, error() {}, sampled() {} }; export default () => l; export const getLogger = () => l; export const getRecentEvents = () => []; export const flushLogs = async () => {}; export const getConfig = () => ({}); export const getLogDeviceId = () => "fixture";',
@@ -123,6 +128,8 @@ const server = createServer((req, res) => {
   if (req.url === '/b.css') return send('text/css', css);
   // Text widths decide these checks, so the page uses the app's own font files.
   if (/^\/fonts\/ui\/[\w.-]+$/.test(req.url)) return send(req.url.endsWith('.css') ? 'text/css' : 'font/woff2', readFileSync(join(repo, 'frontend/public', req.url)));
+  const detail = /^\/api\/v1\/fitness\/sessions\/([\w:-]+)$/.exec(decodeURIComponent(req.url));
+  if (detail && details[detail[1]]) return send('application/json', JSON.stringify(details[detail[1]]));
   return send('image/svg+xml', '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><rect width="100" height="100" fill="#556"/></svg>');
 });
 await new Promise(r => server.listen(0, '127.0.0.1', r));
@@ -142,6 +149,33 @@ const sessions = Array.from({ length: 24 }, (_, i) => {
     participants: Object.fromEntries(people.map(p => [p.id, { displayName: p.name, rings: p.rings, zoneMinutes: { active: 10, warm: 8, hot: 5, fire: 2 } }])),
   };
 });
+// A workout the recorder left for 7 minutes, and a plain one with a long description.
+const START = NOW - 7_200_000, RESUMED = START + 634_000;
+const TICKS = 432, pair = ['person-a', 'person-b'];
+const rideSeries = Object.fromEntries(pair.flatMap((id, n) => [
+  [`${id}:hr`, Array.from({ length: TICKS }, (_, i) => 120 + n * 8 + Math.round(12 * Math.sin(i / 9)))],
+  [`${id}:zone`, Array.from({ length: TICKS }, (_, i) => (i % 40 > 25 ? 'warm' : 'active'))],
+  [`${id}:rings`, Array.from({ length: TICKS }, (_, i) => Math.round(i * (1.1 - n * 0.4)))],
+]));
+const challenge = at => ({ type: 'challenge', timestamp: at, data: { start: at - 60_000, end: at, result: 'success', zoneId: 'warm', requiredCount: 1 } });
+const ride = {
+  startTime: START, endTime: RESUMED + 1_945_000, date: '2026-12-31', totalRings: 774,
+  participants: Object.fromEntries(pair.map((id, n) => [id, { displayName: `Person ${n ? 'B' : 'A'}`, measuredDurationMs: 2_100_000 }])),
+  timeline: { interval_seconds: 5, tick_count: TICKS, series: rideSeries, events: [] },
+};
+const SENTENCES = ['Racing across open country and stunning landscapes.', 'Desert canyons, jungle trails, coastal highways and volcanic terrain.', 'The ultimate festival of speed waits over the next hill.'];
+const details = {
+  'group:joined': {
+    ...ride, id: 'group:joined', sessionId: 'group:joined', isGroup: true, media: null, durationMs: 2_155_000, elapsedMs: 2_579_000,
+    segments: [{ sessionId: 'p1', sourceStartMs: START, offsetMs: 0, durationMs: 210_000, gapBeforeMs: 0 }, { sessionId: 'p2', sourceStartMs: RESUMED, offsetMs: 215_000, durationMs: 1_945_000, gapBeforeMs: 424_000 }],
+    seams: [{ atMs: 215_000, gapMs: 424_000 }], activities: [],
+    timeline: { ...ride.timeline, events: [challenge(RESUMED + 400_000), challenge(RESUMED + 1_500_000)] },
+  },
+  described: {
+    ...ride, sessionId: 'described', durationMs: 2_155_000,
+    summary: { voiceMemos: [], media: [{ primary: true, title: 'Workout', showTitle: 'Example Show', contentId: 'plex:1', grandparentId: '1', description: SENTENCES.join(' ') }] },
+  },
+};
 const gem = (id, color, holder) => ({ contestId: id, label: id, color, status: 'won', holderIds: [holder] });
 // Person A has no wallet; person D holds four gems.
 const view = {
@@ -238,6 +272,36 @@ try {
     const down = await walk('ArrowDown', 8), up = await walk('ArrowUp', 8);
     check('list: the gamepad row clears the fade', clear(down), down);
     check('list: the gamepad row clears the date header', clear(up), up);
+  }
+  if (has('detail')) {
+    await page.evaluate(() => window.renderDetail('group:joined'));
+    await page.waitForSelector('.race-chart__gap-label');
+    await shot('detail-joined');
+    const joined = await page.evaluate(() => {
+      const r = el => el.getBoundingClientRect(), label = document.querySelector('.race-chart__gap-label'), box = r(label.querySelector('rect'));
+      const overlay = document.querySelector('.session-detail__overlay'), mid = b => (b.left + b.right) / 2;
+      return {
+        text: label.textContent, width: box.width, textWidth: r(label.querySelector('text')).width,
+        off: mid(box) - mid(r(overlay.querySelector('line[stroke-dasharray="3 3"]'))),
+        clash: [...document.querySelectorAll('.race-chart__axes text')].map(r).filter(t => t.left < box.right && t.right > box.left && t.top < box.bottom && t.bottom > box.top).length,
+        ends: [...overlay.querySelectorAll('g > line')].map(l => +l.getAttribute('x1')), plot: +overlay.getAttribute('width') - 120,
+      };
+    });
+    check('detail: the unrecorded time is named on its line', joined.text === '7m gap' && Math.abs(joined.off) <= 2, joined);
+    check('detail: the gap label holds its text and covers no time label', joined.textWidth < joined.width && joined.clash === 0, joined);
+    // Ticks 123 and 343 of 431, give or take the 3-tick slide to the visible zone change.
+    const ticks = joined.ends.map(x => ((x - 30) / joined.plot) * 431);
+    check('detail: challenges after a gap sit where they happened', ticks.length === 2 && Math.abs(ticks[0] - 123) <= 3 && Math.abs(ticks[1] - 343) <= 3, ticks);
+
+    await page.evaluate(() => window.renderDetail('described'));
+    await page.waitForSelector('.session-detail__thumb-desc');
+    await shot('detail-described');
+    const text = await page.evaluate(() => {
+      const r = s => document.querySelector(s).getBoundingClientRect(), span = document.querySelector('.session-detail__thumb-desc span');
+      return { text: span.textContent, cut: span.scrollHeight > span.clientHeight + 1, clear: r('.session-detail__add-memo').left - r('.session-detail__thumb-desc span').right };
+    });
+    check('detail: the description ends at a full sentence', !text.cut && SENTENCES.some((_, i) => text.text === SENTENCES.slice(0, i + 1).join(' ')), text);
+    check('detail: the description is clear of the buttons', text.clear >= 0, text);
   }
   if (has('bank')) {
     await page.evaluate(() => window.renderBank());

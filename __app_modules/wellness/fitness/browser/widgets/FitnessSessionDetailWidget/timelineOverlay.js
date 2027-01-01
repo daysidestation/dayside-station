@@ -8,6 +8,21 @@ export function msToTickX(ms, { intervalMs, effectiveTicks, plotWidth, marginLef
   return marginLeft + (tick / (effectiveTicks - 1)) * plotWidth;
 }
 
+/**
+ * Clock time (epoch ms) → ms on the chart's axis. A joined workout leaves out the time nothing was
+ * recorded, so each part carries its own clock start and its place on the axis. A time inside a
+ * gap lands on the join.
+ */
+export function epochToAxisMs(epochMs, { sessionStartMs, segments }) {
+  if (!segments?.length || segments.some((s) => !Number.isFinite(s.sourceStartMs) || !Number.isFinite(s.offsetMs))) {
+    return epochMs - sessionStartMs;
+  }
+  let i = segments.length - 1;
+  while (i > 0 && segments[i].sourceStartMs > epochMs) i--;
+  const at = segments[i].offsetMs + epochMs - segments[i].sourceStartMs;
+  return i + 1 < segments.length ? Math.min(at, segments[i + 1].offsetMs) : at;
+}
+
 function clampX(x, { marginLeft = 0, plotWidth }) {
   return Math.min(marginLeft + plotWidth, Math.max(marginLeft, x));
 }
@@ -24,8 +39,8 @@ export function computeRaceBands(activities, opts) {
       let axisEnd = it.axisEndMs;
       if (!Number.isFinite(axisStart) || !Number.isFinite(axisEnd)) {
         if (Number.isFinite(it.startMs) && Number.isFinite(it.endMs) && Number.isFinite(opts?.sessionStartMs)) {
-          axisStart = it.startMs - opts.sessionStartMs;
-          axisEnd = it.endMs - opts.sessionStartMs;
+          axisStart = epochToAxisMs(it.startMs, opts);
+          axisEnd = epochToAxisMs(it.endMs, opts);
         } else {
           continue;
         }
@@ -41,6 +56,15 @@ export function computeRaceBands(activities, opts) {
 export function computeSeamLines(seams, opts) {
   if (!Array.isArray(seams) || !seams.length) return [];
   return seams.map((s) => ({ x: clampX(msToTickX(s.atMs, opts), opts), gapMs: s.gapMs }));
+}
+
+export const GAP_LABEL_W = 56;
+
+/** What a seam means, in words, for gaps of a minute or more. A quick restart keeps only its line. */
+export function computeGapLabels(seams, { min, max }) {
+  const named = (seams || []).filter((s) => s.gapMs >= 60_000);
+  const xs = resolveBadgeXs(named.map((s) => s.x), { minGap: GAP_LABEL_W + 4, min, max });
+  return named.map((s, i) => ({ x: xs[i], label: `${Math.round(s.gapMs / 60_000)}m gap` }));
 }
 
 const isVideoMedia = (evt) => {
@@ -82,7 +106,7 @@ export function selectVideoMarkerEvents(events, primaryMediaKey) {
 export function computeVideoMarkers(events, opts) {
   if (!Number.isFinite(opts?.sessionStartMs)) return [];
   return selectVideoMarkerEvents(events, opts?.primaryMediaKey).map((e) => {
-    const offsetMs = e.data.start - opts.sessionStartMs;
+    const offsetMs = epochToAxisMs(e.data.start, opts);
     return {
       x: clampX(msToTickX(offsetMs, opts), opts),
       episodeName: e.data.title || null,
@@ -110,11 +134,11 @@ export function computeChallengeMarkers(events, opts) {
       const d = e.data;
       const startMs = d.start;
       const unresolved = !RESOLVED_RESULTS.has(d.result) || !Number.isFinite(d.end);
-      const x = clampX(msToTickX(startMs - opts.sessionStartMs, opts), opts);
+      const x = clampX(msToTickX(epochToAxisMs(startMs, opts), opts), opts);
       const endMs = unresolved ? startMs : Math.max(d.end, startMs);
       const xEnd = unresolved
         ? Math.min(opts.marginLeft + opts.plotWidth, x + UNRESOLVED_STUB_PX)
-        : clampX(msToTickX(endMs - opts.sessionStartMs, opts), opts);
+        : clampX(msToTickX(epochToAxisMs(endMs, opts), opts), opts);
       return {
         x,
         xEnd,
@@ -189,7 +213,7 @@ export function snapChallengeEndsToZoneTicks(markers, zoneSeriesByUser, opts) {
     if (m.unresolved) return m;
     const rank = m.type === 'zone' ? targetRankOf(m.zoneId) : null;
     if (rank == null || !Number.isFinite(m.endMs) || !m.metUsers?.length) return m;
-    const endTick = (m.endMs - opts.sessionStartMs) / opts.intervalMs;
+    const endTick = epochToAxisMs(m.endMs, opts) / opts.intervalMs;
     const from = Math.floor(endTick);
     let snapTick = null;
     for (let t = from; t <= from + SNAP_CAP_TICKS; t++) {
