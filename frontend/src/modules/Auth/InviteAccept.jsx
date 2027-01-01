@@ -22,6 +22,7 @@ function Invitation({ token }) {
   const active = useRef(null);
   const [attempt, setAttempt] = useState(0);
   const [outcome, setOutcome] = useState('loading');
+  const [refused, setRefused] = useState(false);
   const [invite, setInvite] = useState(null);
   const [displayName, setDisplayName] = useState('');
   const [recipientCode, setRecipientCode] = useState('');
@@ -41,6 +42,10 @@ function Invitation({ token }) {
         const response = await daysideApiResponse(path, { signal });
         if (signal.aborted) return;
         if (response.status === 404) return setOutcome('empty');
+        if (response.status === 401 || response.status === 403) {
+          setRefused(true);
+          return setOutcome('failed');
+        }
         if (!response.ok) return setOutcome('failed');
         const data = await response.json();
         if (signal.aborted) return;
@@ -90,6 +95,7 @@ function Invitation({ token }) {
 
   return (
     <DataSlot componentId="InviteAccept" regionId="form" name="invite" outcome={outcome}
+      refused={refused ? <span>This invitation is unavailable to this account.</span> : null}
       placeholder={InviteAcceptFormShape} onRetry={() => { setOutcome('loading'); setAttempt(n => n + 1); }}
       empty={<div role="alert">
         <AuthTitle>Invalid invite</AuthTitle>

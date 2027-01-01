@@ -4,7 +4,7 @@ import { FormShape } from '../../lib/ui/LoadingLayouts.jsx';
 import { isPublicDisplay } from '../Station/isPublicDisplay.js';
 import { BootSurface } from '../../lib/ui/BootSurface.jsx';
 // frontend/src/modules/Auth/LoginScreen.jsx
-import { useContext, useState } from 'react';
+import { useContext, useLayoutEffect, useRef, useState } from 'react';
 import { Stack, TextInput, Button, Text, Alert, Code } from '@mantine/core';
 import { DaysideAPI } from '../../lib/api.mjs';
 import { setToken } from '../../lib/auth.js';
@@ -21,17 +21,20 @@ export default function LoginScreen(props) {
 }
 
 function BrowserLoginScreen({ onLogin, onCancel, onSubmittingChange, preferFactors = false, page = false }) {
-  const { data, error, pending, reload } = useContext(PublicAuthContext);
-  const [formContext, setFormContext] = useState(data);
-  // Keep the last accepted mode available while the next route check runs.
-  if (data && data !== formContext) setFormContext(data);
+  const { data, owner, error, pending, reload, visit } = useContext(PublicAuthContext);
+  // Keep the accepted mode and its owner together across pending and failed checks.
+  const [accepted, setAccepted] = useState({ data, owner });
+  if (data && !pending && (data !== accepted.data || owner !== accepted.owner)) {
+    setAccepted({ data, owner });
+  }
+  const formContext = accepted.data;
   const { regionProps, retry } = useRetryRegion(reload, !formContext && pending);
 
-  const timing = useLoadingRegion('BrowserLoginScreen', 'form', formContext ? 'loaded' : error ? 'failed' : 'loading');
-  useLoadingRegion('BrowserLoginScreen', 'form', formContext && pending ? 'loading' : error ? 'failed' : 'loaded', 'refresh');
+  const timing = useLoadingRegion('BrowserLoginScreen', 'form', formContext ? 'loaded' : error ? 'failed' : 'loading', 'api', false, visit);
+  useLoadingRegion('BrowserLoginScreen', 'form', formContext && pending ? 'loading' : error ? 'failed' : 'loaded', 'refresh', false, visit);
 
   return <AuthFrame className="auth-login" page={page} {...regionProps} aria-label="Sign-in setup">
-    {formContext ? <LoginForm context={formContext} onLogin={onLogin} onCancel={onCancel} onSubmittingChange={onSubmittingChange} preferFactors={preferFactors} page={page} />
+    {formContext ? <LoginForm key={accepted.owner} context={formContext} onLogin={onLogin} onCancel={onCancel} onSubmittingChange={onSubmittingChange} preferFactors={preferFactors} page={page} />
       : error ? <ErrorState error={error} onRetry={retry} label="Sign-in setup" />
       : <LoadingState timing={timing} placeholder={BrowserLoginScreenFormShape} label="Sign-in setup" />}
   </AuthFrame>;
@@ -66,8 +69,16 @@ function LoginForm({ context, onLogin, onCancel, onSubmittingChange, preferFacto
     }
   }
 
+  const submission = useRef(null);
+  useLayoutEffect(() => () => {
+    const active = submission.current;
+    active?.controller.abort();
+    active?.notify?.(false);
+  }, []);
+
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (submission.current) return;
     setError(null);
     if (step === 'setup-username') {
       setStep('setup-password');
@@ -75,17 +86,22 @@ function LoginForm({ context, onLogin, onCancel, onSubmittingChange, preferFacto
     }
 
     const claiming = step === 'setup-password';
+    const controller = new AbortController();
+    const { signal } = controller;
+    submission.current = { controller, notify: onSubmittingChange };
     setLoading(true);
     onSubmittingChange?.(true);
     let result;
     try {
       if (context.sessionMode === 'scoped') {
-        await submitBrowserSession('/api/v1/auth/session', { username, password }, context.householdId);
-        onLogin?.();
+        await submitBrowserSession('/api/v1/auth/session', { username, password }, context.householdId, { signal });
+        if (!signal.aborted) onLogin?.();
         return;
       }
-      result = await DaysideAPI(claiming ? '/api/v1/auth/claim' : '/api/v1/auth/token', claiming ? { username, password, code: code.trim() } : { username, password }, 'POST');
+      result = await DaysideAPI(claiming ? '/api/v1/auth/claim' : '/api/v1/auth/token', claiming ? { username, password, code: code.trim() } : { username, password }, 'POST', { signal });
+      if (signal.aborted) return;
     } catch (failure) {
+      if (signal.aborted) return;
       const ownerRecovery = failure.status === 401 ? failure.body?.ownerRecovery : undefined;
       if (failure.code === 'cookie_missing' || failure.code === 'session_unavailable') {
         setError(failure.message);
@@ -105,8 +121,11 @@ function LoginForm({ context, onLogin, onCancel, onSubmittingChange, preferFacto
       }
       return;
     } finally {
-      setLoading(false);
-      onSubmittingChange?.(false);
+      submission.current = null;
+      if (!signal.aborted) {
+        setLoading(false);
+        onSubmittingChange?.(false);
+      }
     }
 
     try {

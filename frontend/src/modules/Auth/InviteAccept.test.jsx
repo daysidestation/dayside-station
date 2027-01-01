@@ -100,3 +100,12 @@ it('retries acceptance with an existing password and honors a cookie-only succes
   expect(setToken).not.toHaveBeenCalled();
   expect(screen.getByText('Home')).toBeTruthy();
 });
+
+it.each([401, 403])('treats a refused invite lookup (%i) as terminal', async status => {
+  const calls = open();
+  await calls[0].answer({}, status);
+  expect(screen.getByRole('alert')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+  expect(screen.queryByText('Create account')).toBeNull();
+  expect(outcomes()).toEqual(['failed']);
+});

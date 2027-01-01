@@ -98,7 +98,7 @@ for (const width of [360, 1440]) {
     pending = Promise.withResolvers();
     await button(dialog, 'Retry').click();
     await held(page, probe);
-    pending.resolve({ needsSetup: false });
+    pending.resolve({ needsSetup: false, householdId: 'first' });
     await dialog.getByLabel('Username').fill('draft');
     probe.expectStill(before, await probe.places(anchors));
     pending = Promise.withResolvers();
@@ -106,7 +106,26 @@ for (const width of [360, 1440]) {
     await probe.settle();
     pending.resolve({ status: 503 });
     await probe.settle();
-    await expect(dialog.getByLabel('Username')).toHaveValue('draft');
+    const username = dialog.getByLabel('Username');
+    expect(await username.evaluate(input => Boolean(input.value))).toBe(true);
+    const firstField = await username.elementHandle();
+    const obsolete = Promise.withResolvers();
+    pending = obsolete;
+    await recheck(page);
+    await probe.settle();
+    pending = Promise.withResolvers();
+    await page.evaluate(() => {
+      history.pushState({ key: 'replacement', idx: 1 }, '', '/notes/');
+      dispatchEvent(new PopStateEvent('popstate', { state: history.state }));
+    });
+    await probe.settle();
+    expect(await firstField.evaluate(input => input.isConnected)).toBe(true);
+    pending.resolve({ needsSetup: false, householdId: 'second' });
+    await expect.poll(() => firstField.evaluate(input => input.isConnected)).toBe(false);
+    const secondField = await username.elementHandle();
+    obsolete.resolve({ needsSetup: false, householdId: 'first' });
+    await probe.settle();
+    expect(await secondField.evaluate(input => input.isConnected && !input.value)).toBe(true);
     probe.expectStill(before, await probe.places(anchors));
     await probe.expectNoShift();
   });
