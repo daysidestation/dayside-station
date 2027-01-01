@@ -596,6 +596,35 @@
       }
     },
     {
+      "id": "browser",
+      "dimensions": [
+        [
+          "chess.friends",
+          "chess.friends.gameId",
+          "screen.app.chess.watch"
+        ]
+      ],
+      "file": "frontend/api.contract.test.mjs",
+      "fullName": "checks the shared screen grant for each live chess page",
+      "assembly": "Built browser routes and the compiled shared page permission with a synthetic household",
+      "cases": {
+        "positive": [
+          "allow"
+        ],
+        "denied": [
+          "deny"
+        ],
+        "invalid-context": [
+          "deny"
+        ]
+      },
+      "descriptions": {
+        "positive": "A member with the household shared screen grant may open the page.",
+        "denied": "A signed-in member without that grant is forbidden from opening the page.",
+        "invalid-context": "An anonymous visitor cannot open the page without proof."
+      }
+    },
+    {
       "id": "browser.notes.note",
       "file": "frontend/api.contract.test.mjs",
       "fullName": "opens the page of one note only for the person whose notes they are",

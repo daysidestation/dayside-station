@@ -1336,6 +1336,7 @@
         "ladder",
         "live",
         "live.id",
+        "live.id.screens",
         "users.userId.resumable"
       ],
       [
@@ -1374,6 +1375,7 @@
         "live.id.move.post",
         "live.id.presence.post",
         "live.id.resign.post",
+        "live.id.screens.post",
         "move.post",
         "progress.post",
         "quip.post",
@@ -1509,6 +1511,28 @@
     },
     "descriptions": {
       "positive": "The player resumes the saved game with its actual move history."
+    }
+  },
+  {
+    "id": "chess.piano.games.chess.live.id.screens",
+    "dimensions": [
+      [
+        "get",
+        "head",
+        "post"
+      ]
+    ],
+    "file": "__app_modules/games/chess/api.contract.test.mjs",
+    "fullName": "shows a live game on a screen for a signed-in person, and asks before it replaces what is on",
+    "assembly": "Native Chess and live games on the shared Piano assembly with one stand-in screen",
+    "verifySelector": true,
+    "cases": {
+      "positive": [
+        200
+      ]
+    },
+    "descriptions": {
+      "positive": "A signed-in person lists the screens, checks them without a body and puts the game on one that is in use after agreeing to replace it."
     }
   }
 ]

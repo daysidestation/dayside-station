@@ -2,7 +2,7 @@
   "revision": "ea7b0546fe116c79c3a44a5aeacee541d62a1a6d",
   "counts": {
     "__app_modules/games/arcade": 22,
-    "__app_modules/games/chess": 27,
+    "__app_modules/games/chess": 24,
     "__app_modules/games/emulator": 49,
     "__app_modules/games/party-games": 45,
     "__app_modules/household/agenda": 19,
