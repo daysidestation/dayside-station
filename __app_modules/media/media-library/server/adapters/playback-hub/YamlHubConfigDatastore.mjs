@@ -14,12 +14,17 @@
  *     so two simultaneous PATCH/PUT requests within DS don't lose either
  *     write at the YAML level. (Cross-process locking via flock is future
  *     work — DS runs single-process today.)
- *   - HubDevice `extras` is used to preserve YAML keys not modeled by the
- *     domain (e.g. the per-device `queue` default-queue convenience field).
- *     Round-trip read→save is non-destructive for those keys.
+ *   - A save amends the file as it is at that moment. Top-level blocks the app
+ *     does not model (e.g. `intake`), unknown keys inside devices (matched by
+ *     color), their volume and windows (by start and end) and scheduled fires
+ *     (by id) stay, as do comments outside what changed. A file that cannot be
+ *     read or parsed is never overwritten.
+ *   - HubDevice `extras` carries unmodeled device keys (e.g. the per-device
+ *     `queue` default-queue field) to the application.
  */
 
 import yaml from 'js-yaml';
+import { parseDocument } from 'yaml';
 
 import { IHubConfigRepository } from '../../application/playback-hub/ports/IHubConfigRepository.mjs';
 import { HubConfig } from '../../domain/playback-hub/entities/HubConfig.mjs';
@@ -37,6 +42,7 @@ import { InfrastructureError } from '#system/utils/errors/InfrastructureError.mj
 import {
   deleteFileStrictAsync, readTextFromPathAsync, renameFileAsync, writeTextFileStrictAsync,
 } from '#system/utils/FileIO.mjs';
+import { amendYamlText } from '#system/utils/yamlAmend.mjs';
 
 const VALID_CLASS = new Set(['private', 'public']);
 const VALID_DAY_STRINGS = new Set(['all', 'weekdays', 'weekends']);
@@ -46,6 +52,10 @@ const MODELED_DEVICE_KEYS = new Set([
   'slot', 'color', 'mac', 'class', 'ha_entity_id', 'ha_turn_off_on_stop',
   'volume', 'schedules'
 ]);
+const MODELED_TOP_KEYS = ['devices', 'scheduled', 'dayside_station'];
+const MODELED_VOLUME_KEYS = ['default', 'min', 'max', 'explicit_max', 'explicitMax'];
+const MODELED_SCHEDULE_KEYS = ['start', 'end', 'queue', 'shuffle'];
+const MODELED_FIRE_KEYS = ['id', 'time', 'target', 'queue', 'days', 'duration_min', 'volume_override'];
 
 function isPlainObject(v) {
   return v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -100,6 +110,49 @@ export function serializeHubConfig(config) {
     });
   }
   if (config.daysideStation !== null) out.dayside_station = { ...config.daysideStation };
+  return out;
+}
+
+function unmodeled(entry, modeled) {
+  if (!isPlainObject(entry)) return {};
+  return Object.fromEntries(Object.entries(entry).filter(([key]) => !modeled.includes(key)));
+}
+
+function keepDeviceKeys(next, old) {
+  const out = { ...next, ...unmodeled(old, [...MODELED_DEVICE_KEYS]) };
+  const volume = { ...next.volume, ...unmodeled(old.volume, MODELED_VOLUME_KEYS) };
+  if (Object.keys(volume).length > 0) out.volume = volume;
+  // A window has no id: its start and end are what name it.
+  if (next.schedules && Array.isArray(old.schedules)) {
+    out.schedules = next.schedules.map(window => ({
+      ...window,
+      ...unmodeled(old.schedules.find(w => w?.start === window.start && w?.end === window.end), MODELED_SCHEDULE_KEYS)
+    }));
+  }
+  return out;
+}
+
+/**
+ * The app's view of the file (`next`) with everything it does not model taken
+ * from what the file holds now (`current`). Only entries in `next` survive.
+ */
+function keepUnmodeled(next, current) {
+  if (current === null) return next;
+  const devices = Array.isArray(current.devices) ? current.devices.filter(isPlainObject) : [];
+  const fires = new Map((Array.isArray(current.scheduled) ? current.scheduled : [])
+    // The same fallback id the read path gives a fire without one.
+    .map((fire, i) => [typeof fire?.id === 'string' && fire.id.length > 0 ? fire.id : `fire-${i + 1}`, fire]));
+  const out = {
+    ...unmodeled(current, MODELED_TOP_KEYS),
+    ...next,
+    devices: next.devices.map(device => {
+      const old = devices.find(d => d.color === device.color) ?? devices.find(d => d.mac === device.mac);
+      return old ? keepDeviceKeys(device, old) : device;
+    })
+  };
+  if (next.scheduled) {
+    out.scheduled = next.scheduled.map(fire => ({ ...unmodeled(fires.get(fire.id), MODELED_FIRE_KEYS), ...fire }));
+  }
   return out;
 }
 
@@ -445,6 +498,52 @@ export class YamlHubConfigDatastore extends IHubConfigRepository {
   }
 
   // -----------------------------------------------------------------------
+  // Private — what is there now
+  // -----------------------------------------------------------------------
+
+  /**
+   * @returns {Promise<{text: string|null, value: object|null}>} nulls: nothing to keep
+   * @throws rather than let a file that cannot be understood be overwritten
+   * @private
+   */
+  async #readForSave() {
+    let text;
+    try {
+      text = await readTextFromPathAsync(this.#yamlPath);
+    } catch (err) {
+      if (err.code === 'ENOENT') return { text: null, value: null };
+      throw new InfrastructureError(`not saved: failed to read ${this.#yamlPath}: ${err.message}`, {
+        code: 'YAML_READ_FAILED', cause: err.message
+      });
+    }
+    const doc = parseDocument(text);
+    if (doc.errors.length > 0) {
+      throw new ValidationError(`not saved: malformed YAML in ${this.#yamlPath}: ${doc.errors[0].message}`, {
+        code: 'YAML_PARSE_FAILED'
+      });
+    }
+    const value = doc.toJS() ?? null;
+    if (value !== null && !isPlainObject(value)) {
+      throw new ValidationError(`not saved: YAML root of ${this.#yamlPath} must be a mapping`, {
+        code: 'YAML_NOT_MAPPING'
+      });
+    }
+    return { text, value };
+  }
+
+  /** The new text: the old one amended, so comments stay. @private */
+  #render(before, next) {
+    if (before === null) return yaml.dump(next, { sortKeys: false, lineWidth: 1000 });
+    try {
+      return amendYamlText(before, next, { name: this.#yamlPath, identity: ['id', 'color', 'start'] });
+    } catch (err) {
+      throw new InfrastructureError(`not saved: ${err.message}`, {
+        code: 'YAML_AMEND_FAILED', cause: err.message, path: this.#yamlPath
+      });
+    }
+  }
+
+  // -----------------------------------------------------------------------
   // Private — atomic write
   // -----------------------------------------------------------------------
 
@@ -453,11 +552,12 @@ export class YamlHubConfigDatastore extends IHubConfigRepository {
    * @private
    */
   async #doSave(hubConfig) {
-    const yamlObj = serializeHubConfig(hubConfig);
+    const current = await this.#readForSave();
+    const yamlObj = keepUnmodeled(serializeHubConfig(hubConfig), current.value);
     // Re-run validation on the about-to-be-written form. Catches any drift
     // between domain invariants and YAML schema.
     this.#validate(yamlObj);
-    const text = yaml.dump(yamlObj, { sortKeys: false, lineWidth: 1000 });
+    const text = this.#render(current.text, yamlObj);
     const stagingPath = `${this.#yamlPath}.staging.${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2, 8)}`;
     try {
       await writeTextFileStrictAsync(stagingPath, text);

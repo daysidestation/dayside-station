@@ -181,6 +181,138 @@ devices:
   });
 
   // -----------------------------------------------------------------------
+  // What the app does not model survives a save
+  // -----------------------------------------------------------------------
+
+  describe('saveConfig keeps what the app does not model', () => {
+    const FILE = `# hand-written header
+devices:
+  # the first speaker
+  - slot: 1
+    color: teal
+    mac: "00:00:00:00:00:01"
+    class: private
+    nickname: Example One # kept beside it
+    volume:
+      default: 40
+      max: 50
+      fade_seconds: 3
+    schedules:
+      - start: "07:00"
+        end: "08:00"
+        queue: "plex:1"
+        label: early
+  - slot: 2
+    color: plum
+    mac: "00:00:00:00:00:02"
+    class: private
+scheduled:
+  - id: wake-example
+    time: "07:30"
+    target: teal
+    queue: "plex:2"
+    days: all
+    note: hand written # why
+  - id: rest-example
+    time: "19:30"
+    target: plum
+    queue: "plex:3"
+    days: all
+# phones that stream in
+intake:
+  - id: example-phone
+    name: Example Phone
+    mac: "00:00:00:00:00:09"
+    controller: hci9
+future_block:
+  anything: [1, 2]
+`;
+
+    async function seeded(text = FILE) {
+      const made = await makeStore(text);
+      tmpDir = made.tmpDir;
+      return made;
+    }
+    const onDisk = async (yamlPath) => yaml.load(await readFile(yamlPath, 'utf8'));
+
+    it('keeps unmodelled top-level blocks and keys inside entries', async () => {
+      const { store, yamlPath } = await seeded();
+      await store.saveConfig(await store.getConfig());
+      const written = await onDisk(yamlPath);
+      const before = yaml.load(FILE);
+      expect(written.intake).toEqual(before.intake);
+      expect(written.future_block).toEqual(before.future_block);
+      expect(written.devices[0].nickname).toBe('Example One');
+      expect(written.devices[0].volume.fade_seconds).toBe(3);
+      expect(written.devices[0].schedules[0].label).toBe('early');
+      expect(written.scheduled[0].note).toBe('hand written');
+    });
+
+    it('keeps them, and the comments, when an entry changes', async () => {
+      const { store, yamlPath } = await seeded();
+      const cfg = await store.getConfig();
+      await store.saveConfig(cfg.patchDevice('teal', { volumeBounds: new VolumeBounds({ default: 30, max: 50 }) }));
+      const text = await readFile(yamlPath, 'utf8');
+      const written = yaml.load(text);
+      expect(written.devices[0].volume).toEqual({ default: 30, max: 50, fade_seconds: 3 });
+      expect(written.devices[0].schedules[0].label).toBe('early');
+      for (const comment of ['# hand-written header', '# the first speaker', '# kept beside it', '# why', '# phones that stream in']) {
+        expect(text).toContain(comment);
+      }
+    });
+
+    it('reads the unmodelled parts at save time, not when the config was read', async () => {
+      const { store, yamlPath } = await seeded();
+      const cfg = await store.getConfig();
+      await writeFile(yamlPath, FILE.replace('Example Phone', 'Renamed Phone').replace('Example One', 'Example Uno'));
+      await store.saveConfig(cfg);
+      const written = await onDisk(yamlPath);
+      expect(written.intake[0].name).toBe('Renamed Phone');
+      expect(written.devices[0].nickname).toBe('Example Uno');
+    });
+
+    it('still removes a deleted fire and a removed device, matching by id', async () => {
+      const { store, yamlPath } = await seeded();
+      const cfg = await store.getConfig();
+      const fewer = cfg.removeScheduledFire('wake-example');
+      await store.saveConfig(new HubConfig({ devices: [fewer.devices[0]], scheduledFires: [] }));
+      const written = await onDisk(yamlPath);
+      expect(written.devices.map((d) => d.color)).toEqual(['teal']);
+      expect(written).not.toHaveProperty('scheduled');
+      expect(written.intake).toHaveLength(1);
+    });
+
+    it('does not hand a removed fire\'s keys to the one that takes its place', async () => {
+      const { store, yamlPath } = await seeded();
+      await store.saveConfig((await store.getConfig()).removeScheduledFire('wake-example'));
+      const written = await onDisk(yamlPath);
+      expect(written.scheduled.map((f) => f.id)).toEqual(['rest-example']);
+      expect(written.scheduled[0]).not.toHaveProperty('note');
+    });
+
+    it.each([
+      ['unparseable', 'intake: [unclosed\n'],
+      ['not a mapping', '- just\n- a list\n'],
+    ])('refuses to overwrite a file that is %s', async (_name, text) => {
+      const { store, yamlPath } = await seeded(text);
+      await expect(store.saveConfig(makeConfig())).rejects.toThrow(/devices\.yml/);
+      expect(await readFile(yamlPath, 'utf8')).toBe(text);
+    });
+
+    it('refuses when the file exists but cannot be read', async () => {
+      const { store, yamlPath } = await seeded();
+      const realRead = fs.promises.readFile;
+      fs.promises.readFile = async () => { throw Object.assign(new Error('permission denied'), { code: 'EACCES' }); };
+      try {
+        await expect(store.saveConfig(makeConfig())).rejects.toThrow(/failed to read/);
+      } finally {
+        fs.promises.readFile = realRead;
+      }
+      expect(await readFile(yamlPath, 'utf8')).toBe(FILE);
+    });
+  });
+
+  // -----------------------------------------------------------------------
   // Mutex serialization
   // -----------------------------------------------------------------------
 
