@@ -17,7 +17,7 @@
   justify-content: space-between;
   gap: 16px;
   h1 { font-family: var(--ds-font-heading); font-size: 1.75rem; font-weight: 600; line-height: 1.15; color: var(--ds-text-high); }
-  p { margin-top: 4px; }
+  p { margin-top: 4px; min-block-size: 1lh; }
 }
 .devices__links { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px 20px; padding-top: 6px; }
 
@@ -33,9 +33,10 @@
 .devices__tabs {
   display: flex;
   gap: 20px;
+  flex-wrap: wrap;
   button { padding: 10px 0; border-bottom: 2px solid transparent; color: var(--ds-text-mid); font-size: 1rem; }
   button[aria-pressed='true'] { color: var(--ds-text-high); border-color: var(--ds-accent); }
-  span { margin-left: 5px; color: var(--ds-text-low); }
+  span { display: inline-block; min-inline-size: 2ch; margin-left: 5px; color: var(--ds-text-low); }
 }
 .devices__find { width: 14rem; margin-bottom: 6px; }
 
@@ -96,11 +97,17 @@
 }
 
 .devices__fold {
+  --summary-padding: 14px;
   border-bottom: 1px solid var(--ds-border);
-  summary { display: flex; align-items: baseline; gap: 20px; padding: 14px 0; cursor: pointer; }
-  summary h2 { flex: none; min-width: 7.5rem; }
+  summary { cursor: pointer; }
+  summary, .devices__summary { display: flex; align-items: baseline; gap: 20px; padding: var(--summary-padding) 0; }
+  :is(summary, .devices__summary) h2 { flex: none; min-width: 7.5rem; }
   &[open] { border-bottom: 0; }
   p { padding: 6px 0; }
+}
+.devices__stations {
+  .ds-slot--empty { display: grid; > * { grid-area: 1 / 1; } }
+  .ds-slot__failed, .ds-slot__stale { justify-content: space-between; font-size: .875rem; }
 }
 .devices__equipment {
   padding-bottom: 12px;
@@ -155,7 +162,7 @@
   .devices__body.has-panel .devices__list { display: none; }
 }
 @container (max-width: 40rem) {
-  .devices__head { flex-direction: column; gap: 8px; }
+  .devices__head { flex-direction: column; gap: 8px; p { min-block-size: 2lh; } }
   .devices__links { justify-content: flex-start; }
   .devices__find { width: 100%; order: -1; margin: 0; }
   .devices__tabs { width: 100%; justify-content: space-between; gap: 8px; }
@@ -163,7 +170,7 @@
   .devices__row--used { grid-template-columns: 20px minmax(0, 1fr); }
   .devices__bar { grid-column: 2; width: 100%; margin: 6px 0 2px; }
   .devices__resting { grid-template-columns: 1fr; }
-  .devices__fold summary { justify-content: space-between; span { text-align: right; } h2 { min-width: 0; } }
+  .devices__fold :is(summary, .devices__summary) { min-block-size: calc(2lh + 2 * var(--summary-padding)); justify-content: space-between; span { text-align: right; } h2 { min-width: 0; } }
 }
 
 .devices__monitor {

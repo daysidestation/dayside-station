@@ -1,3 +1,7 @@
+import { DataSlot } from '../../../lib/ui/DataSlot.jsx';
+import { dataOutcome } from '../../../lib/ui/dataOutcome.js';
+import { useRetryRegion } from '../../../lib/ui/useRetryRegion.js';
+import { SkeletonText } from '../../../lib/ui/Skeleton.jsx';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button, Table, TextInput } from '@mantine/core';
 import { DaysideAPI } from '../../../lib/api.mjs';
@@ -25,17 +29,20 @@ const count = (n, words) => (n === 0 ? null : `${n} ${words}`);
 
 /** What is attached to each station. A failed refresh keeps the last answer; a save's answer replaces it. */
 function useEquipment() {
-  const [state, setState] = useState({ stations: null, failed: false });
+  const [state, setState] = useState({ stations: null, error: null, loading: true });
   const writing = useRef(false);
   const read = useCallback(async (isCurrent, signal) => {
+    setState(previous => ({ ...previous, loading: true, error: null }));
     try {
       const { stations = [] } = await DaysideAPI(PATH, {}, 'GET', { signal });
       // A name saved after this read began is newer than what it brings.
-      if (isCurrent() && !writing.current) setState({ stations, failed: false });
+      if (isCurrent() && !writing.current) setState({ stations, error: null, loading: false });
     } catch (error) {
       if (!isCurrent()) return;
       logger.warn('read.failed', { error: error.message });
-      setState(previous => ({ ...previous, failed: true }));
+      setState(previous => ({
+        stations: [401, 403].includes(error.status) ? null : previous.stations, error, loading: false,
+      }));
     }
   }, []);
   const { reload, poll, cancel } = useRefreshableRead(read);
@@ -47,12 +54,13 @@ function useEquipment() {
     cancel();
     try {
       const { stations } = await DaysideAPI(PATH, { host, key, name }, 'PUT');
-      setState({ stations, failed: false });
+      setState({ stations, error: null, loading: false });
     } finally {
       writing.current = false;
+      setState(previous => ({ ...previous, loading: false }));
     }
   }, [cancel]);
-  return { ...state, rename };
+  return { ...state, rename, reload };
 }
 
 /** The station puts what has no name first. A row then keeps its place, so naming one does not move the next. */
@@ -146,16 +154,29 @@ function Station({ station, title, onRename }) {
 
 /** The equipment attached to each station, and what the household calls it. The station shows a new name by itself. */
 export function StationEquipment({ names }) {
-  const { stations, failed, rename } = useEquipment();
-  if (!stations?.length) return failed && !stations ? <FoldedSection title="Station equipment" line="Not available" /> : null;
-  const all = stations.flatMap(station => station.equipment);
+  const { stations, error, loading, rename, reload } = useEquipment();
+  const { regionProps, retry } = useRetryRegion(reload, loading);
+  const all = (stations ?? []).flatMap(station => station.equipment);
   const line = [`${all.length} ${all.length === 1 ? 'piece' : 'pieces'}`, count(all.filter(row => !row.name).length, 'without a name')].filter(Boolean).join(', ');
   return (
-    <FoldedSection title="Station equipment" line={line}>
-      <div className="devices__equipment">
-        {stations.map(station => <Station key={station.host ?? ''} station={station} onRename={rename}
-          title={station.host === null ? 'Not seen on any station' : names[station.host] ?? station.host} />)}
-      </div>
-    </FoldedSection>
+    <div className="devices__stations" {...regionProps}>
+      <DataSlot componentId="StationEquipment" regionId="stations" name="station equipment"
+        outcome={dataOutcome({ data: stations, error, loading })} placeholder={EquipmentShape} empty="reserve"
+        refreshing={loading} refreshFailed={Boolean(error && stations)}
+        refused={<><span>Station equipment</span><span>Not available</span><Button size="compact-sm" onClick={retry}>Retry</Button></>}>
+        <FoldedSection title="Station equipment" line={line}>
+          <div className="devices__equipment">
+            {stations?.map(station => <Station key={station.host ?? ''} station={station} onRename={rename}
+              title={station.host === null ? 'Not seen on any station' : names[station.host] ?? station.host} />)}
+          </div>
+        </FoldedSection>
+      </DataSlot>
+    </div>
   );
+}
+
+function EquipmentShape() {
+  return <div className="devices__fold" aria-hidden="true">
+    <div className="devices__summary"><h2><SkeletonText width="12ch" /></h2><SkeletonText width="8ch" /></div>
+  </div>;
 }
