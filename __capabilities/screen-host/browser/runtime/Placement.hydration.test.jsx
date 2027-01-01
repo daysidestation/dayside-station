@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import React from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { ScreenDataProvider } from '../data/ScreenDataProvider.jsx';
 import { useScreenData } from '../data/useScreenData.js';
 import { WidgetPlacement } from './Placement.jsx';
@@ -65,4 +65,50 @@ it('stops waiting when the answer is null', async () => {
   answers['/days'](null);
   await vi.waitFor(() => expect(document.querySelector('.ds-slot--empty')).not.toBeNull());
   expect(screen.queryByText(/days/)).toBeNull();
+});
+
+const info = vi.hoisted(() => vi.fn());
+vi.mock('#frontend/lib/ui/createAppLogger.js', () => ({ createAppLogger: () => ({ info, child: () => ({ info, warn() {} }) }) }));
+const complete = () => info.mock.calls.filter(([event]) => event === 'ui.loading.complete').map(([,data]) => data);
+
+it('tracks fast, replaced, failed and retried reads only for the selected source', async () => {
+  info.mockClear();
+  const actions = React.createRef();
+  const mount = config => <React.StrictMode><ScreenDataProvider sources={config} actionsRef={actions}>
+    <WidgetPlacement name="days" meta={{...meta, waitsFor:['days']}} host={{sources:config}}><Days /></WidgetPlacement>
+  </ScreenDataProvider></React.StrictMode>;
+  const view = render(mount(sources));
+  const read = () => { act(() => { void actions.current.refetch('days'); }); };
+  const settle = async (data, ok = true) => act(async () => answers['/days'](data, ok));
+  await settle({ count: 1 });
+  expect(complete()).toMatchObject([{waitType:'host', outcome:'loaded', visibleMs:0}]);
+  read();
+  const late = answers['/days'];
+  read();
+  await settle(null, false);
+  expect(screen.getByText('1 days')).toBeTruthy();
+  expect(screen.getByRole('status').textContent).toContain('Couldn’t refresh Days');
+  fireEvent.click(screen.getByRole('button',{name:'Retry'}));
+  expect(screen.queryByTestId('shape')).toBeNull();
+  await settle({count:2});
+  await act(async () => late({count:3}));
+  expect(screen.getByText('2 days')).toBeTruthy();
+  read();
+  view.rerender(mount({ days:{source:'/other'} }));
+  expect(screen.queryByText('2 days')).toBeNull();
+  expect(screen.getByTestId('shape')).toBeTruthy();
+  await act(async () => answers['/other'](null));
+  expect(complete().map(e => [e.waitType,e.outcome,e.visibleMs])).toEqual([
+    ['host','loaded',0], ['refresh','cancelled',0], ['refresh','failed',0], ['refresh','loaded',0],
+    ['refresh','cancelled',0], ['host','empty',0],
+  ]);
+  expect(new Set(complete().map(e => e.waitId)).size).toBe(6);
+});
+
+it('does not start a clock or reserve a shape for an empty wait list', async () => {
+  info.mockClear();
+  show({waitsFor:[]});
+  await act(async () => answers['/days'](null,false));
+  expect(screen.queryByTestId('shape')).toBeNull();
+  expect(complete()).toEqual([]);
 });
