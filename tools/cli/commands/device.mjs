@@ -18,6 +18,7 @@ import { auditDevices, parseKeys, parseScreens } from '../_deviceAudit.mjs';
 import { printJson, printError, EXIT_OK, EXIT_FAIL, EXIT_USAGE, EXIT_BACKEND } from '../_output.mjs';
 import { runDeviceTest } from '../_deviceTest.mjs';
 import { createStationBrowser } from '../_stationBrowser.mjs';
+import { addressOf, answersFrom, load, see, watch } from '../_deviceLook.mjs';
 
 const HELP = `
 dscli device — the household's devices
@@ -62,6 +63,20 @@ Work it as a person would, and test it:
   dscli device reboot ID --allow-write
   dscli device test FILE --allow-write [--set NAME=VALUE,…] [--out FOLDER] [--headed]
                                          Run a test on the real devices. See tests/devices
+
+Look at any page on the real screen, in any state. It is muted, saves nothing over HTTP, and the screen goes back after:
+  dscli device see ID PATH|VIEW --out FILE --allow-write [--answers FILE] [--wait SELECTOR] [--press WORDS,WORDS] [--keep]
+                                         Views: fitness:home, fitness:people, fitness:workout, fitness:joined-workout
+                                         --answers is JSON that stands in for the station's: {"/api/v1/…": body}
+                                         --keep leaves it up, until home or three minutes without a command
+  dscli device home ID --allow-write     End that, and show the real page again
+  dscli device state ID [MACHINE]        What the page's state machines hold, and the moves each takes
+  dscli device move ID MACHINE MOVE --allow-write [--value JSON]
+  dscli device eval ID CODE --allow-write  Run JavaScript in its page
+  dscli device measure ID [--for SECONDS]  How smooth its page is, and what it holds
+  dscli device load ID PATH,PATH --allow-write [--times N] [--for SECONDS]
+                                         Open pages over and over, and say how it bears it
+  dscli device watch ID [--minutes N]    Say each change in how it is
 
 These, reload and restart are refused while somebody is using the screen, and say what is on. To do it
 anyway add --interrupt. "no_answer" means it may or may not have happened; nothing is sent again.
@@ -265,6 +280,30 @@ const ACTIONS = {
   notes: async ([id, played], deps, { interrupt }) => ({ id, ...await command(deps, id, 'notes', { params: { notes: notesOf(played) }, interrupt: interrupt === true }) }),
   open: async ([id, path], deps, { interrupt, test }) => ({ id, ...await command(deps, id, 'open', { params: { path, ...(test === true && { test }) }, interrupt: interrupt === true }) }),
   screen: async ([id, on], deps, { interrupt }) => ({ id, screen: on, result: await command(deps, id, `screen-${on}`, { interrupt: interrupt === true }) }),
+  async see([id, given], deps, { out, answers, wait, press, keep, interrupt }) {
+    const path = await addressOf(given, route => read(deps, route));
+    return see({ id, path, keep: keep === true, interrupt: interrupt === true, wait: typeof wait === 'string' ? wait : null,
+      answers: typeof answers === 'string' ? (deps.answersFrom ?? answersFrom)(answers) : null, touch: typeof press === 'string' ? press.split(',') : [],
+      send: (device, action, options) => command(deps, device, action, options),
+      picture: (type, data) => { const bytes = Buffer.from(data, 'base64'); (deps.writeFile ?? writeFileSync)(out, bytes, { flag: 'wx' }); return { type, bytes: bytes.length, out }; } });
+  },
+  home: async ([id], deps) => ({ id, ...await command(deps, id, 'home') }),
+  state: async ([id, machine], deps) => ({ id, ...await command(deps, id, 'state', { params: machine ? { machine } : {} }) }),
+  move: async ([id, machine, move], deps, { value, interrupt }) => ({ id, ...await command(deps, id, 'move', { params: { machine, move, ...(value !== undefined && { value: JSON.parse(value) }) }, interrupt: interrupt === true }) }),
+  eval: async ([id, js], deps, { interrupt }) => ({ id, ...await command(deps, id, 'eval', { params: { js }, interrupt: interrupt === true }) }),
+  measure: async ([id], deps, flags) => ({ id, ...await command(deps, id, 'measure', { params: { seconds: Number(flags.for) || 5 } }) }),
+  async load([id, given], deps, { times, interrupt, ...flags }) {
+    const paths = [];
+    for (const one of given.split(',')) paths.push(await addressOf(one, route => read(deps, route)));
+    return load({ id, paths, times: Number(times) || 5, seconds: Number(flags.for) || 3, interrupt: interrupt === true, say: line => deps.stderr.write(line + '\n'),
+      send: (device, action, options) => command(deps, device, action, options) });
+  },
+  watch: async ([id], deps, { minutes }) => watch({ id, minutes: Number(minutes) || 5, say: line => deps.stderr.write(line + '\n'), ...deps.watchTime,
+    status: async () => {
+      const device = (await read(deps, '/api/v1/fleet/devices')).devices.find(row => row.id === id);
+      if (!device) throw new Error(`There is no device ${id}`);
+      return condition(device);
+    } }),
   reboot: async ([id], deps, { interrupt }) => ({ id, done: 'reboot', result: await command(deps, id, 'reboot', { interrupt: interrupt === true }) }),
   async test([file], deps, { out = '_deleteme/device-tests', headed, interrupt, set }) {
     const settings = Object.fromEntries((typeof set === 'string' ? set.split(',') : []).map(row => row.split('=')));
@@ -311,9 +350,9 @@ const spot = given => { const [x, y, ...more] = String(given).split(',').map(Num
 const notesOf = played => played.split(',').flatMap((chord, at) => chord.split('+').map(note => ({ note: Number(note), ...(at && { at: at * 600 }), ms: 450 })));
 
 /** Actions that take one more word after the device. */
-const SECOND = { volume: 'invalid_level', do: 'missing_control', touch: 'missing_target', key: 'missing_key', type: 'missing_text', notes: 'missing_notes', open: 'missing_path', screen: 'missing_state' };
-const WRITES = new Set(['reload', 'restart', 'show-page', 'volume', 'on', 'off', 'do', 'touch', 'key', 'type', 'notes', 'open', 'screen', 'reboot', 'test']);
-const NEEDS_ID = new Set(['show', 'logs', 'screenshot', 'sound', 'equipment', 'controls', 'page', ...WRITES].filter(name => name !== 'test'));
+const SECOND = { volume: 'invalid_level', do: 'missing_control', touch: 'missing_target', key: 'missing_key', type: 'missing_text', notes: 'missing_notes', open: 'missing_path', screen: 'missing_state', see: 'missing_path', eval: 'missing_code', load: 'missing_path', state: 'invalid_machine', move: 'missing_move' };
+const WRITES = new Set(['reload', 'restart', 'show-page', 'volume', 'on', 'off', 'do', 'touch', 'key', 'type', 'notes', 'open', 'screen', 'reboot', 'test', 'see', 'home', 'move', 'eval', 'load']);
+const NEEDS_ID = new Set(['show', 'logs', 'screenshot', 'sound', 'equipment', 'controls', 'page', 'state', 'measure', 'watch', ...WRITES].filter(name => name !== 'test'));
 const TAKES_ID = new Set([...NEEDS_ID, 'status', 'hardware', 'keys', 'audit']);
 
 async function run(parsed, deps) {
@@ -349,14 +388,22 @@ async function run(parsed, deps) {
     if ([at, to].some(place => place !== undefined && !/^(0|1|0?\.\d+),(0|1|0?\.\d+)$/.test(place))) return usage('invalid_place', 'Give a place as X,Y, each from 0 to 1.');
     if (hold !== undefined && !/^[1-9]\d{0,4}$/.test(hold)) return usage('invalid_hold', 'Give --hold in milliseconds.');
     if (given[1]) args.push(given[1]);
+  } else if (name === 'state' || name === 'move') {
+    if (name === 'move' ? given.length !== 3 : given.length > 2) return usage(SECOND[name], 'See `dscli device state ID` for the machines and the moves each takes.');
+    args.push(...given.slice(1));
   } else if (Object.hasOwn(SECOND, name) && !['volume', 'do'].includes(name)) {
     if (given.length !== 2 || (name === 'screen' && !['on', 'off'].includes(given[1])) || (name === 'notes' && !/^\d{1,3}([+,]\d{1,3})*$/.test(given[1]))) {
       return usage(SECOND[name], 'See `dscli device --help` for what goes after the device id.');
     }
     args.push(given[1]);
   }
-  if (name === 'screenshot' && typeof parsed.flags.out !== 'string') return usage('missing_out', 'Say where to put the picture: --out FILE.');
+  if (['screenshot', 'see'].includes(name) && typeof parsed.flags.out !== 'string') return usage('missing_out', 'Say where to put the picture: --out FILE.');
   if (WRITES.has(name) && !deps.allowWrite) return usage('allow_write_required', 'This changes what the screen does. Add --allow-write.');
+  for (const [flag, most] of [['for', 20], ['times', 200], ['minutes', 600]]) {
+    const given = parsed.flags[flag];
+    if (given !== undefined && !(/^[1-9]\d{0,2}$/.test(given) && Number(given) <= most)) return usage('invalid_number', `Give --${flag} a number from 1 to ${most}.`);
+  }
+  if (parsed.flags.value !== undefined) { try { JSON.parse(parsed.flags.value); } catch { return usage('invalid_value', 'Give --value as JSON.'); } }
   const { hours, lines } = parsed.flags;
   if (lines !== undefined && !(/^[1-9]\d{0,2}$/.test(lines) && lines <= 500)) return usage('invalid_lines', 'Give --lines a number from 1 to 500.');
   if (hours !== undefined && !/^[1-9]\d{0,2}$/.test(hours)) return usage('invalid_hours', 'Give --hours a number from 1 to 999.');
@@ -367,7 +414,7 @@ async function run(parsed, deps) {
       return { exitCode: EXIT_FAIL };
     }
     printJson(deps.stdout, result);
-    return { exitCode: name === 'test' && !result.ok ? EXIT_FAIL : EXIT_OK };
+    return { exitCode: ['test', 'load', 'watch'].includes(name) && !result.ok ? EXIT_FAIL : EXIT_OK };
   } catch (error) {
     if (error instanceof CannotReach) {
       printError(deps.stderr, { error: 'backend_unreachable', message: error.message });

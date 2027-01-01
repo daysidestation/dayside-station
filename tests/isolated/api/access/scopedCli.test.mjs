@@ -68,10 +68,11 @@ it('requires operator authentication and a live exact grant for each installed d
   const { inspectInstalledCli, createJobDispatch } = await import('#composition/access/workloadSurfaceInventory.mjs');
   const { mounted } = await inspectInstalledCli();
   const commands = mounted.filter(row => row.operation.startsWith('dscli '));
-  expect(commands).toHaveLength(81);
+  expect(commands).toHaveLength(89);
   // The historical evidence loop expects one ordered observation per command.
   // These later additions each need four independently registered scenarios.
-  const individual = new Set(['page', 'touch', 'key', 'type', 'notes', 'open', 'screen', 'reboot', 'test']
+  const individual = new Set(['page', 'touch', 'key', 'type', 'notes', 'open', 'screen', 'reboot', 'test',
+    'see', 'home', 'state', 'move', 'eval', 'measure', 'load', 'watch']
     .map(verb => 'cli.device.' + verb));
   for (const { operation, workloadAction } of commands) {
     const [, owner, verb] = operation.split(' ');

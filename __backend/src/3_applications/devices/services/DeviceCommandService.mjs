@@ -19,11 +19,15 @@
  * until nobody is using the screen. After that the same operator keeps the controls while less than five minutes pass
  * between two commands, because their own touches now count as use.
  *
+ * `eval` runs code in the page, for the same operator: it reads and moves whatever the page holds. `open` with `rehearse`
+ * shows a page that is muted and can save nothing, and `home` ends that. `state` reads the state machines a page names,
+ * `move` moves one, and `measure` says how smooth the page is.
+ *
  * `controls` and `do` are for the app that is on, not the machine: what it offers to have done, and one of those.
  */
 const IN_USE_MS = 5 * 60_000;
 
-/** `interrupts` breaks into what is on. `remote` is the same thing as a screen the station calls knows it. */
+/** `interrupts` breaks into what is on. `script` is one the station runs in the page of any terminal that takes `eval`. `remote` is the same thing as a screen the station calls knows it. */
 const part = value => typeof value === 'number' && value >= 0 && value <= 1;
 const spot = at => (at && part(at.x) && part(at.y) ? { x: at.x, y: at.y } : null);
 const words = (value, most) => (typeof value === 'string' && value.trim() && value.length <= most ? value : null);
@@ -42,7 +46,15 @@ const HANDS = {
     const fits = Array.isArray(notes) && notes.length > 0 && notes.length <= 64 && notes.every(row => Number.isInteger(row?.note) && row.note >= 0 && row.note <= 127);
     return fits ? { notes: notes.map(({ note, at, ms, velocity }) => ({ note, ...(time(at, 30_000) && { at }), ...(time(ms, 30_000) && { ms }), ...(time(velocity, 127) && { velocity }) })) } : null;
   },
-  open({ path, test }) { return words(path, 500) && /^\/(?!\/)/.test(path) ? { path, ...(test === true && { test }) } : null; },
+  open({ path, test, rehearse, answers }) {
+    if (!words(path, 500) || !/^\/(?!\/)/.test(path)) return null;
+    if (answers !== undefined && !(rehearse === true && answers && typeof answers === 'object' && !Array.isArray(answers) && Object.keys(answers).every(key => key.startsWith('/api/')))) return null;
+    return { path, ...(test === true && { test }), ...(rehearse === true && { rehearse }), ...(answers && { answers }) };
+  },
+  state: ({ machine }) => (machine === undefined ? {} : words(machine, 60) ? { machine } : null),
+  move: ({ machine, move, value }) => (words(machine, 60) && words(move, 60) ? { machine, move, ...(value !== undefined && { value }) } : null),
+  measure: ({ seconds = 5 }) => (time(seconds, 20) ? { seconds } : null),
+  eval({ js }) { return words(js, 50_000) ? { js } : null; },
 };
 
 export const DEVICE_COMMANDS = Object.freeze({
@@ -51,11 +63,16 @@ export const DEVICE_COMMANDS = Object.freeze({
   show: { timeoutMs: 20_000, remote: 'foreground' },
   sound: { timeoutMs: 20_000 },
   screenshot: { timeoutMs: 30_000, remote: 'screenshot' },
-  page: { timeoutMs: 20_000, remote: 'page' },
+  page: { timeoutMs: 20_000, script: true, remote: 'page' },
   touch: { interrupts: true, hands: true, timeoutMs: 30_000, remote: 'touch' },
   key: { interrupts: true, hands: true, timeoutMs: 20_000, remote: 'key' },
   notes: { interrupts: true, hands: true, timeoutMs: 45_000, remote: 'notes' },
-  open: { interrupts: true, hands: true, timeoutMs: 40_000, remote: 'open' },
+  open: { interrupts: true, hands: true, timeoutMs: 75_000, remote: 'open' },
+  state: { timeoutMs: 20_000, script: true },
+  move: { interrupts: true, hands: true, timeoutMs: 30_000, script: true },
+  measure: { timeoutMs: 45_000, script: true },
+  eval: { interrupts: true, hands: true, timeoutMs: 45_000 },
+  home: { timeoutMs: 45_000 },
   'screen-on': { timeoutMs: 20_000, remote: 'screen-on' },
   'screen-off': { interrupts: true, hands: true, timeoutMs: 20_000, remote: 'screen-off' },
   reboot: { interrupts: true, timeoutMs: 20_000, remote: 'reboot' },
@@ -65,6 +82,7 @@ export const DEVICE_COMMANDS = Object.freeze({
 export class DeviceCommandService {
   #reports;
   #remote;
+  #terminals;
   #isRemote;
   #nowPlaying;
   #lastUse;
@@ -79,6 +97,7 @@ export class DeviceCommandService {
    * @param {object} deps
    * @param {object} deps.reports DeviceReportService
    * @param {{ performAction(id, action, params, by), getScreenshot(id), readPage(id, what), useHands(id, what, params) }} [deps.remote]
+   * @param {{ run(deviceId, action, params, options) }} [deps.terminals] the same for a terminal that reports in, answering a `state`
    * @param {(deviceId: string) => boolean} [deps.isRemote]
    * @param {(deviceId: string) => { state: string, title: string|null }|null} [deps.nowPlaying] what is on that
    *   somebody would lose: `showing` is a document, a game or a picture that is open. Null for an app merely running
@@ -88,9 +107,10 @@ export class DeviceCommandService {
    *   run(deviceId, { activityId, action, by, saves? }): Promise<{ ok: boolean, error?: string, code?: string }> }} [deps.app]
    * @param {(deviceId: string) => object|null} [deps.equipment] what is attached to a station (HardwareNames), or null
    */
-  constructor({ reports, remote = null, isRemote = () => false, nowPlaying = () => null, lastUse, app = null, equipment = () => null, clock = Date, logger = null }) {
+  constructor({ reports, remote = null, terminals = null, isRemote = () => false, nowPlaying = () => null, lastUse, app = null, equipment = () => null, clock = Date, logger = null }) {
     this.#reports = reports;
     this.#remote = remote;
+    this.#terminals = terminals;
     this.#isRemote = isRemote;
     this.#nowPlaying = nowPlaying;
     this.#lastUse = lastUse;
@@ -103,7 +123,7 @@ export class DeviceCommandService {
   /** What this device can be told to do. */
   commands(deviceId) {
     const reported = this.#reports.latest(deviceId)?.report.commands;
-    if (reported) return Object.keys(DEVICE_COMMANDS).filter(name => reported.includes(name));
+    if (reported) return Object.keys(DEVICE_COMMANDS).filter(name => reported.includes(name) || (DEVICE_COMMANDS[name].script && reported.includes('eval')));
     return this.#isRemote(deviceId) ? Object.keys(DEVICE_COMMANDS).filter(name => DEVICE_COMMANDS[name].remote) : [];
   }
 
@@ -152,9 +172,9 @@ export class DeviceCommandService {
     }
     if (command.hands) this.#hands.set(deviceId, { by, at: this.#clock.now() });
     const startedAt = this.#clock.now();
-    const answer = latest
-      ? await this.#reports.send(deviceId, action, command.params?.(params ?? {}) ?? {}, { timeoutMs: command.timeoutMs })
-      : await this.#onRemote(deviceId, command.remote, by, given);
+    const answer = !latest ? await this.#onRemote(deviceId, command.remote, by, given)
+      : this.#terminals && Object.hasOwn(HANDS, action) ? await this.#terminals.run(deviceId, action, given, { timeoutMs: command.timeoutMs })
+      : await this.#reports.send(deviceId, action, command.params?.(params ?? {}) ?? {}, { timeoutMs: command.timeoutMs });
     this.#logger?.[answer.state === 'done' ? 'info' : 'warn']?.('device.command.answered', { deviceId, action, by, interrupt,
       state: answer.state, error: answer.error ?? null, tookMs: this.#clock.now() - startedAt });
     return answer;
@@ -174,6 +194,7 @@ export class DeviceCommandService {
         const { buffer, contentType } = await this.#remote.getScreenshot(deviceId);
         return { state: 'done', result: { type: contentType || 'image/png', data: Buffer.from(buffer).toString('base64') } };
       }
+      if (given.rehearse) return { state: 'failed', error: 'This device cannot rehearse a page yet' };
       if (action === 'page') return { state: 'done', result: await this.#remote.readPage(deviceId, given) };
       if (Object.hasOwn(HANDS, action)) return { state: 'done', result: await this.#remote.useHands(deviceId, action, given) };
       return { state: 'done', result: (await this.#remote.performAction(deviceId, action, {}, by)).result ?? null };

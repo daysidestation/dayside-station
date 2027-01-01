@@ -11,8 +11,9 @@ One page, full screen, on a Linux display, or [one on each of two](#two-screens)
 - **Sign-in:** a paired display signs itself in before the page opens. Its private key stays in `station.json` in the folder below.
 - **Finding the station:** with an HTTPS start page it needs no DNS and no internet, and follows the station to a new address or port. See [Finding the station](../../../__docs/reference/core/finding-the-station.md).
 - **Reports:** a paired display tells the station which package it runs, how its page, sound and services are, and how
-  the computer is doing. It takes `reload`, `restart`, `show`, `sound`, `screenshot` and `logs` from there, through
+  the computer is doing. It takes `reload`, `restart`, `show`, `sound`, `screenshot`, `logs`, `open`, `home`, `touch`, `key` and `eval` from there, through
   [`dscli device`](../../../__docs/reference/devices/commands.md). It makes the call itself, so nothing listens here.
+- **Remote control:** the station's operator can open a page, touch it and run code in it ([Remote control](../../../__docs/reference/cli/remote-control.md)). It needs the operator key at the station; nothing at the screen or in a page reaches it. A page that is only being looked at is muted, cannot save, and gives way to whoever touches the screen.
 - **Background programs** find it the same way when their unit starts Node with `--import @RELEASE@/station/lookup.mjs`. It covers HTTPS on port 443 and needs `DAYSIDE_HOST`, `DAYSIDE_PORT` and a `StateDirectory`.
 - **Settings from another browser:** put its `localStorage` entries, as `[[name, value], …]`, in `import.json` in the folder below before the first start. They are added once and replace nothing.
 - **Storage** is kept between starts in `~/.config/dayside-terminal`.

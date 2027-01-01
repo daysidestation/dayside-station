@@ -20,8 +20,11 @@ dscli device controls den-tv                    # what the app that is on offers
 dscli device do den-tv next --allow-write       # one of those. --confirm for one that asks first
 ```
 
+To look at any page on a real screen, load test it, watch it or move its state machines, see
+[Remote control of our screens](../cli/remote-control.md).
+
 `commands` in `status` lists what a device takes. A Linux terminal takes `logs`, `screenshot`, `sound`, `reload`,
-`restart` and `show-page` (listed as `show`). An Android screen takes `reload`, `restart`, `show-page`,
+`restart`, `show-page` (listed as `show`), and `page`, `touch`, `key`, `type` and `open`. An Android screen takes `reload`, `restart`, `show-page`,
 `screenshot` and everything under [Working it as a person would](#working-it-as-a-person-would).
 `equipment` comes from the station's last [hardware report](hardware-names.md), so it works for any device that sends one.
 `volume`, `on` and `off` are not in that list: they use the controls set for the device in `hardware/devices.yml`.
@@ -67,7 +70,8 @@ dscli device reboot den-tablet --allow-write
 - `--at` is a place on the whole screen, so it also works on a native home, which has no page to read.
 - These are refused with `in_use` like `reload`. After the first one goes through, the same operator keeps the controls
   while less than five minutes pass between two commands, because those touches now count as use themselves.
-- They need an app with `POST /debug/touch`. An older one answers `failed`.
+- On Android they need an app with `POST /debug/touch`. An older one answers `failed`. A Linux terminal has no `back` key,
+  opens only addresses at or below its start page, and takes any single character as a key.
 
 ### Test mode
 

@@ -1,0 +1,145 @@
+# Remote control of our screens
+
+`dscli device` tests, loads, watches and moves a real screen from a terminal, with nobody standing at it. It is how a
+change is checked where it runs: after a deploy, look at the page on the device before calling it done.
+
+It works on devices that run one of our builds and are paired with the station. Every command goes through the station
+with the `device-operator` key. See [the key](../devices/commands.md#the-key) and
+[what an answer means](../devices/commands.md#what-an-answer-means). Commands that act need `--allow-write`.
+
+## What works where
+
+| | Linux terminal | Android screen | Browser on this computer |
+|---|---|---|---|
+| `page`, `touch`, `key`, `type`, `open`, `screenshot` | yes | yes | in a test file |
+| `see`, `home`, `state`, `move`, `eval`, `measure`, `load` | yes | not yet | no |
+| `notes`, `screen`, `reboot` | no | yes | no |
+| `watch`, `status` | yes | yes | no |
+| `logs` | its services | its events at the station | no |
+
+`dscli device status ID` lists what one device takes, under `commands`. `page`, `state`, `move` and `measure` are scripts
+the station runs through a terminal's `eval`, so they change without a new package on it. A terminal with an older
+package answers `unsupported`.
+
+## Look at a page on the real screen
+
+```sh
+dscli device see gym fitness:workout --out workout.jpg --allow-write
+dscli device see gym /fitness/home --press "Bank" --wait .bank-door --out bank.jpg --allow-write
+dscli device see gym /fitness/home/session-example --answers joined.json --out joined.jpg --allow-write
+```
+
+`see` opens the page, waits until it is ready and still, takes a picture of the whole display, and puts the screen back.
+The answer also holds the page's words, and what it tried to save.
+
+This is a **rehearsal**, which the terminal itself keeps:
+
+- It is muted.
+- HTTP requests that could change something (all but GET, HEAD and OPTIONS) are stopped and listed under `stopped`. A
+  page that asks for data with a POST will miss it. Messages over a WebSocket, and a GET that has an effect, are not stopped.
+- It ends at once when somebody touches the screen or presses a key, and they get the real page.
+- It ends after three minutes without a command, so a lost connection leaves nothing behind.
+- It is refused with `in_use` while somebody is using the screen.
+
+`--keep` leaves it up for more commands. `dscli device home ID --allow-write` ends it.
+
+### Any state, without making it happen
+
+`--answers FILE` gives made-up answers in the place of the station's:
+
+```json
+{ "/api/v1/fitness/sessions/example": { "session": { "sessionId": "example" } } }
+```
+
+A path with its query is matched first, then the path alone. Everything not named comes from the station. Use made-up
+people in a file that is kept in the repository.
+
+### Views
+
+A view is a name for an address that changes or is hard to remember. They are in
+[`_deviceLook.mjs`](../../../tools/cli/_deviceLook.mjs); add one there.
+
+| View | Shows |
+|---|---|
+| `fitness:home` | The Fitness home screen |
+| `fitness:people` | The people screen |
+| `fitness:workout` | The details of the newest workout |
+| `fitness:joined-workout` | The newest workout that was joined from parts |
+
+A terminal shows only addresses at or below its start page.
+
+## Read and move state machines
+
+```sh
+dscli device state gym                                   # every machine on the page, and the moves each takes
+dscli device state gym governance
+dscli device move gym governance challenge --value '{"type":"cycle","selectionId":"example"}' --allow-write
+dscli device eval gym 'document.title' --allow-write     # anything else
+```
+
+Reading never disturbs anyone. A move is refused while the screen is in use. Moves are real: open the page with
+`see --keep` first, so that what follows from one is not saved.
+
+| Machine | Holds | Moves |
+|---|---|---|
+| `governance` | Phase, lock, challenge, who is in which zone | `challenge`, `abandon`, `reset` |
+| `session` | How much the running workout holds | none |
+
+A page names its machines with `exposeMachines` from
+[`operatorMachines.js`](../../../frontend/src/lib/operatorMachines.js):
+
+```js
+exposeMachines({ timer: { read: () => ({ left }), actions: { skip: () => skip() } } });
+```
+
+`read` answers plain data. Each move takes one value. No button, address or setting reaches them: only the operator's
+channel runs code in a page.
+
+## Automated tests
+
+`dscli device test FILE --allow-write` runs a test file on real devices and exits 1 when a step fails. What fails leaves a
+picture of every screen. See [testing on the real devices](../devices/commands.md#testing-on-the-real-devices).
+
+In a test, `screen(id).command(action, params)` gives any command on this page that the station knows, such as:
+
+```js
+export const devices = settings => [settings.gym];
+export default async ({ screen, step, after, settings }) => {
+  const gym = screen(settings.gym);
+  after(() => gym.command('home'));
+  await step('the home screen opens', () => gym.command('open', { path: '/fitness/home', rehearse: true }));
+  await step('it lists workouts', () => gym.shows('.session-row'));
+};
+```
+
+## Load testing
+
+```sh
+dscli device measure gym --for 10
+dscli device load gym fitness:home,fitness:workout --times 20 --for 3 --allow-write
+```
+
+`measure` counts frames on the page in front: frames a second, slow frames (over 50 ms), the longest one, the number of
+elements and the memory in use. It disturbs nobody, so it also works during a workout.
+
+`load` opens the pages in turn, as rehearsals, up to 200 times over. It prints each opening, and answers with the slowest
+one, the lowest frame rate, and how much memory each page gained from its first opening to its last. It exits 1 at the
+first page that does not open. It loads the screen; the station gets one screen's worth of requests.
+
+## Monitoring
+
+```sh
+dscli device status gym
+dscli device watch gym --minutes 30
+dscli device logs gym --lines 50
+```
+
+`watch` asks every ten seconds and prints each change in the connection, build, start time, page and health. It exits 1
+when the device had a problem or was out of touch at any time, so it can follow a deploy in a script.
+
+## Limits
+
+- Installing a package on a Linux terminal is not a command here. See
+  [Linux devices](../../../__platforms/linux/README.md#install).
+- A terminal takes one command at a time.
+- The picture is the display's. It does not show whether a television is switched on.
