@@ -7,8 +7,8 @@
 // `path` holds the last successful payload. A cache hit on mount (or on any
 // later re-run of the fetch effect — path change, `reload()`) serves the
 // cached value immediately with `loading: false`, while a `revalidating` flag
-// reports that a background refresh is in flight. Requests at the same path
-// share in-flight work by default. A non-SWR reader that remounts per account
+// reports that a background refresh is in flight. Within a session, requests
+// at the same path share in-flight work by default. A non-SWR reader that remounts per account
 // can pass `dedupe: false` to issue independent requests. SWR entries still
 // use the path as their cache key.
 //
@@ -17,14 +17,15 @@
 // enabled SWR reader of that path. Each hook still owns its refresh waiter
 // and disposes it when the hook changes scope or its read is superseded.
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { onResourceSessionChange, resourceSession } from '../resourceSession.js';
 import { DaysideAPI } from '../api.mjs';
 import { createAppLogger } from '../ui/createAppLogger.js';
 
 const defaultLogger = createAppLogger('ds');
 const NO_RESULT = Symbol('no accepted result');
 
-// Bound growth: this cache is process-lifetime, not per-session-cleared. The
-// realistic worst case today is date-keyed paths (health nutrilist/budget per
+// Bound growth within a session. The realistic worst case today is
+// date-keyed paths (health nutrilist/budget per
 // day) as a user pages through history — tens of entries in a long session,
 // not thousands. 100 entries comfortably covers that while capping memory for
 // a kiosk tab left open for days. Eviction is LRU by access/write recency.
@@ -96,6 +97,19 @@ const PERSIST_FLUSH_MS = 400;
 const PERSIST_MAX_ENTRY_BYTES = 512 * 1024;
 const registrations = new Set();
 const ownerListeners = new Set();
+
+onResourceSessionChange(() => {
+  // A pending restore and queued writes both belong to the previous owner.
+  // Require another explicit store claim before persisting fresh answers.
+  for (const scope of registrations) {
+    scope.epoch++;
+    scope.confirmed = false;
+    clearTimeout(scope.timer);
+    scope.timer = null;
+    scope.pending.clear();
+  }
+  forgetApiResources(() => true);
+});
 
 function registrationFor(path) {
   for (const registration of registrations) if (registration.matches(path)) return registration;
@@ -489,6 +503,7 @@ export function isApiResourceFresh(path, maxAgeMs = PREFETCH_FRESH_MS) {
 
 /** Read one resource now and publish its accepted snapshot to mounted SWR readers. */
 export async function readApiResource(path, { freshMs = PREFETCH_FRESH_MS, timeoutMs, followSuperseding = false } = {}) {
+  const session = resourceSession();
   const startingEntry = swrCache.get(path);
   const scope = registrationFor(path);
   const epoch = scope?.epoch;
@@ -504,6 +519,7 @@ export async function readApiResource(path, { freshMs = PREFETCH_FRESH_MS, timeo
     try {
       result = await read.promise;
     } catch (error) {
+      if (resourceSession() !== session) throw refreshAbortError();
       // A replaced read can reject with its original transport error when it
       // was already in transient backoff. Only an accepted failure belongs to
       // this reader; otherwise the caller may follow the replacement read.
@@ -514,6 +530,7 @@ export async function readApiResource(path, { freshMs = PREFETCH_FRESH_MS, timeo
       }
       throw error;
     }
+    if (resourceSession() !== session) throw refreshAbortError();
     if (!read.accepted) {
       if (followSuperseding) {
         if (scope !== registrationFor(path) || scope?.epoch !== epoch) throw refreshAbortError();
@@ -695,6 +712,8 @@ export function useApiResource(path, {
       cancelRefresh();
       setData(NO_RESULT);
       setError(null);
+      setLoading(Boolean(enabled));
+      setRevalidating(false);
       if (enabled) requestReload(null, true);
     };
     refreshListeners.add(notify);
@@ -789,7 +808,8 @@ export function useApiResource(path, {
     const lease = swr ? null : createRequestLease();
     const scope = registrationFor(path);
     const epoch = scope?.epoch;
-    const isCurrent = () => live && reloadRequest === requestedReload.current &&
+    const session = resourceSession();
+    const isCurrent = () => live && session === resourceSession() && reloadRequest === requestedReload.current &&
       scope === registrationFor(path) && scope?.epoch === epoch;
     const releaseRead = () => {
       if (activeRead.current === readState) activeRead.current = null;

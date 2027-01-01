@@ -18,6 +18,7 @@ afterEach(cleanup);
 it('blocks an unconfirmed document, preserves the other draft through Retry, and accepts a documented missing file', async () => {
   let recovered = false;
   DaysideAPI.mockImplementation(async path => {
+    if (path.endsWith('/health/context')) return { units: { mass: 'lb' } };
     if (path.endsWith('/program-state')) return { parsed: program };
     if (!recovered) throw Object.assign(new Error('Denied'), { status: 403 });
     throw missing;
@@ -38,13 +39,14 @@ it('blocks an unconfirmed document, preserves the other draft through Retry, and
 
 it('keeps a program read failure out of Clear and Save while goals remain available', async () => {
   DaysideAPI.mockImplementation(async path => {
+    if (path.endsWith('/health/context')) return { units: { mass: 'lb' } };
     if (path.endsWith('/goals')) return { parsed: goals };
     throw Object.assign(new Error('Unexpected 404'), { status: 404, body: { code: 'ROUTE_NOT_FOUND' } });
   });
   mount();
   expect(await screen.findByRole('alert')).toHaveTextContent('Unexpected 404');
   expect(screen.queryByRole('button', { name: 'Clear Program' })).toBeNull();
-  expect(screen.getByLabelText('Weight target (lbs)')).toHaveValue('180');
+  expect(await screen.findByLabelText('Weight target (lbs)')).toHaveValue('180');
 });
 
 it('keeps a malformed successful read out of the editor and preserves a confirmed missing program default', async () => {
@@ -117,5 +119,28 @@ it('a household set to kilograms reads and types the weight target in kilograms,
   const put = DaysideAPI.mock.calls.find(([, , method]) => method === 'PUT');
   expect(JSON.stringify(put[1])).toContain('"target_lbs":176.37');
   expect(JSON.stringify(put[1])).toContain('"other":"preserve"');
+  resetApiResourceCache();
+});
+
+it('holds just the weight field through a failed unit read and retry', async () => {
+  const { resetApiResourceCache } = await import('../../../../../../frontend/src/lib/hooks/useApiResource.js');
+  resetApiResourceCache();
+  const first = Promise.withResolvers();
+  const retry = Promise.withResolvers();
+  let reads = 0;
+  DaysideAPI.mockImplementation(async path => {
+    if (path.endsWith('/health/context')) return (++reads === 1 ? first : retry).promise;
+    return { parsed: path.endsWith('/goals') ? goals : program };
+  });
+  mount();
+  const calories = await screen.findByLabelText('Daily calorie target');
+  fireEvent.change(calories, { target: { value: '2200' } });
+  expect(screen.queryByLabelText(/Weight target/)).toBeNull();
+  await act(async () => first.reject(new Error('offline')));
+  fireEvent.click(within(screen.getByRole('alert')).getByRole('button', { name: 'Retry' }));
+  expect(screen.queryByLabelText(/Weight target/)).toBeNull();
+  await act(async () => retry.resolve({ units: { mass: 'kg' } }));
+  expect(screen.getByLabelText('Weight target (kg)')).toHaveValue('81.6');
+  expect(calories).toHaveValue('2200');
   resetApiResourceCache();
 });

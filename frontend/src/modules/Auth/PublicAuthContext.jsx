@@ -51,7 +51,7 @@ export function SetupCheck({ children, fallback = null }) {
       if (typeof needsSetup !== 'boolean' || (setupAdmin != null && typeof setupAdmin !== 'string')) {
         throw new Error('The public context has an invalid setup state.');
       }
-      if (isCurrent()) setSessionUser(user);
+      if (isCurrent()) setSessionUser(user, householdId, sessionMode, browserAccess?.signedIn);
       if (isCurrent()) setFeaturesOff(Array.isArray(off) && off.length ? off : NONE);
       if (isCurrent()) setDemo(isDemo === true);
       if (isCurrent()) settle({ owner: JSON.stringify([householdId, user?.sub, user?.hid]), data: {

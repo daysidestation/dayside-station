@@ -3,6 +3,7 @@ import { MantineProvider } from '@mantine/core';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { peekApiResource, primeApiResource } from '../../lib/hooks/useApiResource.js';
 import AuthGate, { WithoutScopedSignIn } from './AuthGate.jsx';
 import { HeldPage } from './heldRoute.jsx';
 import { SetupCheck } from './PublicAuthContext.jsx';
@@ -413,4 +414,24 @@ it('keeps a typed sign-in through the recheck', async () => {
   expect(screen.getByLabelText('Username').value).toBe('sam');
   await answer({ ...signedOut });
   expect(screen.getByLabelText('Username').value).toBe('sam');
+});
+
+it('reuses a confirmed scoped session but retires snapshots on replacement and refusal', async () => {
+  open('/admin/one');
+  await answer(scoped);
+  await act(async () => { sessions.at(-1)(me); });
+  const path = '/session-profile';
+  primeApiResource(path, 'first');
+  const recheck = async (body, status) => {
+    await act(async () => { window.dispatchEvent(new Event('pageshow')); });
+    await act(async () => { sessions.at(-1)(body, status); });
+  };
+  await recheck(me);
+  expect(peekApiResource(path)).toBe('first');
+  await recheck({ ...me, sessionId: 'two' });
+  expect(peekApiResource(path)).toBeUndefined();
+  primeApiResource(path, 'second');
+  await recheck({}, 403);
+  expect(peekApiResource(path)).toBeUndefined();
+  shows('Access denied');
 });

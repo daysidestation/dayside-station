@@ -1,8 +1,9 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { invalidateApiResources } from '../../lib/hooks/useApiResource.js';
+import { getAdminSessionKey } from '../../modules/Admin/shared/useAdminSessionKey.js';
 import { clearAdminDraft } from '../../modules/Admin/shared/useAdminDraftState.js';
-import { clearToken, getUser, setToken } from '../../lib/auth.js';
+import { clearToken, getUser, setSessionUser, setToken } from '../../lib/auth.js';
 import AdminSessionBoundary from '../../modules/Admin/shared/AdminSessionBoundary.jsx';
 import { PublicAuthContext } from '../../modules/Auth/PublicAuthContext.jsx';
 
@@ -153,7 +154,7 @@ describe('useAdminConfig resource ownership', () => {
       throw new Error(`Unexpected config read ${reads}`);
     };
 
-    const ownerKey = JSON.stringify(['config', 'anonymous', filePath, 'parsed']);
+    const ownerKey = JSON.stringify(['config', getAdminSessionKey(), filePath, 'parsed']);
     const original = renderHook(() => useAdminConfig(filePath));
     await waitFor(() => expect(original.result.current.data).toEqual({ file: 'opened' }));
     act(() => original.result.current.setData({ file: 'first edit' }));
@@ -180,7 +181,7 @@ describe('useAdminConfig resource ownership', () => {
 
   it('restores an unmounted raw draft only against the exact raw server baseline', async () => {
     const filePath = 'history-exact-baseline.yml';
-    const ownerKey = JSON.stringify(['config', 'anonymous', filePath, 'raw']);
+    const ownerKey = JSON.stringify(['config', getAdminSessionKey(), filePath, 'raw']);
     let readCount = 0;
     apiState.respond = async () => {
       readCount += 1;
@@ -205,8 +206,8 @@ describe('useAdminConfig resource ownership', () => {
 
   it('keeps parsed and raw history drafts in separate editor modes', async () => {
     const filePath = 'history-editor-mode.yml';
-    const parsedKey = JSON.stringify(['config', 'anonymous', filePath, 'parsed']);
-    const rawKey = JSON.stringify(['config', 'anonymous', filePath, 'raw']);
+    const parsedKey = JSON.stringify(['config', getAdminSessionKey(), filePath, 'parsed']);
+    const rawKey = JSON.stringify(['config', getAdminSessionKey(), filePath, 'raw']);
     apiState.respond = async () => ({ parsed: { enabled: true }, raw: 'enabled: true\n' });
 
     const raw = renderHook(() => useAdminConfig(filePath, 'raw'));
@@ -231,8 +232,6 @@ describe('useAdminConfig resource ownership', () => {
 
   it('does not restore a draft across auth sessions', async () => {
     const filePath = 'history-session-scope.yml';
-    const sessionOne = JSON.stringify(['config', JSON.stringify(['alice', 'session-one']), filePath, 'raw']);
-    const sessionTwo = JSON.stringify(['config', JSON.stringify(['bob', 'session-two']), filePath, 'raw']);
     apiState.respond = async () => ({ parsed: { enabled: true }, raw: 'enabled: true\n' });
     const setSession = (sub, sid) => {
       const payload = btoa(JSON.stringify({ sub, sid }));
@@ -240,12 +239,14 @@ describe('useAdminConfig resource ownership', () => {
     };
 
     setSession('alice', 'session-one');
+    const sessionOne = JSON.stringify(['config', getAdminSessionKey(), filePath, 'raw']);
     const first = renderHook(() => useAdminConfig(filePath, 'raw'));
     await waitFor(() => expect(first.result.current.draftReady).toBe(true));
     act(() => first.result.current.setRaw('enabled: Alice draft\n'));
     first.unmount();
 
     setSession('bob', 'session-two');
+    const sessionTwo = JSON.stringify(['config', getAdminSessionKey(), filePath, 'raw']);
     const second = renderHook(() => useAdminConfig(filePath, 'raw'));
     await waitFor(() => expect(second.result.current.draftReady).toBe(true));
     expect(second.result.current.raw).toBe('enabled: true\n');
@@ -254,6 +255,27 @@ describe('useAdminConfig resource ownership', () => {
     localStorage.removeItem('ds_token');
     clearAdminDraft(sessionOne);
     clearAdminDraft(sessionTwo);
+  });
+
+  it('isolates cookie-only drafts even when the server baseline is identical', async () => {
+    const read = () => useAdminConfig('cookie-session.yml', 'raw');
+    apiState.respond = async () => ({ parsed: { enabled: true }, raw: 'enabled: true' });
+    setSessionUser({ sub: 'first', hid: 'home' });
+    const first = renderHook(read);
+    await waitFor(() => expect(first.result.current.draftReady).toBe(true));
+    act(() => first.result.current.setRaw('private: draft'));
+    first.unmount();
+
+    setSessionUser({ sub: 'second', hid: 'home' });
+    const second = renderHook(read);
+    try {
+      await waitFor(() => expect(second.result.current.draftReady).toBe(true));
+      expect(second.result.current.raw).toBe('enabled: true');
+      expect(second.result.current.dirty).toBe(false);
+    } finally {
+      second.unmount();
+      setSessionUser(null);
+    }
   });
 
   it('does not expose the previous session config while the replacement session loads', async () => {
@@ -286,7 +308,7 @@ describe('useAdminConfig resource ownership', () => {
 
   it('keeps a later draft when an earlier save acknowledges after unmount', async () => {
     const filePath = 'history-late-save.yml';
-    const ownerKey = JSON.stringify(['config', 'anonymous', filePath, 'raw']);
+    const ownerKey = JSON.stringify(['config', getAdminSessionKey(), filePath, 'raw']);
     let acknowledgeWrite;
     apiState.respond = (path, body, method) => method === 'PUT'
       ? new Promise(resolve => { acknowledgeWrite = resolve; })

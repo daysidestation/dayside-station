@@ -151,3 +151,100 @@ for (const width of [360, 1440]) {
     if (browserName === 'chromium') await probe.expectNoShift();
   });
 }
+
+const adminContext = sub => ({
+  needsSetup: false, householdId: 'home', user: { sub, hid: 'home' },
+  browserAccess: { signedIn: true, apps: ['admin'] },
+});
+
+async function recheck(page, hash = '') {
+  await page.evaluate(fragment => {
+    const path = location.pathname;
+    history.pushState({ key: String(history.length), idx: history.length }, '',
+      (path.endsWith('/') ? path.slice(0, -1) : path + '/') + fragment);
+    dispatchEvent(new PopStateEvent('popstate', { state: history.state }));
+  }, hash);
+}
+
+for (const width of [360, 1440]) {
+  for (const route of routes.filter(({ id }) => ['DevicesIndex', 'ArtLibrary'].includes(id))) {
+    test(`${route.id} replaces a held secondary read on each account change at ${width}`, async ({ page }) => {
+      const art = route.id === 'ArtLibrary';
+      const reads = [];
+      const pending = [Promise.withResolvers(), Promise.withResolvers(), Promise.withResolvers()];
+      let visit = 0;
+      const probe = await openHeld(page, {
+        name: route.id, url: route.url, width,
+        answer: ({ pathname }) => {
+          if (pathname.endsWith('/auth/context')) return adminContext(visit === 1 ? 'second' : 'first');
+          if (pathname.endsWith(route.main)) return route.loaded;
+          if (pathname.endsWith(art ? route.other : '/household/devices')) {
+            reads.push(visit);
+            return pending[visit].promise;
+          }
+          if (!art && pathname.endsWith(route.other)) return { stations: [{
+            host: 'fixture', online: true, equipment: [{ key: 'usb', label: 'Receiver', kind: 'usb', name: null }],
+          }] };
+        },
+      });
+      const answer = index => art ? { parsed: { quickTags: Array.from({ length: index + 1 }, (_, i) => String(i)) } }
+        : { devices: [{ id: 'fixture', name: 'station' + index }] };
+      try {
+        for (; visit < 3; visit++) {
+          if (visit) await recheck(page);
+          await expect.poll(() => reads.slice()).toEqual(Array.from({ length: visit + 1 }, (_, i) => i));
+          await expect(page.getByText(route.known, { exact: true })).toBeVisible();
+          if (art) await expect(page.locator('.art-library__settings .ds-skeleton').first()).toBeVisible();
+          else if (await page.locator('.devices__stations details:not([open])').count()) {
+            await page.locator('.devices__stations summary').click();
+          }
+          if (visit === 1) {
+            pending[0].resolve(answer(0));
+            await probe.settle();
+            await expect(page.locator('body')).not.toContainText(art ? '1–1 quick-tag' : 'station0');
+          }
+        }
+        pending[2].resolve(answer(2));
+        await expect(page.locator('body')).toContainText(art ? '1–3 quick-tag' : 'station2');
+        pending[1].resolve(answer(1));
+        await probe.settle();
+        await expect(page.locator('body')).toContainText(art ? '1–3 quick-tag' : 'station2');
+        await expect(page.locator('body')).not.toContainText(art ? '1–2 quick-tag' : 'station1');
+      } finally { pending.forEach(read => read.resolve({})); }
+    });
+  }
+
+  test(`Health Coach waits for each household's mass unit at ${width}`, async ({ page, browserName }) => {
+    let visit = 0;
+    const units = [Promise.withResolvers(), Promise.withResolvers(), Promise.withResolvers()];
+    const probe = await openHeld(page, {
+      name: 'GoalsForm', url: '/admin/agents/health-coach#config', width,
+      answer: ({ pathname }) => {
+        if (pathname.endsWith('/auth/context')) return { ...adminContext('same'), householdId: visit === 1 ? 'other' : 'home' };
+        if (pathname.endsWith('/admin/household')) return { members: [{ username: 'fixture' }] };
+        if (pathname.endsWith('/goals')) return { parsed: { weight: { target_lbs: 150 }, nutrition: { daily_calories: 1800 + visit } } };
+        if (pathname.endsWith('/program-state')) return { parsed: { program: null } };
+        if (pathname.endsWith('/health/context')) return units[visit].promise;
+      },
+    });
+    try {
+      for (; visit < 3; visit++) {
+        if (visit) await recheck(page, '#config');
+        const calorie = page.getByLabel('Daily calorie target');
+        await expect(calorie).toHaveValue(String(1800 + visit));
+        await probe.settle();
+        await expect(page.getByLabel(/Weight target/)).toHaveCount(0);
+        const before = await calorie.boundingBox();
+        await page.evaluate(() => { window.shifts = []; });
+        units[visit].resolve({ units: { mass: visit === 1 ? 'lb' : 'kg' } });
+        await expect(page.getByLabel(visit === 1 ? 'Weight target (lbs)' : 'Weight target (kg)')).toBeVisible();
+        await probe.settle();
+        const after = await calorie.boundingBox();
+        const movement = Math.max(Math.abs(before.y - after.y), Math.abs(before.x - after.x));
+        console.log('GoalsForm', width, 'movement', movement);
+        expect(movement).toBeLessThanOrEqual(8);
+        if (browserName === 'chromium') await probe.expectNoShift();
+      }
+    } finally { units.forEach(unit => unit.resolve({})); }
+  });
+}

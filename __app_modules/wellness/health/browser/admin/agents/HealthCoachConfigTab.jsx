@@ -1,4 +1,6 @@
 import { DataSlot } from '#frontend/lib/ui/DataSlot.jsx';
+import { dataOutcome } from '#frontend/lib/ui/dataOutcome.js';
+import { Skeleton, SkeletonText } from '#frontend/lib/ui/Skeleton.jsx';
 import { FormShape } from '#frontend/lib/ui/LoadingLayouts.jsx';
 // Health Coach Admin goals and program configuration.
 
@@ -13,10 +15,11 @@ import { ErrorState } from '../../../../../../frontend/src/lib/ui/states.jsx';
 import { DaysideAPI } from "../../../../../../frontend/src/lib/api.mjs";
 import { fromPounds, toPounds, massLabel, massUnit } from "../../../portable/contracts/health/mass.mjs";
 
-/** The unit the household reads body mass in. The stored goal stays in pounds. */
-function useHouseholdMassUnit() {
-  const { data } = useApiResource('api/v1/health/context', { swr: true });
-  return massUnit(data?.units?.mass);
+function WeightTargetShape() {
+  return <div aria-hidden="true">
+    <SkeletonText width="16ch" />
+    <Skeleton height="var(--input-height-sm, 2.25rem)" />
+  </div>;
 }
 
 const DEFAULT_GOALS = { weight: {}, nutrition: {} };
@@ -81,7 +84,8 @@ function DocumentDraft({ path, initial, Form }) {
 }
 
 function GoalsForm({ draft: goals, setDraft, dirty, saving, save }) {
-  const unit = useHouseholdMassUnit();
+  const context = useApiResource('api/v1/health/context', { swr: true });
+  const unit = massUnit(context.data?.units?.mass);
   function updateGoals(path, value) {
     const [group, key] = path.split('.');
     setDraft(previous => ({ ...previous, [group]: { ...previous[group], [key]: value } }));
@@ -104,14 +108,18 @@ function GoalsForm({ draft: goals, setDraft, dirty, saving, save }) {
       </Group>
 
       <Stack gap="sm">
-        <NumberInput
-          label={`Weight target (${massLabel(unit, { plural: true })})`}
-          value={goals?.weight?.target_lbs ? Math.round(fromPounds(Number(goals.weight.target_lbs), unit) * 10) / 10 : ''}
-          onChange={(v) => updateGoals('weight.target_lbs', v === '' || v == null ? v : (unit === 'lb' ? v : Math.round(toPounds(Number(v), unit) * 100) / 100))}
-          decimalScale={1}
-          min={Math.round(fromPounds(50, unit))}
-          max={Math.round(fromPounds(500, unit))}
-        />
+        <DataSlot componentId="GoalsForm" regionId="weight" name="weight unit"
+          outcome={dataOutcome(context)} placeholder={WeightTargetShape} onRetry={context.reload}
+          refreshing={context.revalidating} refreshFailed={Boolean(context.data && context.error)}>
+          <NumberInput
+            label={`Weight target (${massLabel(unit, { plural: true })})`}
+            value={goals?.weight?.target_lbs ? Math.round(fromPounds(Number(goals.weight.target_lbs), unit) * 10) / 10 : ''}
+            onChange={(v) => updateGoals('weight.target_lbs', v === '' || v == null ? v : (unit === 'lb' ? v : Math.round(toPounds(Number(v), unit) * 100) / 100))}
+            decimalScale={1}
+            min={Math.round(fromPounds(50, unit))}
+            max={Math.round(fromPounds(500, unit))}
+          />
+        </DataSlot>
         <NumberInput
           label="Daily calorie target"
           value={goals?.nutrition?.daily_calories || ''}
