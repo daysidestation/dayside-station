@@ -134,6 +134,17 @@ describe('review queue preservation', () => {
     expect(await store.listForSession('ses_1')).toMatchObject([completed, { ...pending, verdict: 'correct' }]);
   });
 
+  it.each(['note', 'internalNote'])('retains both copies when a settlement would erase a %s', async field => {
+    const pending = item({ verdict: null, [field]: 'feedback' });
+    const completed = { ...pending, verdict: 'correct', gradedAt: verdict.at, [field]: null };
+    fs.mkdirSync(dir(), { recursive: true });
+    fs.writeFileSync(file('.yml'), yaml.dump([pending]));
+    fs.writeFileSync(file('.settled.yml'), yaml.dump([completed]));
+    await expect(store.enqueue([item({ itemId: 'q2' })])).rejects.toMatchObject({ code: 'REVIEW_QUEUE_CONFLICT' });
+    expect(yaml.load(fs.readFileSync(file('.yml'), 'utf8'))).toEqual([pending]);
+    expect(yaml.load(fs.readFileSync(file('.settled.yml'), 'utf8'))).toEqual([completed]);
+  });
+
   it('names conflicting copies without choosing a verdict and resumes after operator reconciliation', async () => {
     const live = yaml.dump([item({ given: 'private-fixture' })]);
     const settled = yaml.dump([item({ verdict: 'incorrect' })]);

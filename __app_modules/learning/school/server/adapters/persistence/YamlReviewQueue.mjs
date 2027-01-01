@@ -53,10 +53,13 @@ function completedTransition(live, settled) {
 
   const index = live.indexOf(pending[0]);
   const expected = { ...pending[0] };
+  for (const key of ['note', 'internalNote', 'gradedBy', 'gradedAt']) {
+    if (expected[key] != null && !isDeepStrictEqual(expected[key], settled[index][key])) return;
+  }
   for (const key of ['verdict', 'gradedBy', 'gradedAt', 'note', 'internalNote']) {
     if (Object.hasOwn(settled[index], key)) expected[key] = settled[index][key];
   }
-  if (!settled[index].gradedAt || !Number.isFinite(Date.parse(settled[index].gradedAt))) return;
+  if (typeof settled[index].gradedAt !== 'string' || !Number.isFinite(Date.parse(settled[index].gradedAt))) return;
   const next = [...live];
   next[index] = expected;
   if (isDeepStrictEqual(next, settled)) return 'settled';

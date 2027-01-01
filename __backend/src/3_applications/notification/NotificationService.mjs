@@ -209,7 +209,10 @@ export class NotificationService {
 
     // Track undelivered for in-app pending list
     const anyDelivered = results.some(r => r.delivered || (requiredChannel && r.channel===requiredChannel && r.accepted));
-    if(requiredChannel && intent.dedupeKey)this.#pending=this.#pending.filter(item=>item.intent.dedupeKey!==intent.dedupeKey || item.intent.metadata?.username!==intent.metadata?.username);
+    if (intent.dedupeKey) {
+      this.#pending = this.#pending.filter(({ intent: old }) =>
+        old.dedupeKey !== intent.dedupeKey || old.metadata?.username !== intent.metadata?.username);
+    }
     if (!anyDelivered) {
       this.#pending.push({ intent: toNotificationRecord(intent), results, timestamp: new Date().toISOString() });
       // Bounded: undeliverable producer alerts must not grow it without limit.

@@ -8,11 +8,11 @@ migration: >-
   Keep household gaming/arcade-game-sessions/intents/<device>.yml.
   Update an existing .yaml in place when that is the only extension present.
 recovery: >-
-  Missing or malformed snapshots give no intent. Storage errors can propagate.
-  Recording refuses unreadable, malformed or wrong-device snapshots.
-  Restore access or the verified intent with its original expiry and scope.
-  Request a fresh launch through the usual flow if it has expired.
+  Malformed or wrong-device snapshots give no intent. A fresh authorized
+  launch can replace one only after verifying an exact .unreadable-<hash>
+  copy. If verification fails, restore access or a single verified snapshot
+  with the original scope and expiry. Request a fresh launch if expired.
 test: __app_modules/games/arcade/server/adapters/persistence/arcadeRecordPreservation.test.mjs
 cases:
   compatibility: supersedes only the previous intent for the same device and retains scope and expiry
-  recovery: refuses to overwrite a damaged or misplaced intent during the next launch
+  recovery: verifies a copy of a damaged or misplaced intent before a newly authorized launch

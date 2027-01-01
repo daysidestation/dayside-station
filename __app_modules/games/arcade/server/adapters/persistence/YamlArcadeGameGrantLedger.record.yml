@@ -8,10 +8,11 @@ migration: >-
   Continue users/<userId>/apps/gaming/grants/<day>.yml without conversion.
   Append to the existing .yaml file when that is the only extension present.
 recovery: >-
-  A failed lookup or a non-list document gives no time. Only an absent day
-  starts a new ledger. Append refuses unreadable, blank, malformed and non-list
-  files. Restore access or a verified list including revocations. Check the last
-  entry before retrying because each successful append counts separately.
+  Blank or null days give no time. A new grant can start that day only after
+  verifying an exact .unreadable-<hash> copy. Missing days start empty.
+  Unreadable, malformed or competing documents and invalid deltas give no
+  time and block appends. Restore access and one verified list including
+  revocations. Check the last entry before retrying as each append counts.
 test: __app_modules/games/arcade/server/adapters/persistence/arcadeRecordPreservation.test.mjs
 cases:
   compatibility: keeps earlier grants and their attribution in the original daily file when revoking time

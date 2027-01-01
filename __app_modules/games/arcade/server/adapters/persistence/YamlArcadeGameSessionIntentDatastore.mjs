@@ -7,7 +7,8 @@
  * a record of what was last attempted on that device.
  */
 import path from 'path';
-import { loadYamlSafe, loadYamlForUpdate, saveYaml, ensureDir } from '#system/utils/FileIO.mjs';
+import { loadYamlForUpdate, saveYaml } from '#system/utils/FileIO.mjs';
+import { preserveArcadeOriginal, readArcadeYaml } from './readArcadeYaml.mjs';
 import { InfrastructureError } from '#system/utils/errors/index.mjs';
 import { IArcadeGameSessionIntentRepository } from "../../application/ports/IArcadeGameSessionIntentRepository.mjs";
 import { ArcadeGameSessionIntent } from "../../domain/value-objects/ArcadeGameSessionIntent.mjs";
@@ -33,27 +34,29 @@ export class YamlArcadeGameSessionIntentDatastore extends IArcadeGameSessionInte
     );
   }
 
+  #read(deviceId, householdId) {
+    const { file, value, found } = readArcadeYaml(this.#intentPath(deviceId, householdId),
+      path => loadYamlForUpdate(path, row => row?.deviceId === deviceId));
+    let intent = null;
+    if (found) {
+      try {
+        const restored = ArcadeGameSessionIntent.fromSnapshot(value);
+        if (restored.deviceId === deviceId) intent = restored;
+      } catch { /* An unreadable intent cannot authorize play. */ }
+      if (!intent) this.#logger.warn?.('arcade.intent.unreadable', { deviceId });
+    }
+    return { file, found, intent };
+  }
+
   async record(intent, { householdId = null } = {}) {
-    const file = this.#intentPath(intent.deviceId, householdId);
-    const existing = loadYamlForUpdate(file, row => {
-      try { return ArcadeGameSessionIntent.fromSnapshot(row).deviceId === intent.deviceId; }
-      catch { return false; }
-    });
-    ensureDir(path.dirname(file));
-    saveYaml(existing.file ?? file, intent.toSnapshot(), { noRefs: true });
+    const existing = this.#read(intent.deviceId, householdId);
+    if (existing.found && !existing.intent) preserveArcadeOriginal(existing.file);
+    saveYaml(existing.file, intent.toSnapshot(), { noRefs: true });
     return intent;
   }
 
   async findForDevice(deviceId, { householdId = null } = {}) {
-    const snapshot = loadYamlSafe(this.#intentPath(deviceId, householdId));
-    if (!snapshot || typeof snapshot !== 'object') return null;
-    try {
-      return ArcadeGameSessionIntent.fromSnapshot(snapshot);
-    } catch (error) {
-      // An unreadable intent costs attribution, not availability.
-      this.#logger.warn?.('arcade.intent.unreadable', { deviceId, error: error.message });
-      return null;
-    }
+    return this.#read(deviceId, householdId).intent;
   }
 }
 

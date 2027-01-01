@@ -1,7 +1,7 @@
 import { OpponentLadder } from "../../domain/game-platform/OpponentLadder.mjs";
 import { normalizeOpponentRoster } from "../../../../../../__capabilities/gaming/portable/opponents/profile.mjs";
 import {
-  DEFAULT_RESUME_MAX_DAYS, recordIntoSlot, selectResumable,
+  DEFAULT_RESUME_MAX_DAYS, STATE, recordIntoSlot, selectResumable, stateForRecord, stepsOf,
 } from "../../../../../games/chess/portable/resumeSlot.mjs";
 
 const resumeUnavailable = () => Object.assign(new Error('resume_unavailable'), { code: 'resume_unavailable' });
@@ -16,6 +16,7 @@ export class PianoGamesContainer {
   #rungLog;
   #now;
   #resumeQueues = new Map();
+  #recordQueues = new Map();
 
   constructor({
     games, repository, boardGameDayService = null, logger = null,
@@ -44,11 +45,11 @@ export class PianoGamesContainer {
     return game;
   }
 
-  async ladderAggregate(gameId, userId) {
+  async ladderAggregate(gameId, userId, options) {
     const game = this.game(gameId);
     // A solo game has no opponents, so nothing below applies to it.
     if (game.solo) throw Object.assign(new Error('unknown_game'), { code: 'unknown_game' });
-    const progress = userId ? await this.#repository.readProgress(gameId, userId) : null;
+    const progress = userId ? await this.#repository.readProgress(gameId, userId, options) : null;
     // Older repository adapters (and lightweight domain-test doubles) predate
     // authored roster configuration. Treat that capability as optional so the
     // shared ladder remains backward compatible while DataService-backed
@@ -66,7 +67,7 @@ export class PianoGamesContainer {
         return { ...mechanics, ...entry, dialogue: { ...mechanics.dialogue, ...entry.dialogue } };
       })
       : game.opponents;
-    return { ladder: new OpponentLadder({ opponents: normalizeOpponentRoster(roster, pack), progress, ...game.promotion }), rosterPack: pack };
+    return { ladder: new OpponentLadder({ opponents: normalizeOpponentRoster(roster, pack), progress, ...game.promotion }), rosterPack: pack, appliedGameIds: progress?.appliedGameIds ?? [] };
   }
 
   async ladder(gameId, userId) {
@@ -136,18 +137,31 @@ export class PianoGamesContainer {
   }
 
   async recordGame(gameId, userId, record) {
+    // Serialize through the ladder write, not just the game file. A second
+    // request must see the first result even when both arrived together.
+    return this.#serial(this.#recordQueues, gameId, userId, () => this.#recordGame(gameId, userId, record));
+  }
+
+  async #recordGame(gameId, userId, record) {
     const { solo } = this.game(gameId);
+    const studyDate = this.#boardGameDayService?.current?.(userId)?.studyDate;
     let replay = false;
-    const saved = await this.#repository.saveRecord(gameId, userId, record, { onReplay: () => { replay = true; } });
+    const saved = await this.#repository.saveRecord(gameId, userId, record, {
+      studyDate,
+      onReplay: original => { replay = true; record = original; },
+    });
     if (!saved) return { saved: false, ladder: null };
-    if (replay) return { saved: true, ladder: solo ? null : (await this.ladderAggregate(gameId, userId)).ladder.snapshot() };
+    // Old game files have no receipt protocol. Their credit cannot safely be inferred.
+    if (replay && record?.player_save?.version !== 1) return { saved: true, ladder: await this.ladder(gameId, userId) };
+    const sameDay = !replay || (studyDate && studyDate === record.player_save.study_date);
+    const boardGameDay = sameDay ? this.#countDay(gameId, userId, record, solo ? { moveCount: record.moves?.length ?? 0 } : {}) : null;
     if (solo) {
-      const boardGameDay = this.#countDay(gameId, userId, record, { moveCount: record.moves?.length ?? 0 });
-      // A finished game closes its resume slot: it must never come back.
-      await this.#fileForResume(gameId, { ...record, user_id: userId });
+      await this.#fileForResume(gameId, { ...record, user_id: userId }, replay);
       return { saved: true, ladder: null, boardGameDay };
     }
-    const current = (await this.ladderAggregate(gameId, userId)).ladder;
+    const id = typeof record.game_id === 'string' && record.game_id.trim() ? record.game_id : null;
+    const { ladder: current, appliedGameIds } = await this.ladderAggregate(gameId, userId, { forUpdate: Boolean(id) });
+    if (id && appliedGameIds.includes(id)) return { saved: true, ladder: current.snapshot(), boardGameDay };
     // The offline-fallback flag is decided before the ladder ever sees the
     // game: Connect Four/Checkers set ranked: false the moment Wi-Fi drops
     // the real opponent, and there is nothing worth persisting about a game
@@ -156,14 +170,15 @@ export class PianoGamesContainer {
     // now (for callers, like a migrated Chess ladder, that want the game kept
     // in the series as a not-counted entry instead) — this caller just
     // doesn't need that history for an offline fallback.
-    const boardGameDay = this.#countDay(gameId, userId, record);
     if (record.ranked === false) return { saved: true, ladder: current.snapshot(), boardGameDay };
     const ladder = current.record(record.result, record.level, { help: record.help });
     const written = await this.#repository.writeProgress(gameId, userId, {
       unlockedThrough: ladder.unlockedThrough,
       series: ladder.series,
+      ...(id && { gameId: id }),
     });
-    if (written !== false && ladder.unlockedThrough > current.unlockedThrough) {
+    if (written === false) return { saved: false, ladder: null };
+    if (ladder.unlockedThrough > current.unlockedThrough) {
       // Logged in the units the game stores and shows (chess zero-based).
       const game = this.game(gameId);
       const native = (position) => game.levelFromPosition?.(position) ?? position;
@@ -213,7 +228,7 @@ export class PianoGamesContainer {
   async saveProgress(gameId, record) {
     if (!this.game(gameId).resumable) throw resumeUnavailable();
     if (!record?.user_id) return { applied: false, reason: 'guest' };
-    return this.#serialResume(gameId, record.user_id, () => this.#applyResume(gameId, record));
+    return this.#serial(this.#resumeQueues, gameId, record.user_id, () => this.#applyResume(gameId, record));
   }
 
   /** The unfinished game this player picks up again, inside the chess resume window. */
@@ -231,28 +246,42 @@ export class PianoGamesContainer {
 
   // Writes for one player are serialised: a beacon on page-hide can land
   // beside a debounced save, and a read-modify-write would lose one of them.
-  #serialResume(gameId, userId, work) {
+  async #serial(queues, gameId, userId, work) {
     const key = `${gameId}:${userId}`;
-    const run = (this.#resumeQueues.get(key) || Promise.resolve()).catch(() => {}).then(work);
-    this.#resumeQueues.set(key, run);
-    return run;
+    const run = (queues.get(key) || Promise.resolve()).catch(() => {}).then(work);
+    queues.set(key, run);
+    try { return await run; }
+    finally { if (queues.get(key) === run) queues.delete(key); }
   }
 
-  async #applyResume(gameId, record) {
+  async #applyResume(gameId, record, replay = false) {
     const userId = record.user_id;
-    const result = recordIntoSlot(await this.#repository.readResumeSlot(gameId, userId), record, this.#now());
+    const slot = await this.#repository.readResumeSlot(gameId, userId);
+    if (replay) {
+      // Reprocessing the whole move prefix could supersede a newer game.
+      // Repair only this id, and only while it still has an unfinished slot.
+      const target = slot?.games?.[record.game_id];
+      if (target?.state !== STATE.OPEN || slot.pinned === record.game_id || stateForRecord(record) !== STATE.FINISHED ||
+          stepsOf(target.record) > stepsOf(record)) return { applied: false };
+      const { slot: closed } = recordIntoSlot(null, record, this.#now());
+      await this.#repository.writeResumeSlot(gameId, userId, {
+        ...slot, games: { ...slot.games, [record.game_id]: closed.games[record.game_id] },
+      });
+      return { applied: true, state: STATE.FINISHED };
+    }
+    const result = recordIntoSlot(slot, record, this.#now());
     if (!result.applied) return { applied: false, reason: result.reason, state: result.state };
     await this.#repository.writeResumeSlot(gameId, userId, result.slot);
     return { applied: true, state: result.state };
   }
 
   /** Best-effort: closing a slot never fails the record or archive that closed it. */
-  async #fileForResume(gameId, record) {
+  async #fileForResume(gameId, record, replay = false) {
     if (!this.#games[gameId]?.resumable || !record?.user_id) return;
     try {
-      await this.#serialResume(gameId, record.user_id, () => this.#applyResume(gameId, record));
+      await this.#serial(this.#resumeQueues, gameId, record.user_id, () => this.#applyResume(gameId, record, replay));
     } catch (error) {
-      this.#logger?.warn?.('piano-game.resume.record-failed', { gameId, userId: record.user_id, error: error.message });
+      this.#logger?.warn?.('piano-game.resume.record-failed', { gameId, userId: record.user_id, code: error.code ?? error.name });
     }
   }
 
