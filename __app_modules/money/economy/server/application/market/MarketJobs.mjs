@@ -8,6 +8,7 @@ import { settleWeeklyAwards } from './weeklyAwardSettlement.mjs';
 
 export class MarketJobs {
   #contestResults; #weekTerms;
+  #reportedStatementWeek;
   useContestResults(results) { this.#contestResults = results; }
   #ledger; #market; #money; #savings; #intents; #logger; #events; #scheduler; #calendar; #bank; #isParent; #lastIntegrity = null; #cancels = []; #running = false;
 
@@ -105,7 +106,13 @@ export class MarketJobs {
     if (!close || this.#ledger.now() < close) return 0;
     const done = this.#ledger.store.readState('statements');
     const key = new Date(close).toISOString().slice(0, 10);
-    if (done[key]) return 0;
+    if (done[key]) {
+      if (done[key].startedAt && done[key].printed == null && this.#reportedStatementWeek !== key) {
+        this.#logger?.warn?.('economy.statement.delivery-uncertain', { week: key });
+        this.#reportedStatementWeek = key;
+      }
+      return 0;
+    }
     const statements = [];
     const people = new Set();
     for (const t of this.#ledger.transactions()) for (const l of t.lines) if (l.account.startsWith('acct:')) people.add(l.account.split(':')[1]);

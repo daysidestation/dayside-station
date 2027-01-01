@@ -13,11 +13,14 @@
  */
 import path from 'node:path';
 import yaml from 'js-yaml';
+import { preserveAgendaFields } from './preserveAgendaFields.mjs';
 import { dirExists, ensureDir, readDirectory, readTextFromPath, renameFile, saveYamlToPathAtomic } from '#system/utils/FileIO.mjs';
 import { Series } from '../../domain/entities/Series.mjs';
 import { isSeriesId } from '../../domain/ids.mjs';
 
 export const SERIES_SCHEMA = 'agenda-series/v3';
+const OWNED_FIELDS = ['id', 'title', 'label', 'status', 'image', 'recurrence', 'sections', 'items',
+  'standing', 'itemAliases', 'resumeAcrossOccurrences', 'displayStart', 'options'];
 const SAFE_ID = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/;
 
 const fail = (code, message, extra = {}) => Object.assign(new Error(message), { code, ...extra });
@@ -57,7 +60,11 @@ export class YamlSeriesRepository {
   }
 
   /** The stored series at its version, or null; throws `invalid_document` naming the file. */
-  readStored({ file, rel }, id) {
+  readStored(where, id) {
+    return this.#readDocument(where, id)?.series ?? null;
+  }
+
+  #readDocument({ file, rel }, id) {
     const text = readText(file);
     if (text === null) return null;
     const invalid = (message, cause) => fail('invalid_document', message, { field: rel, path: rel, ...(cause ? { cause } : {}) });
@@ -72,7 +79,7 @@ export class YamlSeriesRepository {
     if (!Number.isInteger(version) || version < 1) throw invalid('Invalid series version');
     if (plain.id !== id) throw invalid('Series file names another series');
     try {
-      return Series.fromPlain(plain, { version });
+      return { series: Series.fromPlain(plain, { version }), plain };
     } catch (error) {
       throw invalid(`Invalid series: ${error.message}`, error);
     }
@@ -109,14 +116,17 @@ export class YamlSeriesRepository {
   async save({ householdId, series, expectedVersion }) {
     const where = this.location(householdId, series.id);
     return this.locked(where.file, async () => {
-      const stored = this.readStored(where, series.id);
+      const document = this.#readDocument(where, series.id);
+      const stored = document?.series;
       const current = stored?.version ?? 0;
       if (current !== expectedVersion) {
         throw fail('stale_version', 'This series changed since it was read', { field: where.rel, expectedVersion, version: current });
       }
       this.assertWritable({ householdId, seriesId: series.id });
       const version = current + 1;
-      saveYamlToPathAtomic(where.file, { schema: SERIES_SCHEMA, version, ...series.toPlain() }, { durable: true });
+      const next = series.toPlain();
+      const plain = stored ? preserveAgendaFields(document.plain, stored.toPlain(), next, OWNED_FIELDS, where.rel) : next;
+      saveYamlToPathAtomic(where.file, { schema: SERIES_SCHEMA, version, ...plain }, { durable: true });
       return version;
     });
   }

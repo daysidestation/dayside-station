@@ -152,10 +152,17 @@ shows how to check an append to an older document.
 
 **Checks.** Governance checks new direct writes against the destination, verifies
 the declaration and looks for the writer and named cases in the test file. It rejects
-a strict read changed to a tolerant read of the same target in a declared writer.
-It can follow literal paths, local constants and common serializers. Computed paths,
-custom wrappers and formats such as binary files still need review. Check failure
-behavior at the storage boundary. A constant comparison proves nothing about saved data.
+a strict read changed to a tolerant read of the same target. It also rejects a drop
+in the number of recognized strict reads in a declared writer. Keep the strict read
+visible when extracting helpers. If a refactor consolidates reads, review the new
+proof with the persistence owner and update the checker and regression tests together.
+
+The scanner can follow literal paths, local bindings, simple serializer helpers,
+renames and hard links. Computed paths, complex wrappers and binary formats still
+need review. A strict call can still have its error swallowed. Break the read in a
+fixture and verify the original bytes survive. For high-impact records, deliberately
+substitute a tolerant read locally and confirm the recovery test fails before
+restoring the implementation.
 
 Run the [preservation test](../../../tests/isolated/adapter/persistence/yaml/YamlFinanceDatastore.test.mjs).
 Prove a legacy update preserves unknown fields and a malformed read leaves the original

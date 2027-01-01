@@ -1,4 +1,8 @@
 import { describe, it, expect, vi } from 'vitest';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { YamlNotificationLedgerStore } from '#adapters/persistence/yaml/YamlNotificationLedgerStore.mjs';
 import { NotificationService } from '#apps/notification/NotificationService.mjs';
 import { NotificationPolicy } from '#domains/notification/services/NotificationPolicy.mjs';
 import { QuietHours } from '#domains/notification/value-objects/QuietHours.mjs';
@@ -20,6 +24,29 @@ function makeService({ ledgerStore, quietHours = null, cooldowns = { default: 60
 const intent = (over = {}) => ({ title: 'Set your intention', body: 'b', category: 'ceremony', urgency: 'normal', metadata: { username: 'kckern' }, dedupeKey: 'ceremony:unit_intention:2026-07-17', ...over });
 
 describe('NotificationService governance', () => {
+  it('keeps cooldowns in memory while a damaged ledger refuses both receipts', async () => {
+    const basePath = mkdtempSync(join(tmpdir(), 'notify-broken-'));
+    try {
+      const file = join(basePath, 'ledger.yml');
+      writeFileSync(file, 'events: [');
+      const now = new Date(2026, 6, 17, 12);
+      const ledgerStore = new YamlNotificationLedgerStore({ basePath });
+      const { svc, appSends } = makeService({ ledgerStore, now });
+      for (let minute = 0; minute < 5; minute++) {
+        now.setMinutes(minute);
+        await svc.send(intent());
+      }
+      expect(appSends).toHaveLength(1);
+      expect(readFileSync(file, 'utf8')).toBe('events: [');
+      writeFileSync(file, 'events: []');
+      await svc.send(intent());
+      expect(appSends).toHaveLength(1);
+      now.setHours(13);
+      await svc.send(intent());
+      expect(appSends).toHaveLength(2);
+      expect(new YamlNotificationLedgerStore({ basePath }).getLastSent('kckern', intent().dedupeKey)).toBe(now.getTime());
+    } finally { rmSync(basePath, { recursive: true, force: true }); }
+  });
   it('suppresses a 2nd identical intent within cooldown and does not hit the adapter', async () => {
     const state = { last: null, suppressed: [] };
     const ledgerStore = {

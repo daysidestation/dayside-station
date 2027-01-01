@@ -58,9 +58,10 @@ export class IGratitudeDatastore {
    * Get options for a category
    * @param {string} householdId
    * @param {Category} category
+   * @param {{forUpdate?: boolean}} [options] - Reject damaged lists when a transfer is intended.
    * @returns {Promise<GratitudeItem[]>}
    */
-  async getOptions(householdId, category) {
+  async getOptions(householdId, category, options) {
     throw new Error('IGratitudeDatastore.getOptions must be implemented');
   }
 
@@ -167,6 +168,11 @@ export class IGratitudeDatastore {
   }
 
   // Snapshots
+
+  /** Capture all stored lists with the supplied id, householdId and createdAt. */
+  async captureSnapshot(householdId, metadata) {
+    throw new Error('IGratitudeDatastore.captureSnapshot must be implemented');
+  }
 
   /**
    * Save a snapshot

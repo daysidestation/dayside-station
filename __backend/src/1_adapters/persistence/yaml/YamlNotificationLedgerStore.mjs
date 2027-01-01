@@ -12,6 +12,9 @@ const COOLDOWN_RETENTION_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
  */
 export class YamlNotificationLedgerStore {
   #basePath;
+  // A delivered notification still needs a cooldown when its receipt fails.
+  // Keep only failed sends here. The file remains the durable authority.
+  #unrecorded = new Map();
   constructor({ dataPath, basePath = dataPath && path.join(dataPath, 'household', 'notifications') }) { this.#basePath = basePath; }
 
   #file() { return path.join(this.#basePath, 'ledger.yml'); }
@@ -43,16 +46,25 @@ export class YamlNotificationLedgerStore {
   }
 
   getLastSent(username, dedupeKey) {
-    const v = this.#load().cooldowns[this.#key(username, dedupeKey)];
-    return typeof v === 'number' ? v : null;
+    const key = this.#key(username, dedupeKey);
+    const stored = this.#load().cooldowns[key];
+    const recent = this.#unrecorded.get(key);
+    if (!Number.isFinite(stored)) return recent ?? null;
+    return recent === undefined ? stored : Math.max(stored, recent);
   }
 
   recordSent({ username, dedupeKey, category, atMs }) {
+    const key = this.#key(username, dedupeKey);
+    for (const [id, when] of this.#unrecorded) {
+      if (atMs - when > COOLDOWN_RETENTION_MS) this.#unrecorded.delete(id);
+    }
+    this.#unrecorded.set(key, atMs);
     const d = this.#readForUpdate();
-    d.cooldowns[this.#key(username, dedupeKey)] = atMs;
+    d.cooldowns[key] = atMs;
     d.events.push({ at: atMs, username: username || null, category, dedupeKey, delivered: true, suppressed: false, reason: 'ok' });
     this.#pruneCooldowns(d, atMs);
     this.#save(d);
+    this.#unrecorded.delete(key);
   }
 
   recordSuppressed({ username, dedupeKey, category, reason, atMs }) {

@@ -157,9 +157,11 @@ function evidenceProblems(ctx: Context, writer: string, record: RecordContract) 
 
 // Follow immutable bindings in their lexical scope. An unrelated serializer
 // and file write in the same module are only a review signal.
+type BindingPath = {node:Node;scope:Scope};
 type Scope = {
-  getBinding(name:string):{constant:boolean;path:{node:Node;scope:Scope}} | undefined;
+  getBinding(name:string):{constant:boolean;path:BindingPath;constantViolations:BindingPath[]} | undefined;
 };
+const publication=/^(?:rename|link|createHardLink)(?:Async|Sync)?$/;
 type Visit = (path:{node:CallExpression | OptionalCallExpression; scope:Scope})=>void;
 const require = createRequire(import.meta.url);
 function fileEvidence(body:Statement[], imports:Map<string,string>, serializers:Set<string>):string|undefined {
@@ -172,6 +174,16 @@ function fileEvidence(body:Statement[], imports:Map<string,string>, serializers:
       const binding=scope.getBinding(node.name);
       if (binding?.constant && binding.path.node.type==='VariableDeclarator' && binding.path.node.id.type==='Identifier')
         return trace(binding.path.node.init ?? undefined,binding.path.scope,target,depth+1);
+      // A single assignment to an otherwise uninitialized local is common
+      // when preparing text in a try block. Do not guess across reassignments.
+      if (binding?.path.node.type==='VariableDeclarator' && !binding.path.node.init &&
+          binding.constantViolations.length===1) {
+        const assignment=binding.constantViolations[0];
+        const value=assignment.node;
+        if (value.type==='AssignmentExpression' && value.operator==='=' && value.left.type==='Identifier' &&
+            value.left.name===node.name && (value.end ?? Infinity)<(node.start ?? 0))
+          return trace(value.right,assignment.scope,target,depth+1);
+      }
     }
     if (node.type==='LogicalExpression') return next(node.left) ?? next(node.right);
     if (node.type==='ConditionalExpression') return next(node.consequent) ?? next(node.alternate);
@@ -180,6 +192,21 @@ function fileEvidence(body:Statement[], imports:Map<string,string>, serializers:
     if (node.type==='CallExpression' || node.type==='OptionalCallExpression') {
       const method=name(node.callee);
       if (target && /^(join|resolve)$/.test(method)) return next(node.arguments.at(-1));
+      if (node.callee.type==='Identifier') {
+        // Follow local helpers with a single, unambiguous return. Arbitrary
+        // calls and functions with multiple exits remain outside this proof.
+        const binding=scope.getBinding(method);
+        if (binding?.constant) {
+          const declaration=binding.path.node;
+          const fn=declaration.type==='VariableDeclarator' ? declaration.init : declaration;
+          if (fn && (fn.type==='FunctionDeclaration' || fn.type==='ArrowFunctionExpression' || fn.type==='FunctionExpression')) {
+            const body=fn.body;
+            const returned=body.type!=='BlockStatement' ? body :
+              body.body.length===1 && body.body[0].type==='ReturnStatement' ? body.body[0].argument : undefined;
+            if (returned) return trace(returned,binding.path.scope,target,depth+1);
+          }
+        }
+      }
       if (target) return;
       if (node.callee.type==='Identifier' && imports.get(method)==='dumpYaml') return 'YAML serialization';
       if (node.callee.type==='MemberExpression' || node.callee.type==='OptionalMemberExpression') {
@@ -200,9 +227,9 @@ function fileEvidence(body:Statement[], imports:Map<string,string>, serializers:
   const inspect:Visit = ({node,scope})=>{
     const method=name(node.callee);
     const actual=node.callee.type==='Identifier' ? imports.get(method) ?? method : method;
-    const rename=/^rename(?:Sync)?$/.test(actual);
-    if (!rename && actual!=='createWriteStream' && !fileWrite.test(actual)) return;
-    const proof=trace(node.arguments[rename?1:0],scope,true) ?? (fileWrite.test(actual) && trace(node.arguments[1],scope,false));
+    const publish=publication.test(actual);
+    if (!publish && actual!=='createWriteStream' && !fileWrite.test(actual)) return;
+    const proof=trace(node.arguments[publish?1:0],scope,true) ?? (fileWrite.test(actual) && trace(node.arguments[1],scope,false));
     if (proof) evidence ??= method+'() at line '+node.loc?.start.line+' with '+proof;
   };
   traverse(file(program(body)), {CallExpression:inspect,OptionalCallExpression:inspect});
@@ -214,7 +241,7 @@ function fileEvidence(body:Statement[], imports:Map<string,string>, serializers:
 export function yamlWrite(ctx:Context,path:string,directOnly=false):string|undefined {
   if (!/^(?:__app_modules|__capabilities|__backend\/src)\//.test(path) || !sourceFile.test(path) || omit.test(path)) return;
   const source=ctx.read(path);
-  if (!/write|save|append|atomic|rename|replaceYa?ml/i.test(source) || !/ya?ml|json|writeAtomic|\bwrite\b/i.test(source)) return;
+  if (!/write|save|append|atomic|rename|link|replaceYa?ml/i.test(source) || !/ya?ml|json|writeAtomic|\bwrite\b/i.test(source)) return;
   const body=statements(ctx,path,source);
   const imports=new Map<string,string>();
   const serializers=new Set(['yaml','YAML']);
@@ -261,7 +288,7 @@ export function yamlWrite(ctx:Context,path:string,directOnly=false):string|undef
       }
       if (method==='dumpYaml' || method==='amendYamlText' || (serializers.has(receiver) && /^(dump|stringify)$/.test(method)))
         serializer ??= site;
-      if (fileWrite.test(method) || /^(?:createWriteStream|rename|renameSync)$/.test(method)) {
+      if (fileWrite.test(method) || method==='createWriteStream' || publication.test(method)) {
         file ??= site;
       }
     });

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { tmpdir } from 'node:os';
+import yaml from 'js-yaml';
 import path from 'node:path';
 import {
   createTempDir, deleteDir, ensureDir, fileExists, readTextFromPath, writeFile,
@@ -35,6 +36,47 @@ describe('YamlSeriesRepository', () => {
     repository = new YamlSeriesRepository({ agendasDir: () => path.join(home, 'agendas') });
   });
   afterEach(() => deleteDir(home));
+
+  it('preserves series extensions and clears an optional field on a versioned save', async () => {
+    const original = { schema: 'agenda-series/v3', version: 1, ...plain(), label: 'Old',
+      extension: { values: [1, 'two'] } };
+    original.recurrence.source = 'imported';
+    ensureDir(path.dirname(file()));
+    writeFile(file(), yaml.dump(original));
+    const series = await repository.get({ householdId: HOUSEHOLD, seriesId: original.id });
+    const changed = Series.fromPlain({ ...series.toPlain(), title: 'Updated', label: null });
+    expect(await repository.save({ householdId: HOUSEHOLD, series: changed, expectedVersion: 1 })).toBe(2);
+    const saved = yaml.load(readTextFromPath(file()));
+    expect(saved).toMatchObject({ version: 2, title: 'Updated', extension: original.extension,
+      recurrence: original.recurrence });
+    expect(saved).not.toHaveProperty('label');
+  });
+
+  it('refuses a changed recurrence with unmodeled rule fields without altering the file', async () => {
+    const original = { schema: 'agenda-series/v3', version: 1, ...plain() };
+    original.recurrence.rules[0].imported = true;
+    ensureDir(path.dirname(file()));
+    const bytes = yaml.dump(original);
+    writeFile(file(), bytes);
+    const series = await repository.get({ householdId: HOUSEHOLD, seriesId: original.id });
+    series.apply({ type: 'changeRecurrence', rule: { frequency: 'weekly', day: WEEKDAYS[2] }, since: '2030-02-01' },
+      { today: LocalDate.parse('2030-01-10') });
+    await expect(repository.save({ householdId: HOUSEHOLD, series, expectedVersion: 1 }))
+      .rejects.toMatchObject({ code: 'invalid_document', field: 'series-a.yml' });
+    expect(readTextFromPath(file())).toBe(bytes);
+  });
+
+  it('refuses malformed series bytes and can save after repair in the same repository', async () => {
+    ensureDir(path.dirname(file()));
+    const series = Series.fromPlain(plain());
+    const broken = 'schema: agenda-series/v3\nversion: 1\nid: series-a\ntitle: [unclosed\n';
+    writeFile(file(), broken);
+    await expect(repository.save({ householdId: HOUSEHOLD, series, expectedVersion: 1 }))
+      .rejects.toMatchObject({ code: 'invalid_document', field: 'series-a.yml' });
+    expect(readTextFromPath(file())).toBe(broken);
+    writeFile(file(), yaml.dump({ schema: 'agenda-series/v3', version: 1, ...plain() }));
+    expect(await repository.save({ householdId: HOUSEHOLD, series, expectedVersion: 1 })).toBe(2);
+  });
 
   it('a missing series is not_found, and exists says so', async () => {
     await expect(repository.get({ householdId: HOUSEHOLD, seriesId: 'series-a' })).rejects.toMatchObject({ code: 'not_found' });

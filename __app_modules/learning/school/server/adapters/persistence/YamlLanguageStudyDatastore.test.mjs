@@ -167,6 +167,30 @@ describe('language history and progress', () => {
     expect(fs.readFileSync(log, 'utf8')).toBe('day: 1');
     expect(fs.readFileSync(progress, 'utf8')).toBe('- old');
   });
+  it('blocks automatic repair without disclosing lesson text or retaining parser diagnostics', () => {
+    const log = path.join(folder, 'log', day + '.yml');
+    const progress = path.join(folder, 'progress.yml');
+    const bytes = 'private-fixture: [';
+    fs.writeFileSync(log, bytes);
+    fs.writeFileSync(progress, bytes);
+    for (const attempt of [
+      () => store.readProgress(learner, course),
+      () => store.readAllEvents(learner, course),
+      () => store.writeProgress(learner, course, { day: 2 }),
+      () => store.appendEvent(learner, course, event),
+    ]) {
+      expect(attempt).toThrow(expect.objectContaining({
+        code: 'YAML_MALFORMED', message: expect.not.stringContaining('private-fixture'),
+      }));
+      try { attempt(); } catch (error) { expect(error.cause).toBeUndefined(); }
+    }
+    expect(fs.readFileSync(log, 'utf8')).toBe(bytes);
+    expect(fs.readFileSync(progress, 'utf8')).toBe(bytes);
+  });
+  it('does not treat an unavailable progress link as a new learner', () => {
+    fs.symlinkSync('missing.yml', path.join(folder, 'progress.yml'));
+    expect(() => store.readProgress(learner, course)).toThrow(expect.objectContaining({ code: 'YAML_DANGLING_LINK' }));
+  });
   it('refuses unreadable files and leaves progress intact on an invalid replacement', () => {
     const log = path.join(folder, 'log', day + '.yml');
     const progress = path.join(folder, 'progress.yml');

@@ -17,12 +17,13 @@
  */
 import path from 'path';
 import {
-  dirExists, listEntries, readDirectory, loadYamlSafe, loadYamlForUpdate, resolveYamlPath,
+  dirExists, listEntries, readDirectory, loadYamlSafe, loadYamlForUpdate, resolveYamlPathStrict,
   saveYaml, listYamlFiles, getLinkStatsIfPresent, writeBinaryAtomic, deleteFile,
 } from '#system/utils/FileIO.mjs';
 import { InfrastructureError } from '#system/utils/errors/index.mjs';
 import { RECORDING_FORMATS, isRecordingFormat } from "../../domain/language/recordingFormats.mjs";
 import { schoolYamlParseCache } from './yamlParseCache.mjs';
+import { readSchoolRecord } from './readSchoolRecord.mjs';
 
 const ID_RE = /^[a-z0-9][a-z0-9_-]*$/i;
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -31,8 +32,11 @@ const isMapping = value => Object.prototype.toString.call(value) === '[object Ob
 
 // The service reconciles progress from these reads, including on opening a
 // lesson. A broken file must never look like a learner with no prior attempts.
-function readEvidence(file, valid) {
-  const value = schoolYamlParseCache.readSync(file);
+function readEvidence(base, valid) {
+  const label = `language study ${path.basename(base)}`;
+  const file = readSchoolRecord(label, () => resolveYamlPathStrict(base));
+  if (!file) return null;
+  const value = readSchoolRecord(label, () => schoolYamlParseCache.readSync(file));
   if (!valid(value)) throw new InfrastructureError(`Invalid language study record in ${path.basename(file)}`, {
     code: 'YAML_WRONG_SHAPE',
   });
@@ -93,8 +97,7 @@ export class YamlLanguageStudyDatastore {
   readProgress(userId, corpusId) {
     const dir = this.#userDir(userId, corpusId);
     if (!dir) return null;
-    const file = resolveYamlPath(path.join(dir, 'progress'));
-    return file ? readEvidence(file, isMapping) : null;
+    return readEvidence(path.join(dir, 'progress'), isMapping);
   }
 
   writeProgress(userId, corpusId, progress) {
@@ -102,7 +105,8 @@ export class YamlLanguageStudyDatastore {
     if (!dir) return null;
     if (!isMapping(progress)) throw new InfrastructureError('Expected language progress to be a mapping', { code: 'YAML_WRONG_SHAPE' });
     const base = path.join(dir, 'progress');
-    const { file, value: existing = {} } = loadYamlForUpdate(base, isMapping);
+    const { file, value: existing = {} } = readSchoolRecord('language study progress',
+      () => loadYamlForUpdate(base, isMapping));
     // Replace the fields owned by LanguageStudyService, including aliases.
     // The service intentionally omits day_sizes when all choices age out.
     for (const key of ['corpus', 'day', 'daily_limit', 'dailyLimit', 'last_activity', 'lastActivity', 'day_sizes', 'daySizes']) {
@@ -129,7 +133,8 @@ export class YamlLanguageStudyDatastore {
       });
     }
     const base = path.join(logDir, day);
-    const { file, value: list = [] } = loadYamlForUpdate(base, Array.isArray);
+    const { file, value: list = [] } = readSchoolRecord(`language study log for ${day}`,
+      () => loadYamlForUpdate(base, Array.isArray));
     list.push(event);
     saveYaml(file ?? base, list, { noRefs: true });
     return event;
@@ -154,7 +159,7 @@ export class YamlLanguageStudyDatastore {
     const logDir = path.join(dir, 'log');
     let names;
     try {
-      names = readDirectory(logDir);
+      names = readSchoolRecord('language study log directory', () => readDirectory(logDir));
     } catch (error) {
       if (error.code === 'ENOENT') return [];
       throw error;
@@ -162,9 +167,9 @@ export class YamlLanguageStudyDatastore {
     const days = new Set(names.filter(name => /^\d{4}-\d{2}-\d{2}\.ya?ml$/.test(name))
       .map(name => name.slice(0, 10)));
     return [...days].sort().flatMap(day => {
-      const file = resolveYamlPath(path.join(logDir, day));
-      if (!file) throw new InfrastructureError(`Language study log disappeared for ${day}`, { code: 'MISSING_LOG' });
-      return readEvidence(file, Array.isArray);
+      const rows = readEvidence(path.join(logDir, day), Array.isArray);
+      if (!rows) throw new InfrastructureError(`Language study log disappeared for ${day}`, { code: 'MISSING_LOG' });
+      return rows;
     });
   }
 

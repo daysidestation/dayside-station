@@ -46,6 +46,15 @@ describe('YamlMarketStore', () => {
     expect(store.readJournal()).toEqual([]);
     expect(fs.readFileSync(path.join(dir, 'journal', '2026-11-28.yml'), 'utf8')).toBe('a: [unclosed');
   });
+  it('reads other days past blank legacy shards without authorizing their replacement', async () => {
+    const journal = path.join(dir, 'journal');
+    fs.mkdirSync(journal);
+    fs.writeFileSync(path.join(journal, '2026-11-25.yml'), '');
+    fs.writeFileSync(path.join(journal, '2026-11-26.yml'), 'null');
+    await store.appendTransactions([{ id: 'ok', at: '2026-11-27T00:00:00Z' }]);
+    expect(store.readJournal({ strict: true }).map(row => row.id)).toEqual(['ok']);
+  });
+
   it('refuses a blank, null or unavailable journal before appending any of the requested days', async () => {
     const journal = path.join(dir, 'journal');
     fs.mkdirSync(journal);

@@ -242,6 +242,25 @@ test('new direct writers and removed declarations fail without turning a filenam
   }
 });
 
+test('declared writers keep strict update reads across refactors', () => {
+  const fixture = (body:string) => {
+    const files:Record<string,string> = { [writer]:body, [declaration]:JSON.stringify(record), [record.test]:suite,
+      '__contracts/records.yml':JSON.stringify({version:1,records:[declaration]}) };
+    return {root:'.',files:new Set(Object.keys(files)),full:false,read:(key:string)=>files[key]};
+  };
+  const previous=fixture('function save(k){return loadYamlForUpdate(k,valid).value}');
+  for(const full of [true,false]) {
+    const issues=(next:string) => check({...fixture(next), previous, full, changed:new Set([writer])})[0]
+      .findings.filter(f=>!f.advisory && f.code==='unsafe-read');
+    for(const replacement of ['loadYaml','loadYamlFromPath','loadYamlSafe']) {
+      assert.equal(issues('function save(k){return '+replacement+'(k) || {}}').length,1);
+      assert.equal(issues('function save(key){return '+replacement+'(key) || {}}').length,1);
+      assert.equal(issues('const load = key => '+replacement+'(key); function save(k){return load(k)}').length,1);
+    }
+    assert.deepEqual(issues('const read = key => loadYamlForUpdate(key,valid).value; function save(k){return read(k)}'),[]);
+  }
+});
+
 test('a mere writer call paired with a constant comparison proves no preservation', () => {
   for (const check of ['expect(true).toBe(true)', 'expect(1 + 1).toEqual(2)', 'assert.ok(true)', 'assert.equal("yes", "yes")']) {
     const fake = suite.replace('expect(() => new Notes().save(null)).toThrow();', 'new Notes().read(); ' + check + ';');
@@ -269,9 +288,17 @@ test('a serialized record passed into a file writer is direct evidence even with
     "const file = 'notes.yml'; fs.promises.writeFile(root + '/' + file, content);",
     "createWriteStream(path.join(root, 'notes.jsonl'))",
     "renameSync(tmp, path.resolve(root, 'notes.yml'))",
+    "createHardLinkAsync(tmp, path.resolve(root, 'notes.yml'))",
+    "fs.linkSync(tmp, 'notes.json')",
+    "function encode(data) { return JSON.stringify(data); } writeFileSync(file, encode(notes));",
+    "const encode = doc => yaml.dump(doc); writeFileSync(file, encode(notes))",
+    "let data; data = JSON.stringify(doc); writeFileSync(path, data)",
   ]) assert.ok(yamlWrite({root:'.',files:new Set([path]),read:()=>code,full:false}, path, true),code);
   for (const code of [
     'yaml.dump(notes); writeFileSync(file, bytes)',
+    "const render = doc => { console.log(JSON.stringify(doc)); return doc.label; }; writeFileSync(file, render(doc))",
+    "let data; writeFileSync(path, data); data = JSON.stringify(doc);",
+    "let data = JSON.stringify(doc); data = bytes; writeFileSync(path, data);",
     "writeFileSync('readme.md', text); const other='notes.yml'",
     "console.log(JSON.stringify(notes)); writeFileSync(file, bytes)",
   ]) assert.equal(yamlWrite({root:'.',files:new Set([path]),read:()=>code,full:false},path,true),undefined,code);

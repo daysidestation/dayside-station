@@ -10,7 +10,8 @@ migration: >-
 recovery: >-
   Both record methods refuse malformed or unreadable YAML, invalid cooldowns
   and damaged event lists. Restore the last verified ledger before recording
-  more activity.
+  more activity. Failed send receipts retain a process-local cooldown until it
+  expires or a later receipt succeeds. Restarting loses those unsaved cooldowns.
 test: tests/isolated/adapters/notification-ledger-store.test.mjs
 cases:
   compatibility: retains extra ledger fields and earlier events when recording a suppression

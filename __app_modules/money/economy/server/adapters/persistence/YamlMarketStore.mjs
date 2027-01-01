@@ -51,11 +51,14 @@ function writeAtomic(file, value) {
   saveYamlToPathAtomic(file, value, { noRefs: true, lineWidth: 160, preserveMode: true });
 }
 
-function readYaml(file, { strict = false } = {}) {
+function readYaml(file, { strict = false, forAppend = false } = {}) {
   try {
     if (!strict) return loadYaml(file);
     if (!getLinkStatsIfPresent(file)) return null;
     const rows = readYamlFromPath(file);
+    // Legacy blank days contributed no transactions. Never use that fallback
+    // to authorize replacing a shard in an append.
+    if (rows == null && !forAppend) return [];
     if (!Array.isArray(rows)) throw new Error('Expected a journal list');
     return rows;
   } catch {
@@ -103,7 +106,7 @@ export class YamlMarketStore {
       // a partially appended batch that duplicates transactions on retry.
       const changes = [...byDay].map(([day, list]) => {
         const file = this.#shard(day);
-        const existing = readYaml(file, { strict: true });
+        const existing = readYaml(file, { strict: true, forAppend: true });
         return [file, [...(existing ?? []), ...list]];
       });
       for (const [file, rows] of changes) writeAtomic(file, rows);

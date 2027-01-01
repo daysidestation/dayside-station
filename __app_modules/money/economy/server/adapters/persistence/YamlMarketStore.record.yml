@@ -8,7 +8,8 @@ compatibility: >-
 migration: >-
   No rewrite is needed. Only a missing collection starts as an empty mapping.
   State is separate from the dated journal shards and the rebuildable balances cache.
-  Only a missing journal file starts an empty transaction list.
+  Only a missing journal file starts an empty transaction list. Historical reads
+  skip blank and null days. Restore those files before appending to them.
 recovery: >-
   Display reads can return an empty mapping. Updates refuse unreadable, malformed,
   blank or non-mapping state before running the updater. Repair file access or restore

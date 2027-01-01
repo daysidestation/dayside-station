@@ -15,15 +15,16 @@
  * cannot possibly contribute a pending row. `enqueue` renames settled -> live
  * when new, unresolved items land on an already-settled session (the scan
  * bridge can re-open one: a re-fed card can surface a fresh ambiguous row on
- * a session that was previously fully cleared). `listForSession` and
- * `resolve` both check live first, then settled, so neither cares which name
- * currently holds the data. Legacy .yaml files keep their extension.
+ * a session that was previously fully cleared). Grading needs one verified
+ * copy. A restart between publication and removal can leave both names.
+ * Legacy .yaml files keep their extension.
  */
 import path from 'path';
 import yaml from 'js-yaml';
 import { IReviewQueue } from "../../application/ports/IReviewQueue.mjs";
+import { readSchoolRecord } from './readSchoolRecord.mjs';
 import {
-  deleteFileStrict, fileSignature, getStats, loadYamlForUpdate, readDirectory, readTextFromPath, writeFileAtomic,
+  deleteFileStrict, fileSignature, getLinkStatsIfPresent, getStats, loadYamlForUpdate, readDirectory, readTextFromPath, writeFileAtomic,
 } from '#system/utils/FileIO.mjs';
 
 const SESSION_ID_RE = /^[a-z0-9][a-z0-9_-]*$/i;
@@ -84,26 +85,32 @@ export class YamlReviewQueue extends IReviewQueue {
       text = readTextFromPath(file);
     } catch (err) {
       if (err?.code !== 'ENOENT') {
-        this.#logger.error?.('school.review-queue.unreadable', { file, error: err?.message });
+        this.#logger.error?.('school.review-queue.unreadable', { file: path.basename(file), code: err?.code });
       }
       return null;
     }
     try {
       const raw = yaml.load(text);
       return Array.isArray(raw) ? raw.filter((i) => i && typeof i === 'object' && !Array.isArray(i)) : [];
-    } catch (err) {
-      this.#logger.error?.('school.review-queue.corrupt', { file, error: err?.message });
+    } catch {
+      this.#logger.error?.('school.review-queue.corrupt', { file: path.basename(file), code: 'YAML_MALFORMED' });
       return null;
     }
   }
 
-  /** Live file first, then settled — the caller never needs to know which name currently holds the session. */
-  async #read(sessionId) {
-    for (const file of this.#files(sessionId)) {
-      const items = this.#readFile(file);
-      if (items !== null) return items;
-    }
-    return [];
+  #conflict(paths) {
+    const files = paths.map(file => path.basename(file));
+    const message = `Multiple review queues in school/runtime/review (${files.join(', ')}). `
+      + 'Back up all copies and reconcile the answers and verdicts into one verified file before grading.';
+    this.#logger.error?.('school.review-queue.conflict', { files, message });
+    return Object.assign(new Error(message), { code: 'REVIEW_QUEUE_CONFLICT' });
+  }
+
+  #sessionFile(sessionId) {
+    const copies = readSchoolRecord('review queue files', () =>
+      this.#files(sessionId).filter(file => getLinkStatsIfPresent(file)));
+    if (copies.length > 1) throw this.#conflict(copies);
+    return copies[0];
   }
 
   // The display path can skip damaged rows or use a cached parse. A write
@@ -113,9 +120,11 @@ export class YamlReviewQueue extends IReviewQueue {
       && items.every(item => item?.sessionId === sessionId && typeof item.itemId === 'string' && item.itemId
         && (item.verdict == null || VERDICTS.has(item.verdict)))
       && new Set(items.map(item => item.itemId)).size === items.length;
-    const copies = this.#files(sessionId).map(file => loadYamlForUpdate(file, valid)).filter(copy => copy.found);
-    if (copies.length > 1) throw new Error('Multiple review queues for this session');
-    return copies[0] ?? { file: null, value: [] };
+    const file = this.#sessionFile(sessionId);
+    if (!file) return { file: null, value: [] };
+    const current = readSchoolRecord(path.basename(file), () => loadYamlForUpdate(file, valid));
+    if (!current.found) throw new Error('Review queue changed during update. Reload before grading.');
+    return current;
   }
 
   #write(sessionId, items, previous) {
@@ -166,7 +175,8 @@ export class YamlReviewQueue extends IReviewQueue {
   /** @inheritdoc */
   async listForSession(sessionId) {
     if (!isSafeSessionId(sessionId)) return [];
-    return this.#read(sessionId);
+    const file = this.#sessionFile(sessionId);
+    return file ? this.#readFile(file) ?? [] : [];
   }
 
   /** @inheritdoc */
@@ -237,20 +247,21 @@ export class YamlReviewQueue extends IReviewQueue {
 
     const cutoffMs = Date.now() - maxAgeDays * 24 * 60 * 60 * 1000;
     const collected = [];
-    await Promise.all([...sessionIds].map(async (sessionId) => {
-      const mtimes = this.#files(sessionId).map(file => getStats(file)).filter(Boolean).map(s => s.mtimeMs);
-      // Neither name stat-able (raced with a delete) or genuinely stale:
-      // nothing here can contribute a row within the window.
-      if (mtimes.length && !mtimes.some((mtime) => mtime >= cutoffMs)) return;
-
-      // `#read` already checks live-then-settled — the same "both names"
-      // handling every other reader on this store gets for free.
-      const items = await this.#read(sessionId);
-      items
+    for (const sessionId of sessionIds) {
+      let file;
+      try {
+        file = this.#sessionFile(sessionId);
+      } catch (error) {
+        // Never show a disputed grade. Other sessions are independent.
+        if (error.code === 'REVIEW_QUEUE_CONFLICT') continue;
+        throw error;
+      }
+      if (!file || getStats(file)?.mtimeMs < cutoffMs) continue;
+      (this.#readFile(file) ?? [])
         .filter((item) => item && item.learnerId === learnerId
           && (item.verdict === 'correct' || item.verdict === 'incorrect'))
         .forEach((item) => collected.push(item));
-    }));
+    }
 
     return collected
       .sort((a, b) => String(b.gradedAt ?? '').localeCompare(String(a.gradedAt ?? '')))
@@ -272,7 +283,14 @@ export class YamlReviewQueue extends IReviewQueue {
       .filter((n) => YAML_FILE_RE.test(n) && !SETTLED_FILE_RE.test(n))
       .filter((n) => isSafeSessionId(n.replace(YAML_FILE_RE, '')))
       .sort();
-    const perSession = files.map(name => this.#readFile(path.join(this.#root(), name)));
+    const present = new Set(names);
+    const perSession = files.map(name => {
+      // Keep pending work visible. Opening this session for grading requires
+      // reconciliation if an interrupted transition left two copies.
+      const copies = this.#files(name.replace(YAML_FILE_RE, '')).filter(file => present.has(path.basename(file)));
+      if (copies.length > 1) this.#conflict(copies);
+      return this.#readFile(path.join(this.#root(), name));
+    });
     return perSession.flat().filter((i) => i && !i.verdict);
   }
 }

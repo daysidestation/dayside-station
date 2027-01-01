@@ -1164,7 +1164,7 @@ export async function syncDirectoryAsync(directory) {
 }
 
 /** Atomically replace a binary file using a same-directory staging file. */
-export function writeBinaryAtomic(filePath, buffer, { durable = false, mode, directoryMode } = {}) {
+export function writeBinaryAtomic(filePath, buffer, { durable = false, mode, directoryMode, preserveMode = false } = {}) {
   const dir = path.dirname(filePath);
   const newDirectories = [];
   if (durable) {
@@ -1173,7 +1173,12 @@ export function writeBinaryAtomic(filePath, buffer, { durable = false, mode, dir
   ensureDir(dir, { mode: directoryMode });
   const stagingPath = atomicStagingPath(filePath);
   try {
-    fs.writeFileSync(stagingPath, buffer, mode === undefined ? undefined : { mode });
+    const previous = preserveMode ? getLinkStatsIfPresent(filePath) : null;
+    const existingMode = previous?.isFile() ? previous.mode & 0o777 : undefined;
+    const createMode = existingMode ?? mode;
+    fs.writeFileSync(stagingPath, buffer, createMode === undefined ? undefined : { mode: createMode });
+    // Creation applies the process umask. Restore only an existing file's bits.
+    if (existingMode !== undefined) fs.chmodSync(stagingPath, existingMode);
     if (durable) {
       const fd = fs.openSync(stagingPath, 'r');
       try { fs.fsyncSync(fd); } finally { fs.closeSync(fd); }

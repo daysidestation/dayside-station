@@ -9,10 +9,14 @@ migration: >-
   Move between <sessionId> and <sessionId>.settled as the last pending item is graded
   or a new item is added.
 recovery: >-
-  Display reads can skip damage. Enqueue and resolve reread the files and refuse
-  unreadable YAML, invalid rows or multiple copies. If a transition left two files,
-  retain both for comparison and reconcile answers and verdicts into one verified
-  list for that session before retrying.
+  Enqueue and resolve refuse unreadable YAML, invalid rows or multiple copies.
+  A conflict keeps pending work visible but blocks session grading and omits
+  disputed grades from learner history. Pause updates and privately back up all
+  named files. Compare item IDs, answers, notes and verdicts with the original
+  work and the teacher. Never infer a grade from modification time. Keep one
+  verified list in school/runtime/review, using the live name if any item is
+  pending or the settled name if all are graded. Move the extra copies outside
+  that folder, reopen the session and verify the pending items before retrying.
 test: tests/isolated/adapter/school/reviewQueue.test.mjs
 cases:
   compatibility: retains legacy answers and unknown fields through settlement and reopening
