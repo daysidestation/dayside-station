@@ -1,9 +1,114 @@
 // This pass is independent of request detection. Even a slot inside a callback,
 // an anonymous default export or a component with no detectable reads counts.
+import traverseModule from '@babel/traverse';
 import { VISITOR_KEYS } from '@babel/types';
 
+const traverse = traverseModule.default ?? traverseModule;
 const slots = new Set(['DataSlot', 'LoadingState', 'ReadSlot', 'PlanReadSlot', 'WaitSlot', 'SchoolRead', 'PanelFrame']);
 const stable = /^[\w.-]+$/;
+
+// DataSlot starts its second clock only for refreshing with a settled
+// outcome. refreshFailed can finish that clock but cannot start it.
+function possible(path) {
+  if (!path.node || path.isJSXEmptyExpression()) return true;
+  if (path.isLogicalExpression({operator:'&&'})) return possible(path.get('left')) && possible(path.get('right'));
+  if (path.isConditionalExpression()) {
+    const test = path.get('test').evaluateTruthy();
+    return (test !== false && possible(path.get('consequent'))) || (test !== true && possible(path.get('alternate')));
+  }
+  return path.evaluateTruthy() !== false;
+}
+
+// null keeps an opaque spread visible for review without inventing a wait.
+function either(a, b) {
+  if (a || b) return true;
+  return a === null || b === null ? null : false;
+}
+
+// Fold the props left to right. An optional spread can leave the preceding
+// value intact. An unconditional false overrides it. Resolve local bindings
+// in the scope of the use, including helpers declared below the slot.
+function spreadRefresh(path, previous, seen = new Set()) {
+  const unknown = previous || null;
+  if (!path.node || seen.has(path.node)) return unknown;
+  if (path.isLiteral() && !path.isTemplateLiteral()) return previous;
+  const next = (child, prior = previous) => spreadRefresh(child, prior, new Set(seen).add(path.node));
+  if (path.isIdentifier()) {
+    const value = path.resolve();
+    return value === path ? unknown : next(value);
+  }
+  if (path.isConditionalExpression()) {
+    const test = path.get('test').evaluateTruthy();
+    return either(test !== false && next(path.get('consequent')), test !== true && next(path.get('alternate')));
+  }
+  if (path.isLogicalExpression({operator:'&&'})) {
+    const test = path.get('left').evaluateTruthy();
+    return either(test !== true && previous, test !== false && next(path.get('right')));
+  }
+  if (path.isObjectExpression()) {
+    return path.get('properties').reduce((active, property) => {
+      if (property.isSpreadElement()) return next(property.get('argument'), active);
+      const { key, computed } = property.node;
+      if (computed) return active || null;
+      return (key.name ?? key.value) === 'refreshing' ? possible(property.get('value')) : active;
+    }, previous);
+  }
+  if (path.isCallExpression()) {
+    const callee = path.get('callee');
+    const binding = callee.scope.getBinding(callee.node.name);
+    // Both imported helpers return refreshing alongside outcome and refreshFailed.
+    if (binding?.path.isImportSpecifier()) {
+      const { imported } = binding.path.node;
+      const module = binding.path.parent.source.value.split('/').pop().split('.')[0];
+      return (module === 'stationRead' && imported.name === 'stationRead')
+        || (module === 'useExerciseWorkspace' && imported.name === 'exerciseSlot') || unknown;
+    }
+    const fn = callee.resolve();
+    if (fn.isFunction()) {
+      const body = fn.get('body');
+      if (!body.isBlockStatement()) return next(body);
+      const result = body.get('body').find(statement => statement.isReturnStatement());
+      if (result) return next(result.get('argument'));
+    }
+  }
+  return unknown;
+}
+
+function refreshingResource(value, seen = new Set()) {
+  if (!value?.node) return false;
+  const resource = value.resolve();
+  if (seen.has(resource.node)) return null;
+  if (resource.isArrayExpression()) {
+    const nested = new Set(seen).add(resource.node);
+    return resource.get('elements').reduce((active, item) => either(active, refreshingResource(item, nested)), false);
+  }
+  if (resource.isObjectExpression()) return spreadRefresh(resource, false);
+  return possible(resource);
+}
+
+function startsRefresh(path, tag, literal) {
+  const attrs = path.get('attributes');
+  const input = name => {
+    const value = attrs.find(a => a.node.name?.name === name)?.get('value');
+    return value?.isJSXExpressionContainer() ? value.get('expression') : value;
+  };
+  if (tag === 'PanelFrame') return literal('state') !== 'loading' && refreshingResource(input('resource'));
+  if (tag === 'PlanReadSlot') {
+    const data = input('data'), loading = input('loading');
+    if (!data || !loading || !possible(loading)) return false;
+    if (!data.node) return true;
+    const result = data.evaluate();
+    return !result.confident || result.value != null;
+  }
+  if (!['DataSlot','ReadSlot','WaitSlot'].includes(tag) || literal('outcome') === 'loading') return false;
+  return attrs.reduce((active, attr) => {
+    if (attr.isJSXSpreadAttribute()) return spreadRefresh(attr.get('argument'), active);
+    if (attr.node.name.name !== 'refreshing') return active;
+    const value = attr.get('value');
+    return possible(value.isJSXExpressionContainer() ? value.get('expression') : value);
+  }, false);
+}
+
 export function declarations(program, file, source) {
   const aliases = new Map(), records = [], errors = [];
   const text = node => node && source.slice(node.start, node.end);
@@ -13,6 +118,7 @@ export function declarations(program, file, source) {
       aliases.set(spec.local.name, spec.imported?.name ?? node.source.value.split('/').pop().split('.')[0]);
     }
   }
+  const owners = new WeakMap(), candidates = new Map();
   const timers = new Set(), parameters = new Set();
   function visit(node, owner = '<module>') {
     if (node.type === 'VariableDeclarator' && node.init?.type === 'CallExpression'
@@ -25,6 +131,7 @@ export function declarations(program, file, source) {
         parameters.add(owner);
     }
     if (node.type === 'JSXOpeningElement') {
+      owners.set(node, owner);
       const local = node.name.property?.name ?? node.name.name;
       const tag = aliases.get(local) ?? local;
       const attrs = new Map(node.attributes.map(a => [a.name?.name, a.value]));
@@ -57,6 +164,7 @@ export function declarations(program, file, source) {
           if (tag === 'RunnerLoading' && !['map','quiz','cards'].includes(mode)) fail('unknown mode');
           records.push({...location,kind:'region',componentId,regionId,shape,waitType:literal('waitType') ?? 'api'});
         }
+        if (!forward) candidates.set(node, { location, componentId, regionId, literal, prop, shape, timing, site:records.at(-1) });
       }
     }
     if (node.type === 'CallExpression' && (aliases.get(node.callee.name) ?? node.callee.name ?? node.callee.property?.name) === 'useLoadingRegion') {
@@ -79,6 +187,41 @@ export function declarations(program, file, source) {
     if (site.timing === 'timing' && parameters.has(site.owner)) site.kind = 'forward';
     else errors.push(file + ':' + site.line + ' timing must come from useLoadingRegion or a forwarded timing prop');
   }
+  if (candidates.size) traverse({type:'File', program}, {
+    JSXOpeningElement(path) {
+      const candidate = candidates.get(path.node);
+      if (!candidate) return;
+      const {location, componentId, regionId, literal, prop, shape, timing} = candidate;
+      const refresh = startsRefresh(path, location.tag, literal);
+      if (refresh === null) candidate.site.refreshUnresolved = true;
+      if (!refresh) return;
+      const declare = (site, component, region) => {
+        if (![component, region].every(id => id && stable.test(id))) {
+          errors.push(file + ':' + site.line + ' ' + site.tag + ' refresh requires literal componentId and regionId');
+          return;
+        }
+        records.push({...site, kind:'region', componentId:component, regionId:region, waitType:'refresh', shape});
+      };
+      if (componentId && regionId) return declare(location, componentId, regionId);
+      // A local wrapper can forward one ID and fix the other. Use each
+      // caller's actual props, never infer a refresh from a sibling API.
+      const binding = path.scope.getBinding(location.owner);
+      const calls = binding?.referencePaths.map(ref => ref.parentPath)
+        .filter(parent => parent.isJSXOpeningElement()) ?? [];
+      if (timing !== 'timing' || !parameters.has(location.owner) || !calls.length
+          || (!componentId && prop('componentId') !== 'componentId')
+          || (!regionId && prop('regionId') !== 'regionId'))
+        return declare(location, componentId, regionId);
+      for (const call of calls) {
+        const id = name => {
+          const value = call.node.attributes.find(a => a.name?.name === name)?.value;
+          return value?.value ?? value?.expression?.value;
+        };
+        declare({file, line:call.node.loc.start.line, owner:owners.get(call.node), tag:location.owner},
+          componentId ?? id('componentId'), regionId ?? id('regionId'));
+      }
+    },
+  });
   return {records, errors};
 }
 

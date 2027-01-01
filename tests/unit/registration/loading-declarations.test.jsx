@@ -61,3 +61,98 @@ it('uses the app ID for each distinct role even when the same region appears twi
     inventory: { regions: ['Inbox/list/api', 'Inbox/list/host', 'Inbox/list/api'] },
   })).toEqual(['region:Inbox/list/api', 'region:Inbox/list/host', 'role:mail/launch', 'role:mail/widget']);
 });
+
+it('reviews refresh separately even with owner timing, known-empty data and repeated declarations', () => {
+  const inventory = census([scan(`import {DataSlot as Hold} from './DataSlot.jsx';
+    function Inbox() {
+      const timer = useLoadingRegion('Inbox','list',outcome);
+      useLoadingRegion('Inbox','list',refresh,'refresh');
+      return <>
+        <Hold timing={timer} componentId="Inbox" regionId="list" placeholder={Rows}
+          refreshing={known && busy} refreshFailed={failed}/>
+        <Hold componentId="Inbox" regionId="empty" outcome="empty" placeholder={Rows} refreshing={busy}/>
+        <ReadSlot componentId="Inbox" regionId="plain" placeholder={Rows} refreshFailed={failed}/>
+        <Hold componentId="Inbox" regionId="boot" waitType="code" placeholder={Rows} refreshing={false}/>
+        <Hold componentId="Inbox" regionId="sources" waitType="host" placeholder={Rows} outcome="loading" refreshing/>
+      </>;
+    }`)]);
+  expect(inventory.errors).toEqual([]);
+  expect(reviewKeys({ components: [], entries: [], inventory })).toEqual([
+    'region:Inbox/boot/code', 'region:Inbox/empty/refresh', 'region:Inbox/list/api',
+    'region:Inbox/list/refresh', 'region:Inbox/plain/api', 'region:Inbox/sources/host',
+  ]);
+  expect(inventory.sites).toContainEqual(expect.objectContaining({
+    owner:'Inbox', tag:'DataSlot', line:6, regionId:'list', waitType:'refresh',
+  }));
+});
+
+it('resolves spread precedence, conditional refresh and helper aliases in their own scope', () => {
+  const result = census([scan(`import {stationRead as read} from './stationRead.js';
+    import {exerciseSlot as practice} from './useExerciseWorkspace.js';
+    function First() {
+      const state = read(resource, rows);
+      return <>
+        <DataSlot componentId="First" regionId="list" placeholder={Rows} {...state}/>
+        <DataSlot componentId="First" regionId="other" placeholder={Rows} {...(known && practice(rows, source))}/>
+        <DataSlot componentId="First" regionId="off" placeholder={Rows} {...state} refreshing={false}/>
+      </>
+    }
+    function Second() {
+      const state = {refreshing:false};
+      return <>
+        <DataSlot componentId="Second" regionId="list" placeholder={Rows} refreshing {...state}/>
+        <DataSlot componentId="Second" regionId="other" placeholder={Rows} {...(known ? {refreshing: busy} : state)}/>
+      </>
+    }`)]);
+  expect(result.errors).toEqual([]);
+  expect(result.regions.filter(key => key.endsWith('/refresh'))).toEqual([
+    'First/list/refresh','First/other/refresh','Second/other/refresh',
+  ]);
+});
+
+it('attributes a shared timed slot to each caller without spreading refresh to sibling clocks', () => {
+  const result = census([scan(`function fields(r) { return {refreshing:r.busy, refreshFailed:r.error}; }
+    function Link({componentId, timing, read}) {
+      return <DataSlot componentId={componentId} regionId="setup" placeholder={Shape} timing={timing} {...fields(read)}/>;
+    }
+    function Summary() {
+      const timer = useLoadingRegion('House','setup',state);
+      const other = useLoadingRegion('House','other',state);
+      return <Link componentId="House" timing={timer}/>;
+    }
+    function Standalone() {
+      const timer = useLoadingRegion('Station','setup',state);
+      return <Link componentId="Station" timing={timer}/>;
+    }`)]);
+  expect(result.errors).toEqual([]);
+  expect(result.regions).toEqual(['House/other/api','House/setup/api','House/setup/refresh','Station/setup/api','Station/setup/refresh']);
+  expect(result.sites.filter(s => s.kind === 'region' && s.waitType === 'refresh')).toMatchObject([
+    {owner:'Summary', line:8, componentId:'House'}, {owner:'Standalone', line:12, componentId:'Station'},
+  ]);
+});
+
+it('uses wrapper inputs to discover independent resource clocks', () => {
+  const result = census([scan(`import Frame from './PanelFrame.jsx';
+    function Dashboard() { return <>
+      <Frame componentId="Board" regionId="stack" state={state} resource={[day, roster]}/>
+      <Frame componentId="Board" regionId="plain" state={state}/>
+      <Frame state="ok"/>
+      <Frame componentId="Board" regionId="static" state={state} resource={{refreshing:false}}/>
+      <PlanReadSlot componentId="Board" regionId="plan" placeholder={Rows} data={rows} loading={busy}/>
+      <PlanReadSlot componentId="Board" regionId="fixed" placeholder={Rows} data={rows} loading={false}/>
+    </> }`)]);
+  expect(result.errors).toEqual([]);
+  expect(result.regions.filter(key => key.endsWith('/refresh'))).toEqual(['Board/plan/refresh', 'Board/stack/refresh']);
+});
+
+it('retains unresolved spreads for inspection and refuses missing identity on a timed refresh', () => {
+  const result = scan(`function List({props}) {
+    const timing = useLoadingRegion('Inbox','list',state);
+    return <>
+      <DataSlot timing={timing} placeholder={Rows} refreshing={busy}/>
+      <DataSlot componentId="Inbox" regionId="detail" placeholder={Rows} {...props}/>
+    </>
+  }`);
+  expect(result.errors).toEqual(['View.jsx:4 DataSlot refresh requires literal componentId and regionId']);
+  expect(result.records).toContainEqual(expect.objectContaining({line:5, refreshUnresolved:true}));
+});
