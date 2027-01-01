@@ -52,6 +52,7 @@ async function open(page, width, [owner, path, selector, loaded], replies) {
     answer: async ({ pathname: p, searchParams }) => {
       if (p.endsWith('/auth/context')) return { needsSetup: false, householdId: 'test', user: { sub: 'sample', hid: 'test' },
         browserAccess: { signedIn: true, apps: ['piano'] } };
+      if (p.endsWith('/list/plex/92')) return replies.engagement;
       if (p.endsWith('/list/plex/91')) return replies.policy;
       if (p.endsWith('/display-config')) return { parsed: { pianos: {
         sample: { label: 'Sample', videos: replies.videos, playalong: { plexShow: '88' }, music: { collection: '88' } }, other: { label: 'Other' },
@@ -165,6 +166,7 @@ for (const width of [360, 1440]) {
     await expect(region.getByText(/No tracks|can’t be played/)).toBeVisible();
     late.resolve(full);
     await still(held);
+    await probe.expectNoShift();
     await expect(result).toHaveCount(0);
     expect(events.filter(e => e.componentId === route[0]).map(e => e.outcome).slice(-3)).toEqual(['loaded', 'cancelled', 'empty']);
   });
@@ -199,6 +201,7 @@ for (const width of [360, 1440]) {
     current.resolve({ items: [] });
     await expect(region.getByText(/can’t be played/)).toBeVisible();
     await still(held);
+    await probe.expectNoShift();
     expect(events.map(e => e.outcome).slice(-2)).toEqual(['cancelled', 'empty']);
   });
 
@@ -239,6 +242,28 @@ for (const width of [360, 1440]) {
     await still(controls);
     await probe.expectNoShift();
     expect(events.filter(e => e.waitType === 'refresh').map(e => e.outcome)).toEqual(['failed', 'loaded']);
+  });
+
+  for (const excluded of [true, false]) test('Unrelated policy failure with ' + (excluded ? 'excluded' : 'absent') + ' speed course ' + width, async ({ page }) => {
+    const gate = Promise.withResolvers();
+    const engagement = Promise.withResolvers();
+    const replies = { read: () => full, videos: { user_policies: { sample: { allow_speed: true } },
+      collections: [{ plex: '91', allow_speed: true, exclude_shows: excluded ? ['88'] : [] },
+        { plex: '92', engagement_gate: false }] }, policy: gate.promise, engagement: engagement.promise };
+    const { result, events, probe, still } = await open(page, width, routes[4], replies);
+    const controls = await still();
+    const outcomes = () => events.filter(e => e.componentId === 'PianoVideoChrome').map(e => e.outcome);
+    if (!excluded) await expect(result.locator('.ds-skeleton')).toBeVisible();
+    gate.resolve({ items: [] });
+    await expect(result.locator('.ds-slot--loading')).toHaveCount(0);
+    const response = page.waitForResponse(r => new URL(r.url()).pathname.endsWith('/list/plex/92'));
+    engagement.resolve({ status: 503 });
+    await response;
+    await still(controls);
+    await expect(result.getByRole('alert')).toHaveCount(0);
+    await expect(result.getByLabel('Playback speed')).toHaveCount(0);
+    expect(outcomes()).toEqual(excluded ? [] : ['empty']);
+    await probe.expectNoShift();
   });
 
   test('Lecture speed policy settles after playback controls ' + width, async ({ page }) => {
