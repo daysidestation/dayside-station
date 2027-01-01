@@ -354,19 +354,15 @@ function AuthorizedGameHost({ earlyPass = null }) {
   // hole. Adjusting state during render (rather than in an effect) so the new
   // game never mounts for a frame before the gate replaces it.
   const [gatedGameId, setGatedGameId] = useState(gameId);
+  // The exception: a game with a friend that became one against the computer.
+  // This match's exercise has been played already.
+  const [paidGameId, setPaidGameId] = useState(null);
   if (gatedGameId !== gameId) {
     setGatedGameId(gameId);
-    setGatePending(gateEnabled);
+    setGatePending(gateEnabled && paidGameId !== gameId);
+    setPaidGameId(null);
     setMatchId((value) => value + 1);
   }
-
-  // A game with a friend (`social` in the registry) uses no game time, until it
-  // says that this match is no longer with one. Keyed by match, so the next
-  // match starts out with a friend again.
-  const matchKey = `${gameId}:${matchId}`;
-  const [aloneMatch, setAloneMatch] = useState(null);
-  const onSocialChange = useCallback((social) => setAloneMatch(social ? null : matchKey), [matchKey]);
-  const withFriend = entry?.social === true && aloneMatch !== matchKey;
 
   // Gate 3 (below the school lock, gate 1, and below the match gate, gate 2):
   // meter the day's game-time budget. `active: true` only here — D13: only a
@@ -381,8 +377,8 @@ function AuthorizedGameHost({ earlyPass = null }) {
     // Every match is counted, limit or not: "time today" must be right with no
     // limit configured (gameLimit.enabled now only decides whether a limit is
     // ENFORCED — the server answers `limited`). Never while the challenge stands,
-    // and never with a friend.
-    learnerId, deviceId, active: Boolean(learnerId) && !gatePending && !withFriend,
+    // and never with a friend (`social`; see onSocialChange).
+    learnerId, deviceId, active: Boolean(learnerId) && !gatePending && !entry?.social,
   });
   // The day's clocks for the game, once the meter has an answer — never a
   // made-up "0:00 left" while it is still opening, off, or failed open.
@@ -479,6 +475,17 @@ function AuthorizedGameHost({ earlyPass = null }) {
     navigate(gameSubRouteTarget(subRoute, next), { relative: 'path', replace: true });
   };
 
+  // A game with a friend goes on against the computer. It moves to the ordinary
+  // game's own address, so everything that asks which game this is (the clock, a
+  // supervised screen's server, a reload) is told the truth.
+  const onSocialChange = (social) => {
+    const ordinary = entry?.gateAs;
+    if (social || !ordinary) return;
+    logger.info('piano.game-unsocial', { game: gameId, to: ordinary });
+    setPaidGameId(ordinary);
+    navigate(subRoute ? `../../${ordinary}` : `../${ordinary}`, { relative: 'path', replace: true });
+  };
+
   // A game id nothing answers to is not a gate at all — asking a child to play
   // a scale before telling them the game does not exist would be a toll on
   // nothing, so this is settled before either gate below.
@@ -537,7 +544,7 @@ function AuthorizedGameHost({ earlyPass = null }) {
           reset key so a fresh match also clears a caught crash — a rematch the
           child paid for must not land back on the error card. */}
       <GameBoundary
-        resetKey={matchKey}
+        resetKey={`${gameId}:${matchId}`}
         gameId={gameId}
         label={entry.label ?? 'This game'}
         onExit={exit}

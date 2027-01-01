@@ -128,6 +128,11 @@ export function useNoteLauncher({ activeNotes, slots, initialGame = null, onRequ
     setGame(null, 'launcher.game-exited', { gameId: activeGameIdRef.current, reason });
   }, [closeLauncher, setGame]);
 
+  /** The running game hands over to another one: a fresh launch. */
+  const switchGame = useCallback((gameId) => {
+    setGame(gameId, 'launcher.game-switched', { from: activeGameIdRef.current, gameId });
+  }, [setGame]);
+
   // closeLauncher is stable today, but the timer's "absolute from open"
   // guarantee is a promise to the player, not an implementation detail, so it
   // must not rest on that staying true. Held in a ref, the timer effect depends
@@ -264,5 +269,5 @@ export function useNoteLauncher({ activeNotes, slots, initialGame = null, onRequ
     if (userRequestTimerRef.current) clearTimeout(userRequestTimerRef.current);
   }, [clearHoldTimer, clearTimeoutTimer]);
 
-  return { launchNonce, isOpen, activeGameId, isHolding, dismiss, exitGame, timeoutMs };
+  return { launchNonce, isOpen, activeGameId, isHolding, dismiss, exitGame, switchGame, timeoutMs };
 }

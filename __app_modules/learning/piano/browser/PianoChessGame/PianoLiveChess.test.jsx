@@ -69,16 +69,20 @@ describe('chess with a friend, at the piano', () => {
     expect(playerIdOf(null)).toBeNull();
   });
 
-  it('offers a game to the tablet and waits, and can play the computer instead without leaving', async () => {
+  it('offers a game to the tablet and waits, and hands over to the computer on request', async () => {
     const srv = server(open());
-    render(<PianoLiveChess currentUser="kid-a" playerName="Kid A" />);
+    const onSocialChange = vi.fn();
+    const view = render(<PianoLiveChess currentUser="kid-a" playerName="Kid A" onSocialChange={onSocialChange} />);
     expect(await screen.findByText('Waiting for a friend')).toBeTruthy();
+    expect(onSocialChange).not.toHaveBeenCalled();
     expect(screen.getByText('On the tablet: tap your picture, then Join.')).toBeTruthy();
     const offered = srv.calls.find(([m, url]) => m === 'POST' && url.endsWith('/chess/live'));
     expect(offered[2]).toMatchObject({ host: { id: 'kid-a', name: 'Kid A' } });
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Play the computer instead' })); });
+    expect(onSocialChange.mock.calls).toEqual([[false]]);
+    // The host opens the other game in this one's place.
+    view.unmount();
     expect(srv.calls.some(([m, url, body]) => m === 'POST' && url.endsWith('/live-1/leave') && body.by === 'kid-a')).toBe(true);
-    expect(screen.queryByText('Waiting for a friend')).toBeNull();
   });
 
   it('says nobody joined, and can ask again, when the offer ran out', async () => {

@@ -34,9 +34,9 @@ export function playerIdOf(currentUser) {
  * cost another gate. Once a game is on, it is the ordinary chess screen
  * (PianoChessGame with `live`): the same board, chords and rails.
  *
- * It counts toward the match gate, not the ladder, and uses no game time. Against
- * the computer it does, from the switch on: `onSocialChange(false)` tells the
- * Games host, which keeps the clock. The server
+ * It counts toward the match gate, not the ladder, and uses no game time. For a
+ * game against the computer it says `onSocialChange(false)`, and the host opens
+ * the ordinary Chess in its place. The server
  * records the day for both players; this screen hands the piano player's
  * receipt to the match gate, the way a saved game against the computer does.
  */
@@ -50,8 +50,6 @@ export function PianoLiveChess(props) {
   const matchGate = useContext(MatchGateContext);
   const [gameId, setGameId] = useState(null);
   const [offerError, setOfferError] = useState(null);
-  const [vsComputer, setVsComputer] = useState(false);
-  useEffect(() => { onSocialChange?.(!vsComputer); }, [onSocialChange, vsComputer]);
 
   // The last board seen, kept so a game the server lost (a restart) can be put
   // back from this screen's own copy, and so a result stays on screen after the
@@ -75,7 +73,7 @@ export function PianoLiveChess(props) {
     }
   }, [api, deviceId, hostId, hostName, merge]);
 
-  useEffect(() => { if (hostId && !vsComputer) offer(); }, [hostId, offer, vsComputer]);
+  useEffect(() => { if (hostId) offer(); }, [hostId, offer]);
 
   // A game the server no longer has (a restart): an offer is made again, a game
   // being played is put back from this screen's copy. A put-back that fails is
@@ -135,7 +133,7 @@ export function PianoLiveChess(props) {
     const mine = current?.state === 'playing' && current.turn === seatOf(current, hostId)?.color;
     return !mine || Date.now() - lastInputRef.current < HOST_IDLE_MS;
   }, [hostId]);
-  const active = !vsComputer && (game?.state === 'open' || game?.state === 'playing');
+  const active = game?.state === 'open' || game?.state === 'playing';
   useLivePresence({ gameId: game?.id, by: hostId, active, act, present });
 
   // Leaving this screen leaves the game: an offer is withdrawn, a game in play
@@ -161,9 +159,9 @@ export function PianoLiveChess(props) {
 
   const playComputer = useCallback(() => {
     logger().info('chess.live.play-computer', { gameId: gameRef.current?.id ?? null });
-    leaveRef.current?.();
-    setVsComputer(true);
-  }, []);
+    // The host takes this screen away, and that leaves the game.
+    onSocialChange?.(false);
+  }, [onSocialChange]);
 
   const liveProps = useMemo(() => {
     // A game nobody joined (expired, withdrawn) goes back to the waiting card.
@@ -180,8 +178,6 @@ export function PianoLiveChess(props) {
       newGame: () => { setGameId(null); offer(); },
     };
   }, [act, game, hostId, offer]);
-
-  if (vsComputer) return <PianoChessGame {...props} />;
 
   if (liveProps) {
     return (

@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { chessStation } from '../../../../../../games/chess/browser/friends/__fixtures__/chessStation.mjs';
 
@@ -28,11 +28,12 @@ vi.mock('./GameGate.jsx', () => ({ default: ({ onPassed }) => <button type="butt
 vi.mock('../../../PianoChessGame/PianoChessGame.jsx', async () => {
   const { useContext } = await import('react');
   const { default: MatchGateContext } = await import('./MatchGateContext.js');
-  return { PianoChessGame: function Board({ live }) {
+  function Board({ live }) {
     const gate = useContext(MatchGateContext);
     return <div><p>{live ? `Against ${live.partner.name}` : 'Against the computer'}</p>
       <button type="button" onClick={() => gate.requestRematch()}>rematch</button></div>;
-  } };
+  }
+  return { PianoChessGame: Board, default: Board };
 });
 
 import { PianoMidiProvider } from '../../PianoMidiContext.jsx';
@@ -42,12 +43,17 @@ import { activitySignal } from '../../activitySignal.js';
 import '../../../PianoChessGame/PianoLiveChess.jsx';
 import { Games } from './Games.jsx';
 
+/** The address decides what a supervised screen's server judges (SupervisionHost `routePath`). */
+const Address = () => <output data-testid="address">{useLocation().pathname}</output>;
+
 const GATED = { gameGate: { enabled: true } };
 let station;
 const pass = async (ms = 0) => { await act(async () => { await vi.advanceTimersByTimeAsync(ms); }); };
 /** Somebody at the piano the whole time, so the meter's "nobody is here" rule stays out of it. */
 const play = async (seconds) => { for (let i = 0; i < seconds; i += 1) { activitySignal.bump(); await pass(1000); } };
 const press = async (name) => { await act(async () => { fireEvent.click(screen.getByRole('button', { name })); }); await pass(); };
+/** The ordinary Chess loads its own chunk. */
+const toComputer = async () => { await press('Play the computer instead'); await act(async () => { await vi.dynamicImportSettled(); }); };
 const asked = (what) => budget.calls.filter(([call]) => call === what);
 
 async function open(config = {}) {
@@ -57,7 +63,7 @@ async function open(config = {}) {
         voices: [], videos: { plexCollection: null }, games: {}, midi: { preferredInputName: null }, inactivityMinutes: 10, label: 'Test', ...config,
       }}>
         <PianoUserContext.Provider value={{ currentUser: 'alex', currentProfile: { id: 'alex', name: 'Alex' }, users: [{ id: 'alex', name: 'Alex' }] }}>
-          <PianoMidiProvider><Routes><Route path="games/*" element={<Games />} /></Routes></PianoMidiProvider>
+          <PianoMidiProvider><Address /><Routes><Route path="games/*" element={<Games />} /></Routes></PianoMidiProvider>
         </PianoUserContext.Provider>
       </ActivePianoProvider>
     </MemoryRouter>,
@@ -106,7 +112,7 @@ describe('chess with a friend', () => {
     const view = await open();
     await play(70);
     expect(budget.calls).toEqual([]);
-    await press('Play the computer instead');
+    await toComputer();
     expect(screen.getByText('Against the computer')).toBeTruthy();
     expect(asked('session')).toHaveLength(1);
     await play(30);
@@ -118,24 +124,28 @@ describe('chess with a friend', () => {
   it('closes the computer to a child with no time left', async () => {
     budget.secondsLeft = 0;
     await open();
-    await press('Play the computer instead');
+    await toComputer();
     expect(screen.queryByText('Against the computer')).toBeNull();
     expect(screen.getByText(/done for today/i)).toBeTruthy();
   });
 
-  it('stops the clock again when the next match waits for a friend', async () => {
+  it('moves to the ordinary chess game at the switch, so a supervised screen is judged as that game', async () => {
+    await open();
+    expect(screen.getByTestId('address').textContent).toBe('/games/chess-live');
+    await toComputer();
+    expect(screen.getByTestId('address').textContent).toBe('/games/chess');
+    expect(station.chess.list().filter(({ state }) => state !== 'ended')).toEqual([]);
+  });
+
+  it('asks for no second exercise at the switch, and for one again at the next match', async () => {
     await open(GATED);
     await press('gate-pass');
-    await pass();
-    await press('Play the computer instead');
+    await toComputer();
+    expect(screen.getByText('Against the computer')).toBeTruthy();
     await play(10);
     await press('rematch');
     expect(asked('close')).toEqual([['close', 10]]);
-    await press('gate-pass');
-    await pass();
-    expect(screen.getByText('Waiting for a friend')).toBeTruthy();
-    await play(70);
-    expect(asked('session')).toHaveLength(1);
+    expect(screen.getByRole('button', { name: 'gate-pass' })).toBeTruthy();
   });
 
   it('still asks for school work, and the exercise before a match', async () => {

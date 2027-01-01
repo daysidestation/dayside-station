@@ -67,6 +67,13 @@ describe('useNoteLauncher', () => {
     expect(result.current.isOpen).toBe(false);
   });
 
+  it('lets the running game hand over to another one, as a fresh launch', () => {
+    const { result } = setup();
+    act(() => result.current.switchGame('tetris'));
+    expect(result.current.activeGameId).toBe('tetris');
+    expect(result.current.launchNonce).toBe(1);
+  });
+
   it('launches the game bound to a struck key', () => {
     const { result, rerender } = setup();
     rerender({ activeNotes: notes(21, 108) });
