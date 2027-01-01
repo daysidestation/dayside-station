@@ -2,6 +2,17 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import RecordsTab from "./RecordsTab.jsx";
 
+const events = vi.hoisted(() => []);
+vi.mock('#frontend/lib/ui/createAppLogger.js', async importOriginal => {
+  const original = await importOriginal();
+  return { ...original, createAppLogger(app) {
+    const log = original.createAppLogger(app);
+    return { ...log, info(event, data) {
+      if (event === 'ui.loading.complete') events.push(data);
+      log.info(event, data);
+    } };
+  } };
+});
 vi.mock("../../schoolApi.js", () => ({
   schoolApi: {
     teachers: vi.fn(),
@@ -100,10 +111,13 @@ describe('RecordsTab', () => {
   });
 
   it('a failed periods read surfaces a named error with retry, never a silently missing selector', async () => {
-    schoolApi.periods.mockResolvedValue({ ok: false, status: 500, data: null });
+    events.length = 0;
+    schoolApi.periods.mockResolvedValueOnce({ ok: false, status: 500, data: null }).mockResolvedValueOnce(ok([]));
     mount(<RecordsTab learnerId="user_4" kids={KIDS} />);
     await waitFor(() => expect(screen.getByText(/Couldn.t load the academic periods/)).toBeTruthy());
-    expect(screen.getByRole('button', { name: 'Retry' })).toBeTruthy();
+    act(() => screen.getByRole('button', { name: 'Retry' }).click());
+    await screen.findByText(/No academic periods configured/);
+    expect(events.filter(e => e.regionId === 'Periods').map(e => e.outcome)).toEqual(['failed', 'empty']);
   });
 
   it('tapping a frozen row expands the frozen record', async () => {

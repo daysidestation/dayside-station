@@ -1,3 +1,4 @@
+import { useLoadingRegion } from '#frontend/lib/ui/useLoadingRegion.js';
 import { DataSlot } from "#frontend/lib/ui";
 import { LinesShape, DecksShape, SessionsShape, ReviewShape, ExceptionsShape, CourseContextShape } from './panels/shapes.jsx';
 import { useLocation } from 'react-router-dom';
@@ -1336,7 +1337,7 @@ function MarkedSheet({ artifactId }) {
   // The read owns its URL even if useTeacherWrite suppresses its success
   // callback after exit or a teacher change. Each scope has its own lifetime.
   const lifetimeRef = useRef(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const lifetime = { active: true, url: null };
     lifetimeRef.current = lifetime;
     setUrl(null);
@@ -1374,7 +1375,11 @@ function MarkedSheet({ artifactId }) {
   </>;
 }
 
-export function SessionInspector({ learnerId, sessionId, kids, onBack, backLabel = 'Back' }) {
+export function SessionInspector(props) {
+  return <SessionRecord key={JSON.stringify([props.learnerId, props.sessionId])} {...props} />;
+}
+
+function SessionRecord({ learnerId, sessionId, kids, onBack, backLabel = 'Back' }) {
   const schoolApi = useSchoolApi();
   const teacherWorkspaceApi = useTeacherWorkspaceApi();
   const [result, setResult] = useState({ state: 'loading', session: null, ownerId: learnerId });
@@ -1384,6 +1389,10 @@ export function SessionInspector({ learnerId, sessionId, kids, onBack, backLabel
   useLayoutEffect(() => {
     if (settlementNotice) settlementStatus.current?.focus({ preventScroll: true });
   }, [settlementNotice]);
+  const retry = () => {
+    setResult({ state: 'loading', session: null, ownerId: learnerId });
+    setAttempt(n => n + 1);
+  };
   const settlementFinished = data => {
     setSettlementNotice(data?.printed === false ? 'Lesson settled. The printer did not produce a receipt.'
       : data?.printed === true ? 'Lesson settled. Receipt sent to the printer.' : 'Lesson settled.');
@@ -1414,6 +1423,8 @@ export function SessionInspector({ learnerId, sessionId, kids, onBack, backLabel
     return () => { alive = false; };
   }, [learnerId, sessionId, kids, attempt, teacherWorkspaceApi, schoolApi]);
 
+  const outcome = { loading: 'loading', ok: 'loaded', error: 'failed', empty: 'empty', unavailable: 'empty' }[result.state];
+  const timing = useLoadingRegion('SessionInspector', 'Lines', outcome);
   const session = result.session;
   const sessionState = session?.schema?.startsWith('school.teacher-session/') ? session.state : session;
   const machineGrade = session?.scores?.machine?.percent ?? sessionState?.machineGrade?.percent ?? sessionState?.gradedPercent ?? sessionState?.percent ?? null;
@@ -1489,8 +1500,8 @@ export function SessionInspector({ learnerId, sessionId, kids, onBack, backLabel
       </header>
     }>
       {settlementNotice && <p ref={settlementStatus} role="status" tabIndex={-1} className="teacher-action-receipt">{settlementNotice}</p>}
-      {result.state === 'loading' && <DataSlot componentId="SessionInspector" regionId="Lines" name="the session" outcome="loading" placeholder={LinesShape} role="status" aria-label="Loading session" />}
-      {result.state === 'error' && <p className="teacher-panel__error">Couldn’t load this session. <SchoolButton variant="plain" type="button" onClick={() => setAttempt((n) => n + 1)}>Retry</SchoolButton></p>}
+      {result.state === 'loading' && <DataSlot componentId="SessionInspector" regionId="Lines" timing={timing} name="the session" outcome="loading" placeholder={LinesShape} role="status" aria-label="Loading session" />}
+      {result.state === 'error' && <p className="teacher-panel__error">Couldn’t load this session. <SchoolButton variant="plain" type="button" onClick={retry}>Retry</SchoolButton></p>}
       {result.state === 'empty' && <CapabilityNotice>This session is not present in the available learner-history window. A dedicated session read endpoint is required to inspect older records.</CapabilityNotice>}
       {result.state === 'unavailable' && <CapabilityNotice>Session inspection is not enabled on this install.</CapabilityNotice>}
       {session && (

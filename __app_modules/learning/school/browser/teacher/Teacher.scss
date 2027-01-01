@@ -24,6 +24,15 @@
 }
 .teacher-tools { justify-content: space-between; padding-block: var(--ds-space-sm); }
 .teacher-students { margin-bottom: var(--ds-space-lg); border-block: 1px solid var(--ds-border); }
+.teacher-queue-count {
+  display: inline-grid; min-inline-size: calc(3ch + 2 * var(--ds-space-sm));
+  &:empty { visibility: hidden; }
+}
+.teacher-queue-status {
+  display: grid; align-items: center; min-block-size: var(--ds-control-touch-target);
+  font-size: var(--ds-type-label);
+  > [role=status] { display: flex; align-items: center; gap: var(--ds-space-sm); }
+}
 .teacher-console__identity { flex-wrap: wrap; }
 .teacher-console__no-teachers { color: var(--ds-text-mid); }
 
@@ -3186,6 +3195,19 @@
 // "Needs you" first; one quiet line when nothing is waiting.
 .teacher-needs {
   display: grid;
+  align-content: start;
+  --strip-padding: 0.7rem;
+  --strip-border: 1px;
+  // Reserve the queue button even at zero. Use its real padding and border.
+  &::before {
+    content: '';
+    grid-area: 2 / 1;
+    box-sizing: content-box;
+    min-block-size: 2lh;
+    padding-block: var(--strip-padding);
+    border-block: var(--strip-border) solid transparent;
+  }
+  .teacher-backlog-strip { grid-area: 2 / 1; padding-block: var(--strip-padding); border-width: var(--strip-border); }
   gap: 8px;
   margin-bottom: 12px;
   padding: 12px 14px;
@@ -3194,7 +3216,7 @@
   background: var(--ds-surface-alt);
 
   &__title { margin: 0; font-size: 14px; font-weight: 800; color: var(--ds-text-high); }
-  &.is-clear { padding: 8px 14px; border-color: var(--ds-border); background: var(--ds-surface);
+  &.is-clear { border-color: var(--ds-border); background: var(--ds-surface);
     .teacher-needs__title { font-weight: 600; font-size: var(--ds-type-label); color: var(--ds-text-mid); } }
   .teacher-backlog-strip, .teacher-grownup { margin: 0; }
 }
@@ -3404,13 +3426,19 @@
 
 // Shared progress overviews inherit the surface token aliases.
 .teacher-reports {
+  &__selector.ds-slot {
+    font-size: 0.875rem;
+    min-block-size: calc(1lh + 4px + var(--ds-control-touch-target));
+  }
+  &__links a[aria-disabled=true] { color: var(--ds-text-mid); text-decoration: none; }
   &__period {
     display: grid;
     gap: 4px;
     max-inline-size: 24rem;
     font-size: 0.875rem;
     font-weight: 700;
-    select { inline-size: 100%; min-block-size: 44px; }
+    .teacher-period-select { inline-size: 100%; min-block-size: var(--ds-control-touch-target); }
+    span.teacher-period-select { display: grid; align-items: center; }
   }
   &__jump > summary {
     width: fit-content;

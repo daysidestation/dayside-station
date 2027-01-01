@@ -17,7 +17,7 @@ const STALE_AFTER_MS = 2_000;
 
 export function useBacklog({ pollMs = 60_000 } = {}) {
   const schoolApi = useSchoolApi();
-  const [counts, setCounts] = useState({ review: null, prints: null, quizzes: null, total: 0, failed: false });
+  const [counts, setCounts] = useState({ review: null, prints: null, quizzes: null, total: 0, failed: false, pending: true, settled: false });
   const alive = useRef(true);
   // The 60s poll and an onChanged refresh can overlap; only the latest read
   // may land, or a slow older answer puts back a count the teacher cleared.
@@ -30,6 +30,7 @@ export function useBacklog({ pollMs = 60_000 } = {}) {
     if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
     const mine = ++seq.current;
     startedAt.current = Date.now();
+    setCounts(current => current.pending ? current : { ...current, pending: true });
     let review; let prints; let quizzes;
     try {
       [review, prints, quizzes] = await Promise.all([
@@ -39,7 +40,7 @@ export function useBacklog({ pollMs = 60_000 } = {}) {
       // A read that throws (offline) flags the strip and keeps the last counts.
       if (!alive.current || mine !== seq.current) return;
       teacherLog.fetch('backlog-failed', { error: error?.message ?? String(error) });
-      setCounts((current) => ({ ...current, failed: true }));
+      setCounts((current) => ({ ...current, pending: false, failed: true }));
       return;
     }
     if (!alive.current || mine !== seq.current) return;
@@ -52,7 +53,17 @@ export function useBacklog({ pollMs = 60_000 } = {}) {
     };
     const failed = [review, prints, quizzes].some(broken);
     if (failed) teacherLog.fetch('backlog-failed', { reviewStatus: review.status, printStatus: prints.status, quizStatus: quizzes.status });
-    setCounts({ ...next, total: (next.review ?? 0) + (next.prints ?? 0) + (next.quizzes ?? 0), failed });
+    setCounts(current => {
+      // Each source may fail independently. Keep the last answer for that
+      // source while still accepting successful updates (including zero).
+      const counts = {
+        review: broken(review) ? current.review : next.review,
+        prints: broken(prints) ? current.prints : next.prints,
+        quizzes: broken(quizzes) ? current.quizzes : next.quizzes,
+      };
+      const total = (counts.review ?? 0) + (counts.prints ?? 0) + (counts.quizzes ?? 0);
+      return { ...counts, total, failed, pending: false, settled: current.settled || !failed || total > 0 };
+    });
   }, [schoolApi]);
 
   useEffect(() => {
