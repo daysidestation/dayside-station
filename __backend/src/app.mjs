@@ -2769,7 +2769,6 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     fromHome, now: installationClock.epoch, newId: () => crypto.randomUUID().slice(0, 12),
     logger: rootLogger.child({ module: 'gathering' }),
   });
-  await gatherings.start();
   server?.once?.('close', () => gatherings.stop());
   v1Routers.gatherings = gatherings.router;
 
@@ -6440,6 +6439,10 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
   // ==========================================================================
   // All DDD routers are now accessible under /api/v1/*
   // Route names can be changed in api.mjs without affecting frontend paths
+
+  // Saved gatherings come back before any request. An abandoned one ends now, and ending its game asks every screen
+  // service above what it shows, so this waits until they are all built.
+  await gatherings.start();
 
   // Resolve safe config for /status endpoint (bootstrap resolves config values)
   const safeConfig = configService.getSafeConfig();
