@@ -84,4 +84,15 @@ describe('panels with nothing behind them', () => {
     await wait(0);
     says('No reminders are set up');
   });
+
+  it('clears the personal freshness report when a refresh loses access', async () => {
+    api.mockResolvedValueOnce({ items: [{ id: 'fixture', value: 17 }] })
+      .mockRejectedValueOnce(new Error('Access denied'));
+    render(<EntropyPanel />);
+    await wait(0);
+    expect(screen.getByText('17')).toBeTruthy();
+    await wait(300_000);
+    expect(screen.queryByText('17')).toBeNull();
+    says('Reminders are not available right now');
+  });
 });

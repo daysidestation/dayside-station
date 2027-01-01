@@ -18,7 +18,7 @@ Now shows only explicitly selected goals on their scheduled weekdays. A paused o
 | Existing reminder | The selected item from the personal Entropy report | The source reports green with a known reading. Entropy owns the thresholds and count or recency rules. |
 | School material | The signed-in learner’s current-period report card | The material’s completed units reach its known total. Grades are ignored. |
 
-The personal Entropy route is `/api/v1/entropy`. Home’s panel uses `/api/v1/home/entropy` for the configured household head. Both use the same service. A shared household display does not establish whose reading to put against a goal.
+The personal Entropy route is `/api/v1/entropy`. Home’s panel uses `/api/v1/home/entropy` for the signed-in member. The Home route does not accept a shared screen as a member. Both use the same service. A shared household display does not establish whose reading to put against a goal.
 
 ## Extending the contract
 

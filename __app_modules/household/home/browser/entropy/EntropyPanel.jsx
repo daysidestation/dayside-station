@@ -32,6 +32,7 @@ const EntropyPanel = () => {
       setReport(data);
       setLoading(false);
     } catch (error) {
+      setReport(null);
       console.error('Failed to fetch entropy report:', error.message, error.stack);
       setLoading(false);
     }
