@@ -1,3 +1,5 @@
+import { DataSlot } from '#frontend/lib/ui/DataSlot.jsx';
+import { SkeletonText } from '#frontend/lib/ui/Skeleton.jsx';
 import { mealColumns } from './mealVisibility.js';
 import { MealVisibilityControls } from './MealVisibilityControls.jsx';
 import { useMealDrafts, useMealField } from "./useMealDrafts.js";
@@ -41,8 +43,22 @@ const collapsedDishes = browserPreference('health:collapsed-dishes', [], raw => 
 
 const kcal = (rows) => Math.round(sumCounted(rows, 'calories'));
 
+function MealSubtotalShape() {
+  return <span aria-hidden="true"><SkeletonText width="6ch" /></span>;
+}
+
+function FoodRowsShape({ count }) {
+  return Array.from({ length: count }, (_, index) => (
+    <div className="health-row-line" aria-hidden="true" key={index}>
+      <span className="health-row-identity health-row__identity"><SkeletonText width="65%" /></span>
+      <span className="health-row__portion-cell health-portion"><SkeletonText /></span>
+      <span className="health-row__kcal"><SkeletonText /></span>
+    </div>
+  ));
+}
+
 function Section({
-  label, rows, active, renderAddRow = null, onRowTap, onConfirm, onRequestDelete, headerAction, coldLoading, pending,
+  label, rows, active, renderAddRow = null, onRowTap, onConfirm, onRequestDelete, headerAction, coldLoading, unavailable, timing, pending,
   measuredByUuid, addedIds = null, kcalScale = null, date, bucket, onVoiceCapture, onTextCapture, onChanged, captureTasks = [], externalClarification, onClearClarification,
   mealDrafts, onHoldChange, onDraftChange, sentenceOperations = [], fasted = false, onFastChanged = null, selecting = false, onSelectionMode = () => {}, onMealCommandDone = () => {}, selection = [], setSelection = () => {},
 }) {
@@ -101,6 +117,9 @@ function Section({
   // this — see LogTable's `coldLoading` prop, computed once by the caller
   // from `day.loading && !day.items.length`.
   const awaitingEntries = coldLoading && rows.length === 0;
+  // A refusal retires the foods. Keep only the space before the add input.
+  const count = useRef(0);
+  useLayoutEffect(() => { if (!unavailable) count.current = rows.length; }, [unavailable, rows.length]);
   // The meal's one mic lives in its add row. With foods selected it carries
   // the selection, so what is said edits those foods; with none it adds.
   const voiceCapture = onVoiceCapture
@@ -126,20 +145,21 @@ function Section({
   const renderHeader = tools => (
       <header ref={mealDrag.ref} {...mealDrag.handlers}
         className={['health-meal__header', mealDrag.draggable && 'health-meal__header--draggable', mealDrag.dragging && 'health-meal__header--dragging'].filter(Boolean).join(' ')}>
-        <div className="health-meal__heading">
+        <div className={unavailable && count.current ? 'health-meal__heading health-meal__heading--held' : 'health-meal__heading'}>
           <h4 className="health-meal__label">{label}</h4>
           {tools}
         </div>
         {rows.length ? <MacroBadges rows={rows} className="health-meal__macros" showLabels /> : null}
         <span className="health-meal__header-right">
           {awaitingEntries
-            ? <span className="health-meal__kcal" role="status" aria-label={`Loading ${label} entries`}>…</span>
+            ? <DataSlot className="health-meal__kcal" role="status" aria-label={`Loading ${label} entries`}
+              timing={timing} outcome="loading" placeholder={MealSubtotalShape} />
             : <span className="health-meal__kcal">{rows.length ? `${kcal(rows)} kcal` : fasted ? 'Skipped' : '—'}</span>}
           {/* An empty meal can be declared skipped (coach information only). A
               skipped meal that later gets food keeps its undo — and says so —
               or the coach would go on being told not to ask about it. */}
           {rows.length && fasted ? <span className="health-meal__fasted-note">marked skipped</span> : null}
-          {(!rows.length || fasted) && !coldLoading && bucket && date && onFastChanged
+          {(!rows.length || fasted) && !unavailable && !coldLoading && bucket && date && onFastChanged
             ? <MealFastToggle mealDrafts={mealDrafts} date={date} bucket={bucket} label={label} fasted={fasted} onChanged={onFastChanged} /> : null}
         </span>
       </header>
@@ -161,6 +181,8 @@ function Section({
           finally{setClarifying(false);}
         }}>{choice.label}</Button>)}<Button size="compact-xs" variant="subtle" disabled={clarifying} onClick={()=>{setClarification(null);onClearClarification?.();}}>Cancel</Button></div>
         {clarifyError ? <span role="alert">{clarifyError}</span> : null}</div> : null}
+      {unavailable && count.current > 0 && <DataSlot timing={timing} count={count.current}
+        outcome={coldLoading ? 'loading' : 'empty'} empty="reserve" placeholder={FoodRowsShape} />}
       {!awaitingEntries && entries.map(({ row, children, rollup }, entryIndex) => {
         const key = row.uuid ?? row.id;
         // Render as a group whenever groupRows() actually attached
@@ -321,7 +343,7 @@ function markBucket(set, id, on) {
 export function LogTable({
   hideEmpty = false, onHideEmptyChange, toolbarTarget, ready, protectedBuckets = NO_IDS, initialDraftBuckets = NO_IDS, visibilityStatus,
   mealDrafts: sharedDrafts, byBucket, date, columns = 2, active = true, onRowTap, onConfirm, onRequestDelete,
-  bucketHeaderAction, coldLoading = false, capturePendingBucket = null, capturePendingBuckets = [],
+  bucketHeaderAction, timing, unavailable, coldLoading = false, capturePendingBucket = null, capturePendingBuckets = [],
   measuredByUuid = null, onVoiceCapture, onTextCapture, onMealChanged, captureTasks = [], clarifications, onClearClarification,
   renderAddRow = null, addedIds = null, onMoveEntry = null, onMoveMeal = null, onMoveToDay = null,
   fastedMeals = [], onMealFastChanged = null, onNotice = null, hiddenIds = NO_IDS,
@@ -454,7 +476,7 @@ export function LogTable({
   // The day input, food moves and their Undos report through their own surfaces
   // and the page's toasts (mealDrag.jsx), so none of them belong in a meal.
   const mealOperations = [...(operations?.snapshot.operations.values() || [])].filter(op =>
-    op.date === date && hasFoodOperationStatus(op) && !operations.snapshot.operations.get(op.parentId)?.resumable
+    (!op.revoked || (!unavailable && op.response && op.error)) && op.date === date && hasFoodOperationStatus(op) && !operations.snapshot.operations.get(op.parentId)?.resumable
     && !OWN_REPORTING.test(op.request?.path || '')
     && (op.kind === 'sentence' || (['mutation', 'quickadd'].includes(op.kind) && op.error)));
   const [skips] = useMealField(mealDrafts, 'skipRequests', new Map());
@@ -519,7 +541,7 @@ export function LogTable({
           captureTasks={captureTasks.filter(task=>task.date===date && task.bucket===b.id)}
           onRowTap={onRowTap} onConfirm={onConfirm} onRequestDelete={onRequestDelete}
           headerAction={bucketHeaderAction ? bucketHeaderAction(b.id, rows, b.label) : null}
-          coldLoading={coldLoading} pending={capturePendingBucket === b.id || capturePendingBuckets.includes(b.id)}
+          timing={timing} unavailable={unavailable} coldLoading={coldLoading} pending={capturePendingBucket === b.id || capturePendingBuckets.includes(b.id)}
           measuredByUuid={measuredByUuid} addedIds={addedIds} kcalScale={kcalScale} renderAddRow={renderAddRow}
           fasted={fastedMeals.includes(b.id)} onFastChanged={onMealFastChanged}
           selecting={selecting} onSelectionMode={selectionMode} onMealCommandDone={mealCommandDone} selection={selection} setSelection={setSelection} />

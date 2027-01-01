@@ -22,7 +22,8 @@ import { createAppLogger } from "../../../../../frontend/src/lib/ui/createAppLog
 import { FoodIcon } from "./FoodIcon.jsx";
 import { entryError, entryId, entryLabel, isEntryConflict } from "./entryCommands.js";
 import { BUCKETS, bucketLabel } from "./mealBuckets.js";
-import { isProvisionalRow } from "../healthResources.js";
+import { onApiResourceRefused } from '#frontend/lib/hooks/useApiResource.js';
+import { healthDayPath, isProvisionalRow } from "../healthResources.js";
 import { isCountedRow } from "../../portable/contracts/nutrition/countedRows.mjs";
 import { isReconstructedRow } from "../../portable/contracts/nutrition/reconstruction.mjs";
 import { groupRows } from "./groupRows.js";
@@ -229,6 +230,13 @@ export function useMealMoves(day) {
   const timers = useRef(new Set());
   useEffect(() => () => timers.current.forEach(clearTimeout), []);
 
+  useEffect(() => onApiResourceRefused(path => {
+    if (!path.startsWith(healthDayPath(''))) return;
+    setUndo(previous => previous && (previous.rows.some(row => healthDayPath(row.date) === path)
+      || healthDayPath(previous.day?.to) === path) ? null : previous);
+    setFailure(null);
+  }), []);
+
   // Retire an override once the read model carries the move.
   useEffect(() => {
     if (!moves.size) return;
@@ -430,7 +438,7 @@ export function useMealMoves(day) {
     day.reload?.();
   };
   const unresolved = [...(session?.snapshot.operations.values() || [])]
-    .filter(op => MOVE_COMMAND.test(op.request?.path || '') && !running.current.has(op.id)
+    .filter(op => !op.revoked && MOVE_COMMAND.test(op.request?.path || '') && !running.current.has(op.id)
       && (['error', 'conflict'].includes(op.phase) || retrying.has(op.id)))
     .map(op => ({ id: op.id, message: unresolvedText(op), busy: retrying.has(op.id),
       retry: () => retryUnresolved(op.id), dismiss: op.response ? null : () => dismissUnresolved(op.id) }));

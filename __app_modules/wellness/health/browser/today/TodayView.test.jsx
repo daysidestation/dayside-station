@@ -1807,3 +1807,30 @@ it('keeps an empty meal visible through a pending skip and failed retry', async 
   expect(await screen.findByText('Could not save. Try again.')).toBeVisible();
   expect(screen.getByRole('button', { name: /Skipped Breakfast/ })).toBeEnabled();
 });
+
+it('settles one food log clock for a delayed read, a refused refresh and an empty retry', async () => {
+  resetApiResourceCache();
+  loggedEvents.length = 0;
+  const initial = Promise.withResolvers();
+  const retry = Promise.withResolvers();
+  const answers = [initial.promise, null, retry.promise];
+  apiMock.mockReset().mockImplementation(async path => {
+    if (path === 'api/v1/health/day?date=' + localTodayISO()) {
+      const reply = answers.shift();
+      if (reply === null) throw Object.assign(new Error('Refused'), { status: 403 });
+      return reply || { items: [] };
+    }
+    return baseApi()(path);
+  });
+  r(<TodayView />);
+  const complete = () => loggedEvents.filter(([name, data]) => name === 'ui.loading.complete'
+    && data.componentId === 'DiarySession' && data.regionId === 'foodLog').map(([, data]) => [data.waitType, data.outcome]);
+  await act(async () => initial.resolve({ items: NUTRILIST_WITH_ROW.data, budget: BUDGET }));
+  expect(complete()).toEqual([['api', 'loaded']]);
+  await act(async () => window.dispatchEvent(new Event('focus')));
+  expect(await screen.findByText('Food log failed to load')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+  expect(document.querySelector('[aria-label="Food log"] .ds-slot--loading .ds-skeleton')).toBeTruthy();
+  await act(async () => retry.resolve({ items: [], budget: BUDGET }));
+  expect(complete()).toEqual([['api', 'loaded'], ['refresh', 'failed'], ['api', 'empty']]);
+});

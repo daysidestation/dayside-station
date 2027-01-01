@@ -41,17 +41,24 @@ export function useHealthDay(date, { enabled = true } = {}) {
   // Only actual network responses carry provenance; cache patches cannot
   // establish authoritative absence of a saved food.
   const readToken = apiResourceReadToken(list.data);
-  const reconciled = useMemo(() => operations?.reconciliation.reconcile({ date, rows: rawItems, budget: list.data?.budget, readToken })
-    || { rows: rawItems, budget: list.data?.budget }, [rawItems, list.data?.budget, date, operations?.snapshot.revision, operations?.reconciliation, readToken]);
+  // An overlay can amend an authorized snapshot, never replace a refused one.
+  const reconciled = useMemo(() => {
+    if (!list.data || !operations) return { rows: rawItems, budget: list.data?.budget };
+    return operations.reconciliation.reconcile({ date, rows: rawItems, budget: list.data.budget, readToken });
+  }, [rawItems, list.data, date, operations?.snapshot.revision, operations?.reconciliation, readToken]);
   const items = useMemo(() => {
     const rows = [...reconciled.rows];
     for (const operation of operations?.snapshot.operations.values() || []) {
-      if (operation.kind === 'quickadd' && ['pending', 'reconciling'].includes(operation.phase) && operation.date === date
+      if (list.data && !operation.revoked && operation.kind === 'quickadd' && ['pending', 'reconciling'].includes(operation.phase) && operation.date === date
         && !rows.some(row => String(row.uuid ?? row.id) === String(operation.provisionalRow.uuid))) rows.push(operation.provisionalRow);
     }
     return rows;
-  }, [reconciled.rows, operations?.snapshot.revision, date]);
-  useEffect(() => { if (operations) for (const row of items) operations.knownRows.set(String(row.uuid ?? row.id), row); }, [items, operations?.knownRows]);
+  }, [reconciled.rows, operations?.snapshot.revision, date, list.data]);
+  useEffect(() => {
+    // A refusal can arrive between the render and this effect.
+    if (!operations || !list.data || peekApiResource(path) !== list.data) return;
+    for (const row of items) operations.knownRows.set(String(row.uuid ?? row.id), row);
+  }, [items, operations?.knownRows, list.data, path]);
 
   // An add from the add row completes (add.flow) when its rows are here.
   useEffect(() => { if (enabled) noteVisibleRows(operations ? { userId: operations.snapshot.userId, date, rows: items } : items); }, [enabled, items]);

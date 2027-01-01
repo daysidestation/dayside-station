@@ -341,3 +341,23 @@ it('supersedes overlapping unclaimed and known denials after a matching owner wr
     expect(peekApiResource(path)).toBe('fresh');
   } finally { recovered.dispose(); }
 });
+
+it('revokes peers on an independent refusal and retires the older cache read for only that path', async () => {
+  const { reportApiResourceRefusal, onApiResourceRefused } = await import('./useApiResource.js');
+  const late = Promise.withResolvers();
+  const clear = vi.fn();
+  const unsubscribe = onApiResourceRefused(clear);
+  DaysideAPI.mockReturnValueOnce(late.promise);
+  const peer = renderHook(() => useApiResource(path, { swr: true }));
+  try {
+    act(() => { reportApiResourceRefusal(path, { status: 503 }); });
+    expect(peer.result.current.data).toBe('known');
+    expect(clear).not.toHaveBeenCalled();
+    act(() => { reportApiResourceRefusal(path, { status: 403 }); });
+    expect(clear).toHaveBeenCalledWith(path);
+    await act(async () => late.resolve('late'));
+    expect(peer.result.current).toMatchObject({ data: null, error: { status: 403 }, revalidating: false });
+    expect(peekApiResource(path)).toBeUndefined();
+    expect(peekApiResource(other)).toBe('other');
+  } finally { unsubscribe(); }
+});

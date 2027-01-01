@@ -37,6 +37,23 @@ const cacheReaders = new Map();
 const refreshListeners = new Set();
 const inactiveReaders = new Set();
 
+// Also retire copies held outside the cache (for example, acknowledged edits).
+export function onApiResourceRefused(clear) {
+  inactiveReaders.add(clear);
+  return () => inactiveReaders.delete(clear);
+}
+
+// An independent reconciliation GET must invalidate the same readers and
+// persistence as a mounted GET. Call only for a still-current request.
+export function reportApiResourceRefusal(path, error) {
+  if (!accessDenied(error)) return false;
+  inFlight.delete(path);
+  retireCachedRead(path);
+  revokeSnapshot(path);
+  publishToReaders(path, 'failure', error);
+  return true;
+}
+
 const refusalCodes = new Set([
   'unauthenticated', 'forbidden', 'strong_sign_in_required', 'authentication_required',
   'authorization_denied', 'access_denied', 'permission_denied', 'unauthorized',
