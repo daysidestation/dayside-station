@@ -1,10 +1,12 @@
 import { DataSlot } from '#frontend/lib/ui/DataSlot.jsx';
-import { GridShape } from '#frontend/lib/ui/LoadingLayouts.jsx';
+import { SkeletonText } from '#frontend/lib/ui/Skeleton.jsx';
+import { dataOutcome } from '#frontend/lib/ui/dataOutcome.js';
+import { useRetryRegion } from '#frontend/lib/ui/useRetryRegion.js';
 import SchoolAdminFrame from './SchoolAdminFrame.jsx';
 import { IconCheck } from '@tabler/icons-react';
 import { SchoolButton } from '../portal/SchoolButton.jsx';
 import { SchoolSelect } from '../portal/SchoolSelect.jsx';
-import React, { useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Navigate } from 'react-router-dom';
 import {
   Alert, Badge, Card, Chip, Code, Group, NumberInput,
@@ -82,12 +84,17 @@ export default function VirtualConsole() {
   return useContext(PublicAuthContext)?.demo ? <Navigate to="/admin/virtual-devices" replace /> : <SchoolDevices />;
 }
 
+const emptyConsole = { devices: null, captures: [], dispatches: [] };
+const refused = error => [401, 403].includes(error?.status);
+
 function SchoolDevices() {
   const logger = useMemo(() => getLogger().child({ component: 'virtual-console' }), []);
 
-  const [state, setState] = useState({ devices: null, captures: [], dispatches: [] });
+  const [state, setState] = useState(emptyConsole);
   const [loading, setLoading] = useState(true);
   const [enabled, setEnabled] = useState(true);
+  const [readError, setReadError] = useState(null);
+  const [dismissed, setDismissed] = useState(false);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(null);
 
@@ -102,34 +109,60 @@ function SchoolDevices() {
   const [blank, setBlank] = useState([]);
   const [lastSheet, setLastSheet] = useState(null);
 
-  const readDevices = useCallback(async (isCurrent) => {
+  // Status can reject before either detail returns. Its rejection ends the
+  // combined wait, but a later refusal still belongs to this read until the
+  // next refresh replaces it.
+  const latestRead = useRef(null);
+  const readDevices = useCallback(async (isCurrent, signal) => {
+    latestRead.current = signal;
+    const readDetail = (path, field) => callApi(path).catch(error => {
+      if (refused(error) && latestRead.current === signal && !signal.aborted) {
+        setState(previous => ({ ...previous, [field]: [] }));
+        if (field === 'captures') setCaptureKey('');
+      }
+      return { error };
+    });
+    setLoading(true);
     try {
       const [status, captures, playback] = await Promise.all([
         callApi('/status'),
-        callApi('/captures').catch(() => ({ captures: [] })),
-        callApi('/playback').catch(() => ({ dispatches: [] })),
+        readDetail('/captures', 'captures'),
+        readDetail('/playback', 'dispatches'),
       ]);
       if (!isCurrent()) {
         logger.debug('refresh-superseded', {});
         return;
       }
-      setState({
-        devices: status.devices,
-        captures: captures.captures || [],
-        dispatches: playback.dispatches || [],
-      });
+      setState(previous => ({
+        devices: status.devices ?? {},
+        captures: captures.error && !refused(captures.error) ? previous.captures : captures.captures ?? [],
+        dispatches: playback.error && !refused(playback.error) ? previous.dispatches : playback.dispatches ?? [],
+      }));
       setEnabled(true);
-      // Clear only our own failure. An action's error must survive the next
-      // poll — otherwise "that fault was rejected" vanishes in three seconds.
-      setError((prev) => (prev?.source === 'refresh' ? null : prev));
+      setReadError(captures.error || playback.error || null);
+      if (!captures.error && !playback.error) setDismissed(false);
     } catch (err) {
       if (!isCurrent()) return;
+      if (err.status === 404 || refused(err)) {
+        setState(emptyConsole);
+        setCaptureKey('');
+        setScanCode('');
+        setLayout(null);
+        setAnswers({});
+        setAmbiguous([]);
+        setBlank([]);
+        setLastSheet(null);
+        setFormId('');
+        setError(null);
+      }
       if (err.status === 404) {
         setEnabled(false);
+        setDismissed(false);
+        setReadError(null);
         logger.warn('console-not-wired', { status: err.status });
       } else {
-        setError({ source: 'refresh', message: err.message });
-        logger.error('refresh-failed', { error: err.message, status: err.status });
+        setReadError(err);
+        logger.error('refresh-failed', { status: err.status });
       }
     } finally {
       if (isCurrent()) setLoading(false);
@@ -142,7 +175,10 @@ function SchoolDevices() {
   useEffect(() => {
     logger.info('mounted', {});
     refresh();
-    return () => logger.info('unmounted', {});
+    return () => {
+      latestRead.current = null;
+      logger.info('unmounted', {});
+    };
   }, [logger, refresh]);
 
   /** Run one console action: log it, surface failures, refresh after. */
@@ -156,7 +192,7 @@ function SchoolDevices() {
       await refresh();
       return result;
     } catch (err) {
-      setError({ source: 'action', message: `${action}: ${err.message}` });
+      setError({ message: `${action}: ${err.message}` });
       logger.error('action-failed', { action, error: err.message, status: err.status, code: err.code });
       return null;
     } finally {
@@ -205,6 +241,8 @@ function SchoolDevices() {
     list.includes(itemId) ? list.filter((x) => x !== itemId) : [...list, itemId],
   );
 
+  const outcome = dataOutcome({ data: enabled ? state.devices : [], loading, error: readError });
+  const { regionProps, retry } = useRetryRegion(() => { setDismissed(false); refresh(); }, loading);
   const devices = state.devices || {};
   const tokens = tokensFrom(state.captures);
   const selectedCapture = state.captures.find((capture) => `${capture.kind}:${capture.id}` === captureKey);
@@ -215,10 +253,10 @@ function SchoolDevices() {
   return (
     <SchoolAdminFrame section="virtual-console" title="Virtual console"
       description="Exercise the simulated School devices." onRefresh={refresh} refreshing={loading}
-      sectionPicker={!loading && enabled && (
+      sectionPicker={(
         <label className="school-virtual-console__section-picker">
           Device area
-          <SchoolSelect defaultValue="" onChange={(event) => {
+          <SchoolSelect disabled={!state.devices} defaultValue="" onChange={(event) => {
             const id = event.currentTarget.value;
             if (!id) return;
             event.currentTarget.value = '';
@@ -234,17 +272,22 @@ function SchoolDevices() {
           </SchoolSelect>
         </label>
       )}>
-      {loading ? <DataSlot componentId="SchoolDevices" regionId="content" name="virtual device status" outcome="loading"
-        placeholder={SchoolDevicesShape} role="status" aria-label="Loading virtual device status" /> : !enabled ? (
-        <Alert color="yellow" title="Virtual device console is off">
-          Set <Code>virtualDevices: true</Code> in <Code>school.yml</Code> and restart the backend to enable the simulated devices.
-        </Alert>
-      ) : (
-        <>
+      <div className="school-virtual-console__region" {...regionProps}>
+        <DataSlot componentId="SchoolDevices" regionId="content" name="virtual device status"
+          className="school-virtual-console__content" outcome={outcome} placeholder={SchoolDevicesShape}
+          refreshing={loading} refreshFailed={Boolean(readError && (!enabled || state.devices) && !loading)}
+          refused={<Group>
+            {!dismissed && <span>{state.devices ? "Couldn't refresh all devices" : "Couldn't reach the console"}</span>}
+            <SchoolButton variant="secondary" onClick={retry}>Retry</SchoolButton>
+            {!dismissed && <SchoolButton variant="secondary" onClick={() => setDismissed(true)}>Dismiss</SchoolButton>}
+          </Group>}
+          empty={<Alert color="yellow" title="Virtual device console is off">
+            Set <Code>virtualDevices: true</Code> in <Code>school.yml</Code> and restart the backend to enable the simulated devices.
+          </Alert>}>
           {error && (
             <Alert
               color="red"
-              title={error.source === 'action' ? 'Action failed' : "Couldn't reach the console"}
+              title="Action failed"
               onClose={() => setError(null)}
               withCloseButton
             >
@@ -486,12 +529,20 @@ function SchoolDevices() {
               </Stack>
             )}
           </Card>
-        </>
-      )}
+        </DataSlot>
+      </div>
     </SchoolAdminFrame>
   );
 }
 
 function SchoolDevicesShape() {
-  return <GridShape count={4} min="12em" />;
+  return <div className="school-virtual-console__content" aria-hidden="true">
+    {['Scanner', 'Print captures', 'Printers', 'Playback', 'Bubble sheets'].map(title => (
+      <Card key={title} withBorder padding="md">
+        <Title order={2} size="h5" mb="xs">{title}</Title>
+        <SkeletonText width="60%" />
+        <SkeletonText width="35%" />
+      </Card>
+    ))}
+  </div>;
 }

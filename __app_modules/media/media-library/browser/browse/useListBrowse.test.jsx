@@ -6,9 +6,10 @@ vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({
   DaysideAPI: (...args) => apiMock(...args),
 }));
 
+import { prefetchShelf } from './prefetchBrowse.js';
 import { useListBrowse } from "./useListBrowse.js";
 import { setToken } from '../../../../../frontend/src/lib/auth.js';
-import { primeApiResource, resetApiResourceCache } from "../../../../../frontend/src/lib/hooks/useApiResource.js";
+import { peekApiResource, primeApiResource, readApiResource, resetApiResourceCache } from "../../../../../frontend/src/lib/hooks/useApiResource.js";
 
 const requestOptions = [{}, 'GET', { signal: expect.any(AbortSignal) }];
 
@@ -316,6 +317,110 @@ describe('useListBrowse', () => {
       await act(async () => {});
       expect(result.current).toMatchObject({ error: null, loading: false });
       expect(result.current.items).toHaveLength(450);
+    });
+
+    it.each([401, 403])('withdraws 450 rows on %i and ignores a late append through Retry and return', async status => {
+      const key = 'far-denied-' + status;
+      await goDown(key, 450);
+      const around = deferred();
+      const more = deferred();
+      const next = deferred();
+      apiMock.mockReturnValueOnce(around.promise).mockReturnValueOnce(more.promise).mockReturnValue(next.promise);
+      const view = back(key, 450, 'r400');
+      expect(view.result.current.items[400].id).toBe('r400');
+      expect(asked()).toEqual([[300, 200]]);
+      act(() => { view.result.current.loadMore(); });
+      await act(async () => around.reject(Object.assign(new Error('denied'), { status })));
+      expect(view.result.current).toMatchObject({ error: { status }, answered: false, items: [], loadingMore: false });
+      await act(async () => more.resolve({ items: rows.slice(450, 500), total: TOTAL }));
+      expect(view.result.current.items).toEqual([]);
+      act(() => view.result.current.reload());
+      expect(view.result.current).toMatchObject({ loading: true, items: [] });
+      view.unmount();
+      const again = back(key, 450, 'r400');
+      expect(again.result.current).toMatchObject({ loading: true, items: [] });
+      await act(async () => next.resolve({ items: [{ id: 'new' }], total: 1 }));
+      expect(again.result.current.items).toEqual([{ id: 'new' }]);
+    });
+
+    it('an append refusal supersedes an outstanding refresh, including in another mounted list', async () => {
+      const key = 'far-append-denied';
+      await goDown(key, 450);
+      const around = deferred();
+      apiMock.mockReturnValue(around.promise);
+      const first = back(key, 450, 'r400');
+      const peer = back(key, 450, 'r400');
+      apiMock.mockRejectedValueOnce(Object.assign(new Error('denied'), { status: 403 }));
+      await act(async () => { await first.result.current.loadMore(); });
+      await act(async () => around.resolve({ items: rows.slice(300, 500), total: TOTAL }));
+      for (const view of [first, peer]) {
+        expect(view.result.current).toMatchObject({ error: { status: 403 }, items: [], answered: false });
+      }
+    });
+
+    it('a refused hover read retires the long list but not another panel, even after switching back', async () => {
+      const key = 'far-preview';
+      await goDown(key, 450);
+      const around = deferred();
+      apiMock.mockReturnValue(around.promise);
+      const view = renderHook(panel => useListBrowse('', { shelf: key, panel, initialTake: 450, focusedId: 'r400' }));
+      expect(view.result.current.items).toHaveLength(450);
+      const other = 'api/v1/library/shelf/far-preview?panel=other&take=450';
+      primeApiResource(other, { items: [{ id: 'other' }], total: 1 });
+      apiMock.mockResolvedValueOnce({ ok: false, code: 'forbidden' });
+      await act(async () => {
+        await expect(readApiResource('api/v1/library/shelf/far-preview?take=50')).rejects.toThrow();
+      });
+      expect(view.result.current.items).toEqual([]);
+      view.rerender('other');
+      expect(view.result.current.items).toEqual([{ id: 'other' }]);
+      view.rerender(null);
+      expect(view.result.current).toMatchObject({ items: [], loading: true });
+    });
+
+    it.each([null, 'first'])('a refusal of the %s panel retires both names of the first panel only', async panel => {
+      const key = panel ? 'deny-explicit' : 'deny-default';
+      const alias = panel ? null : 'first';
+      const page = { items: rows.slice(0, 100), total: TOTAL, shelf: { key }, panels: [{ key: 'first' }, { key: 'other' }], panel: 'first' };
+      const mount = requested => renderHook(() => useListBrowse('', { shelf: key, panel: requested, initialTake: 100 }));
+      apiMock.mockResolvedValueOnce(page).mockResolvedValueOnce({ ...page, panel: 'other' });
+      const retained = mount(alias);
+      const other = mount('other');
+      await waitFor(() => expect(retained.result.current.items).toHaveLength(100));
+      expect(other.result.current.items).toHaveLength(100);
+      const cached = 'api/v1/library/shelf/' + key + '?' + (alias ? 'panel=first&' : '') + 'take=50';
+      primeApiResource(cached, page);
+      apiMock.mockRejectedValueOnce(Object.assign(new Error('denied'), { status: 403 })).mockReturnValue(new Promise(() => {}));
+      const denied = mount(panel);
+      await waitFor(() => expect(denied.result.current.error?.status).toBe(403));
+      expect(retained.result.current).toMatchObject({ items: [], error: { status: 403 } });
+      expect(other.result.current.items).toHaveLength(100);
+      retained.unmount();
+      expect(mount(alias).result.current.items).toEqual([]);
+      const preview = renderHook(() => useListBrowse('', { shelf: key, panel: alias }));
+      expect(preview.result.current.items).toEqual([]);
+    });
+
+    it('learns the alias on hover before any list has mounted', async () => {
+      const key = 'hover-only';
+      const url = 'api/v1/library/shelf/hover-only?take=50';
+      apiMock.mockResolvedValueOnce({ panel: 'first', items: rows.slice(0, 50), total: TOTAL });
+      expect(prefetchShelf(key)).toBe(true);
+      await waitFor(() => expect(peekApiResource(url)?.panel).toBe('first'));
+      apiMock.mockRejectedValueOnce(Object.assign(new Error('denied'), { status: 401 }));
+      await expect(readApiResource('api/v1/library/shelf/hover-only?panel=first&take=50')).rejects.toMatchObject({ status: 401 });
+      expect(peekApiResource(url)).toBeUndefined();
+    });
+
+    it('unavailable reassembly fails the refresh without removing 450 known rows', async () => {
+      await goDown('far-unavailable', 450);
+      apiMock.mockResolvedValue({ unavailable: ['source'], items: [], total: 0 });
+      const view = back('far-unavailable', 450, 'r400');
+      expect(view.result.current.refreshing).toBe(true);
+      await waitFor(() => expect(view.result.current.refreshing).toBe(false));
+      expect(view.result.current).toMatchObject({ refreshFailed: true, answered: true, error: null });
+      expect(view.result.current.items).toHaveLength(450);
+      expect(view.result.current.items[400].id).toBe('r400');
     });
 
     it('are for one person: after a sign-in they are read again', async () => {

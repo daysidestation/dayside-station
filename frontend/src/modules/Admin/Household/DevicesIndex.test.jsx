@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { StrictMode } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
@@ -122,4 +122,46 @@ it('shows no screens for a device that names none', async () => {
   show('/?device=tablet');
   await screen.findByRole('complementary', { name: 'Game tablet' });
   expect(screen.queryByRole('region', { name: 'Screens' })).toBeNull();
+});
+
+const loadingInfo = vi.hoisted(() => vi.fn());
+vi.mock('#frontend/lib/ui/createAppLogger.js', () => ({
+  createAppLogger: () => ({ info: loadingInfo, debug() {}, warn() {}, child: () => ({ info: loadingInfo, debug() {}, warn() {} }) }),
+}));
+
+const completions = () => loadingInfo.mock.calls.filter(([event, data]) =>
+    event === 'ui.loading.complete' && data.componentId === 'DevicesIndex' && data.regionId === 'list').map(([, data]) => data);
+
+it('settles one DevicesIndex wait per attempt through failure and empty retry', async () => {
+  loadingInfo.mockClear();
+  const held = Promise.withResolvers();
+  fleet = () => held.promise;
+  render(<StrictMode><MantineProvider><MemoryRouter><DevicesIndex /></MemoryRouter></MantineProvider></StrictMode>);
+  expect(document.querySelector('.ds-slot--loading')).toBeTruthy();
+  held.reject(new Error('offline'));
+  await screen.findByRole('alert');
+  fleet = async () => ({ devices: [] });
+  fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+  await screen.findByText('No devices found');
+  const events = completions();
+  expect(events.map(e => [e.waitType, e.outcome, e.missing])).toEqual([['api', 'failed', false], ['api', 'empty', false]]);
+  expect(new Set(events.map(e => e.waitId)).size).toBe(2);
+});
+
+it('keeps DevicesIndex data through a transient refresh failure and clears it on refusal', async () => {
+  loadingInfo.mockClear();
+  show();
+  await screen.findByText('Game tablet');
+  const held = Promise.withResolvers();
+  fleet = () => held.promise;
+  fireEvent(document, new Event('visibilitychange'));
+  expect(screen.getByText('Game tablet')).toBeVisible();
+  await act(async () => held.reject(new Error('offline')));
+  expect(screen.getByText('Game tablet')).toBeVisible();
+  fleet = async () => { throw Object.assign(new Error('forbidden'), { status: 403 }); };
+  fireEvent(document, new Event('visibilitychange'));
+  await waitFor(() => expect(screen.queryByText('Game tablet')).toBeNull());
+  expect(completions().map(e => [e.waitType, e.outcome])).toEqual([
+    ['api', 'loaded'], ['refresh', 'failed'], ['refresh', 'failed'],
+  ]);
 });

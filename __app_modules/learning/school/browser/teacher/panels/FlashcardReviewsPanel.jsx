@@ -12,6 +12,7 @@ import { SchoolButton } from '../../portal/SchoolButton.jsx';
  * enrolled in, and for any other deck they have reviewed.
  */
 import { useState } from 'react';
+import { SkeletonText } from '#frontend/lib/ui';
 
 import { usePanelFetch } from "../usePanelFetch.js";
 import { useTeacherProfileOptional } from "../TeacherProfileContext.jsx";
@@ -32,6 +33,24 @@ export function faceLabel(face) {
   if (readable) return readable.text ?? readable.alt ?? readable.transcript;
   const kind = blocks.find((block) => block?.type)?.type;
   return kind ? `(${kind})` : null;
+}
+
+function FlashcardReviewsShape({ count = 1 }) {
+  return Array.from({ length: count }, (_, deck) => (
+    <section key={deck} className="teacher-flashcard-deck" aria-hidden="true">
+      <h3 className="teacher-panel__subtitle"><SkeletonText width="12em" /></h3>
+      <ol className="teacher-ladder-days">
+        {[0, 1].map(row => (
+          <li key={row} className="teacher-ladder-day">
+            <div className="teacher-ladder-day__head">
+              <span className="teacher-ladder-day__date"><SkeletonText width="10em" /></span>
+              <span className="teacher-ladder-day__facts"><SkeletonText width="16em" /></span>
+            </div>
+          </li>
+        ))}
+      </ol>
+    </section>
+  ));
 }
 
 function Session({ session, onOpen }) {
@@ -75,25 +94,27 @@ function Session({ session, onOpen }) {
  * @param {string[]} [props.enrolledDeckIds] - the learner's ordinary flashcard
  *   enrollments; each is listed even before its first review
  */
-export default function FlashcardReviewsPanel({ learnerId, learnerName = null, enrolledDeckIds = [] }) {
+export default function FlashcardReviewsPanel({ learnerId, learnerName = null, enrolledDeckIds = [], reserve = false }) {
   const schoolApi = useSchoolApi();
   const profile = useTeacherProfileOptional();
   const actorId = profile?.currentTeacher?.id ?? null;
   const enrolled = new Set(enrolledDeckIds);
-  const shown = (data) => (data?.decks ?? []).filter((deck) => enrolled.has(deck.id) || (deck.sessions ?? []).length);
   const record = usePanelFetch(() => (actorId
     ? schoolApi.flashcardTeacherReport({ learnerId, actorId })
     : Promise.resolve({ ok: true, status: 200, data: null })), {
-    deps: [learnerId, actorId, enrolledDeckIds.join('|')], panel: PANEL, notFoundAs: 'unavailable',
-    isEmpty: (d) => !shown(d).length,
+    learnerId, deps: [actorId], panel: PANEL, notFoundAs: 'unavailable',
   });
-  const decks = shown(record.data);
+  // Enrollment filters the report locally. Changes must not invalidate a known history.
+  const decks = (record.data?.decks ?? []).filter(deck => enrolled.has(deck.id) || deck.sessions?.length);
+  const state = record.state === 'ok' && !decks.length ? 'empty' : record.state;
   if (!actorId) return <p className="teacher-muted">Pick a teacher to read {learnerName ?? learnerId}’s flashcard reviews.</p>;
-  // Not enrolled in any ordinary deck: a panel only once there is something
-  // to read, so a learner without flashcards never sees a skeleton flash by.
-  if (!enrolledDeckIds.length && (record.state === 'loading' || record.state === 'empty')) return null;
+  // Historical sessions can exist even after the last enrollment ends.
+  // In the learner stack one deck is visible at a time. Enrollment arrives
+  // independently and can change while the review report stays mounted.
+  const visibleDecks = reserve ? 1 : Math.max(1, enrolled.size);
   return (
-    <PanelFrame componentId="FlashcardReviewsPanel" regionId="Flashcard-reviews" title="Flashcard reviews" state={record.state} retry={record.retry}
+    <PanelFrame componentId="FlashcardReviewsPanel" regionId="Flashcard-reviews" title="Flashcard reviews" state={state} resource={record}
+      reserve={reserve} suppressEmpty={!enrolled.size} placeholder={FlashcardReviewsShape} count={visibleDecks}
       emptyCopy="No flashcard reviews yet."
       unavailableCopy="Flashcards are not available on this install.">
       {decks.map((deck) => (

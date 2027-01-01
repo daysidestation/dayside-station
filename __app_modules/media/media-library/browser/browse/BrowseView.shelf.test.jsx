@@ -9,6 +9,7 @@ import { Canvas } from '../shell/Canvas.jsx';
 import { NavProvider } from '../shell/NavProvider.jsx';
 import { CastTargetProvider } from '../cast/CastTargetProvider.jsx';
 import { DaysideAPI } from '../../../../../frontend/src/lib/api.mjs';
+import { reportApiResourceRefusal } from '@/lib/hooks/useApiResource.js';
 import { resetShelfSummaries } from './shelfSummaries.js';
 
 vi.mock('../../../../../frontend/src/lib/api.mjs', () => ({ DaysideAPI: vi.fn(), normalizeImageUrl: (url) => url }));
@@ -57,6 +58,31 @@ describe('a shelf', () => {
   const MIXED = { key: 'mixed', title: 'Mixed', word: null, kind: null, from: ['plex:7', 'plex:8'] };
   const mixed = (items, unavailable) => ({ items, total: items.length, shelf: MIXED, unavailable });
 
+  it('holds the shelf actions and tabs through a failed first page and Retry', async () => {
+    const url = 'api/v1/library/shelf/movies?take=50';
+    const success = answers[url];
+    const first = Promise.withResolvers();
+    const retry = Promise.withResolvers();
+    answers[url] = first.promise;
+    const { container } = open('/library/catalog/movies');
+    await screen.findByTestId('browse-view-loading');
+    const header = container.querySelector('.browse-header--bare[aria-hidden="true"]');
+    const tabs = container.querySelector('.browse-panels');
+    expect(header.querySelectorAll('.detail-row-shape')).toHaveLength(3);
+    expect(header.querySelector('button, a, input, [tabindex]')).toBeNull();
+    await act(async () => first.reject(refusal(503)));
+    await screen.findByRole('alert');
+    expect(header).toBeInTheDocument();
+    expect(tabs).toBeInTheDocument();
+    answers[url] = retry.promise;
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(header).toBeInTheDocument();
+    expect(tabs).toBeInTheDocument();
+    await act(async () => retry.resolve(success));
+    expect(await screen.findByTestId('browse-dispatch-header')).toBeVisible();
+    expect(header).not.toBeInTheDocument();
+  });
+
   it('that could not be read says so and never that it is empty, with Retry', async () => {
     answers['api/v1/library/shelf/mixed?take=50'] = mixed([], ['plex:7', 'plex:8']);
     open('/library/catalog/mixed');
@@ -87,6 +113,44 @@ describe('a shelf', () => {
     expect(screen.getByRole('navigation', { name: 'Breadcrumb' })).toHaveTextContent(/^Catalog$/);
     expect(screen.getByRole('tab', { name: /^Collections/ })).toHaveAttribute('aria-selected', 'true');
     expect(path()).toBe('/library/catalog/movies');
+  });
+
+  it('retires the shelf title, panel counts and open action menu through Retry', async () => {
+    const url = 'api/v1/library/shelf/movies?take=50';
+    const original = answers[url];
+    answers[url] = { ...original, shelf: { ...MOVIES, title: 'Private shelf' } };
+    open('/library/catalog/movies');
+    fireEvent.click(await screen.findByTestId('browse-dispatch-more'));
+    expect(await screen.findByTestId('browse-dispatch-queue')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Choose where to play Private shelf' })).toBeVisible();
+    act(() => reportApiResourceRefusal('api/v1/library/shelf/movies?panel=collections&take=50', refusal(403)));
+    const withdrawn = () => {
+      expect(screen.queryByTestId('browse-dispatch-queue')).toBeNull();
+      expect(screen.queryByTestId('browse-dispatch-play')).toBeNull();
+      expect(screen.queryByTestId('browse-panels')).toBeNull();
+      expect(screen.getByTestId('browse-page-title')).not.toHaveTextContent('Private shelf');
+      expect(screen.getByRole('navigation', { name: 'Breadcrumb' })).toHaveTextContent('Catalog');
+    };
+    withdrawn();
+    const retry = Promise.withResolvers();
+    answers[url] = retry.promise;
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    withdrawn();
+    await act(async () => retry.resolve(original));
+    expect(await screen.findByTestId('browse-dispatch-play')).toBeVisible();
+    expect(screen.getByTestId('browse-page-title')).toHaveTextContent('Movies');
+    expect(screen.queryByTestId('browse-dispatch-queue')).toBeNull();
+  });
+
+  it('keeps independent navigation until the panel supplying it is itself denied', async () => {
+    answers['api/v1/library/shelf/movies?panel=all&take=50'] = refusal(403);
+    open('/library/catalog/movies');
+    fireEvent.click(await screen.findByRole('tab', { name: /^All/ }));
+    await screen.findByRole('alert');
+    expect(screen.getByRole('tab', { name: /^Collections/ })).toBeVisible();
+    act(() => reportApiResourceRefusal('api/v1/library/shelf/movies?take=50', refusal(403)));
+    expect(screen.queryByRole('tab', { name: /^Collections/ })).toBeNull();
+    expect(screen.queryByTestId('browse-dispatch-play')).toBeNull();
   });
 
   it('a panel opens in place: one step Back leaves the shelf, and its address does not change', async () => {

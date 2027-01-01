@@ -10,6 +10,9 @@
  * props. It must NOT import from __app_modules/Fitness or context/FitnessContext.
  */
 
+import { DataSlot } from '@/lib/ui/DataSlot.jsx';
+import { SkeletonText } from '@/lib/ui/Skeleton.jsx';
+import { useLoadingRegion } from '@/lib/ui/useLoadingRegion.js';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import getLogger from '@/lib/logging/Logger.js';
 import { gameStartFailure } from '@shared-contracts/media/gameStartFailures.mjs';
@@ -120,6 +123,16 @@ function overlayText(status) {
   if (status.state === 'depleted') return 'Out of coins — earn more!';
   // paused
   return 'Paused — meet the zone to continue';
+}
+
+function ProgressShape() {
+  return (
+    <div className="emulator-progress-options" aria-hidden="true">
+      <p><SkeletonText width="75%" /></p>
+      <span><SkeletonText width="4ch" center /></span>
+      <span><SkeletonText width="16ch" center /></span>
+    </div>
+  );
 }
 
 export function EmulatorConsole({
@@ -877,6 +890,10 @@ export function EmulatorConsole({
   const errorDialogRef = useRef(null);
   const modalStateRef = useRef(null);
   const progressBlocked = !!checkpointKey && !!progress && !progress.canPlay;
+  const preparing = progressBlocked && !launchChoice && !recoveryCopies && !error && !resetOpen && !playReady
+    && !progress.error && ['loading', 'idle'].includes(progress.phase);
+  const progressTiming = useLoadingRegion('EmulatorConsole', 'checkpoint',
+    preparing ? 'loading' : progress?.error || error ? 'failed' : 'loaded', 'api', false, checkpointKey);
   const modalInputActive = !!launchChoice || resetOpen || !!recoveryCopies || !!error || progressBlocked;
   modalStateRef.current = { launchChoice: !!launchChoice, resetOpen, eraseConfirm, softRestart, recovery: !!recoveryCopies, recoveryLoading: !!recoveryCopies?.loading, error: !!error, progressBlocked };
   const activeInputSheet = () => launchDialogRef.current || resetDialogRef.current || progressDialogRef.current || errorDialogRef.current || sheetRef.current;
@@ -1589,11 +1606,12 @@ export function EmulatorConsole({
       {checkpointKey && progress && !progress.canPlay && !launchChoice && !recoveryCopies && !error && !resetOpen && (
         <div className="emulator-progress-overlay" role={progress.error ? 'alertdialog' : 'status'} aria-label="Saved progress">
           <div className="emulator-progress-card" ref={progressDialogRef}>
-            <p>{progress.error?.code === 'ECHECKPOINTRESTORE' ? 'Could not restore saved progress.'
-              : progress.error?.error || (progress.phase === 'loading' || progress.phase === 'idle' ? 'Loading saved progress…'
-                : progress.phase === 'restoring' ? 'Restoring saved progress…' : progress.phase === 'recovery' ? 'Choose a recovery copy to continue.' : 'Saving progress…')}</p>
-            {progress.error && <button type="button" data-autofocus onClick={playReady ? retryProgress : retryBoot}>{playReady ? 'Retry saving' : 'Retry'}</button>}
-            {(progress.error || progress.phase === 'recovery') && <button type="button" data-autofocus onClick={inspectRecovery}>Review recovery copies</button>}
+            {preparing ? <DataSlot timing={progressTiming} outcome="loading" placeholder={ProgressShape} name="saved progress" /> : <>
+              <p>{progress.error?.code === 'ECHECKPOINTRESTORE' ? 'Could not restore saved progress.'
+                : progress.error?.error || (progress.phase === 'restoring' ? 'Restoring saved progress…' : progress.phase === 'recovery' ? 'Choose a recovery copy to continue.' : 'Saving progress…')}</p>
+              {progress.error && <button type="button" data-autofocus onClick={playReady ? retryProgress : retryBoot}>{playReady ? 'Retry saving' : 'Retry'}</button>}
+              {(progress.error || progress.phase === 'recovery') && <button type="button" data-autofocus onClick={inspectRecovery}>Review recovery copies</button>}
+            </>}
             {typeof onExit === 'function' && <button type="button" onClick={requestExit}>Exit game</button>}
           </div>
         </div>

@@ -5,7 +5,7 @@
  * policy: {mode: 'card-ladder'}}`.
  */
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { WordsView } from "./WorkspaceViews.jsx";
 
 vi.mock("../schoolApi.js", () => ({ schoolApi: { assignments: vi.fn() } }));
@@ -56,4 +56,23 @@ it('hands every panel the titles of all the learner\'s card-ladder decks, for it
   for (const panel of screen.getAllByTestId('card-ladder-panel')) {
     expect(JSON.parse(panel.dataset.deckTitles)).toEqual({ 'deck-one': 'Deck One', 'deck-two': 'Deck Two' });
   }
+});
+
+it('keeps only the second word manager open and clears both previous decks', async () => {
+  const result = title => ok({ programs: [
+    { programId: 'flashcards', deckId: 'left', title: title + ' left', policy: { mode: 'card-ladder' } },
+    { programId: 'flashcards', deckId: 'right', title: title + ' right', policy: { mode: 'card-ladder' } },
+  ] });
+  const second = Promise.withResolvers();
+  schoolApi.assignments.mockResolvedValueOnce(result('First deck')).mockReturnValueOnce(second.promise);
+  const { rerender, container } = render(<WordsView learnerId="first" />);
+  await screen.findByText('First deck right');
+  fireEvent.click(screen.getAllByText(/Manage words/)[1]);
+  await waitFor(() => expect(container.querySelector('.teacher-card-records').dataset.managing).toBe('true'));
+  rerender(<WordsView learnerId="second" />);
+  expect(screen.queryByText(/First deck/)).toBeNull();
+  expect(screen.getByRole('status', { name: 'Loading Card-ladder decks' })).toBeVisible();
+  await act(async () => second.resolve(result('Second deck')));
+  expect(screen.getByText('Second deck left').closest('details').open).toBe(false);
+  expect(screen.getByText('Second deck right').closest('details').open).toBe(true);
 });

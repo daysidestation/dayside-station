@@ -34,6 +34,7 @@ export async function submitBrowserSession(path, credentials, householdId, { sig
   const verified = await readAccessSession(signal).catch(() => null);
   signal?.throwIfAborted();
   const identity = verified?.ok ? await verified.json().catch(() => null) : null;
+  signal?.throwIfAborted();
   if (verified?.status === 401 || (identity && issued && identity.sessionId !== issued)) {
     throw Object.assign(new Error('Your credentials were accepted. Allow this site to save cookies, then sign in.'), {
       code: 'cookie_missing',

@@ -7,13 +7,15 @@ import { usePianoBreadcrumb } from '../../PianoBreadcrumbContext.jsx';
 import { usePianoCoursePlayable } from '../Videos/usePianoCoursePlayable.js';
 import { lectureContentId } from '../Videos/lectureMeta.js';
 import SingalongPlayer from '../Singalong/SingalongPlayer.jsx';
-import { SkeletonGrid } from '../../Skeleton.jsx';
+import { DataSlot } from '../../../../../../../frontend/src/lib/ui/DataSlot.jsx';
+import { dataOutcome } from '../../../../../../../frontend/src/lib/ui/dataOutcome.js';
+import Skeleton, { SkeletonText } from '../../../../../../../frontend/src/lib/ui/Skeleton.jsx';
+
 import PianoEmpty from '../../PianoEmpty.jsx';
 import { bareId as idOf, contentSegment } from '../../contentPaths.js';
 import { parseSongs, categoriesOf, filterSongs, categoryHue, songArt } from './karaokeBrowse.js';
 import { MaterialGlyph } from '../../producer/MaterialGlyph.jsx';
 import Icon from '../../../ui/icons/Icon.jsx';
-
 
 /**
  * Karaoke — a purpose-built SONG browser for a single Plex karaoke show (its
@@ -37,8 +39,8 @@ export function Karaoke({ showId: showIdProp, startFresh = true }) {
 
   return (
     <Routes>
-      <Route index element={<KaraokeBrowseRoute playable={playable} speakerDisabled={!speakerConnected} />} />
-      <Route path=":songId" element={<KaraokePlayerRoute playable={playable} startFresh={startFresh} />} />
+      <Route index element={<KaraokeBrowseRoute key={showId} playable={playable} speakerDisabled={!speakerConnected} />} />
+      <Route path=":songId" element={<KaraokePlayerRoute key={showId} playable={playable} startFresh={startFresh} />} />
     </Routes>
   );
 }
@@ -51,6 +53,33 @@ function KaraokeBrowseRoute({ playable, speakerDisabled }) {
     navigate(contentSegment(song.id));
   }, [navigate, logger]);
   return <KaraokeBrowser playable={playable} onSelect={onSelect} speakerDisabled={speakerDisabled} />;
+}
+
+function SongGridShape({ count = 12 }) {
+  return <ul className="piano-karaoke__grid" aria-hidden="true">
+    {Array.from({ length: count }, (_, i) => <li key={i}>
+      <div className="piano-karaoke__card">
+        <div className="piano-karaoke__art"><Skeleton width="100%" height="100%" /></div>
+        <div className="piano-karaoke__card-body">
+          <div className="piano-karaoke__card-song"><SkeletonText width="75%" /></div>
+          <div className="piano-karaoke__card-artist"><SkeletonText width="45%" /></div>
+        </div>
+      </div>
+    </li>)}
+  </ul>;
+}
+
+function SongPlayerShape() {
+  return <div className="piano-singalong-player" aria-hidden="true">
+    <div className="piano-singalong-player__video"><Skeleton height="100%" /></div>
+    <div className="piano-singalong-chrome"><SkeletonText /><SkeletonText center width="60%" /></div>
+  </div>;
+}
+
+function songOutcome(playable, result) {
+  const { items, loading, error } = playable;
+  const absent = items == null && loading === false && !error;
+  return dataOutcome({ data: absent ? [] : items == null ? null : result, loading, error });
 }
 
 /** The browse UI: color-coded category chips + a recognition-art grid. */
@@ -72,23 +101,6 @@ export function KaraokeBrowser({ playable, onSelect, speakerDisabled }) {
   // "All" mixes categories together, so each card needs its own category label;
   // a single selected category is self-evident from the tab.
   const showCategory = category === 'All';
-
-  // Not waiting for anything: no song library is set up, or it failed to load.
-  if (items === null && playable.loading === false) {
-    return (
-      <section className="piano-mode piano-karaoke">
-        <PianoEmpty message={playable.error ? 'The songs could not be loaded.' : 'No songs have been set up yet.'} />
-      </section>
-    );
-  }
-
-  if (items === null) {
-    return (
-      <section className="piano-mode piano-karaoke">
-        <SkeletonGrid count={12} aspect="square" />
-      </section>
-    );
-  }
 
   return (
     <section className={`piano-mode piano-karaoke${speakerDisabled ? ' piano-karaoke--speaker-disabled' : ''}`}>
@@ -148,9 +160,10 @@ export function KaraokeBrowser({ playable, onSelect, speakerDisabled }) {
         })}
       </div>
 
-      {filtered.length === 0 ? (
-        <p className="piano-karaoke__empty">No songs found.</p>
-      ) : (
+      <DataSlot componentId="KaraokeBrowser" regionId="songs" name="songs"
+        outcome={songOutcome(playable, filtered)} onRetry={playable.reload} placeholder={SongGridShape}
+        empty={items == null ? <PianoEmpty message="No songs have been set up yet." />
+          : <p className="piano-karaoke__empty">No songs found.</p>}>
         <ul className="piano-karaoke__grid">
           {filtered.map((s) => {
             const art = songArt(s);
@@ -183,7 +196,7 @@ export function KaraokeBrowser({ playable, onSelect, speakerDisabled }) {
             );
           })}
         </ul>
-      )}
+      </DataSlot>
     </section>
   );
 }
@@ -219,22 +232,16 @@ export function KaraokePlayerRoute({ playable, startFresh }) {
     [items, songId],
   );
 
-  if (items === null) {
-    return (
-      <section className="piano-mode piano-karaoke">
-        <SkeletonGrid count={12} aspect="square" />
-      </section>
-    );
-  }
-  if (!lecture) {
-    return (
-      <div className="piano-mode__placeholder">
+  return (
+    <DataSlot componentId="KaraokePlayerRoute" regionId="song" name="song" className="piano-song-slot"
+      placeholder={SongPlayerShape} outcome={songOutcome(playable, lecture || [])} onRetry={playable.reload}
+      empty={<div className="piano-mode__placeholder">
         This song can’t be played.{' '}
         <button type="button" onClick={goBack}>Back</button>
-      </div>
-    );
-  }
-  return <SingalongPlayer lecture={lecture} onBack={goBack} startFresh={startFresh} />;
+      </div>}>
+      <SingalongPlayer key={songId} lecture={lecture} onBack={goBack} startFresh={startFresh} />
+    </DataSlot>
+  );
 }
 
 export default Karaoke;

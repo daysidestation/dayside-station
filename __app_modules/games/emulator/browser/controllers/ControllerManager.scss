@@ -43,14 +43,34 @@
     display: flex;
     align-items: center;
     gap: 12px;
+    min-height: 2.5em;
     h1 { margin: 0 auto 0 0; font-size: 30px; font-weight: 700; }
   }
   &__chip {
+    width: 16em;
+    text-align: center;
     padding: 4px 12px;
     border-radius: 999px;
     font-size: 15px;
     &.is-ok { color: var(--ctl-ok); background: rgba(76, 209, 138, 0.12); }
     &.is-bad { color: var(--ctl-bad); background: rgba(255, 107, 107, 0.12); }
+  }
+  @media (max-width: 52em) {
+    padding-inline: 1em;
+    .ctl-manager__header {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      grid-template-rows: 2.5em 1.75em 2.5em;
+      gap: 0.25em;
+      h1 { grid-column: 1 / -1; }
+      .ctl-manager__chip { grid-column: 1 / -1; }
+      button { padding-inline: 0.4em; }
+    }
+    .ctl-manager__body { grid-template-columns: 100%; grid-template-rows: 3fr 2fr; }
+    .ctl-manager__row {
+      grid-template-columns: auto minmax(0, 1fr);
+      grid-template-areas: "icon name" "status status" "actions actions";
+    }
   }
   &__notice { margin: 0; color: var(--ctl-warn); font-size: 16px; }
 

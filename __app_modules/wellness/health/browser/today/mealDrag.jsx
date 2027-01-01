@@ -22,7 +22,8 @@ import { createAppLogger } from "../../../../../frontend/src/lib/ui/createAppLog
 import { FoodIcon } from "./FoodIcon.jsx";
 import { entryError, entryId, entryLabel, isEntryConflict } from "./entryCommands.js";
 import { BUCKETS, bucketLabel } from "./mealBuckets.js";
-import { isProvisionalRow } from "../healthResources.js";
+import { onApiResourceRefused } from '#frontend/lib/hooks/useApiResource.js';
+import { healthDayPath, isProvisionalRow } from "../healthResources.js";
 import { isCountedRow } from "../../portable/contracts/nutrition/countedRows.mjs";
 import { isReconstructedRow } from "../../portable/contracts/nutrition/reconstruction.mjs";
 import { groupRows } from "./groupRows.js";
@@ -229,6 +230,13 @@ export function useMealMoves(day) {
   const timers = useRef(new Set());
   useEffect(() => () => timers.current.forEach(clearTimeout), []);
 
+  useEffect(() => onApiResourceRefused(path => {
+    if (!path.startsWith(healthDayPath(''))) return;
+    setUndo(previous => previous && (previous.rows.some(row => healthDayPath(row.date) === path)
+      || healthDayPath(previous.day?.to) === path) ? null : previous);
+    setFailure(null);
+  }), []);
+
   // Retire an override once the read model carries the move.
   useEffect(() => {
     if (!moves.size) return;
@@ -297,6 +305,13 @@ export function useMealMoves(day) {
   // other failure the outcome is unknown and the reservation stays for Retry.
   const releaseIfRefused = (err, operationId) => { if (isDefiniteRefusal(err)) foodAPI.release(operationId); };
 
+  // A definite refusal releases its operation before the toast is composed.
+  // Keep the original read authority through every attempt and continuation.
+  const moveAuthority = (...dates) => {
+    const epoch = session?.reconciliation.beginRead();
+    return () => !session || (session.isActive() && !dates.some(date => session.reconciliation.revoked(date, epoch)));
+  };
+
   // One command per gesture: every row moves, or none do. The server refuses a
   // move that changes nothing, so rows already in that meal stay out of it.
   // Success is handled in the continuation so a Retry from the toast gets it too.
@@ -306,6 +321,7 @@ export function useMealMoves(day) {
     const carried = withParts(rows);
     const ids = carried.map(row => String(entryId(row)));
     const body = moveBody(rows, carried, { toMeal: to });
+    const current = moveAuthority(body.date);
     if (refuseMove(rows, body)) return MoveResult.NOT_MOVED;
     setError(null);
     setMoves(previous => { const next = new Map(previous); ids.forEach(id => next.set(id, { to })); return next; });
@@ -313,6 +329,7 @@ export function useMealMoves(day) {
     running.current.add(body.operationId);
     try {
       await foodAPI.withContinuation(MOVE_PATH, body, 'POST', result => {
+        if (!current()) return;
         logger.info(rows.length > 1 ? 'meal.move' : 'entry.move', { uuid: rows.length === 1 ? String(entryId(rows[0])) : undefined, count: rows.length, from, to });
         setError(null);
         offerUndo(result, carried, rows, { from, to });
@@ -323,11 +340,12 @@ export function useMealMoves(day) {
       // The foods are back where they were, so nothing here was "just moved".
       setRecent(previous => { const next = new Set(previous); rows.forEach(row => next.delete(String(entryId(row)))); return next; });
       releaseIfRefused(err, body.operationId);
+      if (!current()) return MoveResult.NOT_MOVED;
       setError(failureText(`Couldn't move ${whatMoved(rows)}`, err), { operationId: body.operationId });
       logger.warn('entry.move.failed', { count: rows.length, from, to, status: err.status, error: err.message });
       setUndo(null);
       return MoveResult.NOT_MOVED;
-    } finally { running.current.delete(body.operationId); day.reload?.(); }
+    } finally { running.current.delete(body.operationId); if (current()) day.reload?.(); }
   }, [day]);
 
   // The same command with a day as the destination. The rows leave the viewed
@@ -349,21 +367,25 @@ export function useMealMoves(day) {
     const owned = () => Boolean(onRefused) && ownsFailure();
     const blocked = refuseMove(rows, body, owned());
     if (blocked) { onRefused?.(blocked); return MoveResult.NOT_MOVED; }
+    const current = moveAuthority(fromDate, toDate);
     const attempt = async () => {
+      if (!current()) return MoveResult.NOT_MOVED;
       setError(null);
       running.current.add(body.operationId);
       if (!sourceRows) setGone(previous => new Set([...previous, ...ids]));
       try {
         await foodAPI.withContinuation(MOVE_PATH, body, 'POST', result => {
+          if (!current()) return;
           logger.info('entry.move-day', { count: rows.length, from: fromDate, to: toDate });
           setError(null);
           offerUndo(result, carried, rows, { day: { from: fromDate, to: toDate } });
         });
-        onRetryable?.(null);
+        if (current()) onRetryable?.(null);
         return MoveResult.MOVED;
       } catch (err) {
         setGone(previous => { const next = new Set(previous); ids.forEach(id => next.delete(id)); return next; });
         releaseIfRefused(err, body.operationId);
+        if (!current()) return MoveResult.NOT_MOVED;
         const text = failureText(`Couldn't move ${whatMoved(rows)} to ${dayLabel(toDate, localTodayISO())}`, err);
         setError(text, { operationId: body.operationId, owned: owned() });
         logger.warn('entry.move-day.failed', { count: rows.length, from: fromDate, to: toDate, status: err.status, error: err.message });
@@ -372,7 +394,7 @@ export function useMealMoves(day) {
         onRetryable?.(null);
         onRefused?.(text);
         return MoveResult.NOT_MOVED;
-      } finally { running.current.delete(body.operationId); day.reload?.(); }
+      } finally { running.current.delete(body.operationId); if (current()) day.reload?.(); }
     };
     attempt.operationId = body.operationId;
     return attempt();
@@ -409,17 +431,20 @@ export function useMealMoves(day) {
 
   // The same operation again. Its continuation still finishes the move or Undo.
   const retryUnresolved = async id => {
+    const operation = session.store.getSnapshot().operations.get(id);
+    if (!operation || operation.revoked || !session.isActive()) return;
+    const current = moveAuthority(operation.date, operation.request.body.toDate);
     setRetrying(previous => new Set(previous).add(id));
     try {
       await session.retry(id);
       logger.info('entry.move.retried', { operationId: id });
     } catch (err) {
       releaseIfRefused(err, id);
-      if (isDefiniteRefusal(err)) setError(failureText("Couldn't finish that move", err));
+      if (current() && isDefiniteRefusal(err)) setError(failureText("Couldn't finish that move", err));
       logger.warn('entry.move.retry-failed', { operationId: id, status: err.status, error: err.message });
     } finally {
       setRetrying(previous => { const next = new Set(previous); next.delete(id); return next; });
-      day.reload?.();
+      if (current()) day.reload?.();
     }
   };
   // Lets go of the foods. The day reloads to show where they really are.
@@ -430,7 +455,7 @@ export function useMealMoves(day) {
     day.reload?.();
   };
   const unresolved = [...(session?.snapshot.operations.values() || [])]
-    .filter(op => MOVE_COMMAND.test(op.request?.path || '') && !running.current.has(op.id)
+    .filter(op => !op.revoked && MOVE_COMMAND.test(op.request?.path || '') && !running.current.has(op.id)
       && (['error', 'conflict'].includes(op.phase) || retrying.has(op.id)))
     .map(op => ({ id: op.id, message: unresolvedText(op), busy: retrying.has(op.id),
       retry: () => retryUnresolved(op.id), dismiss: op.response ? null : () => dismissUnresolved(op.id) }));

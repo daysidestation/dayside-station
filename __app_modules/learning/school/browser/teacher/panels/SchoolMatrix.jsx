@@ -1,3 +1,4 @@
+import { EnrollmentShape } from './shapes.jsx';
 import { useSchoolApi } from '../../runtime/useSchoolApi.js';
 import { SchoolButton } from '../../portal/SchoolButton.jsx';
 /**
@@ -64,7 +65,7 @@ export default function SchoolMatrix({ kids, title = 'The whole school', learner
   // Transposed, full course titles read left-aligned and the student columns
   // stay narrow at any catalog size (UX audit C11).
   return (
-    <PanelFrame componentId="SchoolMatrix" regionId="content" title={title} state={state} retry={() => { assignments.retry(); units.retry(); }} emptyCopy="No courses published yet.">
+    <PanelFrame componentId="SchoolMatrix" regionId="content" reserve placeholder={EnrollmentShape} title={title} state={state} resource={[assignments, units]} retry={() => { assignments.retry(); units.retry(); }} emptyCopy="No courses published yet.">
       <div className="teacher-matrix" data-testid="school-matrix">
         {scoped ? (
           <>

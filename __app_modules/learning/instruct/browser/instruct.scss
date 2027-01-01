@@ -274,3 +274,14 @@ $app: ':where(:not(.call-console__stage *))';
   .instruct-shape-field { display: block; height: 44px; }
   @media (max-width: 56rem) { .instruct-shape-select { display: block; } }
 }
+
+.instruct-assignment-list {
+  display: grid;
+  > * { grid-area: 1 / 1; min-inline-size: 0; }
+  > .ds-slot__held { display: flex; flex-direction: column; }
+  &__answer { contain: size; min-block-size: 0; overflow: auto; }
+  @media print {
+    > .ds-slot__held { display: none; }
+    &__answer { contain: none; overflow: visible; }
+  }
+}

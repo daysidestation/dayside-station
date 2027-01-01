@@ -5,7 +5,10 @@
  * then the receiver. The preview line is the server's word on whether the
  * gift is allowed before anyone touches the reader.
  */
-import { useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
+import { DataSlot } from '#frontend/lib/ui/DataSlot.jsx';
+import { SkeletonText } from '#frontend/lib/ui/Skeleton.jsx';
+import { useBankRead } from '../useBankRead.js';
 import { Button } from '@/lib/ui/Button.jsx';
 import { marketApi } from '../../market/marketApi.js';
 import { Amount, Choices, CoinTile, Empty, Face, ScreenHead, Stepper } from '../components.jsx';
@@ -20,27 +23,24 @@ export default function Give({ bank, person, targets, nameOf, confirm, onBack })
   const currencies = currencyList(bank)
     .filter((c) => !Array.isArray(allowed) || allowed.includes(c))
     .filter((c) => wholeCoins(bank.balances?.[c] ?? 0) > 0);
-  const [to, setTo] = useState(targets[0] || null);
-  const [currency, setCurrency] = useState(currencies[0] || null);
-  const [amount, setAmount] = useState(1);
-  const [preview, setPreview] = useState(null);
+  const [recipient, setTo] = useState(null);
+  const [coin, setCurrency] = useState(null);
+  const [want, setAmount] = useState(1);
+  const to = targets.includes(recipient) ? recipient : targets[0];
+  const currency = currencies.includes(coin) ? coin : currencies[0];
   const max = wholeCoins(bank.balances?.[currency] ?? 0);
 
-  useEffect(() => { if (amount > max) setAmount(Math.max(1, max)); }, [max, amount]);
-  useEffect(() => {
-    if (!to || !currency || amount < 1) { setPreview(null); return undefined; }
-    let live = true;
-    const t = setTimeout(async () => {
-      const r = await marketApi.previewTransfer({ from: person, to, currency, amount });
-      if (live) setPreview(r.ok ? r.value : { outcome: 'refuse', message: r.message });
-    }, 300);
-    return () => { live = false; clearTimeout(t); };
-  }, [person, to, currency, amount]);
+  const amount = Math.min(want, max);
+  const valid = to && currency && amount >= 1;
+  const read = useCallback(() => marketApi.previewTransfer({ from: person, to, currency, amount }),
+    [person, to, currency, amount, bank]);
+  const { data: preview, outcome, reload } = useBankRead(valid ? read : null, 300);
 
   if (!targets.length) return <div className="bank-screen"><ScreenHead title="Give" onBack={onBack} /><Empty>There is no one to give to here.</Empty></div>;
   if (!currencies.length) return <div className="bank-screen"><ScreenHead title="Give" onBack={onBack} /><Empty>You have nothing you can give yet.</Empty></div>;
 
   const refused = preview?.outcome === 'refuse' || preview?.outcome === 'quote-only';
+  const ready = valid && ['allow', 'parent-approval'].includes(preview?.outcome);
   const what = amountText(bank, currency, amount);
   const gift = (
     <div className="bank-gift">
@@ -51,7 +51,7 @@ export default function Give({ bank, person, targets, nameOf, confirm, onBack })
       <Face id={to} name={nameOf(to)} size="lg" />
     </div>
   );
-  const go = () => confirm({
+  const go = () => ready && confirm({
     request: { owner: person, action: 'transfer', details: { to, currency, amount } },
     title: `Give ${what} to ${nameOf(to)}?`,
     picture: gift,
@@ -88,10 +88,17 @@ export default function Give({ bank, person, targets, nameOf, confirm, onBack })
         <div className="bank-split__picture" aria-live="polite">
           <div className="bank-stage">{gift}</div>
           <p className="bank-split__caption">{nameOf(to)} gets <Amount currency={currency} n={amount} name={coinWord(bank, currency, amount)} /></p>
-          {preview?.message && <p className={`bank-preview${refused ? ' is-refused' : ''}`} role="status">{preview.message}</p>}
-          <Button variant="primary" className="bank-primary" disabled={refused || amount < 1 || !to} onClick={go}>Give {what} to {nameOf(to)}</Button>
+          {valid && <DataSlot key={JSON.stringify([person, to, currency, amount])} componentId="Give" regionId="preview"
+            className="bank-gift-preview" name="gift preview" outcome={outcome} onRetry={reload} placeholder={GiftShape}>
+            {preview?.message && <p className={`bank-preview${refused ? ' is-refused' : ''}`} role="status">{preview.message}</p>}
+          </DataSlot>}
+          <Button variant="primary" className="bank-primary" disabled={!ready} onClick={go}>Give {what} to {nameOf(to)}</Button>
         </div>
       </div>
     </div>
   );
+}
+
+function GiftShape() {
+  return <div className="bank-preview" aria-hidden="true"><SkeletonText center width="75%" /></div>;
 }

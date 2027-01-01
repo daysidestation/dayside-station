@@ -1,5 +1,11 @@
-import React, { useState, useEffect } from 'react';
-import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
+import React, { useCallback, useContext, useEffect, useLayoutEffect, useState } from 'react';
+import { subscribeToken } from '#frontend/lib/auth.js';
+import { useRefreshableRead } from '#frontend/lib/hooks/useRefreshableRead.js';
+import { AccessSessionContext, scopedSessionKey } from '#frontend/modules/Auth/useAccessSession.js';
+import { PublicAuthContext } from '#frontend/modules/Auth/PublicAuthContext.jsx';
+import { DataSlot } from '#frontend/lib/ui/DataSlot.jsx';
+import { dataOutcome } from '#frontend/lib/ui/dataOutcome.js';
+import { daysideApiResponse } from "../../../../../frontend/src/lib/api.mjs";
 import { StateMessage } from "../../../../../frontend/src/lib/ui/states.jsx";
 import { SkeletonText } from "../../../../../frontend/src/lib/ui/Skeleton.jsx";
 import "./EntropyPanel.scss";
@@ -22,49 +28,60 @@ export function EntropyShape() {
   );
 }
 
-const EntropyPanel = () => {
-  const [report, setReport] = useState(null);
-  const [loading, setLoading] = useState(true);
+function EntropyPanel() {
+  const session = useContext(AccessSessionContext);
+  const owner = useContext(PublicAuthContext)?.owner;
+  const [revision, setRevision] = useState(0);
+  // Cookie-only sign-ins also notify subscribers, even when no token changed.
+  useLayoutEffect(() => subscribeToken(() => setRevision(n => n + 1)), []);
+  return <Reminders key={JSON.stringify([owner, session && scopedSessionKey(session), revision])} />;
+}
 
-  const fetchEntropy = async () => {
+function Reminders() {
+  const [{ data, loading, error }, setResult] = useState({ loading: true });
+  const read = useCallback(async (isCurrent, signal) => {
+    setResult(last => ({ data: last.data, loading: true }));
     try {
-      const data = await DaysideAPI('/api/v1/home/entropy');
-      setReport(data);
-      setLoading(false);
-    } catch (error) {
-      setReport(null);
-      console.error('Failed to fetch entropy report:', error.message, error.stack);
-      setLoading(false);
+      const response = await daysideApiResponse('/api/v1/home/entropy', { signal });
+      if (!isCurrent()) return;
+      const source = response.headers.get('X-Entropy-Source');
+      if (response.status === 401 || response.status === 403 || source === 'unavailable') {
+        setResult({ error: 'refused' });
+        return;
+      }
+      if (!response.ok) throw new Error();
+      const { items } = await response.json();
+      if (!Array.isArray(items)) throw new Error();
+      if (!isCurrent()) return;
+      // Older servers return populated reports, but an empty one is ambiguous.
+      setResult(items.length || source === 'personal' ? { data: items } : { error: 'refused' });
+    } catch {
+      if (isCurrent()) setResult(last => ({ data: last.data, error: 'failed' }));
     }
-  };
-
-  useEffect(() => {
-    fetchEntropy();
-    // Refresh every 5 minutes
-    const interval = setInterval(fetchEntropy, 5 * 60 * 1000);
-    return () => clearInterval(interval);
   }, []);
+  const { reload } = useRefreshableRead(read);
+  useEffect(() => {
+    void reload();
+    const interval = setInterval(reload, 5 * 60 * 1000);
+    return () => clearInterval(interval);
+  }, [reload]);
 
-  if (loading) return <EntropyShape />;
+  return (
+    <DataSlot componentId="EntropyPanel" regionId="reminders" name="reminders"
+      className="entropy-slot" outcome={dataOutcome({ data, loading, error })}
+      placeholder={EntropyShape} onRetry={reload}
+      refreshing={loading && data != null} refreshFailed={Boolean(error && data != null)}
+      refused={error === 'refused' ? <span>Sign in with a personal account to see reminders.</span> : null}
+      empty={<StateMessage role="status" title="No reminders are set up"
+        detail="This panel shows how long it has been since each habit." />}>
+      <ReminderGrid items={data} />
+    </DataSlot>
+  );
+}
 
-  if (!report) {
-    return (
-      <div className="entropy-panel">
-        <StateMessage role="status" title="Reminders are not available right now" />
-      </div>
-    );
-  }
-
-  if (!report.items || report.items.length === 0) {
-    return (
-      <div className="entropy-panel">
-        <StateMessage role="status" title="No reminders are set up" detail="This panel shows how long it has been since each habit." />
-      </div>
-    );
-  }
-
+function ReminderGrid({ items }) {
   // Sort items by weight (descending), then by id as fallback
-  const sortedItems = [...report.items].sort((a, b) => {
+  const sortedItems = [...items].sort((a, b) => {
     const weightA = a.weight ?? 0;
     const weightB = b.weight ?? 0;
     if (weightB !== weightA) return weightB - weightA;
@@ -122,6 +139,6 @@ const EntropyPanel = () => {
       </div>
     </div>
   );
-};
+}
 
 export default EntropyPanel;

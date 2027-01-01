@@ -149,6 +149,9 @@ cancellation on removal, including when replaced by content. Its duration is use
 
 `npm run audit:loading-shapes -- --check` checks declarations in CI independently of the request scanner.
 The JSON `inventory` lists deduplicated keys, declaration sites, forwarded props, inactive slots and errors.
+A slot that can start a refresh has its own `refresh` key, even with owner timing. `refreshFailed` alone
+can only settle a refresh. Inspect sites marked `refreshUnresolved` for spread props the audit could
+not trace. Check their callers before deciding whether a refresh can start.
 The manifest remains the source for host waits and lazy launches. Pass the JSON path to the profiler to compare
 observations with declarations, for example `node tools/scripts/loading-profile.mjs /tmp/loading.json < events.jsonl`.
 An unseen key needs exercise. An unknown key indicates a mismatch or different revision. A missing shape is a defect.

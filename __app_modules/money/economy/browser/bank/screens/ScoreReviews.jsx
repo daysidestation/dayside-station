@@ -47,5 +47,5 @@ export default function ScoreReviews({ owner, nameOf, confirm }) {
       );
     },
   });
-  return <Button variant="secondary" className="bank-done" onClick={show}>Check scores</Button>;
+  return <Button variant="secondary" className="bank-check" onClick={show}>Check scores</Button>;
 }

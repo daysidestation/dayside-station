@@ -17,6 +17,14 @@
   font-family: 'Roboto Condensed', system-ui, sans-serif;
 }
 
+// A longer player name should not move the kiosk controls on a switch.
+.piano-app:has(.piano-exercises) .piano-chrome__username {
+  inline-size: 10ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .piano-exercises {
   height: 100%;
   padding: var(--sp-4, 1rem) var(--sp-5, 1.5rem) var(--sp-5, 1.5rem);
@@ -24,9 +32,11 @@
   background: var(--ex-bg);
 }
 
+.piano-exercises { --exercise-action-height: 2.75rem; }
+
 .piano-exercises button,
 .piano-exercise-run button {
-  min-height: 2.75rem;
+  min-height: var(--exercise-action-height, 2.75rem);
   padding: 0.5rem 1.05rem;
   border: 1px solid var(--ex-accent);
   border-radius: var(--r-pill, 999px);
@@ -149,9 +159,21 @@
 .piano-exercises__feature-actions { display: flex; align-items: center; gap: 0.5rem; flex: 0 0 auto; }
 .piano-exercises__feature-actions > span { max-width: 12rem; color: var(--ex-muted); font-size: 0.85rem; }
 
-.piano-exercises__browse-callout > p { margin: 0 0 0.6rem; color: var(--ex-muted); font-size: 0.9rem; }
+// Each pane owns its overflow so a different number of tracks or
+// categories never pushes the other pane away.
+.piano-exercises--home {
+  display: grid;
+  grid-template-rows: auto minmax(0, 2fr) minmax(0, 1fr);
+}
+
+.piano-exercises__tracks,
+.piano-exercises__browse-callout { overflow-y: auto; }
+
+// Keep a failed refresh's Retry outside the scrollable track list.
+.piano-exercises__practice > .ds-slot__stale { flex: none; }
+.piano-exercises__browse-callout .ds-slot p { margin: 0 0 0.6rem; color: var(--ex-muted); font-size: 0.9rem; }
 .piano-exercises__category-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: 0.5rem; }
-.piano-exercises__category-row button {
+.piano-exercises__category-row > :is(button, div) {
   display: grid;
   align-content: center;
   gap: 0.15rem;
@@ -264,7 +286,12 @@
 .piano-exercises__roadmap-step.is-upcoming > div { opacity: 0.48; }
 
 /* Detail */
+// Keep the final challenge action above the floating connection banner.
+.piano-exercises.piano-exercises--detail {
+  padding-block-end: calc(2.25rem + 2 * var(--sp-2) + var(--sp-3));
+}
 .piano-exercises--detail { display: flex; flex-direction: column; overflow: hidden; }
+.piano-exercises--detail > .ds-slot { flex: 1 1 auto; }
 .piano-exercises--detail .piano-exercises__page-head { flex: 0 0 auto; }
 .piano-exercises__detail-grid { display: grid; grid-template-columns: minmax(0, 1.8fr) minmax(16rem, 0.65fr); flex: 1 1 auto; min-height: 0; gap: 0.75rem; }
 .piano-exercises__notation-card { min-width: 0; min-height: 0; padding: 0.65rem; border-radius: var(--r-md, 12px); background: #f5f5f3; color: #111; overflow: hidden; }
@@ -283,12 +310,13 @@
 
   > .sequence-staff { width: min(100%, calc(100cqh * var(--staff-aspect, 3))); }
 }
-.piano-exercises__variant-panel { display: grid; align-content: start; gap: 0.65rem; padding: 0.8rem; border: 1px solid var(--ex-border); border-radius: var(--r-md, 12px); background: var(--ex-surface); }
+.piano-exercises__variant-panel { overflow-y: auto; display: grid; align-content: start; gap: 0.65rem; padding: 0.8rem; border: 1px solid var(--ex-border); border-radius: var(--r-md, 12px); background: var(--ex-surface); }
 .piano-exercises__variant-panel dl { display: grid; gap: 0.4rem; margin: 0; }
 .piano-exercises__variant-panel dl div { display: grid; grid-template-columns: 4rem 1fr; gap: 0.4rem; }
 .piano-exercises__variant-panel dt { color: var(--ex-muted); text-transform: uppercase; font-size: 0.65rem; letter-spacing: 0.08em; }
 .piano-exercises__variant-panel dd { margin: 0; }
 .piano-exercises__variant-description { margin: 0; color: var(--ex-muted); text-transform: capitalize; }
+.piano-exercises__variant-panel > .ds-slot { min-height: var(--exercise-action-height); }
 .piano-exercises__detail-actions { display: flex; gap: 0.45rem; }
 
 /* Runner */
@@ -300,6 +328,8 @@
 .piano-exercise-run__head { display: flex; align-items: center; gap: 0.8rem; }
 .piano-exercise-run__head > div:nth-child(2) { display: grid; gap: 0.05rem; }
 .piano-exercise-run__head > div:nth-child(2) > span { color: var(--ex-accent-text); font-size: 0.68rem; letter-spacing: 0.1em; text-transform: uppercase; }
+// A drill title replaces the two-line practice heading in this same row.
+.piano-exercise-run__head--drill { min-height: 2.5lh; }
 .piano-exercise-run__head h1 { margin: 0; font-size: 1.3rem; }
 /* The drill's name, promoted from the rail to the title row. The placard brings
    its own type (DrillProgress.scss); this only hands it the heading's box. */
@@ -1013,6 +1043,7 @@
   .piano-exercises__filter-panel { grid-template-columns: repeat(2, 1fr); }
   .piano-exercises__reset { grid-column: auto; grid-row: auto; }
   .piano-exercises__program-summary, .piano-exercises__detail-grid { grid-template-columns: 1fr; }
+  .piano-exercises__detail-grid { grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); }
   .piano-exercises__current-step { grid-template-columns: auto minmax(0, 1fr); }
   .piano-exercises__current-actions { grid-column: 2; }
   .piano-exercises__roadmap { grid-template-columns: repeat(3, minmax(0, 1fr)); }

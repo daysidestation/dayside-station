@@ -1,5 +1,6 @@
 import { useSchoolApi } from '../runtime/useSchoolApi.js';
-import { useEffect, useMemo, useState } from 'react';
+import { useSchoolResource } from '../runtime/useSchoolResource.js';
+import { useSchoolSurface } from '../portal/SchoolSurface.jsx';
 
 import { labelize } from "../teacher/labelize.js";
 import { schoolLog } from "../schoolLog.js";
@@ -18,8 +19,7 @@ import { schoolLog } from "../schoolLog.js";
  *   - `getReportCard` isn't wired server-side (a literal `null` body,
  *     `ok:true`) -> same, logged at info ('not-wired'), never as an error
  *
- * A genuine fetch failure (`ok:false`) is logged at error and also renders
- * as empty — a broken standing panel must never look like a crash to a child.
+ * A genuine fetch failure (`ok:false`) offers Retry for the complete period and card read.
  */
 
 /** Pure: which configured period (if any) contains `nowIso`. */
@@ -47,60 +47,35 @@ export function deriveStanding(report) {
 /**
  * @param {string|null} learnerId
  * @returns {{courses: Array<{courseId: string, label: string, percent: number}>,
- *   status: 'loading'|'ready'|'empty'|'error', periodId: string|null}}
+ *   status: 'loading'|'ready'|'empty'|'error', periodId: string|null, retry: Function}}
  */
 export function useLearnerStanding(learnerId) {
   const schoolApi = useSchoolApi();
-  const [periods, setPeriods] = useState(null);
-  const [report, setReport] = useState(null);
-  const [status, setStatus] = useState('loading');
-
-  useEffect(() => {
-    let alive = true;
-    schoolApi.periods().then(({ ok, data }) => {
-      if (!alive) return;
-      setPeriods(ok && Array.isArray(data) ? data : []);
-    });
-    return () => { alive = false; };
-  }, [schoolApi]);
-
-  const currentPeriod = useMemo(() => currentPeriodFor(periods), [periods]);
-
-  useEffect(() => {
-    if (!learnerId) { setReport(null); setStatus('empty'); return undefined; }
-    if (periods === null) return undefined; // still awaiting the periods fetch
-    if (!currentPeriod) { setReport(null); setStatus('empty'); return undefined; }
-    let alive = true;
-    setStatus('loading');
-    schoolApi.reportCard({ learnerId, periodId: currentPeriod.periodId }).then(({ ok, data }) => {
-      if (!alive) return;
-      if (ok && data === null) {
-        // `GET /report-card` answers a 200 with a literal `null` body when
-        // `getReportCard` isn't wired server-side (`school.mjs`'s own
-        // `if (!getReportCard) return res.json(null)`) — an expected shape
-        // for an install without the lifecycle live, not a fetch failure.
-        schoolLog.standing('not-wired', { learnerId, periodId: currentPeriod.periodId });
-        setReport(null);
-        setStatus('empty');
-        return;
+  const { surfaceId, deviceId } = useSchoolSurface();
+  const enabled = Boolean(learnerId && schoolApi.periods && schoolApi.reportCard);
+  const read = useSchoolResource({
+    key: [surfaceId, deviceId, learnerId, 'standing'],
+    enabled,
+    load: async ({ signal }) => {
+      const periods = await schoolApi.periods();
+      if (!periods.ok || signal.aborted) return { ok: false };
+      const current = currentPeriodFor(periods.data);
+      if (!current) return { ok: true, data: null };
+      const { periodId } = current;
+      const response = await schoolApi.reportCard({ learnerId, periodId });
+      if (!response.ok) {
+        schoolLog.standingError('fetch-failed', {});
+        return response;
       }
-      if (!ok || !data) {
-        schoolLog.standingError('fetch-failed', { learnerId, periodId: currentPeriod.periodId });
-        setReport(null);
-        setStatus('error');
-        return;
-      }
-      const found = deriveStanding(data);
-      setReport(data);
-      setStatus(found.length ? 'ready' : 'empty');
-      schoolLog.standing('loaded', { learnerId, periodId: currentPeriod.periodId, courses: found.length });
-    });
-    return () => { alive = false; };
-  }, [learnerId, periods, currentPeriod, schoolApi]);
-
-  const courses = useMemo(() => deriveStanding(report), [report]);
-
-  return { courses, status, periodId: currentPeriod?.periodId ?? null };
+      const courses = deriveStanding(response.data);
+      if (response.data === null) schoolLog.standing('not-wired', {});
+      else schoolLog.standing('loaded', { courses: courses.length });
+      return { ok: true, data: { courses, periodId } };
+    },
+  });
+  const { courses = [], periodId = null } = read.data ?? {};
+  const status = !enabled || (read.state === 'ready' && !courses.length) ? 'empty' : read.state;
+  return { courses, status, periodId, retry: read.retry };
 }
 
 export default useLearnerStanding;

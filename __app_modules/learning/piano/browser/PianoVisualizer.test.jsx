@@ -872,3 +872,26 @@ it('offers keyboard retry and explicit exit on an empty paired roster', async ()
   expect(practice.exit).toHaveBeenCalledTimes(1);
   expect(launcherState.exitGame).toHaveBeenCalled();
 });
+
+it('holds the paired practice stage through roster retry and settles when both sources arrive', async () => {
+  const { PairedPracticeContext } = await import('./PianoKiosk/modes/SheetMusic/pairedPracticeClient.js');
+  const practice = { current: () => true };
+  appConfig = {};
+  launcherState.activeGameId = 'sheet-music';
+  Object.assign(launcherUserState, { users: [], rosterStatus: 'loading', retryRoster: vi.fn() });
+  const piano = () => <PairedPracticeContext.Provider value={practice}><PianoVisualizer /></PairedPracticeContext.Provider>;
+  const view = render(piano());
+  expect(view.container.querySelector('.tetris-fullscreen__stage .ds-slot--loading .ds-skeleton')).toBeTruthy();
+  launcherUserState.rosterStatus = 'failed';
+  view.rerender(piano());
+  fireEvent.click(view.getByRole('button', { name: 'Retry' }));
+  expect(launcherUserState.retryRoster).toHaveBeenCalledTimes(1);
+  launcherUserState.rosterStatus = 'loading';
+  view.rerender(piano());
+  Object.assign(launcherUserState, { users: [{ id: 'sample' }], rosterStatus: 'ready' });
+  view.rerender(piano());
+  expect(view.getByTestId('game-stub')).toBeTruthy();
+  expect(stubLogger.info).toHaveBeenCalledWith('ui.loading.complete', expect.objectContaining({
+    componentId: 'PianoVisualizer', regionId: 'practice', outcome: 'loaded', missing: false,
+  }));
+});

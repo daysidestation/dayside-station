@@ -1,5 +1,6 @@
+import { useLoadingRegion } from '#frontend/lib/ui/useLoadingRegion.js';
 import { DataSlot } from "#frontend/lib/ui";
-import { LinesShape } from './panels/shapes.jsx';
+import { LinesShape, DecksShape, SessionsShape, ReviewShape, ExceptionsShape, CourseContextShape } from './panels/shapes.jsx';
 import { useLocation } from 'react-router-dom';
 import { ProportionBar } from '#frontend/lib/ui/ProportionBar.jsx';
 import { useWorkspaceQuery } from './useWorkspaceQuery.js';
@@ -142,7 +143,7 @@ function SessionList({ learnerId, onOpenSession }) {
   };
   const rows = [...(sessions.data?.sessions ?? []), ...additional];
   return (
-    <PanelFrame componentId="WorkspaceViews.SessionList" regionId="Session-history" title="Session history" state={sessions.state} retry={sessions.retry} emptyCopy="No sessions recorded." unavailableCopy="Session history is not enabled on this install.">
+    <PanelFrame componentId="WorkspaceViews.SessionList" regionId="Session-history" reserve placeholder={SessionsShape} title="Session history" state={sessions.state} resource={sessions} emptyCopy="No sessions recorded." unavailableCopy="Session history is not enabled on this install.">
       {groupSessionsByDay(rows).map(([day, daySessions]) => (
         <section className="teacher-history-day" key={day}>
           <h3 className="teacher-history-day__heading">
@@ -219,7 +220,7 @@ export function QueueView({ kids, onChanged }) {
         <a href="#queue-quiz">Quiz requests</a>
       </nav>
       <div id="queue-grading">
-        <PanelFrame componentId="WorkspaceViews.QueueView" regionId="Grading-review" title="Grading & review" state={review.state} retry={review.retry} emptyCopy="Nothing is waiting for a mark." unavailableCopy="The review queue is unavailable.">
+        <PanelFrame componentId="WorkspaceViews.QueueView" regionId="Grading-review" reserve placeholder={ReviewShape} title="Grading & review" state={review.state} resource={review} emptyCopy="Nothing is waiting for a mark." unavailableCopy="The review queue is unavailable.">
           <ReviewQueueView items={review.data?.items ?? []} kids={kids} titleFor={titleFor} onResolved={() => { review.retry(); onChanged?.(); }} />
         </PanelFrame>
       </div>
@@ -288,7 +289,7 @@ function CourseContext({ courseId, learnerName, lessonId = null, learnerId = nul
     : [course?.moduleTitle, course?.lessonTitle];
   const units = showLessons ? (data?.units?.length ? data.units : (data?.lessonId ? [data] : [])) : [];
   return (
-    <PanelFrame componentId="WorkspaceViews.CourseContext" regionId="content" title={context.state === 'ok' ? 'Curriculum' : title} hideTitle={context.state === 'ok'} state={context.state} retry={context.retry} unavailableCopy="This course context is unavailable.">
+    <PanelFrame componentId="WorkspaceViews.CourseContext" regionId="content" reserve placeholder={CourseContextShape} title={context.state === 'ok' ? 'Curriculum' : title} hideTitle state={context.state} resource={context} unavailableCopy="This course context is unavailable.">
       <div className="teacher-course-context">
         {(course?.posterUrl ?? data?.posterUrl) && <SafeImg fallback="" key={course.posterUrl ?? data.posterUrl} src={course.posterUrl ?? data.posterUrl} alt={`${course?.courseTitle ?? course?.title ?? 'Course'} cover`} />}
         <div>
@@ -402,7 +403,7 @@ function CurriculumExceptionPanel({ kids = [], courseId = '', lessonId = '', lea
       { reason: retractReason.trim(), retractedBy: auth.actorId, apply: true }),
     { onSuccess: () => { setRetracting(null); setRetractReason(''); setRefresh((n) => n + 1); } });
   };
-  return <div id="curriculum-exceptions"><PanelFrame componentId="WorkspaceViews.CurriculumExceptionPanel" regionId="Curriculum-exceptions" title="Curriculum exceptions" state={exceptions.state} retry={exceptions.retry} unavailableCopy="Curriculum exceptions are not enabled."><div className="teacher-exception-panel"><div className="teacher-form-grid">
+  return <div id="curriculum-exceptions"><PanelFrame componentId="WorkspaceViews.CurriculumExceptionPanel" regionId="Curriculum-exceptions" reserve placeholder={ExceptionsShape} title="Curriculum exceptions" state={exceptions.state} resource={exceptions} unavailableCopy="Curriculum exceptions are not enabled."><div className="teacher-exception-panel"><div className="teacher-form-grid">
     <label>Decision<SchoolSelect value={form.kind} onChange={change('kind')}><option value="">Choose…</option><option value="excused">Excused</option><option value="deferred">Deferred</option><option value="replaced">Replaced</option><option value="paused">Paused globally</option></SchoolSelect></label>
     {form.kind !== 'paused' && <label>Student<SchoolSelect value={form.learnerId} onChange={change('learnerId')}><option value="">Choose…</option>{kids.map((kid) => <option key={kid.id} value={kid.id}>{kid.name ?? kid.id}</option>)}</SchoolSelect></label>}
     <label>Target<SchoolSelect value={form.targetType} onChange={change('targetType')}><option value="lesson">Lesson</option><option value="module">Unit / module</option></SchoolSelect></label>
@@ -545,6 +546,13 @@ export function ReadingView({ learnerId, learnerName, kids = [] }) {
  * `policy.mode` is `card-ladder`, each carrying its own `deckId` and `title`.
  */
 export function WordsView({ learnerId, learnerName }) {
+  // Retain disclosure positions only. A learner change clears the deck data,
+  // but collapsing a word manager would also move the page under the reader.
+  const [openManagers, setOpenManagers] = useState([]);
+  const toggleManager = (index, open) => setOpenManagers(previous => {
+    if (previous.includes(index) === open) return previous;
+    return open ? [...previous, index] : previous.filter(item => item !== index);
+  });
   const schoolApi = useSchoolApi();
   const assignment = usePanelFetch(() => schoolApi.assignments(learnerId), {
     deps: [learnerId], panel: 'card-ladder-words-enrollments', notFoundAs: 'empty',
@@ -558,27 +566,27 @@ export function WordsView({ learnerId, learnerName }) {
   // Each panel's new-word pool lists decks by name, its siblings' included.
   const deckTitles = Object.fromEntries(decks.filter((entry) => entry.title).map((entry) => [entry.deckId, entry.title]));
   return (
-    <div className="teacher-view teacher-card-records">
+    <div className="teacher-view teacher-card-records" data-managing={openManagers.length > 0}>
       <div className="teacher-view__heading"><div><p className="teacher-view__eyebrow">Cards</p><h2>{learnerName}’s card ladder</h2><p>Every card this learner can meet, the controls to reset, master, exclude, or re-grade one by hand, and every answer they gave, day by day.</p></div></div>
-      <PanelFrame componentId="WorkspaceViews.WordsView" regionId="Card-ladder-decks" title="Card-ladder decks" state={assignment.state} retry={assignment.retry}
+      <PanelFrame componentId="WorkspaceViews.WordsView" regionId="Card-ladder-decks" reserve placeholder={DecksShape} title="Card-ladder decks" state={assignment.state} resource={assignment}
         emptyCopy={`${learnerName ?? learnerId} is not enrolled in a card-ladder deck.`}
         unavailableCopy="Assignments are not enabled on this install.">
-        {decks.map((entry) => (
+        {decks.map((entry, index) => (
           <Fragment key={entry.deckId}>
             {/* What they did first; the word table (state + grown-up controls)
                 after it — a parent reads the days far more often than they
                 reset a word (audit 2026-10-29, job 6). */}
             <CardLadderDaysPanel learnerId={learnerId} deckId={entry.deckId} title={entry.title ?? null} />
-            <details className="teacher-manage-words">
+            <details className="teacher-manage-words" open={openManagers.includes(index)}
+              onToggle={event => toggleManager(index, event.currentTarget.open)}>
               <summary>Manage words — state, reset, master, exclude, re-grade</summary>
               <CardLadderWordsPanel learnerId={learnerId} deckId={entry.deckId} title={entry.title ?? null} deckTitles={deckTitles} />
             </details>
           </Fragment>
         ))}
       </PanelFrame>
-      {assignment.state !== 'loading' && (
-        <FlashcardReviewsPanel learnerId={learnerId} learnerName={learnerName} enrolledDeckIds={flashcardDeckIds} />
-      )}
+      {/* The review read is independent. Enrollment only filters the returned decks. */}
+      <FlashcardReviewsPanel reserve learnerId={learnerId} learnerName={learnerName} enrolledDeckIds={flashcardDeckIds} />
     </div>
   );
 }
@@ -1329,7 +1337,7 @@ function MarkedSheet({ artifactId }) {
   // The read owns its URL even if useTeacherWrite suppresses its success
   // callback after exit or a teacher change. Each scope has its own lifetime.
   const lifetimeRef = useRef(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const lifetime = { active: true, url: null };
     lifetimeRef.current = lifetime;
     setUrl(null);
@@ -1367,7 +1375,11 @@ function MarkedSheet({ artifactId }) {
   </>;
 }
 
-export function SessionInspector({ learnerId, sessionId, kids, onBack, backLabel = 'Back' }) {
+export function SessionInspector(props) {
+  return <SessionRecord key={JSON.stringify([props.learnerId, props.sessionId])} {...props} />;
+}
+
+function SessionRecord({ learnerId, sessionId, kids, onBack, backLabel = 'Back' }) {
   const schoolApi = useSchoolApi();
   const teacherWorkspaceApi = useTeacherWorkspaceApi();
   const [result, setResult] = useState({ state: 'loading', session: null, ownerId: learnerId });
@@ -1377,6 +1389,10 @@ export function SessionInspector({ learnerId, sessionId, kids, onBack, backLabel
   useLayoutEffect(() => {
     if (settlementNotice) settlementStatus.current?.focus({ preventScroll: true });
   }, [settlementNotice]);
+  const retry = () => {
+    if (!result.session) setResult({ state: 'loading', session: null, ownerId: learnerId });
+    setAttempt(n => n + 1);
+  };
   const settlementFinished = data => {
     setSettlementNotice(data?.printed === false ? 'Lesson settled. The printer did not produce a receipt.'
       : data?.printed === true ? 'Lesson settled. Receipt sent to the printer.' : 'Lesson settled.');
@@ -1384,29 +1400,44 @@ export function SessionInspector({ learnerId, sessionId, kids, onBack, backLabel
   };
   useEffect(() => {
     let alive = true;
+    setResult(current => current.session ? { ...current, refreshing: true, stale: false } : current);
+    const failure = status => ({
+      state: 'error', session: null, ownerId: learnerId, denied: status === 401 || status === 403,
+    });
     const load = async () => {
       // Reaching the teacher surface is the read boundary for now. History
       // must not be blocked by the future login wrapper or make a user claim
       // just to see an already-issued session.
       const dedicated = await teacherWorkspaceApi.session(sessionId);
       if (dedicated.ok) return { state: 'ok', session: dedicated.data, ownerId: dedicated.data?.state?.learnerId ?? dedicated.data?.learnerId ?? learnerId };
-      if (dedicated.status !== 404) return { state: 'error', session: null, ownerId: learnerId };
+      if (dedicated.status !== 404 || !alive) return failure(dedicated.status);
       const candidates = learnerId ? kids.filter((kid) => kid.id === learnerId) : kids;
       const rows = await Promise.all(candidates.map(async (kid) => ({ kid, response: await schoolApi.learnerSessions(kid.id) })));
+      const denied = rows.find(({ response }) => response.status === 401 || response.status === 403);
+      if (denied) return failure(denied.response.status);
       for (const { kid, response } of rows) {
+        if (!response.ok) continue;
         const session = (response.data?.sessions ?? []).find((item) => sessionIdOf(item) === sessionId);
         if (session) return { state: 'ok', session, ownerId: kid.id };
       }
+      if (rows.some(({ response }) => !response.ok && response.status !== 404)) return failure();
       const unavailable = rows.length && rows.every(({ response }) => response.status === 404);
       return { state: unavailable ? 'unavailable' : 'empty', session: null, ownerId: learnerId };
     };
-    load().then((next) => {
+    load().catch(error => failure(error?.status)).then(next => {
       if (!alive) return;
-      setResult(next);
-    }).catch(() => alive && setResult({ state: 'error', session: null, ownerId: learnerId }));
+      if (next.denied) setSettlementNotice(null);
+      setResult(current => current.session && next.state === 'error' && !next.denied
+        ? { ...current, refreshing: false, stale: true }
+        : next);
+    });
     return () => { alive = false; };
   }, [learnerId, sessionId, kids, attempt, teacherWorkspaceApi, schoolApi]);
 
+  const outcome = { loading: 'loading', ok: 'loaded', error: 'failed', empty: 'empty', unavailable: 'empty' }[result.state];
+  const timing = useLoadingRegion('SessionInspector', 'Lines', outcome);
+  useLoadingRegion('SessionInspector', 'Lines',
+    result.refreshing ? 'loading' : result.stale ? 'failed' : outcome === 'loading' ? null : outcome, 'refresh');
   const session = result.session;
   const sessionState = session?.schema?.startsWith('school.teacher-session/') ? session.state : session;
   const machineGrade = session?.scores?.machine?.percent ?? sessionState?.machineGrade?.percent ?? sessionState?.gradedPercent ?? sessionState?.percent ?? null;
@@ -1442,7 +1473,7 @@ export function SessionInspector({ learnerId, sessionId, kids, onBack, backLabel
   // No learner, no settle: the reason is delivered TO a child by name, and a
   // form that cannot name one would write a note nobody receives.
   const settleLearnerId = result.ownerId ?? learnerId ?? null;
-  const canSettleByHand = Boolean(settleLearnerId) && (capabilities.manualSettlement
+  const canSettleByHand = !settlementNotice && Boolean(settleLearnerId) && (capabilities.manualSettlement
     ?? (SETTLEABLE_STATES.has(sessionState?.state) && sessionState?.terminal !== true && !presentation.complete));
   const { run, busy, errors } = useTeacherWrite({ panel: 'session-retake' });
   // Who did each lifecycle step: a child by the roster's name, a grown-up by
@@ -1482,8 +1513,11 @@ export function SessionInspector({ learnerId, sessionId, kids, onBack, backLabel
       </header>
     }>
       {settlementNotice && <p ref={settlementStatus} role="status" tabIndex={-1} className="teacher-action-receipt">{settlementNotice}</p>}
-      {result.state === 'loading' && <DataSlot componentId="SessionInspector" regionId="Lines" name="the session" outcome="loading" placeholder={LinesShape} role="status" aria-label="Loading session" />}
-      {result.state === 'error' && <p className="teacher-panel__error">Couldn’t load this session. <SchoolButton variant="plain" type="button" onClick={() => setAttempt((n) => n + 1)}>Retry</SchoolButton></p>}
+      {result.state === 'loading' && <DataSlot componentId="SessionInspector" regionId="Lines" timing={timing} name="the session" outcome="loading" placeholder={LinesShape} role="status" aria-label="Loading session" />}
+      {result.stale && <p role="alert" className="teacher-panel__error">
+        Couldn’t refresh this session. <SchoolButton variant="plain" type="button" onClick={retry}>Retry</SchoolButton>
+      </p>}
+      {result.state === 'error' && <p className="teacher-panel__error">Couldn’t load this session. <SchoolButton variant="plain" type="button" onClick={retry}>Retry</SchoolButton></p>}
       {result.state === 'empty' && <CapabilityNotice>This session is not present in the available learner-history window. A dedicated session read endpoint is required to inspect older records.</CapabilityNotice>}
       {result.state === 'unavailable' && <CapabilityNotice>Session inspection is not enabled on this install.</CapabilityNotice>}
       {session && (

@@ -1,3 +1,4 @@
+import { CreditShape } from './shapes.jsx';
 import { useSchoolApi } from '../../runtime/useSchoolApi.js';
 import { SchoolButton } from '../../portal/SchoolButton.jsx';
 import { SchoolSelect } from '../../portal/SchoolSelect.jsx';
@@ -51,7 +52,7 @@ export default function AttestationPanel({ learnerId, learnerName, initialUnitId
   }), { onSuccess: () => { setOpen(false); setReason(''); log.retry(); } });
 
   return (
-    <PanelFrame componentId="AttestationPanel" regionId="credit" title="Give credit for completed work" state={log.state} retry={log.retry} alwaysRender>
+    <PanelFrame componentId="AttestationPanel" regionId="credit" reserve placeholder={CreditShape} title="Give credit for completed work" state={log.state} resource={log} alwaysRender>
       {(log.state === 'ok' || log.state === 'empty') && (
         <>
           {log.state === 'empty' ? (

@@ -1,3 +1,5 @@
+import { DataSlot } from '@/lib/ui/DataSlot.jsx';
+import { dataOutcome } from '@/lib/ui/dataOutcome.js';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import getLogger from '../../../../../frontend/src/lib/logging/Logger.js';
 import { useBluetoothManager } from './useBluetoothManager.js';
@@ -30,9 +32,14 @@ function formatClock(ms) {
  * connect — from the remote, without Android Settings. Driven by the device's
  * audio-bridge Bluetooth API through /api/v1/arcade-bluetooth/:deviceId.
  */
-export default function ControllerManager({ deviceId, onClose, client }) {
+export default function ControllerManager(props) {
+  // A device owns its snapshot, pending commands, confirmation dialogs and focus.
+  return <DeviceManager key={props.deviceId} {...props} />;
+}
+
+function DeviceManager({ deviceId, onClose, client }) {
   const logger = useMemo(() => getLogger().child({ component: 'controller-manager' }), []);
-  const { state, fresh, readError, api } = useBluetoothManager({ deviceId, client });
+  const { state, fresh, readError, retry, api } = useBluetoothManager({ deviceId, client });
   const [flow, setFlow] = useState(null);
   const [confirmForget, setConfirmForget] = useState(null);
   const [notice, setNotice] = useState(null);
@@ -152,7 +159,7 @@ export default function ControllerManager({ deviceId, onClose, client }) {
     <header className="ctl-manager__header" data-nav-row="header">
       <h1>Controllers</h1>
       <span className={`ctl-manager__chip ${fresh && enabled ? 'is-ok' : 'is-bad'}`}>
-        {!deviceId ? 'No screen here' : !state ? 'Checking Bluetooth…' : !fresh ? 'Bluetooth status unavailable' : enabled ? (scanning ? 'Searching…' : 'Bluetooth on') : 'Bluetooth off'}
+        {!deviceId ? 'No screen here' : readError ? 'Bluetooth status unavailable' : !fresh ? 'Checking Bluetooth…' : enabled ? (scanning ? 'Searching…' : 'Bluetooth on') : 'Bluetooth off'}
       </span>
       {deviceId && <button type="button" disabled={!ready || !caps.scan} onClick={findNew}>{scanning ? 'Stop search' : 'Find new controllers'}</button>}
       <button type="button" onClick={() => onClose?.()}>Back</button>
@@ -163,42 +170,45 @@ export default function ControllerManager({ deviceId, onClose, client }) {
         when one of THEIR steps fails. */}
     {!deviceId
       ? <p className="ctl-manager__notice" role="status">This browser is not one of the household’s screens, so there are no paired controllers to manage. A controller connected to this computer still shows under Live input.</p>
-      : (readError || notice) && <p className="ctl-manager__notice" role="status">{notice || readError}</p>}
+      : notice && <p className="ctl-manager__notice" role="status">{notice}</p>}
 
     <div className="ctl-manager__body">
-    <ul className="ctl-manager__list">
-      {controllers.map((d) => {
-        const status = deviceStatus(d);
-        return <li key={d.address} className={`ctl-manager__row is-${status}`} data-nav-row={d.address}>
-          <PadIcon />
-          <div className="ctl-manager__name"><strong>{d.name}</strong><small>…{shortAddress(d.address)}</small></div>
-          <span className={`ctl-manager__status is-${status}`}>
-            {STATUS_LABEL[status]}
-            {status === 'connected' && <span className={`ctl-manager__lamp${padLit(padFor.get(d.address)) ? ' is-lit' : ''}`}>
-              {padLit(padFor.get(d.address)) ? 'I’m here!' : padFor.has(d.address) ? 'Press a button' : 'Press a button →'}
-            </span>}
-          </span>
-          <div className="ctl-manager__actions">
-            {status === 'connected' && <>
-              <button type="button" disabled={!ready || !caps.input} onClick={() => single('disconnect', d, (s) => findDevice(s, d.address)?.connected === false)}>Disconnect</button>
-              <button type="button" disabled={!ready || !caps.unpair} onClick={() => start('repair', d)}>Re-pair</button>
-              <button type="button" disabled={!ready || !caps.unpair} onClick={() => setConfirmForget(d)}>Forget</button>
-            </>}
-            {(status === 'paired' || status === 'unknown') && <>
-              <button type="button" className="is-primary" disabled={!ready || !caps.input} onClick={() => start('fix', d)}>Fix</button>
-              <button type="button" disabled={!ready || !caps.input} onClick={() => start('connect', d)}>Connect</button>
-              <button type="button" disabled={!ready || !caps.unpair} onClick={() => start('repair', d)}>Re-pair</button>
-              <button type="button" disabled={!ready || !caps.unpair} onClick={() => setConfirmForget(d)}>Forget</button>
-            </>}
-            {status === 'nearby' && <button type="button" className="is-primary" disabled={!ready || !caps.pair} onClick={() => start('pair', d)}>Pair</button>}
-          </div>
-        </li>;
-      })}
-      {deviceId && !state && !readError && <ControllerRowsShape />}
-      {state && controllers.length === 0 && <li className="ctl-manager__empty">
+    <DataSlot componentId="ControllerManager" regionId="devices" name="controllers"
+      outcome={deviceId ? dataOutcome({ data: state && controllers, error: readError }) : 'empty'}
+      placeholder={ControllerRowsShape} onRetry={retry} refreshFailed={!!state && !!readError}
+      empty={deviceId && <ul className="ctl-manager__list"><li className="ctl-manager__empty">
         No game controllers yet. Put a controller in pairing mode, then choose <b>Find new controllers</b>.
-      </li>}
-    </ul>
+      </li></ul>}>
+      <ul className="ctl-manager__list">
+        {controllers.map((d) => {
+          const status = deviceStatus(d);
+          return <li key={d.address} className={`ctl-manager__row is-${status}`} data-nav-row={d.address}>
+            <PadIcon />
+            <div className="ctl-manager__name"><strong>{d.name}</strong><small>…{shortAddress(d.address)}</small></div>
+            <span className={`ctl-manager__status is-${status}`}>
+              {STATUS_LABEL[status]}
+              {status === 'connected' && <span className={`ctl-manager__lamp${padLit(padFor.get(d.address)) ? ' is-lit' : ''}`}>
+                {padLit(padFor.get(d.address)) ? 'I’m here!' : padFor.has(d.address) ? 'Press a button' : 'Press a button →'}
+              </span>}
+            </span>
+            <div className="ctl-manager__actions">
+              {status === 'connected' && <>
+                <button type="button" disabled={!ready || !caps.input} onClick={() => single('disconnect', d, (s) => findDevice(s, d.address)?.connected === false)}>Disconnect</button>
+                <button type="button" disabled={!ready || !caps.unpair} onClick={() => start('repair', d)}>Re-pair</button>
+                <button type="button" disabled={!ready || !caps.unpair} onClick={() => setConfirmForget(d)}>Forget</button>
+              </>}
+              {(status === 'paired' || status === 'unknown') && <>
+                <button type="button" className="is-primary" disabled={!ready || !caps.input} onClick={() => start('fix', d)}>Fix</button>
+                <button type="button" disabled={!ready || !caps.input} onClick={() => start('connect', d)}>Connect</button>
+                <button type="button" disabled={!ready || !caps.unpair} onClick={() => start('repair', d)}>Re-pair</button>
+                <button type="button" disabled={!ready || !caps.unpair} onClick={() => setConfirmForget(d)}>Forget</button>
+              </>}
+              {status === 'nearby' && <button type="button" className="is-primary" disabled={!ready || !caps.pair} onClick={() => start('pair', d)}>Pair</button>}
+            </div>
+          </li>;
+        })}
+      </ul>
+    </DataSlot>
 
     <aside className="ctl-manager__live" aria-label="Live input">
       <h2>Live input</h2>

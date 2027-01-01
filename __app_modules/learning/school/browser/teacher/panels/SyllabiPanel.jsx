@@ -1,3 +1,4 @@
+import { SyllabiShape } from './shapes.jsx';
 import { useSchoolApi } from '../../runtime/useSchoolApi.js';
 import { SchoolSelect } from '../../portal/SchoolSelect.jsx';
 import { SchoolButton } from '../../portal/SchoolButton.jsx';
@@ -302,7 +303,7 @@ export default function SyllabiPanel() {
   const afterSave = () => { setEditingId(null); syllabi.retry(); };
 
   return (
-    <PanelFrame componentId="SyllabiPanel" regionId="Syllabi" title="Syllabi" state={syllabi.state} retry={syllabi.retry} alwaysRender>
+    <PanelFrame componentId="SyllabiPanel" regionId="Syllabi" reserve placeholder={SyllabiShape} title="Syllabi" state={syllabi.state} resource={syllabi} alwaysRender>
       {(syllabi.state === 'ok' || syllabi.state === 'empty') && (
         <div className="teacher-syllabi">
           {syllabi.state === 'empty' && (

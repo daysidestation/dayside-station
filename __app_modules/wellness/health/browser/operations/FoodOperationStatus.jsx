@@ -28,6 +28,12 @@ export function FoodOperationStatus({ operation, active }) {
       <Button size="compact-xs" variant="subtle" onClick={() => context.store.discard(operation.id, { descendants: operation.resumable })}>Dismiss</Button></p>;
   }
   const acknowledged = operation.response && normalizeFoodOperationResult(operation, operation.response).outcome === 'committed';
+  if (operation.revoked) {
+    return acknowledged && operation.error ? <div role="alert" className="health-row__error">
+      Saved changes need a fresh read.
+      <Button size="compact-xs" onClick={() => context.retry(operation.id).catch(() => {})}>Retry refresh</Button>
+    </div> : null;
+  }
   const text = (operation.kind === 'sentence' ? operation.request?.body?.content : operation.label) || 'Food';
   if (operation.error) return <div role="alert" className="health-row__error">
     <span>{text}: {operationErrorText(operation.error)}</span>

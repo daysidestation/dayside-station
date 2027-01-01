@@ -40,6 +40,13 @@
   // Two beside each other at most: a card alone does not stretch over the page.
   .fleet-cards > :only-child { max-width: 560px; }
 }
+@include tablet-only {
+  // The device list sits below this shelf. A late third card must fit the same row.
+  .fleet-partway .fleet-cards {
+    grid-template-columns: repeat(var(--fleet-partway-columns), minmax(0, 1fr));
+    column-gap: var(--ds-space-md);
+  }
+}
 @include desktop-up {
   .fleet-page { display: grid; grid-template-columns: clamp(440px, 36vw, 560px) minmax(0, 1fr); gap: 0 56px; align-items: start; }
   .fleet-all { margin-top: 0; }

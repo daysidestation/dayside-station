@@ -1,3 +1,4 @@
+import { useLoadingRegion } from '../../lib/ui/useLoadingRegion.js';
 import { ListShape } from '../../lib/ui/LoadingLayouts.jsx';
 import { isPublicDisplay } from '../Station/isPublicDisplay.js';
 import { BootSurface } from '../../lib/ui/BootSurface.jsx';
@@ -52,7 +53,10 @@ function ScopedGate({ app, householdId, children, renderOffline, methods, asked 
   const session = useAccessSession(householdId);
   const { state, refresh } = session;
   const [region, retry] = useRetryFocus({ loading: 'waiting', unavailable: 'failed' }[state] ?? 'open', refresh, asked);
-  if (state === 'loading') return <><LoadingWordmark /><LoadingState componentId="ScopedGate" regionId="list"
+  const timing = useLoadingRegion('ScopedGate', 'list', {
+    loading: 'loading', unavailable: 'failed', denied: 'failed', 'signed-out': 'empty',
+  }[state] ?? 'loaded');
+  if (state === 'loading') return <><LoadingWordmark /><LoadingState timing={timing}
     placeholder={ScopedGateListShape} label="session" /></>;
   if (state === 'unavailable') {
     return (session.networkUnavailable && renderOffline?.({ householdId, retry: refresh }))
@@ -110,8 +114,12 @@ function BrowserAuthGate({ app, children, renderOffline, scopedOnly = false, Leg
   // In scoped mode a second check follows this one, and ScopedGate says how it ends.
   const more = context?.data?.sessionMode === 'scoped' && admitted?.householdId !== context.data.householdId;
   const [region, retry, asked] = useRetryFocus(context?.error ? 'failed' : waiting || more ? 'waiting' : 'open', context?.reload);
+  const outcome = context?.error ? 'failed' : waiting ? 'loading' : 'loaded';
+  const timing = useLoadingRegion('BrowserAuthGate', 'list', outcome, 'api', false, context?.visit);
+  useLoadingRegion('BrowserAuthGate', 'list', held && context?.pending ? 'loading'
+    : waiting && !context?.error ? 'cancelled' : outcome, 'refresh', false, context?.visit);
   if (context?.error) return <AuthFrame page ref={region}><ErrorState error={context.error} onRetry={retry} label="Session check" /></AuthFrame>;
-  if (waiting) return <><LoadingWordmark /><LoadingState componentId="BrowserAuthGate" regionId="list"
+  if (waiting) return <><LoadingWordmark /><LoadingState timing={timing}
     placeholder={BrowserAuthGateListShape} label="session" /></>;
   if (context.data.station) {
     return <AuthFrame page><StateMessage role="status" title="Unavailable on this screen" titleAs="h1" /></AuthFrame>;

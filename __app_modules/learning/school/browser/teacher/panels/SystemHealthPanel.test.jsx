@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import { COINS_COALESCE_MS } from '../../status/schoolRefreshEvents.js';
+import { act, render, screen, waitFor, fireEvent } from '@testing-library/react';
 import SystemHealthPanel from "./SystemHealthPanel.jsx";
 
 vi.mock("../../schoolApi.js", () => ({
@@ -113,5 +114,55 @@ describe('SystemHealthPanel', () => {
       expect.objectContaining({ learnerId: 'user_2' }),
     ));
     expect(screen.getByLabelText('Learner')).toBeInTheDocument();
+  });
+
+  it('picks the only remaining learner and suspends reads while the roster is empty', async () => {
+    schoolApi.bankHealth.mockResolvedValue({ ok: true, data: { banks: 1, failed: [] } });
+    const view = render(<SystemHealthPanel kids={[KIDS[0]]} />);
+    expect(await screen.findByTestId('system-health-versions-ok')).toHaveTextContent(KIDS[0].name);
+    view.rerender(<SystemHealthPanel kids={[KIDS[1]]} />);
+    expect(schoolApi.reportCardFrozenVersions).toHaveBeenLastCalledWith({
+      learnerId: KIDS[1].id, periodId: PERIODS[0].periodId,
+    });
+    expect(await screen.findByTestId('system-health-versions-ok')).toHaveTextContent(KIDS[1].name);
+    view.rerender(<SystemHealthPanel kids={[]} />);
+    expect(screen.queryByTestId('system-health-versions-ok')).toBeNull();
+    expect(schoolApi.reportCardFrozenVersions).toHaveBeenCalledTimes(2);
+    view.rerender(<SystemHealthPanel kids={[KIDS[0]]} />);
+    expect(screen.getByLabelText('Learner')).toHaveValue(KIDS[0].id);
+    expect(await screen.findByTestId('system-health-versions-ok')).toHaveTextContent(KIDS[0].name);
+    expect(schoolApi.reportCardFrozenVersions).toHaveBeenCalledTimes(3);
+  });
+
+  it('updates the versions read when periods are replaced or temporarily disappear', async () => {
+    schoolApi.bankHealth.mockResolvedValue({ ok: true, data: { banks: 1, failed: [] } });
+    render(<SystemHealthPanel kids={KIDS} />);
+    await screen.findByTestId('system-health-versions-ok');
+    vi.useFakeTimers();
+    const updatePeriods = async data => {
+      schoolApi.periods.mockResolvedValue({ ok: true, data });
+      await act(async () => {
+        document.dispatchEvent(new Event('visibilitychange'));
+        await vi.advanceTimersByTimeAsync(COINS_COALESCE_MS);
+      });
+    };
+    try {
+      await updatePeriods([{ periodId: 'next', label: 'Next term' }]);
+      expect(schoolApi.reportCardFrozenVersions).toHaveBeenLastCalledWith({
+        learnerId: KIDS[0].id, periodId: 'next',
+      });
+      expect(screen.getByTestId('system-health-versions-ok')).toHaveTextContent('Next term');
+      await updatePeriods([]);
+      expect(screen.queryByTestId('system-health-versions-ok')).toBeNull();
+      const count = schoolApi.reportCardFrozenVersions.mock.calls.length;
+      await updatePeriods([]);
+      expect(schoolApi.reportCardFrozenVersions).toHaveBeenCalledTimes(count);
+      await updatePeriods(PERIODS);
+      expect(screen.getByLabelText('Period')).toHaveValue(PERIODS[0].periodId);
+      expect(screen.getByTestId('system-health-versions-ok')).toHaveTextContent(PERIODS[0].label);
+      expect(schoolApi.reportCardFrozenVersions).toHaveBeenCalledTimes(count + 1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

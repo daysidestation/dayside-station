@@ -69,6 +69,7 @@ const VIEW_TITLES = Object.freeze({
 /** A page's title, for the window and the Back button of the page opened from it. Null while nobody has said it. */
 function placeTitle({ view, params }) {
   if (params?.label) return params.label;
+  if (params?.shelfTitle) return params.shelfTitle;
   if (view === 'catalog' && !params?.path && !params?.shelf) return AREA_LABEL.catalog;
   return VIEW_TITLES[view] ?? null;
 }
@@ -347,11 +348,15 @@ export function NavProvider({ children }) {
   }, []);
 
   // A page opened by its id alone learns its title from its own data, and says it here for the pages opened from it.
-  const nameEntry = useCallback((label) => {
+  const nameEntry = useCallback((label, shelf = null) => {
     const shown = stackRef.current;
     const top = shown.at(-1);
-    if (!label || top.params.label || traversalPendingRef.current) return;
-    const next = [...shown.slice(0, -1), { ...top, params: { ...top.params, label } }];
+    if (top.params.label || traversalPendingRef.current) return;
+    // A shelf title learned from a panel can be withdrawn. Keep it separate
+    // from a label supplied independently by the page that opened the shelf.
+    if (shelf ? top.params.shelf !== shelf || (top.params.shelfTitle ?? null) === label : !label) return;
+    const params = { ...top.params, ...(shelf ? { shelfTitle: label } : { label }) };
+    const next = [...shown.slice(0, -1), { ...top, params }];
     syncHistory(next, 'replace');
     setStack(next);
   }, []);

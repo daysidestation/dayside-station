@@ -53,7 +53,9 @@ export function createSchoolResourceStore({ maxEntries = 128 } = {}) {
     entry.options = { policy, isEmpty, notFoundAs, nullAs };
     const prior = entry.snapshot;
     // 'replace' is for reads whose former payload must disappear while refreshing.
-    const useful = policy !== 'replace' && prior.lastSuccessAt != null && prior.data != null;
+    // A confirmed absence can be part of a populated aggregate, even with no payload.
+    const retainAbsence = policy === 'retain-absence' && (prior.state === 'empty' || prior.state === 'unavailable');
+    const useful = retainAbsence || (policy !== 'replace' && prior.lastSuccessAt != null && prior.data != null);
     publish(entry, useful
       ? { ...prior, refreshing: true, stale: true }
       : { ...initial(), lastSuccessAt: policy === 'replace' ? null : prior.lastSuccessAt });

@@ -1,3 +1,4 @@
+import { SkeletonText } from '#frontend/lib/ui';
 import { pianoLearningApi } from "../learning.mjs";
 import "./PianoLessonSittingsPanel.scss";
 import { usePanelFetch, PanelFrame } from "../../../school/browser/teacher-panel.mjs";
@@ -62,6 +63,16 @@ export function lessonSittingRow(row) {
   };
 }
 
+function SittingsShape({ count = 2 }) {
+  return <ul className="piano-sittings" aria-hidden="true">
+    {Array.from({ length: count }, (_, i) => <li className="piano-sittings__card" key={i}>
+      <div className="piano-sittings__heading"><SkeletonText width="60%" /></div>
+      <div className="piano-sittings__metrics"><SkeletonText /><SkeletonText /></div>
+      <div className="piano-sittings__details"><SkeletonText width="35%" /></div>
+    </li>)}
+  </ul>;
+}
+
 export default function PianoLessonSittingsPanel({ learnerId }) {
   const record = usePanelFetch(() => pianoLearningApi.lessonSittings(learnerId, 14), {
     deps: [learnerId], panel: 'piano-lesson-sittings', notFoundAs: 'unavailable',
@@ -69,7 +80,7 @@ export default function PianoLessonSittingsPanel({ learnerId }) {
   });
   const rows = (record.data?.sittings ?? []).map((r) => ({ id: r.sittingId, ...lessonSittingRow(r) }));
   return (
-    <PanelFrame componentId="PianoLessonSittingsPanel" regionId="Piano-lesson-sittings" title="Piano lesson sittings" state={record.state} retry={record.retry}
+    <PanelFrame componentId="PianoLessonSittingsPanel" regionId="Piano-lesson-sittings" reserve placeholder={SittingsShape} title="Piano lesson sittings" state={record.state} resource={record}
       unavailableCopy="Piano lessons are not installed on this station."
       emptyCopy="No piano lessons in the last two weeks.">
       {record.state === 'ok' && (

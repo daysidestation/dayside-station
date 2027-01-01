@@ -1,6 +1,5 @@
-import { ListShape } from '#frontend/lib/ui/LoadingLayouts.jsx';
 import { forwardRef, useRef } from 'react';
-import { Button, LoadingState, UiIcon } from '@/lib/ui';
+import { Button, DataSlot, SkeletonText, UiIcon } from '@/lib/ui';
 import { ReaderMessage } from './NoteReader.jsx';
 import { moveFocus } from './rovingFocus.js';
 
@@ -14,7 +13,7 @@ const formatDate = time => (time ? new Date(time).toLocaleDateString() : '');
  * New note is the page's primary action unless an editor holds that role.
  */
 const NoteList = forwardRef(function NoteList({
-  title, search, onSearchChange, onSearchSubmit, onSearchClear, notes, loading, reconnecting,
+  title, search, onSearchChange, onSearchSubmit, onSearchClear, notes, outcome, timing, onRetry, reconnecting,
   selectedId, busy, notebookName, onOpen, onNew, newDisabled, newPrimary = true, picker = null, empty = null,
 }, searchRef) {
   const listRef = useRef(null);
@@ -46,11 +45,14 @@ const NoteList = forwardRef(function NoteList({
           }} />
         {!search && <kbd className="notes-list__search-key" aria-hidden="true">/</kbd>}
       </form>
-      {reconnecting && <p role="status" className="notes-list__status">Reconnecting…</p>}
+      <div className="notes-list__status" role="status">
+        {reconnecting && <><span>Reconnecting…</span>{notes && <Button bare onClick={onRetry}>Retry</Button>}</>}
+      </div>
     </header>
-    {loading ? <LoadingState componentId="NoteList" regionId="list"
-      placeholder={NoteListListShape} label="notes" className="notes-list__loading" />
-      : notes?.length ? <ul ref={listRef} className="notes-list__items" onKeyDown={arrows}>
+    <DataSlot componentId="NoteList" regionId="list" timing={timing} name="notes"
+      outcome={outcome} onRetry={onRetry} placeholder={NoteListListShape}
+      empty={empty && <ReaderMessage {...empty} />} className="notes-list__results">
+      {notes?.length ? <ul ref={listRef} className="notes-list__items" onKeyDown={arrows}>
         {notes.map(item => <li key={item.id}>
           <Button bare className="notes-list__item" busy={busy}
             aria-current={selectedId === item.id ? 'true' : undefined} onClick={() => onOpen(item.id)}>
@@ -61,11 +63,19 @@ const NoteList = forwardRef(function NoteList({
           </Button>
         </li>)}
       </ul> : empty ? <ReaderMessage {...empty} /> : null}
+    </DataSlot>
   </section>;
 });
 
 export default NoteList;
 
 function NoteListListShape() {
-  return <ListShape count={6} detail className="notes-list__items" itemClass="notes-list__item" />;
+  return <ul className="notes-list__items" aria-hidden="true">
+    {Array.from({ length: 6 }, (_, i) => <li key={i}>
+      <div className="notes-list__item">
+        <span className="notes-list__item-title"><SkeletonText width="75%" /></span>
+        <span className="notes-list__item-meta"><SkeletonText width="45%" /></span>
+      </div>
+    </li>)}
+  </ul>;
 }

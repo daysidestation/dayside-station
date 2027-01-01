@@ -119,6 +119,7 @@ function GoalCreateSheet({ onClose, createGoal }) {
 export function GoalsView({ username }) {
   const { goals, hasResult, loading, revalidating, error, refetch, createGoal, updateTracking } = useGoals(username);
   const [editing, setEditing] = useState(null);
+  if (editing && !hasResult) setEditing(null);
   const today = useGoalDay();
   const sources = useGoalReadings(goals, today);
   const [opened, setOpened] = useState(false);

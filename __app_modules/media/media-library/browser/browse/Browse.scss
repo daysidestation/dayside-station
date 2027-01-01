@@ -9,6 +9,11 @@
 $support: 0.82;
 
 .browse-view {
+  // Reserve the shelf heading and controls until the list itself appears.
+  &[data-hold-shelf] {
+    .browse-page-title .ds-skeleton, .browse-header--bare[aria-hidden], .browse-panels > [aria-hidden] { visibility: hidden; }
+  }
+
   // ---- Page title (the root and a source's own page have no header) ----------
   .browse-page-head {
     display: flex;

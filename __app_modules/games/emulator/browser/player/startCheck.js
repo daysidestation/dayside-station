@@ -13,7 +13,7 @@ export async function startRefusal({ system, id }, apiOptions) {
   try {
     answer = await DaysideAPI(`api/v1/emulator/games/${encodeURIComponent(system)}/${encodeURIComponent(id)}/start`, {}, 'GET', apiOptions);
   } catch {
-    return { title: 'The game did not start', detail: 'The server did not answer. Try again in a moment.' };
+    return { retryable: true, title: 'The game did not start', detail: 'The server did not answer. Try again in a moment.' };
   }
   if (answer?.allowed !== false) return null;
   if (answer.opensAgain) return { title: 'Games are closed now', detail: `They open again ${answer.opensAgain}.` };

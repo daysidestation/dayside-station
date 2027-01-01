@@ -1,6 +1,7 @@
 import React, { useContext, useEffect, useRef, useState } from 'react';
 import { ActionIcon, Button, Group, Stack, Tabs, Text, Textarea } from '@mantine/core';
 import { IconDeviceTv, IconExternalLink, IconLink } from '@tabler/icons-react';
+import { resourceSession } from '@/lib/resourceSession.js';
 import { getToken } from '@/lib/auth.js';
 import { inPhoneApp } from '@/lib/daysideKiosk.js';
 import { phoneNotSignedIn, phoneRefusedWords } from '@/lib/phoneSignIn.js';
@@ -108,6 +109,7 @@ export function ShareTabs({ proposal, destinations: all, onSent, onPick }) {
   async function save(value, entry, shows = value) {
     if (!value || state === 'saving' || deciding) return;
     if (!inDispatch() && !inPhoneApp() && !scoped && !getToken()) return setAskSignIn(true);
+    const session = resourceSession();
     // A repeat of the same text is the same entry, so trying again cannot save it twice.
     if (attempt.current.value !== value || attempt.current.to !== tab)
       attempt.current = { value, to: tab, id: crypto.randomUUID(), at: Date.now() };
@@ -117,11 +119,13 @@ export function ShareTabs({ proposal, destinations: all, onSent, onPick }) {
     setProblem('');
     try {
       const answer = await destination.save({ ...entry, at: attempt.current.at }, attempt.current.id);
+      if (resourceSession() !== session) return;
       const refusal = typeof answer === 'string' ? answer : null;
       logger().info(refusal ? 'share.save-refused' : 'share.saved', { to: tab, guess, length: value.length });
       setProblem(refusal ?? '');
       if (!refusal) setSavedTo({ tab, shows, waiting: answer?.waiting, id: attempt.current.id });
     } catch (error) {
+      if (resourceSession() !== session) return;
       logger().warn('share.save-failed', { to: tab, status: error.status ?? null });
       if (phoneNotSignedIn(error)) setProblem(phoneRefusedWords());
       else if (error.status === 401) setAskSignIn(true);

@@ -1,8 +1,7 @@
 // Health's on-disk resource cache. Every Health read goes through
 // useApiResource under `api/v1/health/`; backing those with IndexedDB means a
-// reopened /health paints yesterday's-last-seen day, budget, weight and coach
-// line on its first frame and then revalidates each one quietly — instead of
-// a spinner until the slowest request answers. See
+// reopened /health can show its last day, budget, weight and coach line once
+// the server confirms the owner. Each reader then revalidates quietly. See
 // registerResourcePersistence in lib/hooks/useApiResource.js.
 import { useEffect, useState } from 'react';
 import { patchApiResource, primeApiResource, registerResourcePersistence } from "../../../../frontend/src/lib/hooks/useApiResource.js";

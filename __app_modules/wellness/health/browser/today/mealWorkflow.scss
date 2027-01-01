@@ -15,6 +15,11 @@
   &:hover, &:focus-visible { color: var(--ds-accent); }
 }
 .health-meal { container-type: inline-size; }
+// An unavailable meal keeps the same space as its tools or skip button.
+.health-meal__heading--held { min-height: var(--ds-control-touch-target); }
+@media (max-width: 767px) {
+  .health-meal__heading { min-height: var(--ds-control-touch-target); }
+}
 @container (max-width: 39rem) {
   .health-meal .health-meal__header { display: flex; flex-wrap: wrap; gap: 0 .3rem; }
   .health-meal__heading { margin-inline-end: auto; }
@@ -103,16 +108,19 @@
 
 // Each day uses the same rows for the verdict or allowances, intake,
 // goal bracket, ruler and key. Empty rows stay in the grid while loading.
+.health-daily-budget .health-equation__math, .health-equation__math[data-ranged] {
+  min-block-size: 11.25rem;
+  @media (max-width: 767px) { min-block-size: 13.25rem; }
+  @container (max-width: 20rem) { min-block-size: 14.25rem; }
+}
 .health-equation__math[data-ranged] {
   --verdict-height: 3.8rem;
   --key-height: 1rem;
-  min-block-size: 11.25rem;
   align-content: start;
   row-gap: .25rem;
-  @media (max-width: 767px) { min-block-size: 13.25rem; }
   @container (max-width: 30rem) { --verdict-height: 3rem; }
   @container (max-width: 27rem) { --key-height: 2.2rem; }
-  @container (max-width: 20rem) { --verdict-height: 4rem; min-block-size: 14.25rem; }
+  @container (max-width: 20rem) { --verdict-height: 4rem; }
 
   .health-budget, .health-budget__placeholder {
     display: grid;

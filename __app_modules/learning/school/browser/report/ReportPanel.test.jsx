@@ -1,5 +1,7 @@
+import { Profiler } from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { SchoolSurfaceProvider } from '../portal/SchoolSurface.jsx';
 import ReportPanel from "./ReportPanel.jsx";
 
 /**
@@ -20,14 +22,17 @@ const insightsMock = vi.fn(async () => ({ ok: true, status: 200, data: {
 } }));
 const teacherTodayMock = vi.fn(async () => ({ ok: true, status: 200, data: [] }));
 const flashcardReportMock = vi.fn(async () => ({ ok: true, status: 200, data: { decks: [] } }));
-vi.mock("../schoolApi.js", () => ({ schoolApi: {
-  report: (...a) => reportMock(...a),
-  progress: (...a) => progressMock(...a),
-  progressOptions: (...a) => optionsMock(...a),
-  instructionalInsights: (...a) => insightsMock(...a),
-  teacherToday: (...a) => teacherTodayMock(...a),
-  flashcardReport: (...a) => flashcardReportMock(...a),
-} }));
+vi.mock("../schoolApi.js", () => {
+  const schoolApi = {
+    report: (...a) => reportMock(...a),
+    progress: (...a) => progressMock(...a),
+    progressOptions: (...a) => optionsMock(...a),
+    instructionalInsights: (...a) => insightsMock(...a),
+    teacherToday: (...a) => teacherTodayMock(...a),
+    flashcardReport: (...a) => flashcardReportMock(...a),
+  };
+  return { schoolApi, createSchoolApi: () => schoolApi };
+});
 
 const metric = (kind, extra) => ({ id: kind, kind, label: kind, ...extra });
 
@@ -177,10 +182,11 @@ describe('failure and emptiness', () => {
     reportMock.mockResolvedValue({ ok: false, status: 500, data: null });
     progressMock.mockResolvedValueOnce({ ok: false, status: 500, data: null });
     render(<ReportPanel />);
-    expect(await screen.findByRole('alert')).toHaveTextContent('Could not load progress.');
+    expect(await screen.findByText('Couldn’t load progress')).toBeVisible();
+    expect(screen.getByText('Couldn’t load program reports')).toBeVisible();
     expect(screen.getByRole('heading', { name: 'Progress reports' })).toBeInTheDocument();
     reportMock.mockResolvedValueOnce(payload([learner()]));
-    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    fireEvent.click(screen.getByText('Couldn’t load program reports').parentElement.querySelector('button'));
     expect(await screen.findByText('Alpha')).toBeInTheDocument();
   });
 
@@ -254,7 +260,7 @@ describe('the "Today" strip', () => {
     teacherTodayMock.mockResolvedValueOnce({ ok: false, status: 500, data: null });
     render(<ReportPanel />);
     await screen.findByText('Alpha');
-    expect(await screen.findByText(/Could not load today.s activity/)).toBeTruthy();
+    expect(await screen.findByText('Couldn’t load today’s activity')).toBeTruthy();
   });
 
   it('marks the digest unavailable when it has no learner row', async () => {
@@ -400,4 +406,146 @@ describe('cross-surface evidence progress', () => {
     expect(screen.getByText('Math › Fractions')).toBeTruthy();
     expect(screen.getByText(/1 record not assigned/)).toBeTruthy();
   });
+});
+
+it('renders programs before deck details, then cancels obsolete details and follow-ups on learner change', async () => {
+  const obsolete = Promise.withResolvers();
+  flashcardReportMock.mockReturnValueOnce(obsolete.promise);
+  reportMock.mockResolvedValueOnce(payload([learner()])).mockResolvedValueOnce(payload([learner({ id: 'kid2', name: 'Beta' })]));
+  progressMock.mockResolvedValueOnce({ ok: true, data: {
+    summary: { responseCount: 1, scorePercent: 100, pendingCount: 0, completionCount: 1, evidenceCount: 1 },
+    recentScores: [], followUps: [{ actionId: 'one', learnerId: 'kid1', availability: 'ready', label: 'Old action' }],
+  } });
+  const commits = [];
+  const panel = userId => <Profiler id="report" onRender={() => commits.push(document.body.textContent)}>
+    <ReportPanel userId={userId} onFollowUp={vi.fn()} />
+  </Profiler>;
+  const { container, rerender } = render(panel('kid1'));
+  await screen.findByText('Alpha');
+  expect(screen.getByText('Old action')).toBeTruthy();
+  expect(container.querySelector('.ds-slot--loading')).toBeTruthy();
+  commits.length = 0;
+  rerender(panel('kid2'));
+  expect(commits.join()).not.toMatch(/Alpha|Old action/);
+  await screen.findByText('Beta');
+  await act(async () => obsolete.resolve({ ok: true, data: { decks: [{ id: 'old', title: 'Old deck' }] } }));
+  expect(screen.queryByText('Old deck')).toBeNull();
+  expect(screen.getByText('Beta')).toBeTruthy();
+});
+
+it('keeps confirmed progress and programs after a failed recheck of a previous filter', async () => {
+  const summary = { evidenceCount: 1, responseCount: 1, scorePercent: 81, completionCount: 1, pendingCount: 0 };
+  const known = { ok: true, data: { summary, recentScores: [], followUps: [] } };
+  const recheck = Promise.withResolvers();
+  progressMock.mockResolvedValueOnce(known).mockResolvedValueOnce({ ok: true, data: {
+    ...known.data, summary: { ...summary, scorePercent: 94 },
+  } }).mockReturnValueOnce(recheck.promise);
+  reportMock.mockResolvedValueOnce(payload([learner()]));
+  render(<ReportPanel userId="kid1" />);
+  await screen.findByText('81%');
+  const toggle = screen.getByLabelText('Hide electives');
+  fireEvent.click(toggle);
+  await screen.findByText('94%');
+  fireEvent.click(toggle);
+  expect(screen.getByText('81%')).toBeVisible();
+  await act(async () => recheck.reject(new Error('offline')));
+  expect(await screen.findByText('Couldn’t refresh progress')).toBeVisible();
+  expect(screen.getByText('81%')).toBeVisible();
+  expect(screen.getByText('Alpha')).toBeVisible();
+  expect(screen.getByLabelText('Hide electives')).toBe(toggle);
+});
+
+it.each(['empty', 'failed', 'populated'])('waits for %s decks before declaring focused progress empty', async state => {
+  const held = Promise.withResolvers();
+  reportMock.mockResolvedValueOnce(payload([learner({ reports: [] })]));
+  progressMock.mockResolvedValueOnce({ ok: true, data: {
+    summary: { evidenceCount: 0, responseCount: 0, completionCount: 0, pendingCount: 0, scorePercent: null },
+    recentScores: [], followUps: [],
+  } });
+  flashcardReportMock.mockReturnValueOnce(held.promise);
+  render(<ReportPanel userId="kid1" />);
+  await screen.findByText('Alpha');
+  const message = /has started anything yet|no activity yet/i;
+  expect(screen.queryByText(message)).toBeNull();
+  await act(async () => held.resolve({ ok: state !== 'failed', data: {
+    decks: state === 'populated' ? [{ id: 'cards', title: 'Known deck' }] : [],
+  } }));
+  if (state === 'empty') expect(screen.getByText(message)).toBeVisible();
+  else {
+    expect(screen.queryByText(message)).toBeNull();
+    if (state === 'failed') expect(screen.getByRole('alert')).toBeVisible();
+    else expect(screen.getByText('Known deck')).toBeVisible();
+  }
+});
+
+it('keeps the period control mounted and retries failed options alongside zero progress', async () => {
+  reportMock.mockResolvedValueOnce(payload([learner()]));
+  const held = Promise.withResolvers();
+  optionsMock.mockReturnValueOnce(held.promise).mockResolvedValueOnce({ ok: true, data: { periods: [] } });
+  progressMock.mockResolvedValueOnce({ ok: true, data: {
+    summary: { evidenceCount: 0, responseCount: 0, completionCount: 0, pendingCount: 0 },
+    recentScores: [], followUps: [],
+  } });
+  render(<ReportPanel />);
+  const period = screen.getByLabelText('Academic period');
+  await act(async () => held.reject(new Error('offline')));
+  fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+  await waitFor(() => expect(period).toBeEnabled());
+  expect(screen.getByLabelText('Academic period')).toBe(period);
+  expect(screen.getByText('—')).toBeVisible();
+});
+
+it('keeps the same learner’s decks through a failed household recheck', async () => {
+  const held = Promise.withResolvers();
+  const known = { ok: true, data: { decks: [{ id: 'cards', title: 'Known cards' }] } };
+  flashcardReportMock.mockResolvedValueOnce(known).mockResolvedValueOnce(known).mockReturnValueOnce(held.promise);
+  reportMock.mockResolvedValue(payload([learner()]));
+  render(<ReportPanel />);
+  await screen.findByText('Known cards');
+  fireEvent.click(screen.getByRole('button', { name: 'Alpha' }));
+  await screen.findByText('‹ Everyone');
+  await waitFor(() => expect(flashcardReportMock).toHaveBeenCalledTimes(2));
+  fireEvent.click(screen.getByText('‹ Everyone'));
+  await waitFor(() => expect(flashcardReportMock).toHaveBeenCalledTimes(3));
+  expect(screen.getByText('Known cards')).toBeVisible();
+  await act(async () => held.reject(new Error('offline')));
+  expect(screen.getByText('Couldn’t refresh flashcard progress')).toBeVisible();
+  expect(screen.getByText('Known cards')).toBeVisible();
+});
+
+it.each([
+  ['account', { userId: 'kid2' }],
+  ['surface', { surfaceId: 'desk' }],
+  ['device', { deviceId: 'tablet' }],
+])('discards known and late decks for the same learner on a change of %s', async (_, change) => {
+  const decks = title => ({ ok: true, data: { decks: [{ id: 'cards', title }] } });
+  const obsolete = Promise.withResolvers();
+  const current = Promise.withResolvers();
+  flashcardReportMock.mockResolvedValueOnce(decks('Household cards'))
+    .mockReturnValueOnce(obsolete.promise).mockReturnValueOnce(current.promise);
+  reportMock.mockResolvedValue(payload([learner({ id: 'kid2', name: 'Beta' })]));
+  const commits = [];
+  const panel = ({ userId = null, surfaceId = 'wall', deviceId = 'kiosk' } = {}) => (
+    <Profiler id="report" onRender={() => commits.push(document.body.textContent)}>
+      <SchoolSurfaceProvider embedded surfaceId={surfaceId} deviceId={deviceId}>
+        <ReportPanel userId={userId} />
+      </SchoolSurfaceProvider>
+    </Profiler>
+  );
+  const { container, rerender } = render(panel());
+  await screen.findByText('Household cards');
+  fireEvent.click(screen.getByRole('button', { name: 'Beta' }));
+  await screen.findByText('‹ Everyone');
+  await waitFor(() => expect(flashcardReportMock).toHaveBeenCalledTimes(2));
+  expect(screen.getByText('Household cards')).toBeVisible();
+
+  commits.length = 0;
+  rerender(panel(change));
+  expect(commits[0]).not.toContain('Household cards');
+  await waitFor(() => expect(flashcardReportMock.mock.calls).toEqual([['kid2'], ['kid2'], ['kid2']]));
+  expect(container.querySelector('.school-report__decks.ds-slot--loading')).toBeTruthy();
+  await act(async () => current.resolve(decks('Current cards')));
+  await act(async () => obsolete.resolve(decks('Late cards')));
+  expect(commits.join()).not.toMatch(/Household cards|Late cards/);
+  expect(screen.getByText('Current cards')).toBeVisible();
 });

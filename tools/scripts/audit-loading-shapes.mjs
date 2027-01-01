@@ -11,7 +11,7 @@ const files = execFileSync('git', ['ls-files','-co','--exclude-standard','-z','-
   'frontend/src','__capabilities','__app_modules','shared'], {maxBuffer: 32e6})
   .toString().split('\0').filter(f => /\.[cm]?[jt]sx?$/.test(f)).sort();
 const modules = new Map(), skipped = [], entries = [], excluded = [];
-import { declarations, census } from './loading-declarations.mjs';
+import { declarations, census, reviewKeys } from './loading-declarations.mjs';
 const functions = [], scans = [];
 const line = n => n.loc.start.line;
 const label = n => n?.name ?? n?.property?.name ?? n?.id?.name;
@@ -51,7 +51,8 @@ function scan(file, source) {
       if (name && action.test(name)) return;
       callback = Boolean(owner);
       if (name && (!owner || /^[A-Z]|^use[A-Z]/.test(name))) {
-        owner = {file,name,line:line(n),jsx:false,reads:[],calls:[],tags:[],regions:[],guards:[],timers:[]};
+        const scope = owner && [owner.scope, owner.name].filter(Boolean).join('.');
+        owner = {file,name,scope,line:line(n),jsx:false,reads:[],calls:[],tags:[],regions:[],guards:[],timers:[]};
         callback = false;
         functions.push(owner);
         mod.defs.set(name,owner);
@@ -184,7 +185,7 @@ for (const fn of functions) {
     : dependent ? guards.length || children.length || regions.length ? 'needs review' : 'no loading branch'
     : uncertain.length ? 'needs review' : 'no initial wait detected';
   const module = file.startsWith('__app_modules/') ? file.split('/').slice(1,3).join('/') : file.split('/').slice(0,2).join('/');
-  components.push({module,file,line,name,status,reads,guards,regions,timers,children,
+  components.push({module,file,line,name,scope:fn.scope,status,reads,guards,regions,timers,children,
     unresolvedHooks:reads.length ? [] : [...new Set(uncertain)], unconfirmed, entries:fn.entries});
 }
 function counts(rows) {
@@ -203,5 +204,6 @@ if (process.argv.includes('--check') && inventory.errors.length) {
   process.exitCode = 1;
 }
 const report = {inventory,overall,byModule,entries,scanned:modules.size,skipped,excluded,components};
+report.reviewKeys = reviewKeys(report);
 if (process.argv[2] && process.argv[2] !== '--check') writeFileSync(process.argv[2],JSON.stringify(report,null,2)+'\n');
 else if (!process.argv.includes('--check')) console.table(byModule);

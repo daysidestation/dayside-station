@@ -1,5 +1,5 @@
 import { MantineProvider } from '@mantine/core';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { DaysideAPI, daysideApiResponse } from '@/lib/api.mjs';
@@ -103,6 +103,8 @@ it('reserves the later movement read and keeps current member data through a fai
   expect(container.querySelector('.life-day-map')).toBeInTheDocument();
   expect(await screen.findByText('First member record')).toBeVisible();
   expect(container.querySelector('.ds-slot--loading .life-day-map')).toBeInTheDocument();
+  // The map shape can paint before its passive effect starts the GET.
+  await waitFor(() => expect(DaysideAPI.mock.calls.some(([path]) => path.endsWith('/location'))).toBe(true));
   const refresh = Promise.withResolvers();
   DaysideAPI.mockReturnValueOnce(refresh.promise);
   act(() => invalidateApiResources(path => path.endsWith('/2026-07-12')));
