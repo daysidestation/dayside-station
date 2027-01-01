@@ -587,7 +587,8 @@ send, words })`; adopting another control is that call plus its tolerance.
 - **Play on a screen** (fling). While something plays (or is paused) on this
   device, the handle carries one cast icon: **Play on a screen** (Now Playing
   has its one **Play on…** button, which opens the full picker instead). It opens a short list of screens (the Move to… list: content
-  screens, never browsers); one tap on a screen starts the same item there —
+  screens, never browsers; one that does not report says **Not reporting** under its name and can still be
+  chosen); one tap on a screen starts the same item there —
   no search, no menus. The screen starts **from the beginning**. Once this
   device is past 10% of the item, the panel also offers **Start where I am
   (m:ss)**; the beginning stays first and selected. Live items never ask. It
@@ -1635,9 +1636,11 @@ Pause / Open (item 5, status rather than an action), row 1 is exactly
   **Continue S3E7 on <dest>**, or **Start over on <screen>** when the item is
   already on that screen; it takes focus when the view was opened with Enter
   from search, so a second Enter plays. When ▶ would ask it reads **Play on…**
-  and opens the list. The saved time is always whole: a long device name is cut,
-  and with no room beside the words the time goes on a second line of the
-  button. Its **▾** (a 44 px part joined to it, "Choose where to
+  and opens the list. The words are one line and a long device name ends in an
+  ellipsis. The saved time is whole; on a phone it is read out and not drawn, since the time left stands right above.
+  A chosen device that does not report has **Not reporting** in a small line under the words, drawn in the height
+  the button already has: the device's answer comes after the button is drawn, and nothing under it moves. It can
+  still be played on. The button holds two lines at most. Its **▾** (a 44 px part joined to it, "Choose where to
   play <title>"; ↓ opens it too) opens the destination list for this one play,
   with This device and Choose several screens… in it. There are no separate
   Play here and Play on… buttons;
@@ -3947,7 +3950,7 @@ NF-A11Y, NF-DEV):
   place instead of gliding there.
 - **Large text.** Every text size of the Library is in `rem`, so all of it grows
   with the reader's own setting (`browser/shared/readerSettings.test.js`).
-  Names on buttons take a second line before anything is cut. On a phone with
+  Names on buttons take a second line before anything is cut, except on an item's Play, which keeps one line. On a phone with
   large text the brand's words make room for the device's name, and a shelf's
   facts go under its name.
 - **Contrast** of text and confirmations is at least 4.5:1; the aim line is

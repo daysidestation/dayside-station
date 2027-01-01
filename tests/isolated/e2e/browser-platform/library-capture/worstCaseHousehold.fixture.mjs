@@ -135,8 +135,8 @@ const MORE_SCREENS = [
   { id: 'browser:desk', name: null, type: 'browser' },
 ];
 
-/** The screens as this household names them; with `everyDevice`, all of a full house; with `longNames`, the hall tablet has a long one and is the destination. */
-const screensIn = ({ longNames = false, everyDevice = false }) => [...SCREENS, ...(everyDevice ? MORE_SCREENS : [])].map((screen) => (longNames && screen.id === 'hall-tablet' ? { ...screen, name: LONG_DEVICE_NAME } : screen));
+/** The screens as this household names them; with `everyDevice`, all of a full house; with `longNames`, the hall tablet has a long one (the name given, else LONG_DEVICE_NAME) and is the destination. */
+const screensIn = ({ longNames = false, everyDevice = false }) => [...SCREENS, ...(everyDevice ? MORE_SCREENS : [])].map((screen) => (longNames && screen.id === 'hall-tablet' ? { ...screen, name: typeof longNames === 'string' ? longNames : LONG_DEVICE_NAME } : screen));
 /** The film the den screen plays, when it plays one. */
 const filmOn = ({ longNames = false }) => (longNames ? LONG : FILM);
 
@@ -403,7 +403,7 @@ export function createLink({ isDown = false } = {}) {
  * land one at a time. So the page always draws the state before an answer and
  * then the state after it, on a fast machine and on a starved one alike.
  * @param {import('@playwright/test').Page} page
- * @param {{signedIn: boolean, firstUseCard: boolean, playing: boolean, inUse?: boolean, longNames?: boolean, onDisplay?: boolean, everyDevice?: boolean, states?: object, failedStart?: string, dropSocket?: boolean, house?: ReturnType<typeof import('./liveHouse.fixture.mjs').createLiveHouse>, link?: ReturnType<typeof createLink>, answerOrder?: 'planned'|'reversed'}} conditions
+ * @param {{signedIn: boolean, firstUseCard: boolean, playing: boolean, inUse?: boolean, longNames?: boolean|string, onDisplay?: boolean, everyDevice?: boolean, states?: object, failedStart?: string, dropSocket?: boolean, house?: ReturnType<typeof import('./liveHouse.fixture.mjs').createLiveHouse>, link?: ReturnType<typeof createLink>, answerOrder?: 'planned'|'reversed'}} conditions
  */
 export async function serveHousehold(page, origin, conditions) {
   const unanswered = new Set();

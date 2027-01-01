@@ -200,7 +200,14 @@ export function measureRightEdges() {
     }
     return { right: Math.round(right * 10) / 10, within, limit: Math.round(limit * 10) / 10 };
   };
-  const drawn = (element, box) => box.width > 1 && box.height > 1
+  // Words kept for a screen reader stand in a clipped box of one pixel, and so does all that is in it.
+  const onlyRead = (element) => {
+    for (let box = element; box && box !== document.body; box = box.parentElement) {
+      if (styleOf(box).position === 'absolute' && styleOf(box).overflowX === 'hidden' && box.offsetWidth <= 1 && box.offsetHeight <= 1) return true;
+    }
+    return false;
+  };
+  const drawn = (element, box) => box.width > 1 && box.height > 1 && !onlyRead(element)
     && (element.checkVisibility?.({ visibilityProperty: true, opacityProperty: true }) ?? true) && !element.closest('[aria-hidden="true"], svg');
   const items = [];
   for (const button of document.querySelectorAll('button, a[href], [role="button"]')) {
