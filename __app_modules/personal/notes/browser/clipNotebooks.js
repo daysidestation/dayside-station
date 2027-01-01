@@ -27,15 +27,24 @@ export function useClipNotebooks() {
   const [revision, retry] = useState(0);
   const [state, setState] = useState('loading');
   const { notebooks = [], chosen = '' } = kept ?? {};
-  const choice = useRef(chosen);
+  const active = useRef(kept);
+  const authorizedAfter = useRef(null);
   function keep(next, fresh = false) {
-    choice.current = next.chosen;
+    active.current = next;
     setKept(next);
-    if (!key) return;
+    if (!key || (!fresh && refusal(key))) return;
     try {
       localStorage.setItem(key, JSON.stringify(next));
       if (fresh) localStorage.removeItem(refused(key));
     } catch { /* full or blocked */ }
+  }
+  function choose(id) {
+    if (!kept || active.current !== kept) return;
+    // A fresh list is usable even if it did not fit on disk. The marker
+    // still protects the older cached list until a replacement is stored.
+    const marker = refusal(key);
+    if (marker && marker !== authorizedAfter.current) return;
+    keep({ notebooks, chosen: id });
   }
   useEffect(() => {
     const session = resourceSession();
@@ -45,6 +54,7 @@ export function useClipNotebooks() {
     function deny(ownerKey) {
       if (key !== ownerKey || session !== resourceSession()) return;
       left = true;
+      active.current = null;
       setKept(null);
       setState('failed');
     }
@@ -60,7 +70,9 @@ export function useClipNotebooks() {
       if (left) return;
       if (!found) throw new Error('Unavailable');
       const list = found.map(({ id, title, parentId }) => ({ id, title, parentId }));
-      keep({ notebooks: list, chosen: list.some(item => item.id === choice.current) ? choice.current : '' }, true);
+      const selected = active.current?.chosen;
+      authorizedAfter.current = startedWith;
+      keep({ notebooks: list, chosen: list.some(item => item.id === selected) ? selected : '' }, true);
       setState(list.length ? 'loaded' : 'empty');
     }).catch(error => {
       if (left || session !== resourceSession()) return;
@@ -78,7 +90,7 @@ export function useClipNotebooks() {
   const options = [{ value: '', label: 'Inbox' }, ...orderNotebooks(notebooks).filter(({ item }) => !isInbox(item))
     .map(({ item, depth }) => ({ value: item.id, label: '\u00a0'.repeat(depth * 3) + item.title }))];
   return {
-    options, value: chosen, choose: id => { if (!refusal(key)) keep({ notebooks, chosen: id }); },
+    options, value: chosen, choose,
     known: Boolean(kept), state, retry: () => { setState('loading'); retry(value => value + 1); },
   };
 }

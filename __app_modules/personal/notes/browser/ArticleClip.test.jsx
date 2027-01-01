@@ -259,3 +259,48 @@ it.each(['loaded', 'pending'])('a newer refusal retires a %s sibling picker unti
   await screen.findByLabelText('Retry notebooks');
   expect(notebook()).toBeEnabled();
 });
+
+it('uses a fresh notebook choice in memory while a full cache still blocks the denied list offline', async () => {
+  setSessionUser({ sub: 'full' }, 'fixture');
+  const key = 'dayside.notes.clip.' + confirmedStorageOwner();
+  const old = JSON.stringify({ notebooks: [{ id: 'old', title: 'Old' }], chosen: 'old' });
+  localStorage.setItem(key, old);
+  fetch.mockImplementationOnce(() => answers(403, {}));
+  const onSave = vi.fn();
+  const open = () => mount({ readPage: async () => html, onSave });
+  const picker = () => screen.getByRole('textbox', { name: 'Notebook' });
+  open();
+  const retry = await screen.findByLabelText('Retry notebooks');
+  const marker = localStorage.getItem(key + '.refused');
+  expect(marker).toBeTruthy();
+  const storage = localStorage;
+  const full = vi.fn((name, value) => {
+    if (name === key) throw new DOMException('Full', 'QuotaExceededError');
+    storage.setItem(name, value);
+  });
+  vi.stubGlobal('localStorage', {
+    getItem: storage.getItem.bind(storage), removeItem: storage.removeItem.bind(storage), setItem: full,
+  });
+  try {
+    fireEvent.click(retry);
+    await waitFor(() => expect(picker()).toBeEnabled());
+    expect(full).toHaveBeenCalledWith(key, expect.stringContaining('Reading'));
+    fireEvent.click(picker());
+    fireEvent.click(await screen.findByRole('option', { name: /Reading/, hidden: true }));
+    expect(picker()).toHaveValue('Reading');
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ notebookId: 'reading' }), expect.any(String));
+    expect(localStorage.getItem(key)).toBe(old);
+    expect(localStorage.getItem(key + '.refused')).toBe(marker);
+  } finally { vi.stubGlobal('localStorage', storage); }
+  cleanup();
+  fetch.mockImplementationOnce(() => answers(503, {}));
+  open();
+  const recover = await screen.findByLabelText('Retry notebooks');
+  expect(picker()).toBeDisabled();
+  expect(picker()).toHaveValue('Inbox');
+  fireEvent.click(recover);
+  await waitFor(() => expect(picker()).toBeEnabled());
+  expect(localStorage.getItem(key)).toContain('Reading');
+  expect(localStorage.getItem(key + '.refused')).toBeNull();
+});
