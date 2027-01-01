@@ -173,3 +173,20 @@ it('works the page of a terminal that runs code for the station, and refuses a r
   expect(await service.run({ deviceId: 'tablet', action: 'open', params: { path: '/x', rehearse: true } })).toMatchObject({ state: 'failed', error: expect.stringContaining('rehearse') });
   expect(remote.useHands).not.toHaveBeenCalled();
 });
+
+it('does not take the music of an empty menu for somebody using the screen', async () => {
+  const machine = { state: 'done', result: { state: { playing: true }, moves: [] } };
+  const terminals = { run: vi.fn(async () => machine) };
+  service = new DeviceCommandService({ reports, terminals, lastUse });
+  const menu = extra => heard({ commands: ['reload', 'eval'], use: { sounding: true, ...extra } });
+  menu();
+  expect(await service.inUse('den-tv')).toBe(null);
+  expect(terminals.run).toHaveBeenCalledWith('den-tv', 'state', { machine: 'background-music' }, expect.anything());
+  menu({ lastInputAt: new Date().toISOString() });
+  expect(await service.inUse('den-tv')).toMatch(/touched/);
+  menu();
+  machine.result.state.playing = false;
+  expect(await service.inUse('den-tv')).toMatch(/making sound/);
+  terminals.run.mockRejectedValue(new Error('gone'));
+  expect(await service.inUse('den-tv')).toMatch(/making sound/);
+});

@@ -132,9 +132,9 @@ export class DeviceCommandService {
   /** Why the screen counts as in use, in words, or null when nobody is using it. */
   async inUse(deviceId) {
     const use = this.#reports.latest(deviceId)?.report.use;
-    if (use?.sounding) return 'It is making sound';
     const now = this.#clock.now();
     if (use?.lastInputAt && now - Date.parse(use.lastInputAt) < IN_USE_MS) return 'Somebody touched it in the last five minutes';
+    if (use?.sounding && !await this.#onlyBackgroundMusic(deviceId)) return 'It is making sound';
     const playing = this.#nowPlaying(deviceId);
     if (playing?.state === 'playing') return `It is playing ${playing.title ?? 'something'}`;
     if (playing?.state === 'showing') return `${playing.title ?? 'Something'} is open on it`;
@@ -145,6 +145,13 @@ export class DeviceCommandService {
       this.#logger?.warn?.('device.command.use-unknown', { deviceId, error: error.message });
       return 'The station cannot tell whether anyone is using it';
     }
+  }
+
+  /** A menu that plays music to an empty room says so in `background-music`. Anything else that sounds is somebody's. */
+  async #onlyBackgroundMusic(deviceId) {
+    if (!this.#terminals || !this.commands(deviceId).includes('state')) return false;
+    const answer = await this.#terminals.run(deviceId, 'state', { machine: 'background-music' }, { timeoutMs: 8_000 }).catch(() => null);
+    return answer?.state === 'done' && answer.result?.state?.playing === true;
   }
 
   async run({ deviceId, action, params = {}, interrupt = false, by = null }) {
