@@ -382,3 +382,34 @@ it('supersedes independent reads only on the same path and keeps the latest owne
   resetApiResourceCache(other);
   expect(peer.current()).toBe(false);
 });
+
+it('settles a displaced cold reader only from the current independent failure', async () => {
+  const { beginIndependentApiRead } = await import('./useApiResource.js');
+  resetApiResourceCache(path);
+  const held = Promise.withResolvers();
+  DaysideAPI.mockReturnValueOnce(held.promise).mockResolvedValueOnce('fresh');
+  const peer = renderHook(() => useApiResource(path, { swr: true }));
+  let first, current;
+  act(() => { first = beginIndependentApiRead(path); current = beginIndependentApiRead(path); });
+  expect(peer.result.current.loading).toBe(true);
+  act(() => { first.fail({ status: 403 }); first.release(); });
+  expect(peer.result.current.loading).toBe(true);
+  act(() => { current.fail({ status: 503 }); current.release(); });
+  expect(peer.result.current).toMatchObject({ data: null, loading: false, error: { status: 503 } });
+  await act(async () => held.resolve('stale'));
+  expect(peer.result.current).toMatchObject({ data: null, error: { status: 503 } });
+  await act(async () => peer.result.current.reload());
+  expect(peer.result.current.data).toBe('fresh');
+});
+
+it('resumes after displacing a cold read without publishing a snapshot', async () => {
+  const { beginIndependentApiRead } = await import('./useApiResource.js');
+  resetApiResourceCache(path);
+  const held = Promise.withResolvers();
+  DaysideAPI.mockReturnValueOnce(held.promise).mockResolvedValueOnce('resumed');
+  const peer = renderHook(() => useApiResource(path, { swr: true }));
+  await act(async () => { beginIndependentApiRead(path).release(); });
+  expect(peer.result.current.data).toBe('resumed');
+  await act(async () => held.resolve('stale'));
+  expect(peer.result.current.data).toBe('resumed');
+});

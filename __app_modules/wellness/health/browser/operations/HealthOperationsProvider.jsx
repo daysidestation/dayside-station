@@ -5,7 +5,7 @@ import { foodOperationScope } from "./foodOperationScope.js";
 import { createHealthOperations } from './healthOperations.js';
 import { createHealthReconciliation } from './healthReconciliation.js';
 import { normalizeFoodOperationResult } from './healthOperationResults.js';
-import { beginIndependentApiRead, peekApiResource, patchApiResource, onApiResourceRefused, reportApiResourceRefusal } from '../../../../../frontend/src/lib/hooks/useApiResource.js';
+import { beginIndependentApiRead, peekApiResource, patchApiResource, onApiResourceRefused } from '../../../../../frontend/src/lib/hooks/useApiResource.js';
 import { createAppLogger } from "../../../../../frontend/src/lib/ui/createAppLogger.js";
 import { healthDayPath, refreshHealthResources } from '../healthResources.js';
 
@@ -94,7 +94,7 @@ function Session({ userId, children, send }) {
         return apply(fresh, readToken, path);
       } catch (error) {
         if (!owner?.active || store.disposed) return;
-        if (read.current()) reportApiResourceRefusal(path, error);
+        read.fail(error);
         throw error;
       } finally {
         read.release();

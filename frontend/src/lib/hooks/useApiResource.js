@@ -39,17 +39,31 @@ const independentReads = new Map();
 // snapshot. Only the newest admitted read may patch or revoke that path.
 // Hold tokens only while requests are pending, even for unregistered paths.
 export function beginIndependentApiRead(path) {
-  const token = {};
   const scope = registrationFor(path);
   const epoch = scope?.epoch;
+  const retired = retireCachedRead(path);
+  // A cold reader still needs an answer, even across successive handoffs.
+  const displaced = independentReads.get(path)?.displaced || (retired && !swrCache.has(path));
+  const token = { displaced };
+  const current = () => independentReads.get(path) === token && scope === registrationFor(path) && scope?.epoch === epoch;
   independentReads.set(path, token);
   // Speculative warming must not displace an explicit read.
   if (prefetchBatch) prefetchBatch.queue = prefetchBatch.queue.filter(key => key !== path);
   inFlight.delete(path);
-  if (retireCachedRead(path)) publishToReaders(path, 'reset');
+  if (retired) publishToReaders(path, displaced ? 'start' : 'reset', null);
   return {
-    current: () => independentReads.get(path) === token && scope === registrationFor(path) && scope?.epoch === epoch,
-    release() { if (independentReads.get(path) === token) independentReads.delete(path); },
+    current,
+    fail(error) {
+      if (!current() || reportApiResourceRefusal(path, error)) return;
+      independentReads.delete(path);
+      if (displaced) publishToReaders(path, 'failure', error);
+    },
+    release() {
+      if (!current()) return;
+      independentReads.delete(path);
+      // A private lookup may finish without patching the shared snapshot.
+      if (displaced) publishToReaders(path, 'resume');
+    },
   };
 }
 
@@ -759,10 +773,11 @@ export function resetApiResourceCache(path) {
     Object.assign(prefetchStats, { queued: 0, completed: 0, failed: 0 });
     return;
   }
+  const displaced = independentReads.get(path)?.displaced;
   independentReads.delete(path);
   registrationFor(path)?.restored.delete(path);
   swrCache.delete(path);
-  if (retireCachedRead(path)) publishToReaders(path, 'reset');
+  if (retireCachedRead(path) || displaced) publishToReaders(path, 'reset');
   inFlight.delete(path);
   schedulePersist(path, undefined);
 }
@@ -884,6 +899,10 @@ export function useApiResource(path, {
   useEffect(() => {
     if (!swr || !enabled || !path) return undefined;
     const reader = { retryTransient, notify: (kind, value) => {
+      if (kind === 'resume') {
+        requestReload(null, true);
+        return;
+      }
       if (kind === 'reset') {
         activeRead.current?.supersede(null);
         setLoading(false);
