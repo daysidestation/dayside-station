@@ -1,7 +1,19 @@
 .art-library { display: flex; flex-direction: column; height: 100%; gap: 8px; }
 .art-library__bar { padding: 8px 12px; border-bottom: 1px solid var(--ds-border, #333); }
 .art-library__legend { padding: 2px 12px 6px; font-size: 11px; opacity: .55; }
-.art-library__loading { padding: 24px; opacity: .6; }
+.art-library__count { min-inline-size: 12ch; }
+.art-library__settings {
+  min-block-size: var(--ds-control-compact-height);
+  justify-content: center;
+  font-size: .875rem;
+  .ds-slot__failed { justify-content: start; }
+}
+.art-library__content {
+  display: flex;
+  flex: 1;
+  min-block-size: 0;
+  > .ds-slot { flex: 1; }
+}
 .art-library__crash { padding: 24px; color: #e0604a; }
 .art-library__crash pre { white-space: pre-wrap; opacity: .8; font-size: 12px; margin: 8px 0; }
 .art-library__crash button { margin-top: 8px; }

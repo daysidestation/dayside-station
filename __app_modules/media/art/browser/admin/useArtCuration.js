@@ -20,6 +20,7 @@ const qs = (filters) => {
 export function useArtCuration(filters = {}) {
   const logger = useMemo(() => getLogger().child({ component: 'admin-art-library' }), []);
   const [works, setWorks] = useState([]);
+  const [acceptedPath, setAcceptedPath] = useState(null);
   const [index, setIndex] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -42,12 +43,17 @@ export function useArtCuration(filters = {}) {
       // page. The backend caps pageSize, so this requests "all" up to that cap.
       const res = await DaysideAPI(path, {}, 'GET', { signal });
       if (!isCurrent()) return;
+      setAcceptedPath(path);
       applyWorks(res.works || []);
       setIndex(0);
       logger.info('art.library.loaded', { total: res.total ?? 0 });
     } catch (err) {
       if (!isCurrent()) return;
-      applyWorks([]);
+      if ([401, 403].includes(err.status)) {
+        setAcceptedPath(null);
+        applyWorks([]);
+        undoStack.current = [];
+      }
       setError(err);
       logger.error('art.library.load-failed', { error: err.message });
     } finally {
@@ -57,7 +63,8 @@ export function useArtCuration(filters = {}) {
   const { reload: load } = useRefreshableRead(readWorks);
   useEffect(() => { load(); }, [load]);
 
-  const focused = works[index] || null;
+  const known = acceptedPath === path;
+  const focused = known ? works[index] || null : null;
 
   const clamp = useCallback((i) => Math.max(0, Math.min(works.length - 1, i)), [works.length]);
   const next = useCallback(() => setIndex((i) => clamp(i + 1)), [clamp]);
@@ -111,7 +118,7 @@ export function useArtCuration(filters = {}) {
   }, [patchWork, logger]);
 
   return {
-    works, focused, index, loading, error, autoAdvance,
+    works: known ? works : [], known, focused, index, loading, error, autoAdvance,
     setAutoAdvance, next, prev, goto, mutate, undo, reload: load,
   };
 }
