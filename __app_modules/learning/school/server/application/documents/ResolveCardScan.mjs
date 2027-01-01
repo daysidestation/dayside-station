@@ -482,6 +482,8 @@ export class ResolveCardScan {
   #allocationStore; #repository; #banks; #logger; #heldScanStore; #protectionMode; #baselineStore; #sessions;
   #ambiguousFallback; #leniencyRowsPerCredit;
 
+  get enforcesScanIdentity() { return this.#protectionMode === 'enforce' && !!this.#heldScanStore; }
+
   /**
    * @param {object} deps
    * @param {{findByCard: Function, updateStatus: Function, listCardIds?: Function}} deps.allocationStore -
@@ -538,10 +540,12 @@ export class ResolveCardScan {
 
   /**
    * @param {{testId: string|null, testIdCandidates?: Array<number[]>,
-   *   answers?: Record<number, string|string[]>}} args `testIdCandidates`
+   *   answers?: Record<number, string|string[]>, deferRecording?: boolean, identityReview?: object}} args `testIdCandidates`
    *   (`quizScanRecorder.mjs`'s `decodeQuizSheet` output, present only when
    *   `testId` itself contains a `?`) is what makes best-effort resolution
    *   possible at all — see `#resolveTestId` below.
+   *   With `deferRecording` the enforcing scanner and teacher replay call
+   *   `outcome.confirmRecorded(savedRecordIds)` after saving the attempts.
    * @returns {Promise<{error: {code: 'CARD_ID_UNREADABLE'}, ambiguous?: {pattern: string, candidateCardIds: string[]}}
    *   |{results: object[], unallocatedRows?: number[], cardIdInferred?: {pattern: string, cardId: string}}
    *   |{results: [], deadCard: true, answeredRowCount: number, recordStatuses: string[], cardIdInferred?: {pattern: string, cardId: string}}>}
@@ -600,7 +604,7 @@ export class ResolveCardScan {
    *   same "never guess, always explain" reason `unknownCard`'s
    *   `nearMissCardIds` already exists.
    */
-  async execute({ testId, testIdCandidates = null, answers = {}, identityReview = null } = {}) {
+  async execute({ testId, testIdCandidates = null, answers = {}, identityReview = null, deferRecording = false } = {}) {
     if (testId == null) {
       return { error: { code: 'CARD_ID_UNREADABLE' } };
     }
@@ -762,8 +766,15 @@ export class ResolveCardScan {
     const ordinarilyEligible = live.length > 0
       ? [...live, ...unfinished]
       : records.filter((record) => isLiveOrSatisfied(record.status));
+    // If the final review write failed after satisfaction, the same pending
+    // decision can still finish while another worksheet remains live. Never
+    // replay a window that has since changed hands.
+    const candidates = identityReview?.pending
+      ? records.filter(record => isLiveOrSatisfied(record.status)
+        && rowsInRange(record.rowRange).every(row => allOwners.get(row) === record))
+      : ordinarilyEligible;
     const eligible = identityReview?.targetRecordId
-      ? ordinarilyEligible.filter((record) => record.recordId === identityReview.targetRecordId)
+      ? candidates.filter(record => record.recordId === identityReview.targetRecordId)
       : ordinarilyEligible;
 
     // A card the store has NEVER seen, with real answers on it, is almost
@@ -807,6 +818,10 @@ export class ResolveCardScan {
     // has reclaimed part of it.
     const rowOwners = resolveRowOwners(eligible);
     const results = [];
+    // A covered record stops being eligible while a cardmate stays live.
+    // Keep it eligible if the scanner still owes the learner an attempt.
+    const deferred = deferRecording && (!!identityReview || this.enforcesScanIdentity);
+    const covered = [];
     // LIVE records whose owned rows received zero marks while OTHER rows on
     // the same physical card were answered — the wrong-rows signature (Learner-Four
     // answered quiz B's questions in quiz A's rows). Undetectable in
@@ -874,8 +889,8 @@ export class ResolveCardScan {
       // record no longer owns don't count against it either way.
       const fullyAnswered = cardResult.results.every((row) => !['blank', 'ambiguous'].includes(row.status));
       if (record.status === 'live' && fullyAnswered) {
-        // eslint-disable-next-line no-await-in-loop
-        await this.#allocationStore.updateStatus({ cardId, recordId: record.recordId, status: 'satisfied' });
+        if (deferred) covered.push(record.recordId);
+        else await this.#allocationStore.updateStatus({ cardId, recordId: record.recordId, status: 'satisfied' });
       }
     }
 
@@ -899,12 +914,25 @@ export class ResolveCardScan {
       ...(cardIdInferred ? { cardIdInferred } : {}),
       decode,
     };
-    if (!identityReview) await this.#rememberProcessedScan({ cardId, answers, records, outcome });
     if (!identityReview && this.#baselineStore && results.length && !results.some((result) => result.error)) {
       // A sparse reread must not erase the evidence used to validate the next
       // scan. Explicitly marked revisions replace old marks; omissions do not.
       await this.#baselineStore.save(cardId, { answers: { ...previous, ...answers }, owners,
         acceptedAt: new Date().toISOString() });
+    }
+    // The scan consumer confirms only those worksheets whose recorder
+    // succeeded. A failed sibling must not suppress an identical re-feed.
+    if (deferred) {
+      outcome.confirmRecorded = async (saved) => {
+        for (const recordId of covered) {
+          if (saved.has(recordId)) await this.#allocationStore.updateStatus({ cardId, recordId, status: 'satisfied' });
+        }
+        if (!identityReview && results.every(result => saved.has(result.recordId))) {
+          await this.#rememberProcessedScan({ cardId, answers, records, outcome });
+        }
+      };
+    } else if (!identityReview) {
+      await this.#rememberProcessedScan({ cardId, answers, records, outcome });
     }
     return outcome;
   }
@@ -1009,6 +1037,7 @@ export class ResolveCardScan {
 
   async #rememberProcessedScan({ cardId, answers, records, outcome }) {
     if (this.#protectionMode !== 'enforce' || !this.#heldScanStore) return;
+    if (!outcome.results.length || outcome.results.some(result => result.error)) return;
     const fingerprint = scanFingerprint(cardId, answers);
     await this.#heldScanStore.record({
       fingerprint,

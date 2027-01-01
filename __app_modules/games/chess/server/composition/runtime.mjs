@@ -5,6 +5,7 @@ import { createChessConfigService } from "../application/ChessConfigService.mjs"
 import { createChessLadderService } from "../application/ChessLadderService.mjs";
 import { createChessLadderConfigReader } from "../../portable/helpRule.mjs";
 import { createChessArchiveStore } from "../adapters/persistence/ChessArchiveStore.mjs";
+import { createChessResumeStore } from "../adapters/persistence/ChessResumeStore.mjs";
 import { createChessRouter } from "../api/chess.mjs";
 import { createLiveChessService } from "../application/LiveChessService.mjs";
 import { EventBusLiveChessAnnouncer } from "../adapters/eventbus/EventBusLiveChessAnnouncer.mjs";
@@ -108,8 +109,7 @@ export function createChessRuntime({configService,dataService,rootLogger,server,
   // The server's copy of each player's unfinished game, so a reload, a cleared
   // localStorage or a deploy mid-game cannot lose it (see resumeSlot.mjs).
   const chessResumeService = createChessResumeService({
-    readSlot: (userId) => dataService.user.read('apps/chess/resume', userId) || null,
-    writeSlot: (userId, slot) => dataService.user.write('apps/chess/resume', slot, userId),
+    ...createChessResumeStore({ dataService }),
     readConfig: (userId) => chessConfigService.read(userId),
     logger: rootLogger.child({ module: 'chess-resume' }),
   });

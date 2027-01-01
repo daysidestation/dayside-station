@@ -7,11 +7,14 @@
  * division of labor `RenderPrintDocument.test.mjs`'s own card-allocation
  * suite uses, extended one step further into grading.
  */
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { PublishPrintDocument } from "./PublishPrintDocument.mjs";
 import { RenderPrintDocument } from "./RenderPrintDocument.mjs";
 import { createPrintDocumentRendering } from "../../rendering/documents/PrintDocumentRendering.mjs";
 import { ResolveCardScan } from "./ResolveCardScan.mjs";
+import { RecordCardScanOutcome } from "./RecordCardScanOutcome.mjs";
+import { ReviewHeldCardScan } from "./ReviewHeldCardScan.mjs";
+import { createSchoolPrintScanConsumer } from "../workflows/SchoolPrintScanConsumer.mjs";
 import { YamlAllocationStore } from "../../adapters/documents/YamlAllocationStore.mjs";
 import { YamlHeldCardScanStore } from "../../adapters/documents/YamlHeldCardScanStore.mjs";
 import { DOCUMENT_SOURCE_SCHEMA } from "../../domain/documents/documentSource.mjs";
@@ -151,6 +154,111 @@ describe('constructor', () => {
 });
 
 describe('answer-sheet identity preflight — User_4 regression', () => {
+  async function enforcedScans() {
+    const repository = fakeRepository();
+    const allocationStore = fakeAllocationStore();
+    const memory = new Map();
+    const heldScanStore = new YamlHeldCardScanStore({
+      directory: '/docs', io: {
+        load: file => structuredClone(memory.get(file) ?? null),
+        save: (file, value) => memory.set(file, structuredClone(value)),
+      },
+    });
+    const testId = '1234567';
+    for (const row of [1, 2]) {
+      const { allocation } = await publishAndAllocate({
+        repository, allocationStore,
+        source: sourceDoc(`quiz-${row}`, [mcQuestion(`q${row}`, 1, { choices: ['A', 'B'], answer: 'A' })]),
+        context: { cardId: testId, startRow: row, learnerId: 'student' },
+      });
+      await allocationStore.markDelivered({ cardId: testId, recordId: allocation.recordId });
+    }
+    const resolver = new ResolveCardScan({ allocationStore, repository, heldScanStore, protectionMode: 'enforce', logger: {} });
+    const scans = () => [...memory.values()].flat();
+    return { repository, allocationStore, heldScanStore, resolver, scans, payload: { testId, answers: { 1: 'A', 2: 'A' } } };
+  }
+
+  it('keeps an identical scan retryable after one worksheet fails to resolve', async () => {
+    const { repository, resolver, scans, payload } = await enforcedScans();
+    vi.spyOn(repository, 'getPublished').mockRejectedValueOnce(new Error('temporary outage'));
+    const first = await resolver.execute(payload);
+    expect(first.results.filter(card => card.error)).toHaveLength(1);
+    expect(scans()).toEqual([]);
+    const retry = await resolver.execute(payload);
+    expect(retry.results.map(card => card.recordId)).toEqual(first.results.filter(card => card.error).map(card => card.recordId));
+    expect(retry.results[0].error).toBeUndefined();
+    expect((await resolver.execute(payload)).duplicate).toBe(true);
+  });
+
+  it('commits a fingerprint only after every attempted worksheet was saved and serializes a re-feed', async () => {
+    const { resolver, allocationStore, scans, payload } = await enforcedScans();
+    const attempts = [];
+    let fail = true;
+    const recorder = new RecordCardScanOutcome({
+      datastore: {
+        readAllAttempts: () => structuredClone(attempts),
+        appendAttempt(_id, row) {
+          if (row.itemId === 'q2' && fail) { fail = false; return false; }
+          attempts.push(row);
+          return row;
+        },
+      },
+      logger: {},
+    });
+    const execute = vi.spyOn(recorder, 'execute');
+    let feed;
+    const responses = [];
+    createSchoolPrintScanConsumer({
+      realtime: {
+        onPrintSheet(_config, listener) { feed = listener; },
+        printScanResolved(message) { responses.push(message); },
+      },
+      resolveCardScan: resolver, recordCardScanOutcome: recorder, logger: {},
+    });
+    await feed(payload);
+    await vi.waitFor(() => expect(execute).toHaveBeenCalledTimes(2));
+    expect(attempts.map(row => row.itemId)).toEqual(['q1']);
+    expect(scans()).toEqual([]);
+    expect((await allocationStore.findByCard(payload.testId)).map(row => row.status)).toEqual(['satisfied', 'live']);
+    await Promise.all([feed(payload), feed(payload)]);
+    expect(attempts.map(row => row.itemId)).toEqual(['q1', 'q2']);
+    expect(execute).toHaveBeenCalledTimes(3);
+    expect(scans().map(row => row.state)).toEqual(['seen']);
+    expect(responses.at(-1)).toMatchObject({ duplicate: true });
+  });
+
+  it('keeps a held decision replayable across interrupted recording and review with another worksheet live', async () => {
+    const { repository, allocationStore, heldScanStore, resolver, payload } = await enforcedScans();
+    const rows = await allocationStore.findByCard(payload.testId);
+    const { record } = await heldScanStore.record({
+      fingerprint: 'held-quiz', state: 'held', evidence: {
+        rawCardId: payload.testId, rawRows: [{ row: 1, marks: ['A'] }], decodedAnswers: { 1: 'A' },
+        learnerId: 'student', candidateWorksheets: rows,
+      },
+    });
+    const attempts = [];
+    const datastore = {
+      readAllAttempts: () => structuredClone(attempts),
+      appendAttempt: vi.fn((_id, row) => { attempts.push(row); return row; }).mockReturnValueOnce(false),
+    };
+    const review = new ReviewHeldCardScan({
+      repository, allocationStore, heldScanStore, resolveCardScan: resolver,
+      teacherGate: { assert() {} }, outcomeRecorder: new RecordCardScanOutcome({ datastore, logger: {} }), logger: {},
+    });
+    const args = {
+      heldScanId: record.heldScanId, action: 'confirm', targetRecordId: rows[0].recordId,
+      reviewerId: 'teacher', idempotencyKey: 'retry',
+    };
+    await expect(review.resolve(args)).rejects.toThrow();
+    expect((await allocationStore.findByCard(payload.testId))[0].status).toBe('live');
+    vi.spyOn(heldScanStore, 'appendReview').mockRejectedValueOnce(new Error('interrupted'));
+    await expect(review.resolve(args)).rejects.toThrow('interrupted');
+    expect((await review.resolve(args)).review.terminal).toBe(true);
+    expect(attempts).toHaveLength(1);
+    expect((await allocationStore.findByCard(payload.testId)).map(row => row.status)).toEqual(['satisfied', 'live']);
+    expect(await heldScanStore.listHeld()).toEqual([]);
+  });
+
   it('holds B/B/B scanned on Math 8684155 while Scripture 8424408 is also live, before Math can score 1/6', async () => {
     const repository = fakeRepository();
     const allocationStore = fakeAllocationStore();

@@ -9,6 +9,7 @@ migration: >-
   question mappings. Preserve the original record IDs when adding delivery
   details or reconciling a confirmed rollover.
 recovery: >-
+  Reconcile any .yaml alternate with the canonical .yml before reuse.
   Stop on damage, conflicting lineage or stale writes. Restore verified card
   history and access before retrying. If delivery persisted but sealing the
   predecessor failed, replay that delivery to repair the missing successor

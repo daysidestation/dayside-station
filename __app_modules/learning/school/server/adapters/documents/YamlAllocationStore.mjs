@@ -901,7 +901,11 @@ export class YamlAllocationStore {
 /** Card ids present in the cards dir; a missing dir is simply "no cards yet". */
 function listAllocationCardIds(dir) {
   try {
-    return readDirectory(dir).filter((name) => /^\d{7}\.yml$/.test(name)).map((name) => name.slice(0, -4));
+    const names = readDirectory(dir);
+    if (names.some(name => /^\d{7}\.yaml$/.test(name))) {
+      throw new Error('Reconcile alternate .yaml answer sheet histories with their .yml files before continuing.');
+    }
+    return names.filter((name) => /^\d{7}\.yml$/.test(name)).map((name) => name.slice(0, -4));
   } catch (err) {
     if (err.code === 'ENOENT') return [];
     throw err;

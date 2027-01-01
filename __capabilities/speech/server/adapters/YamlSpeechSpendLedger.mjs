@@ -10,7 +10,7 @@
  * kept. A missing file is zero spend; an unreadable or corrupt one throws
  * (the use case then refuses new lines rather than guess).
  */
-import { loadYamlForUpdate, saveYaml, strictYamlExists } from '#system/utils/FileIO.mjs';
+import { loadYamlForUpdate, saveYaml } from '#system/utils/FileIO.mjs';
 import { ISpeechSpendLedger } from '../application/ports/ISpeechSpendLedger.mjs';
 
 const KEEP_MONTHS = 13;
@@ -80,10 +80,8 @@ export class YamlSpeechSpendLedger extends ISpeechSpendLedger {
   }
 
   #read() {
-    const { file, value = { months: {} } } = loadYamlForUpdate(this.#basePath, normalizeLedger);
-    if (file === this.#basePath + '.yml' && strictYamlExists(this.#basePath + '.yaml')) {
-      throw new Error('Conflicting speech ledgers. Reconcile the balances before retrying.');
-    }
+    // A new clip would incur a charge before an atomic write refused the link.
+    const { file, value = { months: {} } } = loadYamlForUpdate(this.#basePath, normalizeLedger, { rejectLinks: true });
     return { file: file ?? this.#basePath, doc: value };
   }
 

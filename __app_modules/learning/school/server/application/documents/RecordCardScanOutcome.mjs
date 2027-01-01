@@ -72,6 +72,16 @@ import { shortId } from '#system/utils/id.mjs';
 /** Session states from which this bridge may advance toward `graded`. */
 const BRIDGEABLE = new Set(['issued', 'reprinted', 'submitted']);
 
+/** A partial scan can have an intentionally blank section. Every attempted
+ * section must have a durable result before this fingerprint can be closed. */
+export function scanRecordingComplete(outcome) {
+  if (outcome?.sectionOutcomes) {
+    return outcome.sectionOutcomes.length > 0 && outcome.sectionOutcomes.every(scanRecordingComplete);
+  }
+  if (['bridge-failed', 'session-missing'].includes(outcome?.session?.reason)) return false;
+  return outcome?.recorded === true || ['duplicate-scan', 'unattributed', 'no-marks'].includes(outcome?.reason);
+}
+
 /** Deterministic content key for one scan of one record — the idempotency unit. */
 export function scanKey(card) {
   const rows = [...card.results]
@@ -342,6 +352,13 @@ export class RecordCardScanOutcome {
       preReadState = retake.state;
     }
 
+    // Both a fresh scan and a repaired session supply the same curriculum
+    // to the grading hook. Prefer explicit section IDs over the document path.
+    const documentSegments = card.documentId.split('/');
+    const subjectId = card.subjectId ?? (documentSegments.length > 1 ? documentSegments[0] : null);
+    const courseId = card.courseId ?? (documentSegments.length > 2 ? documentSegments[1] : null);
+    const curriculum = { subjectId, courseId, unitId, lessonId: card.lessonId ?? null };
+
     const key = scanKey(card);
     // Dedup only ever needs to see attempts from this card's own printing
     // forward — a card rendered today cannot collide with a day file from
@@ -393,24 +410,39 @@ export class RecordCardScanOutcome {
       if (preReadState?.state === 'submitted' && this.#reviewQueue) {
         const pending = (await this.#reviewQueue.listForSession(card.sessionId))
           .filter(row => !['correct', 'incorrect', 'void'].includes(row.verdict));
-        if (pending.length) return { recorded: false, reason: 'duplicate-scan', session: {
+        if (pending.length) return { recorded: false, reason: 'duplicate-scan', curriculum, session: {
           sessionId: card.sessionId, advancedTo: 'submitted', reason: 'awaiting-review',
           pendingReview: pending.length, reasons: [...new Set(pending.map(row => row.reason))],
           items: pending.map(row => row.itemId),
         } };
       }
+      if (card.sessionId && this.#sessions && !preReadState?.sessionId) {
+        return { recorded: false, reason: 'duplicate-scan', session: {
+          sessionId: card.sessionId, advancedTo: null, reason: preReadState ? 'session-missing' : 'bridge-failed',
+        } };
+      }
+      // The attempts can survive a crash before submission or grading.
+      // Repair only this session's complete, identical scan and never append
+      // another attempt. A submitted human review remains with its reviewer.
+      if (BRIDGEABLE.has(preReadState?.state) && !card.results.some(row => row.status === 'blank')) {
+        const matching = card.results.map(row => priorAttempts.findLast(attempt =>
+          attempt.sessionId === card.sessionId && attempt.provenance.cardId === card.cardId
+          && attempt.itemId === row.itemId && attempt.provenance.row === row.row
+          && attempt.provenance.rowStatus === row.status && JSON.stringify(attempt.given) === JSON.stringify(row.given)));
+        // A complete feed may have reused rows from an earlier partial one.
+        // Still require evidence of this exact complete feed before retrying.
+        if (matching.every(attempt => attempt?.id) && matching.some(attempt => attempt.provenance.scanKey === key)) {
+          const ids = new Map(matching.map(attempt => [attempt.itemId, attempt.id]));
+          const attemptIds = matching.filter(attempt => attempt.provenance.scanKey === key).map(attempt => attempt.id);
+          const session = await this.#bridgeSession(card, attemptIds, ids, at, preReadState);
+          // The attempts already existed, but this call just saved a new
+          // session result. Retain and report it exactly once.
+          if (session?.advancedTo) return this.#recordedResult({ card, session, attemptIds, curriculum, retake });
+          return { recorded: false, reason: 'duplicate-scan', session };
+        }
+      }
       return { recorded: false, reason: 'duplicate-scan' };
     }
-
-    // Curriculum spine (R2): `subjectId`/`courseId` come off the document's
-    // own path — a print document is always filed `subject/course/...` when
-    // it carries either segment at all (spec's taxonomy convention, same
-    // split the pre-R2 subjectId-only derivation already used). `unitId`
-    // comes off the ISSUING WORK SESSION when there is one — a URL-printed
-    // sheet has no session and therefore no unit, never guessed at.
-    const documentSegments = card.documentId.split('/');
-    const subjectId = card.subjectId ?? (documentSegments.length > 1 ? documentSegments[0] : null);
-    const courseId = card.courseId ?? (documentSegments.length > 2 ? documentSegments[1] : null);
 
     const studyDay = preReadState?.studyDay
       ?? studyDayForInstant(Date.parse(preReadState?.firstIssuedAt ?? preReadState?.createdAt ?? at), { timezone: this.#timezone });
@@ -493,8 +525,13 @@ export class RecordCardScanOutcome {
     const session = await this.#bridgeSession(
       card, attemptIds, attemptIdByItem, at, preReadState,
     );
+    return this.#recordedResult({ card, session, attemptIds, curriculum, retake });
+  }
+
+  async #recordedResult({ card, session, attemptIds, curriculum, retake }) {
     if (session?.advancedTo === 'graded' && card.sessionId && this.#resultArtifacts && this.#renderMachineResult) {
       try {
+        const { unitId } = curriculum;
         const correctCount = card.results.filter((row) => row.status === 'correct').length;
         const totalCount = card.results.length;
         const bytes = await this.#renderMachineResult({
@@ -524,7 +561,7 @@ export class RecordCardScanOutcome {
     return {
       recorded: true,
       attemptIds,
-      curriculum: { subjectId, courseId, unitId, lessonId: card.lessonId ?? null },
+      curriculum,
       ...(session ? { session } : {}),
       ...(retake ? { retakeOf: retake.retakeOf } : {}),
     };
@@ -919,11 +956,8 @@ export class RecordCardScanOutcome {
         type: 'graded',
         at,
         sessionId,
-        // Always the rows freshly appended THIS call, and always at least
-        // one: `execute` returns at its `freshRows.length === 0` exit before
-        // ever calling this method, and the append loop pushes an id per
-        // fresh row (or returns early on a write failure). There is no
-        // reachable path here with an empty `attemptIds`, so no fallback.
+        // Newly appended rows, or the exact prior attempts on a retry
+        // following an interrupted session update.
         attemptIds,
         percent,
         correctCount: correctRows,

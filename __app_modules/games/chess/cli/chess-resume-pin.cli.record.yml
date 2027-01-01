@@ -3,7 +3,8 @@ id: chess.resume-pin
 compatibility: >-
   The synchronous pin CLI defaults to a dry run. Preserve other games, extension
   fields and existing owner, group and mode. Keep the shared pin rules for
-  superseding newer unfinished games. Never reopen a known finished game.
+  superseding newer unfinished games. Retain algebraic history, but require
+  playable move squares for the pin. Never reopen a known finished game.
 migration: >-
   The server reads users/<id>/apps/chess/resume.yml. Accept an older slot
   with a games map and no version. Write version 1 only on explicit request.

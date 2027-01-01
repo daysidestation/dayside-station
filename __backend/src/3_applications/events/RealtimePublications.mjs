@@ -1,5 +1,7 @@
+import { SCHOOL_PLAYBACK_TOPIC } from '#shared/contracts/media/topics.mjs';
+
 export class LessonPositionReporter {
-  constructor({ publish = null, topic = 'school-playback', source = 'lesson-screen', now = () => new Date() }) { this.publish = publish; this.topic = topic; this.source = source; this.now = now; }
+  constructor({ publish = null, topic = SCHOOL_PLAYBACK_TOPIC, source = 'lesson-screen', now = () => new Date() }) { this.publish = publish; this.topic = topic; this.source = source; this.now = now; }
   get available() { return typeof this.publish === 'function'; }
   report(sessionId, seconds, { topic = this.topic } = {}) { return this.publish?.(topic, { source: this.source, type: 'progress', sessionId, seconds, percent: null, ts: this.now().toISOString() }); }
 }

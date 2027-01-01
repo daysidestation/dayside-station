@@ -27,6 +27,9 @@ export function answerSheetHistory(directory, io, label, validate) {
         if (!valid(value)) throw invalid();
         return structuredClone(value);
       }
+      // Both the CLI and the scanner use the exact .yml name. A second
+      // spelling could own these rows or already hold the scan fingerprint.
+      if (getLinkStatsIfPresent(file.replace(/\.yml$/, '.yaml'))) throw invalid();
       const entry = loadYamlForUpdate(file, valid);
       if (!entry.found) return null;
       // Atomic rename would detach a readable link from its target.

@@ -214,6 +214,13 @@ export function loadYamlSafe(basePath) {
   }
 }
 
+function rejectYamlLink(file) {
+  if (getLinkStatsIfPresent(file)?.isSymbolicLink()) {
+    throw Object.assign(new Error(`${path.basename(file)} is a link and cannot be replaced`),
+      { code: 'YAML_LINK', file });
+  }
+}
+
 /**
  * Read a YAML document that is about to be amended and written back.
  *
@@ -223,11 +230,14 @@ export function loadYamlSafe(basePath) {
  *   - malformed YAML:              code YAML_MALFORMED
  *   - wrong shape, empty file too: code YAML_WRONG_SHAPE
  *   - dangling link:               code YAML_DANGLING_LINK
- * @param {string} basePath - Path without extension
+ *   - conflicting suffixes:        code YAML_AMBIGUOUS for an extensionless request
+ * @param {string} basePath - Path without extension or an exact YAML filename
  * @param {(value: any) => boolean} isValid - does the document have the expected shape?
+ * @param {object} [options]
+ * @param {boolean} [options.rejectLinks] Fail with YAML_LINK before a deletion or a billable operation.
  * @returns {{ found: boolean, file: string|null, value: any }}
  */
-export function loadYamlForUpdate(basePath, isValid) {
+export function loadYamlForUpdate(basePath, isValid, { rejectLinks = false } = {}) {
   if (typeof isValid !== 'function') throw new TypeError('loadYamlForUpdate requires a shape check');
   const file = resolveYamlPathStrict(basePath);
   if (!file) return { found: false, file: null, value: undefined };
@@ -235,6 +245,10 @@ export function loadYamlForUpdate(basePath, isValid) {
     new Error(`${path.basename(file)} ${reason}; it was not changed`, cause ? { cause } : undefined),
     { code, file },
   );
+  if (file === basePath + '.yml' && strictYamlExists(basePath + '.yaml')) {
+    throw refuse('YAML_AMBIGUOUS', 'has a conflicting .yaml file');
+  }
+  if (rejectLinks) rejectYamlLink(file);
   let value;
   try {
     value = yaml.load(fs.readFileSync(file, 'utf8'));
@@ -965,6 +979,7 @@ export class AtomicWriteSyncError extends Error {
 /**
  * Atomically replace a YAML file by staging beside it and renaming. Readers
  * observe either the old complete document or the new complete document.
+ * Refuses to detach a symbolic link at the destination.
  * @param {Object} options
  * @param {boolean} options.preserveMode Preserve an existing target's POSIX mode bits.
  * @param {number} [options.fileMode] Mode for all writes, including replacements.
@@ -1001,6 +1016,9 @@ export function saveYamlToPathAtomic(filePath, content, options = {}) {
       const fd = fs.openSync(stagingPath, 'r');
       try { fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
     }
+    // A linked record can be read, but rename would silently separate it
+    // from its original. Check the directory entry at publication time.
+    rejectYamlLink(filePath);
     fs.renameSync(stagingPath, filePath);
     if (durable) {
       try {

@@ -60,7 +60,7 @@ export class YamlConversationStore extends IMemoryDatastore {
       throw new Error('Conflicting conversation files. Reconcile the history before retrying.');
     }
     const file = hasAlternate ? alternate : primary;
-    const { found, value } = loadYamlForUpdate(file, conversationRows);
+    const { found, value } = loadYamlForUpdate(file, conversationRows, { rejectLinks: true });
     return { found, file, value };
   }
 }

@@ -40,6 +40,26 @@ describe('ChessResumeService', () => {
     expect((await service.record(rec({ user_id: null }))).applied).toBe(false);
     expect(files.size).toBe(0);
   });
+
+  it('rejects a failed save or abandonment without poisoning the player queue', async () => {
+    let slot = null;
+    let available = false;
+    const service = createChessResumeService({
+      readSlot: () => slot,
+      writeSlot: (_id, next) => {
+        if (!available) return false;
+        slot = next;
+        return true;
+      },
+      now: () => NOW,
+    });
+    await expect(service.record(rec())).rejects.toThrow();
+    available = true;
+    await expect(service.record(rec())).resolves.toMatchObject({ applied: true });
+    available = false;
+    await expect(service.abandon('kid', 'g1')).rejects.toThrow();
+    expect((await service.resumable('kid')).game.gameId).toBe('g1');
+  });
   it('a finished game never comes back; abandon closes an open one', async () => {
     const { service } = setup();
     await service.record(rec());

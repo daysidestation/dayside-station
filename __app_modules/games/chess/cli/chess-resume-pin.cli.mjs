@@ -20,8 +20,11 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import YAML from 'yaml';
 import { fileURLToPath } from 'node:url';
+import { createGame, describeGame, INITIAL_FEN, playMove } from '../../../../__capabilities/gaming/portable/rulesets/chess/index.mjs';
 import { CHESS_ARCHIVE_DIR } from '../portable/archivePaths.mjs';
-import { STATE, emptySlot, gameIdsOf, pinGame, playedMoves, stateForRecord, stepsOf } from '../portable/resumeSlot.mjs';
+import {
+  STATE, emptySlot, gameIdsOf, isSupportedArchiveRecord, isSupportedResumeSlot, pinGame, playedMoves, stateForRecord, stepsOf,
+} from '../portable/resumeSlot.mjs';
 
 const USAGE = `Pin an archived chess game as a player's resumable game.
 
@@ -58,14 +61,6 @@ const SAFE = /^[A-Za-z0-9_-]+$/;
 const inspect = file => fs.lstatSync(file, { throwIfNoEntry: false });
 const mapping = value => value !== null && typeof value === 'object' && Object.getPrototypeOf(value) === Object.prototype;
 
-function supportedRecord(record) {
-  return mapping(record) && typeof record.game_id === 'string' && record.game_id.length > 0
-    && (record.completed == null || typeof record.completed === 'boolean')
-    && (record.steps == null || (Number.isSafeInteger(record.steps) && record.steps >= 0))
-    && Array.isArray(record.moves) && record.moves.every(move => mapping(move)
-      && typeof move.from === 'string' && move.from && typeof move.to === 'string' && move.to);
-}
-
 function parseDocument(bytes, label) {
   try {
     const document = YAML.parseDocument(bytes.toString('utf8'));
@@ -96,7 +91,7 @@ function archivedGamesFor(dataDir, user) {
       // A skipped copy could be the only proof the game finished.
       const record = parseDocument(fs.readFileSync(file), 'archive');
       if (record.user_id !== user || !record.game_id) continue;
-      if (!supportedRecord(record)) throw new Error('Unsupported chess archive record. Check the game history.');
+      if (!isSupportedArchiveRecord(record)) throw new Error('Unsupported chess archive record. Check the game history.');
       found.push(record);
     }
   }
@@ -116,13 +111,23 @@ function snapshot(file) {
 function readSlot(bytes, user) {
   if (bytes === null) return emptySlot();
   const slot = parseDocument(bytes, 'resume slot');
-  if ((slot.version !== undefined && slot.version !== 1) || !mapping(slot.games)
-      || (slot.pinned != null && (typeof slot.pinned !== 'string' || !Object.hasOwn(slot.games, slot.pinned)))
-      || !Object.entries(slot.games).every(([id, entry]) => mapping(entry) && Object.values(STATE).includes(entry.state)
-        && supportedRecord(entry.record) && entry.record.game_id === id && entry.record.user_id === user)) {
+  if (!isSupportedResumeSlot(slot, user)) {
     throw new Error('Unsupported chess resume slot. Restore a verified copy before pinning.');
   }
   return slot;
+}
+
+// The archive can hold SAN strings, but Piano Chess rebuilds a session from
+// squares and reads the promotion piece from SAN. Check only the pin target.
+function requirePlayableTarget(record) {
+  let game = createGame({ fen: record.initial_fen || INITIAL_FEN });
+  for (const { from, to, san } of playedMoves(record)) {
+    const promotion = /=([QRBNqrbn])/.exec(san || '')?.[1]?.toLowerCase();
+    const step = game && playMove(game, { from, to, promotion });
+    if (!step || step.error) throw new Error('Cannot replay this chess archive. Check the starting position and move squares.');
+    game = step.game;
+    if (describeGame(game)?.game_over) throw new Error('The archived game is finished and cannot resume.');
+  }
 }
 
 function replaceSlot(file, original, slot) {
@@ -179,6 +184,7 @@ export function run(options, { now = new Date(), log = console.log } = {}) {
   const record = copies.sort((a, b) => stepsOf(b) - stepsOf(a) || playedMoves(b).length - playedMoves(a).length
     || (Date.parse(b.ended_at) || 0) - (Date.parse(a.ended_at) || 0))[0];
   if (prior && stepsOf(prior.record) > stepsOf(record)) throw new Error('A newer game is in the slot. Reconcile it before pinning.');
+  requirePlayableTarget({ ...prior?.record, ...record });
   const startedAt = Date.parse(record.started_at) || 0;
   const newer = archived.filter((other) => other.game_id !== game
     && !other.completed && other.ended_by !== 'restarted' && other.ended_by !== 'resigned' && other.ended_by !== 'game_over'

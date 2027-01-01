@@ -205,6 +205,40 @@ describe('answer-sheet holds', () => {
 });
 
 describe('answer-sheet persistence boundaries', () => {
+  it('blocks listing and allocation when a long-suffix card would hide an existing owner', async () => {
+    const alternate = cardFile.replace(/\.yml$/, '.yaml');
+    write(alternate, [legacy]);
+    const before = read(alternate);
+    const next = { ...request, learnerId: 'someone-else' };
+    await expect(allocations.listCardIds()).rejects.toThrow();
+    await expect(allocations.findByCard(cardId)).rejects.toThrow();
+    await expect(allocations.allocateNext({ request: next })).rejects.toThrow();
+    await expect(allocations.allocate({ cardId, request: next })).rejects.toThrow();
+    expect(fs.existsSync(cardFile)).toBe(false);
+    write(cardFile, []);
+    await expect(allocations.allocate({ cardId, request: next })).rejects.toThrow();
+    expect(read(cardFile)).toBe('[]');
+    expect(read(alternate)).toBe(before);
+  });
+
+  it('does not hide held evidence behind a second spelling or an alternate link', async () => {
+    const { record } = await scans.record(observation);
+    const alternate = heldFile.replace(/\.yml$/, '.yaml');
+    fs.renameSync(heldFile, alternate);
+    const before = read(alternate);
+    await expect(scans.findByFingerprint(observation.fingerprint)).rejects.toThrow();
+    await expect(scans.record(observation)).rejects.toThrow();
+    expect(fs.existsSync(heldFile)).toBe(false);
+    fs.copyFileSync(alternate, heldFile);
+    await expect(scans.appendReview({ heldScanId: record.heldScanId, idempotencyKey: 'one', review })).rejects.toThrow();
+    expect(read(heldFile)).toBe(before);
+    expect(read(alternate)).toBe(before);
+    fs.unlinkSync(alternate);
+    fs.symlinkSync('missing', alternate);
+    await expect(scans.record({ ...observation, fingerprint: 'new' })).rejects.toThrow();
+    expect(read(heldFile)).toBe(before);
+  });
+
   it('keeps dangling links and unreadable existing histories intact', async () => {
     for (const [file, attempt] of [
       [cardFile, () => allocations.allocate({ cardId, request })], [heldFile, () => scans.record(observation)],

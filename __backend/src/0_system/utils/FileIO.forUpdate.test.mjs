@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { keepUnreadableCopy, loadYamlCachedEntry, loadYamlForUpdate, resolveYamlPath, resolveYamlPathStrict, selectFromYamlCached } from './FileIO.mjs';
+import { keepUnreadableCopy, loadYamlCachedEntry, loadYamlForUpdate, resolveYamlPath, resolveYamlPathStrict, saveYaml, saveYamlToPathAtomic, selectFromYamlCached } from './FileIO.mjs';
 
 describe('reading a document that will be written back (SD04.3)', () => {
   let dir; let file; let base;
@@ -44,6 +44,33 @@ describe('reading a document that will be written back (SD04.3)', () => {
     writeFileSync(path.join(dir, 'source.yml'), '[prior]');
     symlinkSync('../source.yml', file);
     expect(loadYamlForUpdate(base, Array.isArray)).toEqual({ found: true, file, value: ['prior'] });
+    expect(loadYamlCachedEntry(base)).toEqual({ found: true, file, value: ['prior'] });
+    expect(() => loadYamlForUpdate(base, Array.isArray, { rejectLinks: true }))
+      .toThrow(expect.objectContaining({ code: 'YAML_LINK', file }));
+  });
+
+  it.each(['.yml', '.yaml'])('leaves a linked %s document intact even if it appears after the read', suffix => {
+    const link = base + suffix;
+    const target = path.join(dir, 'source.yml');
+    writeFileSync(target, '[prior]');
+    expect(loadYamlForUpdate(base, Array.isArray)).toMatchObject({ found: false });
+    symlinkSync('../source.yml', link);
+    for (const save of [saveYaml, saveYamlToPathAtomic]) {
+      expect(() => save(link, ['replacement'])).toThrow(expect.objectContaining({ code: 'YAML_LINK', file: link }));
+      expect(readlinkSync(link)).toBe('../source.yml');
+      expect(readFileSync(target, 'utf8')).toBe('[prior]');
+      expect(readdirSync(path.dirname(file))).toEqual([path.basename(link)]);
+    }
+  });
+
+  it('refuses competing extensions for a base name while preserving explicitly addressed reads', () => {
+    const alternate = base + '.yaml';
+    writeFileSync(file, '[one]');
+    writeFileSync(alternate, '[two]');
+    expect(() => loadYamlForUpdate(base, Array.isArray)).toThrow(expect.objectContaining({ code: 'YAML_AMBIGUOUS' }));
+    expect(loadYamlForUpdate(file, Array.isArray).value).toEqual(['one']);
+    expect(loadYamlForUpdate(alternate, Array.isArray).value).toEqual(['two']);
+    expect(loadYamlCachedEntry(base).value).toEqual(['one']);
   });
 
   it.each([['YAML_MALFORMED', 'a: [1\n'], ['YAML_WRONG_SHAPE', ''], ['YAML_WRONG_SHAPE', 'a: 1\n']])('%s for %j', (code, text) => {

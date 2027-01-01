@@ -4,6 +4,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import AdmZip from 'adm-zip';
 import { load } from 'js-yaml';
 import * as ids from '#system/utils/id.mjs';
 
@@ -94,6 +95,192 @@ function fixture(s) {
   const archive = path.join(versions, '1.musicxml');
   return { id, dir, xml, meta, versions, archive };
 }
+
+describe('composition deletion', () => {
+  it('removes the existing long-suffix pair without deleting older revisions or reporting a missing pair as removed', () => {
+    const s = store();
+    const { id, dir, xml, meta, archive } = fixture(s);
+    const alternate = meta.replace(/\.yml$/, '.yaml');
+    fs.renameSync(meta, alternate);
+    s.save('learner1', id, update);
+    expect(s.remove('learner1', id)).toBe(true);
+    expect(fs.existsSync(alternate)).toBe(false);
+    expect(fs.existsSync(xml)).toBe(false);
+    expect(fs.readFileSync(archive, 'utf8')).toBe(prior);
+    expect(fs.readdirSync(dir)).toEqual([id + '.versions']);
+    expect(s.remove('learner1', id)).toBe(false);
+  });
+
+  it('requires a single verified pair and leaves ambiguous, damaged and linked files untouched', () => {
+    const s = store();
+    for (const change of [
+      ({ meta }) => fs.copyFileSync(meta, meta.replace(/\.yml$/, '.yaml')),
+      ({ meta }) => fs.writeFileSync(meta, 'private: ['),
+      ({ meta }) => fs.writeFileSync(meta, 'id: other\nrevision: 1'),
+      ({ xml }) => fs.writeFileSync(xml, '<score-partwise>'),
+      ({ xml }) => fs.unlinkSync(xml),
+      ({ meta }) => fs.unlinkSync(meta),
+      ({ xml }) => { fs.renameSync(xml, xml + '.old'); fs.symlinkSync(xml + '.old', xml); },
+      ({ meta }) => { fs.unlinkSync(meta); fs.symlinkSync('missing', meta); },
+    ]) {
+      const files = fixture(s);
+      change(files);
+      const snapshot = () => fs.readdirSync(files.dir).sort().map(name => {
+        const file = path.join(files.dir, name);
+        return [name, fs.lstatSync(file).isSymbolicLink() ? fs.readlinkSync(file) : fs.readFileSync(file)];
+      });
+      const before = snapshot();
+      expect(() => s.remove('learner1', files.id)).toThrow(/composition/i);
+      expect(snapshot()).toEqual(before);
+    }
+  });
+
+  it('restores both originals after either deletion fails and only acknowledges a complete retry', () => {
+    const s = store();
+    for (const step of ['metadata', 'score', 'after-score']) {
+      const { id, xml, meta, dir } = fixture(s);
+      fs.appendFileSync(meta, '# retained comment\n');
+      fs.chmodSync(meta, 0o600);
+      fs.chmodSync(xml, 0o640);
+      const bytes = fs.readFileSync(meta);
+      const unlink = fs.unlinkSync;
+      const failure = vi.spyOn(fs, 'unlinkSync').mockImplementation(file => {
+        if (file !== (step === 'metadata' ? meta : xml)) return unlink(file);
+        if (step === 'after-score') unlink(file);
+        throw Object.assign(new Error('private'), { code: 'EACCES' });
+      });
+      expect(() => s.remove('learner1', id)).toThrow(/composition/i);
+      failure.mockRestore();
+      expect(fs.readFileSync(meta)).toEqual(bytes);
+      expect(fs.readFileSync(xml)).toEqual(Buffer.from(prior));
+      expect(fs.statSync(meta).mode & 0o777).toBe(0o600);
+      expect(fs.statSync(xml).mode & 0o777).toBe(0o640);
+      expect(s.remove('learner1', id)).toBe(true);
+      expect(fs.readdirSync(dir)).toEqual([]);
+    }
+  });
+
+  it('retains a private recovery pair if restoration is blocked and prevents a later writer from using the id', () => {
+    const s = store();
+    const { id, xml, meta, dir } = fixture(s);
+    const pending = path.join(dir, id + '.delete-pending.zip');
+    const bytes = fs.readFileSync(meta);
+    const unlink = fs.unlinkSync;
+    const failure = vi.spyOn(fs, 'unlinkSync').mockImplementation(file => {
+      if (file !== xml) return unlink(file);
+      fs.writeFileSync(meta, 'new owner', { flag: 'wx' });
+      throw new Error('interrupted');
+    });
+    expect(() => s.remove('learner1', id)).toThrow(/composition/i);
+    failure.mockRestore();
+    expect(fs.readFileSync(meta, 'utf8')).toBe('new owner');
+    expect(fs.statSync(pending).mode & 0o777).toBe(0o600);
+    const zip = new AdmZip(fs.readFileSync(pending));
+    expect(zip.readFile(path.basename(meta))).toEqual(bytes);
+    expect(zip.readFile(path.basename(xml))).toEqual(Buffer.from(prior));
+    fs.writeFileSync(meta, bytes);
+    expect(() => s.remove('learner1', id)).toThrow();
+    expect(() => s.save('learner1', id, update)).toThrow();
+    fs.unlinkSync(xml);
+    fs.unlinkSync(meta);
+    vi.spyOn(ids, 'shortId').mockReturnValue(id);
+    expect(() => s.create('learner1', { musicxml: prior })).toThrow();
+    expect(fs.existsSync(pending)).toBe(true);
+  });
+
+  it('does not attach an earlier score to competing metadata during rollback', () => {
+    const s = store();
+    const { id, xml, meta, dir } = fixture(s);
+    const pending = path.join(dir, id + '.delete-pending.zip');
+    const unlink = fs.unlinkSync;
+    const competing = 'id: ' + id + '\nrevision: 2\n';
+    const failure = vi.spyOn(fs, 'unlinkSync').mockImplementation(file => {
+      if (file !== pending) return unlink(file);
+      fs.writeFileSync(meta, competing, { flag: 'wx' });
+      throw new Error('interrupted');
+    });
+    expect(() => s.remove('learner1', id)).toThrow();
+    failure.mockRestore();
+    expect(fs.readFileSync(meta, 'utf8')).toBe(competing);
+    expect(fs.existsSync(xml)).toBe(false);
+    expect(new AdmZip(fs.readFileSync(pending)).readFile(path.basename(xml))).toEqual(Buffer.from(prior));
+  });
+
+  it('refuses deletion if the score changes while the recovery copy is being verified', () => {
+    const s = store();
+    const { id, xml, meta, dir } = fixture(s);
+    const pending = path.join(dir, id + '.delete-pending.zip');
+    const read = fs.readFileSync;
+    const change = vi.spyOn(fs, 'readFileSync').mockImplementation((file, ...args) => {
+      const bytes = read(file, ...args);
+      if (file === pending) fs.writeFileSync(xml, update.musicxml);
+      return bytes;
+    });
+    expect(() => s.remove('learner1', id)).toThrow();
+    change.mockRestore();
+    expect(fs.existsSync(meta)).toBe(true);
+    expect(read(xml, 'utf8')).toBe(update.musicxml);
+    expect(new AdmZip(read(pending)).readFile(path.basename(xml))).toEqual(Buffer.from(prior));
+  });
+
+  it('retains a newer revision written while comparing the live score with the delete backup', () => {
+    const s = store();
+    const { id, dir, xml, meta } = fixture(s);
+    const pending = path.join(dir, id + '.delete-pending.zip');
+    const read = fs.readFileSync;
+    const original = read(meta);
+    const replacement = JSON.stringify({ ...load(original.toString()), revision: 2, title: 'Updated' });
+    let changed = false;
+    const spy = vi.spyOn(fs, 'readFileSync').mockImplementation((file, ...args) => {
+      const content = read(file, ...args);
+      if (!changed && file === xml && fs.existsSync(pending)) {
+        changed = true;
+        fs.writeFileSync(meta, replacement);
+      }
+      return content;
+    });
+    try {
+      expect(() => s.remove('learner1', id)).toThrow();
+    } finally {
+      spy.mockRestore();
+    }
+    expect(changed).toBe(true);
+    expect(read(meta, 'utf8')).toBe(replacement);
+    expect(read(xml, 'utf8')).toBe(prior);
+    expect(new AdmZip(read(pending)).readFile(path.basename(meta))).toEqual(original);
+  });
+
+  it('refuses if the validated metadata was replaced before the recovery snapshot', () => {
+    const s = store();
+    const { id, xml, meta } = fixture(s);
+    const replacement = 'id: another-owner\nrevision: 2\n';
+    const read = fs.readFileSync;
+    let replaced = false;
+    const change = vi.spyOn(fs, 'readFileSync').mockImplementation((file, ...args) => {
+      const bytes = read(file, ...args);
+      if (!replaced && file === xml) { replaced = true; fs.writeFileSync(meta, replacement); }
+      return bytes;
+    });
+    expect(() => s.remove('learner1', id)).toThrow();
+    change.mockRestore();
+    expect(read(meta, 'utf8')).toBe(replacement);
+    expect(read(xml, 'utf8')).toBe(prior);
+  });
+
+  it('keeps the live pair intact when recovery verification fails', () => {
+    const s = store();
+    const { id, xml, meta, dir } = fixture(s);
+    const pending = path.join(dir, id + '.delete-pending.zip');
+    const read = fs.readFileSync;
+    const bytes = read(meta);
+    const failure = vi.spyOn(fs, 'readFileSync').mockImplementation((file, ...args) =>
+      file === pending ? Buffer.from('incomplete') : read(file, ...args));
+    expect(() => s.remove('learner1', id)).toThrow();
+    failure.mockRestore();
+    expect(read(meta)).toEqual(bytes);
+    expect(read(xml, 'utf8')).toBe(prior);
+  });
+});
 
 describe('composition preservation', () => {
   it('retains the exact prior bytes and metadata extensions when a revision advances', () => {

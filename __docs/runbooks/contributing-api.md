@@ -220,6 +220,11 @@ the missing files. Its generated tests are placeholders.
 
 ## Know what each check catches
 
+For a committed change, save the destination's full SHA in `base_revision`.
+Use `base_revision=$(git rev-parse origin/main)` while that ref still points
+to the pre-change commit. After a push, use the original push event's
+`before` SHA. Comparing the candidate to itself hides changes.
+
 - **Commit and push.** Governance compares tracked declarations with the registry.
   Both modes expand variants and validate the native schema, IDs, permission references,
   access decisions and documentation. Both compare leading `/api/v1/admin` and `/api/v1/dev`
@@ -227,9 +232,9 @@ the missing files. Its generated tests are placeholders.
   `audience-first`. Existing identities stay visible for compatibility review.
   Review vendor and hardware names, synonyms, duplicated effects and whether
   the declared owner really controls the record. A schema cannot determine these.
-  On a committed change, repeat the push check with
-  `npm run api:contracts:baseline -- --ref HEAD --base origin/main` against the
-  pre-change destination. For `unreviewed-permission-change`, inspect grants and
+  Repeat the push check with
+  `npm run api:contracts:baseline -- --ref HEAD --base "${base_revision:?Set the pre-change SHA}"`.
+  For `unreviewed-permission-change`, inspect grants and
   role changes before [updating the reviewed snapshot](api-contract-playbook.md#5-test-recapture-and-inspect-discovery).
 - **Installed comparison.** Local warnings can exit successfully. For a new
   `missing-declaration`, compare the mounted method, path and selector with the
@@ -237,8 +242,16 @@ the missing files. Its generated tests are placeholders.
   and check whether the disposable fixture actually mounted your route.
 - **Architecture CI.** The [API job](../../.github/workflows/architecture.yml) runs
   by default unless `DAYSIDE_IAM_CONTRACTS` is `0`. When enabled, it blocks new omissions, unresolved proposals and missing required evidence.
-  Reproduce the contract comparison with
-  `npm run api:contracts:ci -- --inventory "$work/inventory.json"`.
+  Reproduce the installed comparison with the same destination. Omitting
+  `API_CONTRACT_BASELINE_REF` skips the historical role comparison.
+
+  ```sh
+  API_CONTRACT_BASELINE_REF="${base_revision:?Set the pre-change SHA}" \
+    npm run api:contracts:ci -- --inventory "$work/inventory.json"
+  ```
+
+  To replay [operation evidence](api-contract-playbook.md#operation-evidence-and-ci),
+  use that same SHA for every comparison and collect the reports in `$work`.
   Check the exact ID, including `~variant` where applicable, in the
   [coverage reports](../reference/api/README.md#inventory-and-verification).
   Confirm documentation coverage separately from the owner test.
