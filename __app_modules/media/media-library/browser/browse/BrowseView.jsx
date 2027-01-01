@@ -304,9 +304,7 @@ function BrowsePage({
   );
   useEffect(() => { if (!shelf) openedShelf(browseListUrl(path)); }, [shelf, path]);
   // What the shelf is and which panels it has: kept while another panel is read.
-  const [toldFacts, setToldFacts] = useState(null);
-  const shelfFacts = list.shelf ? list : toldFacts;
-  if (list.shelf && (toldFacts?.shelf !== list.shelf || toldFacts.panels !== list.panels)) setToldFacts({ shelf: list.shelf, panels: list.panels, panel: list.panel });
+  const shelfFacts = list.shelf ? list : list.previousHeader;
   const shelfTile = shelf ? shelfByKey(knownShelf(OVERVIEW_URL), shelf) : null;
   const panels = shelfFacts?.panels ?? NO_ITEMS;
   const openPanel = (list.shelf ? list.panel : null) ?? panel ?? shelfFacts?.panel ?? null;
@@ -370,6 +368,10 @@ function BrowsePage({
   const log = useMemo(() => getLogger().child({ component: 'browse-view' }), []);
   const listWait = useEnded(dataOutcome({ data: loading || error ? null : items, loading, error, isEmpty: () => false }), reload, { of: place });
   const outcome = listWait.outcome === 'loaded' && !items.length ? 'empty' : listWait.outcome;
+  // Only the list runs the fade clock. Decorative siblings share its start.
+  const [appeared, setAppeared] = useState(false);
+  if (appeared && outcome !== 'loading') setAppeared(false);
+  const holdShelf = shelf && !shelfFacts && !appeared;
   const timing = useLoadingRegion('BrowsePage', 'content', outcome, 'api', false, place);
   useLoadingRegion('BrowsePage', 'content', list.refreshing ? 'loading' : list.refreshFailed ? 'failed' : loading ? 'cancelled' : outcome, 'refresh', false, place);
   const { regionProps, retry } = useRetryRegion(listWait.retry, listWait.outcome === 'loading');
@@ -391,7 +393,7 @@ function BrowsePage({
     : segments.length === 1 ? (sourceLabel(segments[0]) ?? segments[0]) : '…');
 
   const pageTitle = crumbLabel === '…' ? null : crumbLabel;
-  useEffect(() => { nameEntry?.(pageTitle); }, [nameEntry, pageTitle]);
+  useEffect(() => { nameEntry?.(pageTitle, shelf); }, [nameEntry, pageTitle, shelf, panel]);
 
   // The header item: the page's info once read, else the tapped row it was
   // opened from. Root/category levels have neither, so no header there.
@@ -554,7 +556,7 @@ function BrowsePage({
   const openShelfPanel = (key) => {
     if (!key || key === openPanel) return;
     mediaLog.shelfPanelOpened({ shelf, from: openPanel, to: key });
-    push('catalog', { shelf, panel: key, label: crumbLabel, breadcrumbs }, { replaceEntry: true });
+    push('catalog', { shelf, panel: key, label, breadcrumbs }, { replaceEntry: true });
   };
 
   // The other sources' page sits under the root, wherever it was opened from.
@@ -837,7 +839,7 @@ function BrowsePage({
   if (error?.status === 404 || (answered && items.length === 0 && pageInfoError?.status === 404)) return <NotFoundView />;
 
   return (
-    <Stack role="region" aria-label="Browse results" {...regionProps} data-testid="browse-view" className="browse-view" gap="md">
+    <Stack role="region" aria-label="Browse results" {...regionProps} data-hold-shelf={holdShelf || undefined} data-testid="browse-view" className="browse-view" gap="md">
       {/* A page with its own title line (the root, a source) does not repeat its name in the trail. */}
       {(trail.length > 0 || !titled) && <nav className="browse-breadcrumb" aria-label="Breadcrumb">
         {trail.map((crumb, index) => (
@@ -924,6 +926,9 @@ function BrowsePage({
       {(loading || error) && (
         <DataSlot componentId="BrowsePage" regionId="content" name="this list" data-testid={listWait.outcome === 'loading' ? 'browse-view-loading' : 'browse-view-error'}
           placeholder={isLibrariesPage || isSources ? LibraryGroupsShape : ListHere}
+          onAnimationStart={event => {
+            if (shelf && event.animationName === 'ds-slot-appear' && event.target.parentElement === event.currentTarget) setAppeared(true);
+          }}
           outcome={listWait.outcome} timing={timing} onRetry={retry} />
       )}
       {!loading && !error && !hideSelfList && (() => { let listing = (sections

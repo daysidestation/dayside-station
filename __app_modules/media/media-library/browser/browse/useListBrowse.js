@@ -4,6 +4,7 @@ import { forgetApiResources, isApiResourceFresh, onApiResourceRefused, peekApiRe
 import { useRefreshableRead } from '@/lib/hooks/useRefreshableRead.js';
 import { onAnswersForgotten } from '../household/personsAnswers.js';
 import { mediaLog } from "../logging/mediaLog.js";
+import { noteShelfPanel, panelBases } from './shelfPanels.js';
 import { buildPath, shelfUrl } from "./browsePath.js";
 
 /** What a shelf says of itself beside its rows: what it is, its panels and the one these rows are. */
@@ -47,9 +48,10 @@ onApiResourceRefused((url, error) => {
   if (!/^api\/v1\/(library\/shelf|list)\//.test(url)) return;
   const base = url.replace(/take=\d+(&skip=\d+)?$/, '');
   if (base === url) return;
-  kept.delete(base);
-  forgetApiResources(key => key !== url && key.startsWith(base + 'take='));
-  for (const reader of readers) if (reader.base === base) reader.withdraw(error);
+  const bases = panelBases(base);
+  for (const name of bases) kept.delete(name);
+  forgetApiResources(key => key !== url && bases.some(name => key.startsWith(name + 'take=')));
+  for (const withdraw of readers) withdraw(bases, error);
 });
 
 async function readPage(url, signal) {
@@ -182,7 +184,8 @@ export function useListBrowse(path, { modifiers = {}, take = 50, initialTake = 0
         await askEach(pagesUpTo(wanted), (_page, answer) => {
           all = all ? { ...all, items: all.items.concat(rowsOf(answer)) } : { url: initialUrl, attempt, start: 0, ...firstPage(answer, rowsOf(answer)) };
         });
-        if (!isCurrent() || !all || all.error) return;
+        if (!isCurrent() || !all) return;
+        if (all.error) throw all.error;
         setResult((now) => {
           const read = new Set(all.items.map(idOf));
           const added = isThis(now) ? now.items.slice(wanted).filter((row) => !read.has(idOf(row))) : [];
@@ -260,23 +263,35 @@ export function useListBrowse(path, { modifiers = {}, take = 50, initialTake = 0
   }, [base, take, initialUrl, list, onPageAppended]);
   const { poll: loadMore, cancel: cancelMore } = useRefreshableRead(readMore);
 
+  // Keep the last header while changing panels, with the read it came from.
+  const [header, setHeader] = useState(null);
   useLayoutEffect(() => {
-    const reader = { base, withdraw(error) {
+    if (page && !page.error) {
+      noteShelfPanel(shelf, panel, page);
+      if (page.shelf) setHeader({ base, key: shelf, ...shelfFacts(page) });
+    }
+  }, [base, shelf, panel, page?.shelf, page?.panels, page?.panel, page?.error]);
+
+  useLayoutEffect(() => {
+    const withdraw = (bases, error) => {
+      setHeader(previous => bases.includes(previous?.base) ? null : previous);
+      if (!bases.includes(base)) return;
       cancelFirst();
       cancelMore();
       setAppend(null);
       setRefresh(null);
       setResult({ url: initialUrl, attempt, error, withdrawn: true });
-    } };
-    readers.add(reader);
-    return () => { readers.delete(reader); };
+    };
+    readers.add(withdraw);
+    return () => { readers.delete(withdraw); };
   }, [base, initialUrl, attempt, cancelFirst, cancelMore]);
 
   useLayoutEffect(() => { if (page && !page.error && !page.start && page.items.length > take) keep(base, page); }, [base, page, take]);
 
   const reload = useCallback(() => setAttempt((n) => n + 1), []);
-  useLayoutEffect(() => onAnswersForgotten(reload), [reload]);
+  useLayoutEffect(() => onAnswersForgotten(() => { setHeader(null); reload(); }), [reload]);
   return {
+    previousHeader: header?.key === shelf ? header : null,
     items, start, total, loading: !page, error, answered: Boolean(page) && !error, incomplete: page?.incomplete === true,
     refreshing: refresh?.list === list && !!refresh.pending,
     refreshFailed: refresh?.list === list && !!refresh.failed,

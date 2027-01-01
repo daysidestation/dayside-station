@@ -5,6 +5,7 @@
 import { readApiResource } from "../../../../../frontend/src/lib/hooks/useApiResource.js";
 import mediaLog from "../logging/mediaLog.js";
 import { browseListUrl, infoUrl, shelfUrl } from "./browsePath.js";
+import { noteShelfPanel } from './shelfPanels.js';
 import { pathFor } from "./browseHeaderModel.js";
 
 const AGAIN_AFTER_MS = 30_000;
@@ -35,7 +36,7 @@ export function prefetchShelf(key, { panel = null, take = 50, now = Date.now() }
   if (last !== undefined && now - last < AGAIN_AFTER_MS) return false;
   if (recent.size > 200) recent.clear();
   recent.set(url, now);
-  readApiResource(url).catch(() => {});
+  readApiResource(url).then(answer => noteShelfPanel(key, panel, answer)).catch(() => {});
   mediaLog.browsePrefetched({ contentId: `shelf:${key}` });
   return true;
 }
