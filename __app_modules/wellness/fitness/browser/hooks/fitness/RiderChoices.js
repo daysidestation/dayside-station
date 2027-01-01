@@ -5,51 +5,74 @@ const KEY = 'fitness.rider-choices.v1';
  * `userId: null` means somebody chose "nobody"; no entry means nobody chose,
  * and the household's default rider applies. Never written to config.
  *
- * Choices made by touch last the day, so they are noted in this screen's own
- * storage: the session object is rebuilt on a reload. Button and game picks
- * last the workout, and live in its record.
+ * Two layers. Choices made by touch last the day, so they are noted in this
+ * screen's own storage: the session object is rebuilt on a reload. Mat, button
+ * and game picks last the workout and live in its record; they lie over the
+ * day's choices, which show again once the workout is over.
  */
 export class RiderChoices {
   constructor({ storage = null, now = Date.now() } = {}) {
     this._storage = storage;
-    this._byEquipment = new Map(this._read());
+    this._day = new Map(this._read());
+    this._workout = new Map();
     this.dropOtherDays(now);
   }
 
-  has(equipmentId) { return this._byEquipment.has(String(equipmentId)); }
+  get(equipmentId) {
+    const id = String(equipmentId);
+    return this._workout.get(id) || this._day.get(id) || null;
+  }
+
+  has(equipmentId) { return Boolean(this.get(equipmentId)); }
 
   set(equipmentId, userId, previousUserId = null, { source = 'selector', at = Date.now(), released = [] } = {}) {
     const id = String(equipmentId);
-    const off = new Set([...(this._byEquipment.get(id)?.released || []), ...released]);
+    const off = new Set([...(this.get(id)?.released || []), ...released]);
     if (previousUserId) off.add(String(previousUserId));
     if (userId) off.delete(String(userId));
-    this._byEquipment.set(id, { userId: userId || null, released: [...off], source, at });
+    const choice = { userId: userId || null, released: [...off], source, at };
+    if (source !== 'touch') { this._workout.set(id, choice); return; }
+    this._workout.delete(id);
+    // One machine a day for each person: the other one must not get them back later.
+    if (userId) {
+      this._day.forEach((c, other) => {
+        if (other !== id && c.userId === userId) {
+          this._day.set(other, { ...c, userId: null, released: [...c.released, userId], at });
+        }
+      });
+    }
+    this._day.set(id, choice);
     this._write();
   }
 
-  forget(equipmentId) {
-    if (this._byEquipment.delete(String(equipmentId))) this._write();
+  /** Drop the workout's pick for this machine; returns the day's person, if any. */
+  forgetWorkoutPick(equipmentId) {
+    const id = String(equipmentId);
+    this._workout.delete(id);
+    return this._day.get(id)?.userId || null;
   }
 
   isReleased(equipmentId, userId) {
-    const choice = this._byEquipment.get(String(equipmentId));
+    const choice = this.get(equipmentId);
     return Boolean(choice && !choice.userId && choice.released.includes(String(userId)));
   }
 
-  /** Remove choices made on a different local day; returns their equipment ids. */
+  /** Remove choices made on a different local day; returns the machines left with none. */
   dropOtherDays(now = Date.now()) {
     const today = new Date(now).toDateString();
-    const stale = this.entries().filter(([, c]) => new Date(c.at).toDateString() !== today).map(([id]) => id);
-    stale.forEach((id) => this.forget(id));
+    const before = this.entries().map(([id]) => id);
+    [this._day, this._workout].forEach((layer) => layer.forEach((c, id) => {
+      if (new Date(c.at).toDateString() !== today) layer.delete(id);
+    }));
+    const stale = before.filter((id) => !this.has(id));
+    if (stale.length) this._write();
     return stale;
   }
 
-  /** A workout ended: button and game picks go with it, touch choices last the day. */
-  keepTouchOnly() {
-    this.entries().forEach(([id, c]) => { if (c.source !== 'touch') this.forget(id); });
-  }
+  /** A workout ended: its picks go with it, touch choices last the day. */
+  keepTouchOnly() { this._workout.clear(); }
 
-  entries() { return [...this._byEquipment]; }
+  entries() { return [...new Map([...this._day, ...this._workout])]; }
 
   _read() {
     try {
@@ -59,7 +82,7 @@ export class RiderChoices {
   }
 
   _write() {
-    try { this._storage?.setItem(KEY, JSON.stringify(this.entries().filter(([, c]) => c.source === 'touch'))); }
+    try { this._storage?.setItem(KEY, JSON.stringify([...this._day])); }
     catch { /* best effort: without storage a choice lasts until the page reloads */ }
   }
 }

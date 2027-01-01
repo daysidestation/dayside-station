@@ -9,7 +9,7 @@ import { render, fireEvent, act } from '@testing-library/react';
 // ── mocks (mirrors CycleGameContainer.parked.test.jsx) ────────────────────
 const logSpy = vi.hoisted(() => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn(), sampled: vi.fn() }));
 vi.mock('@/lib/logging/Logger.js', () => ({
-  default: () => ({ child: () => logSpy })
+  default: () => ({ ...logSpy, child: () => logSpy })
 }));
 
 let mockCtx;
@@ -18,6 +18,7 @@ vi.mock("../../context/FitnessContext.jsx", () => ({
 }));
 
 
+import { FitnessSession } from "../../hooks/fitness/FitnessSession.js";
 import CycleGameContainer from "./CycleGameContainer.jsx";
 
 // "Race my best" is opt-in (2026-11-10): these tests are about the rival, so
@@ -115,6 +116,20 @@ describe('CycleGameContainer — stale rider claims clear themselves', () => {
     idleFor(29);
     expect(claims.bike_b).toBe('user_1');
     expect(cleared()).toEqual([]);
+  });
+
+  it('leaves somebody put on by touch for the day, and clears one put on by a button (real session)', () => {
+    const session = new FitnessSession();
+    session.setEquipmentCatalog(mockCtx.equipment);
+    session.setEquipmentUser('bike_b', 'user_1');
+    session.setEquipmentRider('tricycle', 'user_2', { source: 'selector' });
+    mockCtx.fitnessSessionInstance = session;
+    render(<CycleGameContainer />);
+    idleFor(31);
+    expect(session.getEquipmentRider('bike_b')).toBe('user_1');
+    expect(session.getEquipmentRider('tricycle')).toBeNull();
+    expect(cleared().map((c) => c.equipmentId)).toEqual(['tricycle']);
+    session.destroy();
   });
 
   it('pedalling counts as activity: idle is measured from the last turn of the pedals', () => {

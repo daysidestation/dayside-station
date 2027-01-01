@@ -247,6 +247,7 @@ export class FitnessSession {
     // rider counts only with a pick made in the CURRENT session.
     this._riderPicks = new Map();
     this._riderChoices = new RiderChoices({ storage: riderChoiceStorage });
+    this._ridersDay = new Date().toDateString();
     this._applyStandingChoices();
     this._equipmentById = new Map(); // equipmentId -> equipment config entry (cycle challenge reverse lookup)
     this._zoneReadingEligible = new Map(); // userId -> current accepted real sample
@@ -1715,15 +1716,23 @@ export class FitnessSession {
    * long it lasts (RiderChoices):
    *   'touch'       a person, on screen: the rest of the day
    *   'selector'    a hardware button; 'game'; 'pick' (mat or ball card): the workout
-   *   'auto-clear'  nobody chose: the household's default rider may return
+   *   'auto-clear'  nobody chose: today's person, or the household's default, may return
    * @param {string} equipmentId
    * @param {string|null} userId
    * @param {{ source?: string }} [options]
    */
   setEquipmentRider(equipmentId, userId, { source = 'selector' } = {}) {
     if (!equipmentId || !this._equipmentRider) return;
+    this._expireRiders();
     const eid = String(equipmentId);
-    const uid = userId ? String(userId) : null;
+    let uid = userId ? String(userId) : null;
+    if (!uid && source === 'auto-clear') {
+      const today = this._riderChoices.forgetWorkoutPick(eid);
+      const elsewhere = [...this._equipmentRider].some(([other, rider]) => other !== eid && rider === today);
+      if (today && !elsewhere) uid = today;
+    }
+    // An unnamed guest is known by their strap, which the next guest may wear.
+    if (source === 'touch' && uid?.startsWith('guest_')) source = 'pick';
     const previous = this._equipmentRider.get(eid) || null;
     // A rider is on at most one machine: choosing them here takes them off the other.
     if (uid) {
@@ -1731,14 +1740,15 @@ export class FitnessSession {
         if (other !== eid && String(rider) === uid) this._applyRider(other, null, uid, source, { chosen: true });
       });
     }
-    this._applyRider(eid, uid, previous, source, { chosen: Boolean(uid) || source === 'touch' });
+    this._applyRider(eid, uid, previous, source,
+      { chosen: source !== 'auto-clear' && (Boolean(uid) || source === 'touch') });
   }
 
-  _applyRider(equipmentId, userId, previousUserId, source, { chosen, released = [], restored = false }) {
+  _applyRider(equipmentId, userId, previousUserId, source, { chosen, released = [], restored = false, at = Date.now() }) {
     if (userId) this._equipmentRider.set(equipmentId, userId);
     else this._equipmentRider.delete(equipmentId);
-    if (chosen) this._riderChoices.set(equipmentId, userId, previousUserId, { source, released });
-    else this._riderChoices.forget(equipmentId);
+    if (chosen) this._riderChoices.set(equipmentId, userId, previousUserId, { source, released, at });
+    else this._riderChoices.forgetWorkoutPick(equipmentId);
     if (userId === previousUserId) return;
     getLogger().info(userId ? 'fitness.rider.claimed' : 'fitness.rider.unclaimed',
       { equipmentId, userId, previousRider: previousUserId, source, restored });
@@ -1752,6 +1762,28 @@ export class FitnessSession {
     return this._riderChoices.isReleased(equipmentId, userId);
   }
 
+  /** True when the person on this machine was put there by touch, for the day. */
+  isRiderForToday(equipmentId) {
+    const choice = this._riderChoices.get(equipmentId);
+    return Boolean(choice?.userId && choice.source === 'touch');
+  }
+
+  /** The page can stay open overnight. A workout that runs past midnight keeps its riders. */
+  _expireRiders() {
+    const today = new Date().toDateString();
+    if (this.sessionId || !this._riderChoices || today === this._ridersDay) return;
+    this._dropOtherDaysRiders(Date.now());
+    this.seedConfiguredRiders(this.getEquipmentCatalog());
+  }
+
+  _dropOtherDaysRiders(now) {
+    this._ridersDay = new Date(now).toDateString();
+    this._riderChoices.dropOtherDays(now).forEach((equipmentId) => {
+      this._equipmentRider.delete(equipmentId);
+      this._riderPicks.delete(equipmentId);
+    });
+  }
+
   /** Seat everyone a standing choice names (after a reload, or a workout's end). */
   _applyStandingChoices() {
     this._riderChoices.entries().forEach(([equipmentId, { userId }]) => {
@@ -1761,10 +1793,7 @@ export class FitnessSession {
 
   /** A workout is starting: keep today's choices, drop another day's, and write them down. */
   _beginRiderChoices(now) {
-    this._riderChoices.dropOtherDays(now).forEach((equipmentId) => {
-      this._equipmentRider.delete(equipmentId);
-      this._riderPicks.delete(equipmentId);
-    });
+    this._dropOtherDaysRiders(now);
     this._adoptRiderPicks();
     this.seedConfiguredRiders(this.getEquipmentCatalog());
     this._logStandingChoices();
@@ -1782,20 +1811,27 @@ export class FitnessSession {
     });
   }
 
-  /** Put back what the saved workout knew, except where somebody has chosen since. */
+  /**
+   * Put back what the saved workout knew, except where somebody has chosen since.
+   * A touch from before midnight lasts the rest of this workout, not the new day.
+   */
   _restoreRiderChoices(sessionData) {
     const saved = sessionData?.metadata?.equipment_riders;
     if (saved?.version !== 1 || !saved.choices) return;
-    const chosenSince = new Set(this._riderChoices.entries().map(([, choice]) => choice.userId).filter(Boolean));
+    const here = this._riderChoices.entries();
+    const today = new Date().toDateString();
     Object.entries(saved.choices).forEach(([equipmentId, choice]) => {
       const userId = choice?.userId || null;
-      if (this._riderChoices.has(equipmentId) || (userId && chosenSince.has(userId))) return;
+      const at = Number(choice?.at) || 0;
+      if (here.some(([id, c]) => (id === equipmentId || (userId && c.userId === userId)) && c.at >= at)) return;
+      const source = choice?.source || 'selector';
+      const lapsed = source === 'touch' && new Date(at).toDateString() !== today;
       if (userId) {
         this._equipmentRider.forEach((rider, other) => { if (rider === userId) this._equipmentRider.delete(other); });
         this._riderPicks.set(equipmentId, { userId, sessionId: this.sessionId });
       }
-      this._applyRider(equipmentId, userId, null, choice?.source || 'selector',
-        { chosen: true, released: choice?.released || [], restored: true });
+      this._applyRider(equipmentId, userId, null, lapsed ? 'pick' : source,
+        { chosen: true, released: choice?.released || [], restored: true, at: at || Date.now() });
     });
   }
 
@@ -1805,6 +1841,7 @@ export class FitnessSession {
    * @returns {string|null}
    */
   getEquipmentRider(equipmentId) {
+    this._expireRiders();
     const eid = String(equipmentId);
     const rider = this._equipmentRider?.get(eid) || null;
     if (!rider || !this._isPickOnlyEquipment(eid)) return rider;
@@ -1833,6 +1870,7 @@ export class FitnessSession {
 
   /** equipmentId -> effective rider (a mat's only with an in-session pick). */
   _equipmentRiderMap() {
+    this._expireRiders();
     const map = {};
     this._equipmentRider?.forEach((_, equipmentId) => {
       const userId = this.getEquipmentRider(equipmentId);
@@ -3701,7 +3739,7 @@ export class FitnessSession {
     this._equipmentRider?.clear();
     // A touch choice outlives the workout: one ends 90 seconds after the last
     // strap goes silent, and a short break must not undo it.
-    this._riderChoices.dropOtherDays();
+    this._dropOtherDaysRiders(Date.now());
     this._riderChoices.keepTouchOnly();
     this._applyStandingChoices();
     // Configured riders are per-session defaults. Seeding used to run only on
@@ -4478,7 +4516,7 @@ export class FitnessSession {
             // A mat that has been stepped on keeps its rider in its own record.
             equipment_riders: { version: 1, choices: Object.fromEntries(this._riderChoices.entries()
               .filter(([id]) => !this._pressureMatTrackers.get(id)?.seenThisSession)
-              .map(([id, { released, source }]) => [id, { userId: this.getEquipmentRider(id), released, source }])) },
+              .map(([id, { released, source, at }]) => [id, { userId: this.getEquipmentRider(id), released, source, at }])) },
             zone_trust: this._zoneTrustSnapshot(),
           },
           voiceMemos: this.voiceMemoManager.summary,

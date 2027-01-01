@@ -25,5 +25,6 @@ export function equipmentPeople({ participants = [], usersConfig = null } = {}) 
 /** Whether `id` is this person: a machine may hold their participant id or their profile id. */
 export const isPerson = (person, id) => id != null && (person.ids || [person.id]).includes(String(id));
 
-/** A person's name from those groups, or null. */
-export const personName = (groups, id) => groups.flatMap((g) => g.people).find((p) => isPerson(p, id))?.name || null;
+/** A person's name from those groups; 'Guest' for an unnamed guest whose strap has gone; or null. */
+export const personName = (groups, id) => groups.flatMap((g) => g.people).find((p) => isPerson(p, id))?.name
+  || (String(id).startsWith('guest_') ? 'Guest' : null);

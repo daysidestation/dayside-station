@@ -2365,7 +2365,8 @@ export default function CycleGameContainer({ onMount } = {}) {
       noteBikeActivity(nowMs);
       const rows = bikes.map((b) => ({
         id: b.id,
-        rider: session?.getEquipmentRider?.(b.id) || null,
+        // Somebody put on by touch has the bike for the day, idle or not.
+        rider: session?.isRiderForToday?.(b.id) ? null : session?.getEquipmentRider?.(b.id) || null,
         lastActiveMs: bikeActivityRef.current.get(b.id)?.lastActiveMs ?? null
       }));
       staleClaims(rows, nowMs, STALE_CLAIM_MS).forEach((equipmentId) => {

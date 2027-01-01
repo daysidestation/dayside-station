@@ -43,13 +43,13 @@ $dim: #979797;
 }
 // Over the picture, top centre: the top corners hold the flip controls (a
 // quarter of the width each) and, in fullscreen, the record button. It never
-// takes room from the riders.
+// takes room from the riders. Under the lock panel (60) and the time-is-up cover (90).
 .hw-alert {
   position: absolute;
   top: 16px;
   left: 50%;
   transform: translateX(-50%);
-  z-index: 90;
+  z-index: 55;
   max-width: 46%;
   pointer-events: none;
   button { max-width: 100%; color: $amber; pointer-events: auto; box-shadow: 0 4px 16px #000a; }

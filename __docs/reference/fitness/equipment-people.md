@@ -26,6 +26,12 @@ and friends. Nobody needs a heart-rate strap to be picked. "Take … off" leaves
 A touch beats the usual rider, and so does taking somebody off: a configured rider who was taken off is not put back
 until tomorrow, or until somebody taps them on again. A person is on one machine at a time.
 
+A mat pick, a machine button or a game can borrow somebody who was put on a machine by touch. They are back on it when the
+workout ends. The cycle game's idle sweep leaves touch choices alone. An unnamed guest lasts one workout, because the next
+guest may wear the same strap.
+
+The usual riders return at midnight, or when the workout running at midnight ends.
+
 Touch choices are kept in this screen's browser storage (`fitness.rider-choices.v1`, `RiderChoices.js`) with the day they
 were made; another day's are dropped. The saved workout carries them as `metadata.equipment_riders`, so a reloaded
 workout resumes with the same people. Nothing is written to the household configuration.

@@ -207,4 +207,13 @@ describe('Equipment in rider cards', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Rider Z' }));
     expect(ctx.assignEquipmentUser).toHaveBeenCalledExactlyOnceWith('rope', 'rider_z');
   });
+
+  it('keeps keyboard focus on a bike that moves to another card, before the context updates', () => {
+    setup({ count: 2 });
+    const bike = screen.getByRole('button', { name: /^Blue Bike: Person 0/ });
+    bike.focus();
+    fireEvent.click(bike);
+    fireEvent.click(screen.getByRole('button', { name: 'Person 1' }));
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: /^Blue Bike: Person 1/ }));
+  });
 });

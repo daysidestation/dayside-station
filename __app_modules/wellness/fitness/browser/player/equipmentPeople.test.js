@@ -15,6 +15,7 @@ it('puts people in the workout first and lists each person once', () => {
   expect(personName(groups, 'rider_c')).toBe('C');
   expect([personName(groups, 'entity-1'), personName(groups, 'rider_b')]).toEqual(['Bee', 'Bee']);
   expect(personName(groups, 'nobody')).toBeNull();
+  expect(personName(groups, 'guest_12345')).toBe('Guest');
 });
 
 it('still lists the household when nobody wears a strap', () => {

@@ -2,6 +2,7 @@ import React, { useState, useCallback, useRef, useEffect } from 'react';
 import PropTypes from 'prop-types';
 import useFitnessModule from "../../player/useFitnessModule.js";
 import FitnessSidebar from "../../player/FitnessSidebar.jsx";
+import { HardwareAlert } from '../../hardware/HardwareManager.jsx';
 import CameraViewApp from "../CameraViewApp/index.jsx";
 import FitnessChart from "../FitnessChart/index.jsx";
 import { FullscreenVitalsOverlay } from "../../shared/integrations/index.js";
@@ -85,6 +86,7 @@ const FitnessSessionApp = ({ onClose: _onClose, onMount }) => {
           <FitnessChart mode="standalone" onClose={() => {}} showFocusLegend={!isFullscreen} />
         </div>
         <FullscreenVitalsOverlay visible={isFullscreen} />
+        <HardwareAlert />
       </div>
       <div className={`fitness-session-app__sidebar ${sidebarCollapsed ? 'hidden' : ''}`}>
         <FitnessSidebar
