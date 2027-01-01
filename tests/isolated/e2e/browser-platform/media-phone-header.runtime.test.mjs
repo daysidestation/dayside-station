@@ -35,7 +35,7 @@ for (const width of [360, 390]) {
       expect((await destination(page).boundingBox()).x - (brand.x + brand.width), 'space beside the brand').toBeGreaterThanOrEqual(8);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
       await expect(destination(page)).toHaveAccessibleName(conditions.longNames
-        ? `Plays on ${LONG_DEVICE_NAME}. Change where things play` : 'Plays on This browser. Change where things play');
+        ? `Plays on ${LONG_DEVICE_NAME} · Not reporting. Change where things play` : 'Plays on This browser. Change where things play');
     });
   }
 

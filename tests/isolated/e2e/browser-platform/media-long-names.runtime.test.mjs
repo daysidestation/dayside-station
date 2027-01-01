@@ -8,13 +8,15 @@ import { answerFor, CASES, LONG_DEVICE_NAME, serveHousehold } from './library-ca
 test.use({ serviceWorkers: 'block' });
 
 const DETAIL = '/library/item/plex:101';
+// The device with the long name reports: one that does not is said to, over its name.
+const REPORTS = { 'hall-tablet': { state: 'idle' } };
 // What the first screen plays when the names are long (`filmOn`).
 const LONG_TITLE = /^Playing The Remarkably Long/;
 const homePlay = (page) => page.getByTestId('home-tile-carry-on-plex:101-play');
 
 async function open(page, baseURL, { width, largeText, longNames = true, spot = null }, url, ready) {
   await page.setViewportSize({ width, height: 780 });
-  await serveHousehold(page, new URL(baseURL).origin, { signedIn: true, firstUseCard: false, playing: longNames, longNames });
+  await serveHousehold(page, new URL(baseURL).origin, { signedIn: true, firstUseCard: false, playing: longNames, longNames, states: REPORTS });
   if (spot) await page.route('**/api/v1/media/household/carry-on**', (route) => route.fulfill({ json: {
     degraded: false, nowOn: [], items: [{ contentId: 'plex:101', title: 'The Paper Kite', type: 'movie', duration: 5400, playhead: spot, percent: 40, finished: false, lastPlayed: new Date().toISOString(), deviceId: 'fleet:den-tv' }],
   } }));
@@ -144,11 +146,13 @@ for (const [width, largeText] of [[360, false], [390, false], [360, true], [390,
       // The results stay where they are when the destination changes, and the header follows it.
       const before = await results.boundingBox();
       await chip.click();
+      // The devices that are on stand first; the others are under More.
+      await page.getByTestId('dest-list-more').click();
       await page.getByTestId('dest-list-row-kitchen').click();
-      await expect(chip).toHaveText('Plays on Kitchen');
+      await expect(chip).toHaveText('Plays on Kitchen · Not reporting');
       expect(await results.boundingBox()).toEqual(before);
       await page.getByTestId('search-mode-close').click();
-      await expect(page.getByTestId('media-dock').getByTestId('search-destination-chip')).toHaveText('Plays on Kitchen');
+      await expect(page.getByTestId('media-dock').getByTestId('search-destination-chip')).toHaveText('Plays on Kitchen · Not reporting');
     });
   }
 }
@@ -156,7 +160,7 @@ for (const [width, largeText] of [[360, false], [390, false], [360, true], [390,
 // The first tile on an ordinary phone: Up next opens with one film in each shape of cover.
 const NEAR_NAME = 'Living Room TV';
 async function openLead(page, baseURL, { width, shape, away, resume }) {
-  const conditions = { signedIn: true, playing: false, longNames: away };
+  const conditions = { signedIn: true, playing: false, longNames: away, states: REPORTS };
   const { art, thumbnail } = CASES.find((entry) => entry.art?.shape === shape);
   const film = { contentId: 'plex:101', title: 'The Paper Kite', type: 'movie', duration: 5400, art, thumbnail,
     ...(resume ? { reason: 'unfinished', playhead: 600, percent: 11, finished: false } : { reason: 'next-episode' }) };

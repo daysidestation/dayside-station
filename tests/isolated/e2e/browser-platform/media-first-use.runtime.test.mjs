@@ -70,7 +70,7 @@ for (const [name, size, place] of [['phone', SIZES[0][1], 'main'], ['large phone
 
 for (const width of [1100, 1150, 1200, 1250, 1300, 1360, 1440]) {
   test(`with a film playing, asking for a name leaves the header its words at ${width}px, and the whole name of the device can be read`, async ({ page, baseURL }) => {
-    await open(page, baseURL, { width, height: 900 }, { playing: true, longNames: true });
+    await open(page, baseURL, { width, height: 900 }, { playing: true, longNames: true, states: { 'hall-tablet': { state: 'idle' } } });
     await expect(page.getByTestId('house-indicator')).toContainText('The Remarkably Long');
     await expect(page.getByRole('button', { name: 'Name this device' })).toBeVisible();
     const chip = page.getByTestId('search-destination-chip');
