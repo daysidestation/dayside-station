@@ -28,7 +28,7 @@ export function TriageSummaryCard({ summary, loading = false, error = null, onRe
   if (outcome === 'empty' && !requestedRetry) return null;
   return (
     <section aria-label="Triage summary" {...regionProps}>
-      <DataSlot name="triage summary" outcome={outcome} placeholder={TriageSummaryShape} refreshFailed={!!error}
+      <DataSlot componentId="TriageSummaryCard" regionId="TriageSummary" name="triage summary" outcome={outcome} placeholder={TriageSummaryShape} refreshFailed={!!error}
         empty={<Text role="status" fz="var(--ds-type-detail)" c="var(--ds-text-mid)">Triage is not set up for this member.</Text>}
         refused={<Group gap="var(--ds-space-sm)">
           <IconAlertCircle size={16} color="var(--ds-text-mid)" />

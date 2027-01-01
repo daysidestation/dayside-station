@@ -1,3 +1,5 @@
+import { DataSlot } from '../../lib/ui/DataSlot.jsx';
+import { VideoShape } from '../../lib/ui/LoadingLayouts.jsx';
 // frontend/src/modules/Displayer/Displayer.jsx
 import { useState, useEffect, useMemo } from "react";
 import { DaysideAPI } from "../../lib/api.mjs";
@@ -140,7 +142,8 @@ export default function Displayer({ display, onClose, reuseRecentDescriptor = fa
   if (error) {
     return <div className="displayer displayer--error" role="alert">{error}</div>;
   }
-  if (!data || (isStarterArtwork && src && !reviewed)) return <div className="displayer displayer--loading">Loading...</div>;
+  if (!data || (isStarterArtwork && src && !reviewed)) return <div className="displayer displayer--loading"><DataSlot componentId="Displayer" regionId="content" name="artwork" outcome="loading"
+    placeholder={DisplayerShape} role="status" aria-label="Loading artwork" /></div>;
 
   // The payload resolved but carries nothing an <img> can render. Say so —
   // a blank frame is indistinguishable from a slow network, and that ambiguity
@@ -171,4 +174,8 @@ export default function Displayer({ display, onClose, reuseRecentDescriptor = fa
       )}
     </div>
   );
+}
+
+function DisplayerShape() {
+  return <VideoShape />;
 }

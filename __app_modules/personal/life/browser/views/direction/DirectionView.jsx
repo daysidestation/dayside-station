@@ -74,7 +74,7 @@ function PlanContext({ sources, moduleId }) {
   };
   return <section>
     <h3>From your plan</h3>
-    <DataSlot name="your plan" outcome={outcome} placeholder={PlanContextShape} count={sources.length}
+    <DataSlot componentId="PlanContext" regionId="PlanContext" name="your plan" outcome={outcome} placeholder={PlanContextShape} count={sources.length}
       refreshFailed={Boolean(plan && error)} onRetry={refetch}>
       {sources.map(id => {
         const [name, lines] = groups[id];

@@ -7,8 +7,8 @@ import { Skeleton, SkeletonText } from '@/lib/ui';
 const rows = (count, draw) => Array.from({ length: count }, (_, i) => draw(i));
 const width = i => ['62%', '48%', '71%', '55%'][i % 4];
 
-function IdentityShape({ size = '32px' }) {
-  return <span className="instruct-identity">
+function IdentityShape({ size = '2rem' }) {
+  return <span aria-hidden="true" className="instruct-identity">
     <Skeleton circle width={size} height={size} />
     <span className="instruct-shape-name"><SkeletonText /></span>
   </span>;
@@ -17,14 +17,14 @@ function IdentityShape({ size = '32px' }) {
 const Line = ({ i = 0 }) => <a className="instruct-shape-link"><SkeletonText width={width(i)} /></a>;
 
 function Heading({ title, actions = 0, date }) {
-  return <header>
+  return <header aria-hidden="true">
     <div><h2>{title ?? <SkeletonText width="9em" />}</h2>{date && <time><SkeletonText width="11em" /></time>}</div>
     {actions > 0 && <nav>{rows(actions, i => <a key={i} className="instruct-shape-action"><SkeletonText /></a>)}</nav>}
   </header>;
 }
 
 export function CatalogShape({ count = 6, assigned = false }) {
-  return <article>
+  return <article aria-hidden="true">
     <Heading title="Courses" actions={assigned ? 0 : 3} />
     <div className="instruct-catalog">
       <aside className="instruct-filters">
@@ -58,14 +58,14 @@ const Records = ({ title, count = 3 }) => <section>
 </section>;
 
 export function ReviewShape() {
-  return <section className="instruct-library">
+  return <section aria-hidden="true" className="instruct-library">
     <div className="instruct-line"><h3>Activity reviews</h3><Line /></div>
     <p><SkeletonText width="60%" /></p>
   </section>;
 }
 
 export function TodayShape() {
-  return <article>
+  return <article aria-hidden="true">
     <Heading title="Today" date actions={1} />
     <div className="instruct-columns">
       <div>
@@ -82,7 +82,7 @@ export function TodayShape() {
 
 /** The lesson room, under the words that say what it is waiting for. */
 export function LessonShape() {
-  return <section className="instruct-library">
+  return <section aria-hidden="true" className="instruct-library">
     <h3><SkeletonText width="12em" /></h3>
     <div className="instruct-line"><IdentityShape /><span className="instruct-status"><SkeletonText width="5em" /></span></div>
     <p><SkeletonText width="70%" /></p>
@@ -92,7 +92,7 @@ export function LessonShape() {
 
 /** A learner's record. The name is known as soon as the roster is. */
 export function LearnerShape({ name }) {
-  return <article>
+  return <article aria-hidden="true">
     <Heading title={name} date actions={1} />
     <div className="instruct-columns">
       <div>
@@ -117,7 +117,7 @@ export function LearnerShape({ name }) {
 }
 
 export function PeopleShape() {
-  return <><nav>{rows(4, i => <a key={i}><IdentityShape /></a>)}</nav><LearnerShape /></>;
+  return <><nav aria-hidden="true">{rows(4, i => <a key={i}><IdentityShape /></a>)}</nav><LearnerShape /></>;
 }
 
 const Form = ({ fields }) => <div className="ds-field-row">{rows(fields, i => <label key={i}>
@@ -125,30 +125,30 @@ const Form = ({ fields }) => <div className="ds-field-row">{rows(fields, i => <l
 </label>)}</div>;
 
 export function ScheduleShape() {
-  return <article>
+  return <article aria-hidden="true">
     <Heading title="Schedule" actions={2} />
     <div className="instruct-library instruct-schedule"><fieldset><Form fields={3} /><Form fields={4} /></fieldset></div>
   </article>;
 }
 
 export function LibraryShape() {
-  return <article>
+  return <article aria-hidden="true">
     <Heading title="Library" actions={2} />
     <ul>{rows(5, i => <li key={i}><div className="instruct-line"><Line i={i} /><span className="instruct-status"><SkeletonText width="5em" /></span></div></li>)}</ul>
   </article>;
 }
 
 export function EnrollmentShape() {
-  return <section className="instruct-library"><h3>Enrollments</h3><Form fields={3} /></section>;
+  return <section aria-hidden="true" className="instruct-library"><h3>Enrollments</h3><Form fields={3} /></section>;
 }
 
 export function AssignmentsShape({ count = 3 }) {
-  return <section><h3><SkeletonText width="9em" /></h3>
+  return <section aria-hidden="true"><h3><SkeletonText width="9em" /></h3>
     <ul>{rows(count, i => <li key={i} className="instruct-line"><Line i={i} /></li>)}</ul></section>;
 }
 
 export function PlacesShape({ count = 3 }) {
-  return <section><h3><SkeletonText width="10em" /></h3><ul>{Array.from({ length: count }, (_, i) => <li key={i} className="instruct-line">
+  return <section aria-hidden="true"><h3><SkeletonText width="10em" /></h3><ul>{Array.from({ length: count }, (_, i) => <li key={i} className="instruct-line">
     <span className="instruct-shape-link"><SkeletonText /></span><span className="instruct-shape-action"><SkeletonText /></span>
   </li>)}</ul></section>;
 }

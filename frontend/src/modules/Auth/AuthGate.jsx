@@ -1,3 +1,4 @@
+import { ListShape } from '../../lib/ui/LoadingLayouts.jsx';
 import { isPublicDisplay } from '../Station/isPublicDisplay.js';
 import { BootSurface } from '../../lib/ui/BootSurface.jsx';
 import { Button } from '@mantine/core';
@@ -51,7 +52,8 @@ function ScopedGate({ app, householdId, children, renderOffline, methods, asked 
   const session = useAccessSession(householdId);
   const { state, refresh } = session;
   const [region, retry] = useRetryFocus({ loading: 'waiting', unavailable: 'failed' }[state] ?? 'open', refresh, asked);
-  if (state === 'loading') return <><LoadingWordmark /><LoadingState label="session" rows={2} /></>;
+  if (state === 'loading') return <><LoadingWordmark /><LoadingState componentId="ScopedGate" regionId="list"
+    placeholder={ScopedGateListShape} label="session" /></>;
   if (state === 'unavailable') {
     return (session.networkUnavailable && renderOffline?.({ householdId, retry: refresh }))
       || <AuthFrame page ref={region}><ErrorState error={session.error} onRetry={retry} label="Session check" /></AuthFrame>;
@@ -109,7 +111,8 @@ function BrowserAuthGate({ app, children, renderOffline, scopedOnly = false, Leg
   const more = context?.data?.sessionMode === 'scoped' && admitted?.householdId !== context.data.householdId;
   const [region, retry, asked] = useRetryFocus(context?.error ? 'failed' : waiting || more ? 'waiting' : 'open', context?.reload);
   if (context?.error) return <AuthFrame page ref={region}><ErrorState error={context.error} onRetry={retry} label="Session check" /></AuthFrame>;
-  if (waiting) return <><LoadingWordmark /><LoadingState label="session" rows={2} /></>;
+  if (waiting) return <><LoadingWordmark /><LoadingState componentId="BrowserAuthGate" regionId="list"
+    placeholder={BrowserAuthGateListShape} label="session" /></>;
   if (context.data.station) {
     return <AuthFrame page><StateMessage role="status" title="Unavailable on this screen" titleAs="h1" /></AuthFrame>;
   }
@@ -136,4 +139,12 @@ function BrowserAuthGate({ app, children, renderOffline, scopedOnly = false, Leg
     return <Fragment key={context.owner}>{children}</Fragment>;
   }
   return <LegacyBoundary>{children}</LegacyBoundary>;
+}
+
+function ScopedGateListShape() {
+  return <ListShape count={1} icon="avatar" detail />;
+}
+
+function BrowserAuthGateListShape() {
+  return <ListShape count={1} icon="avatar" detail />;
 }

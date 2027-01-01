@@ -151,7 +151,7 @@ export function BeliefsView({ username }) {
   return (
     <>
       <LifePage title="Beliefs" actions={actions} scrollReady={hasResult}>
-        <PlanReadSlot label="Beliefs" data={hasResult ? beliefs : null} loading={loading}
+        <PlanReadSlot componentId="BeliefsView" regionId="Beliefs" label="Beliefs" data={hasResult ? beliefs : null} loading={loading}
           error={error} refetch={refetch} placeholder={BeliefsShape} empty={empty}>
           {content}
         </PlanReadSlot>

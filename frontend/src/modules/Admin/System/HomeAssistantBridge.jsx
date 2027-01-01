@@ -1,3 +1,4 @@
+import { ListShape } from '../../../lib/ui/LoadingLayouts.jsx';
 import React, { useCallback, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Anchor, Stack, Text } from '@mantine/core';
@@ -139,7 +140,8 @@ export default function HomeAssistantBridge() {
   if (exposureRead.error && !exposure) {
     body = <ErrorState error={exposureRead.error} label="The Home Assistant exposure" onRetry={exposureRead.reload} />;
   } else if (!exposure || (candidatesRead.loading && !candidates)) {
-    body = <LoadingState label="Home Assistant exposure" />;
+    body = <LoadingState componentId="HomeAssistantBridge" regionId="list"
+      placeholder={HomeAssistantBridgeListShape} label="Home Assistant exposure" />;
   } else {
     body = (
       <>
@@ -188,4 +190,8 @@ export default function HomeAssistantBridge() {
       <PreviewSection preview={previewRead.data} nameOf={nameOf} />
     </Stack>
   );
+}
+
+function HomeAssistantBridgeListShape() {
+  return <ListShape count={5} detail trailing />;
 }

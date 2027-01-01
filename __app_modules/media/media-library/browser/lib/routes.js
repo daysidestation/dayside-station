@@ -2,6 +2,7 @@
 // Every address of the Library and the page it is: the only place either is written
 // (__docs/reference/media/media-app.md "Addresses"). An address from before the pages
 // had their own (`/library?view=…`) is read here too, for saved links; none is written.
+import { gameCatalogSource, titlePath, libraryReference } from '../../../../../frontend/src/lib/contentIdPath.js';
 import { canonicalBrowsePath } from '../browse/browsePath.js';
 
 const ROOT = '/library';
@@ -38,6 +39,8 @@ const parts = (id) => String(id ?? '').split('/');
  * slashes in a page they keep. Both forms are read (`readId`).
  */
 function itemUrl(area, contentId) {
+  const path = titlePath(contentId);
+  if (path.startsWith('games/')) return join(area, ...parts(path));
   const [, source, local] = /^([^:]*):(.+)$/s.exec(contentId ?? '') ?? [];
   return source ? join(area, source, ...parts(local)) : join(area, ...parts(contentId));
 }
@@ -47,6 +50,7 @@ function catalogUrl({ path, shelf }) {
   const clean = String(path ?? '').replace(/^\/+|\/+$/g, '');
   if (!clean) return join('catalog');
   const [source, ...rest] = parts(clean);
+  if (rest.length && [gameCatalogSource, 'console', 'game'].includes(source)) return join('catalog', 'games', ...rest);
   if (!rest.length) return join('catalog', 'source', source);
   return source === 'source' ? null : join('catalog', source, ...rest);
 }
@@ -94,6 +98,10 @@ const only = (rest, entry) => (rest.length ? null : entry);
 /** An item's id from its address; the one from before kept the colon after its source. */
 const readId = (view) => ([first, ...rest]) => {
   if (!first) return null;
+  if (first === 'games' && rest.length) {
+    const id = libraryReference([first, ...rest].join('/'));
+    return id ? page(view, { contentId: id }) : null;
+  }
   const contentId = rest.length && !first.includes(':') ? `${first}:${rest.join('/')}` : [first, ...rest].join('/');
   return page(view, { contentId });
 };
@@ -121,7 +129,9 @@ const READ = Object.freeze({
   catalog: ([first, ...rest]) => {
     if (!first) return page('catalog');
     if (is(first, 'source')) return rest.length === 1 ? page('catalog', { path: rest[0] }) : null;
-    return page('catalog', rest.length ? { path: canonicalBrowsePath([first, ...rest].join('/')) } : { shelf: first });
+    if (!rest.length) return page('catalog', { shelf: first });
+    const source = first === 'games' ? gameCatalogSource : first;
+    return page('catalog', { path: canonicalBrowsePath([source, ...rest].join('/')) });
   },
   item: readId('item'),
   read: readId('read'),

@@ -4,6 +4,7 @@
  * /api/v1/admin/content/segments (ops:docs/superpowers/specs/2026-12-07-content-segments-design.md).
  * The library lists the recordings by folder; the editor is one recording.
  */
+import { ListShape, PlotShape } from '../../../lib/ui/LoadingLayouts.jsx';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Button, Modal, Text, TextInput } from '@mantine/core';
@@ -68,7 +69,8 @@ export function ContentSegmentsLibrary() {
     ...f,
     recordings: f.recordings.filter((r) => !needle || `${f.folder} ${r.title} ${r.file}`.toLowerCase().includes(needle)),
   })).filter((f) => f.recordings.length), [state.folders, needle]);
-  if (state.loading) return <LoadingState label="recordings" rows={4} />;
+  if (state.loading) return <LoadingState componentId="ContentSegmentsLibrary" regionId="list"
+    placeholder={ContentSegmentsLibraryListShape} label="recordings" />;
   if (state.error) return <ErrorState title="The recordings did not load" error={state.error}
     onRetry={() => { setState({ loading: true, error: null, folders: [] }); setAttempt((n) => n + 1); }} />;
   if (!state.folders.length) return <EmptyState title="No recordings with segments" hint="Surround sidecars that name a work file show up here." />;
@@ -141,7 +143,8 @@ export function ContentSegmentsEditor() {
   useUnsavedGuard(rec.dirty, { label: `content-segments:${folder}/${file}` });
   if (!folder || !file) return <EmptyState title="No recording named" hint="Open a recording from the Content Segments list." />;
   if (rec.status === 'error' && !rec.data) return <ErrorState title="The recording did not load" error={rec.error} onRetry={() => window.location.reload()} />;
-  if (!rec.data) return <LoadingState label="recording" rows={6} />;
+  if (!rec.data) return <LoadingState componentId="ContentSegmentsEditor" regionId="plot"
+    placeholder={ContentSegmentsEditorPlotShape} label="recording" />;
   return <Editor key={`${folder}/${file}`} rec={rec} />;
 }
 
@@ -526,7 +529,7 @@ function Editor({ rec }) {
       <ContextMenu at={menu ? { x: menu.x, y: menu.y } : null} onClose={() => setMenu(null)} items={menuItems()} label="Segment actions" />
       <Modal opened={history != null} onClose={() => setHistory(null)} title="History" size="lg">
         <p className="cs-history__lede">Every save keeps the version it replaced. Restoring one keeps the current version too, so Undo brings it back.</p>
-        {history?.loading ? <LoadingState label="versions" rows={3} /> : null}
+        {history?.loading ? <LoadingState componentId="Editor" regionId="list" placeholder={EditorListShape} label="versions" /> : null}
         {history?.error ? <ErrorState title="The versions did not load" error={history.error} onRetry={openHistory} /> : null}
         {history?.list && !history.list.length ? <EmptyState title="No earlier versions yet" hint="A version is kept each time this recording is saved." /> : null}
         {history?.list?.length ? (
@@ -555,3 +558,14 @@ function Editor({ rec }) {
   );
 }
 
+function ContentSegmentsLibraryListShape() {
+  return <ListShape count={5} icon="cover" detail trailing className="cs-shelf__list" />;
+}
+
+function ContentSegmentsEditorPlotShape() {
+  return <PlotShape ratio="16 / 9" />;
+}
+
+function EditorListShape() {
+  return <ListShape count={4} detail trailing className="cs-history" itemClass="cs-history__row" />;
+}

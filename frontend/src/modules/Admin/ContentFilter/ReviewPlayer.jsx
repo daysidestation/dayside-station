@@ -1,3 +1,4 @@
+import { VideoShape } from '../../../lib/ui/LoadingLayouts.jsx';
 import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import { LoadingState } from '../../../lib/ui/index.js';
 import { previewStore, useFilterPreview } from '../../../../../__app_modules/media/media-library/browser/content-filter/adminWorkspace.mjs';
@@ -52,10 +53,12 @@ export function ReviewPlayer({ ratingKey, original = false }) {
   return (
     <div className="cf-review__player" data-original={original || undefined} data-clip={clipActive || undefined}>
       {original ? <span className="cf-review__original">Original: filter off</span> : null}
-      <Suspense fallback={<LoadingState label="player" rows={1} />}>
+      <Suspense fallback={<LoadingState componentId="ReviewPlayer" regionId="video"
+        placeholder={ReviewPlayerVideoShape} waitType="code" label="player" />}>
         {/* The auxiliary preview leaves viewing progress and queue commands alone.
             Review owns shortcuts and native controls keep their activation keys. */}
-        {mode === 'pending' ? <LoadingState label="player" rows={1} /> : (
+        {mode === 'pending' ? <LoadingState componentId="ReviewPlayer" regionId="video"
+          placeholder={ReviewPlayerVideoShape} label="player" /> : (
           <Player key={capped ? 'transcode' : 'direct'} play={play} clear={() => {}} playerType="preview" auxiliary ignoreKeys suppressPauseOverlay={clipActive}
             {...(capped ? { maxResolution: REVIEW_QUALITY.maxResolution, maxVideoBitrate: REVIEW_QUALITY.maxVideoBitrate } : {})} />
         )}
@@ -65,3 +68,7 @@ export function ReviewPlayer({ ratingKey, original = false }) {
 }
 
 export default ReviewPlayer;
+
+function ReviewPlayerVideoShape() {
+  return <VideoShape />;
+}

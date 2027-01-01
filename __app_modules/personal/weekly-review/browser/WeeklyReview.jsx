@@ -1,9 +1,11 @@
+import { useLoadingRegion } from '#frontend/lib/ui/useLoadingRegion.js';
+import { WeeklyReviewShape } from './WeeklyReviewShape.jsx';
+export { WeeklyReviewShape };
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import getLogger, { configure } from '@/lib/logging/Logger.js';
 import { DaysideAPI } from '@/lib/api.mjs';
 import { DataSlot } from '@/lib/ui/DataSlot.jsx';
 import { Button } from '@/lib/ui/Button.jsx';
-import { Skeleton, SkeletonText } from '@/lib/ui/Skeleton.jsx';
 import DayColumn from "./components/DayColumn.jsx";
 import DayReel from "./components/DayReel.jsx";
 import DayContextPanel from "./components/DayContextPanel.jsx";
@@ -36,23 +38,6 @@ const WINDOW_ERROR_MS = 6000;
 const fmtShortDate = (d) => new Date(`${d}T12:00:00Z`)
   .toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 const windowRangeLabel = (start) => (start ? `${fmtShortDate(start)} – ${fmtShortDate(windowEnd(start))}` : '');
-
-export function WeeklyReviewShape() {
-  return (
-    <div className="weekly-review" aria-hidden="true">
-      <div className="weekly-review-window-header"><SkeletonText width="16ch" /></div>
-      <div className="weekly-review-grid">
-        {Array.from({ length: WINDOW_DAYS }, (_, i) => (
-          <div className="day-column" key={i}>
-            <div className="day-header"><SkeletonText width="65%" center /></div>
-            <div className="day-photos"><Skeleton height="100%" radius="0" /></div>
-          </div>
-        ))}
-      </div>
-      <div className="recording-bar"><SkeletonText width="25%" /><SkeletonText width="15%" /></div>
-    </div>
-  );
-}
 
 export default function WeeklyReview() {
   // Persist this review's logs to media/logs/weekly-review/*.jsonl. The session-file
@@ -716,8 +701,9 @@ export default function WeeklyReview() {
     [windowStart]
   );
 
+  const timing = useLoadingRegion('weekly-review', 'bootstrap', loading ? 'loading' : error ? 'failed' : 'loaded');
   if (loading) {
-    return <DataSlot className="weekly-review" name="weekly review" outcome="loading"
+    return <DataSlot timing={timing} className="weekly-review" name="weekly review" outcome="loading"
       role="status" aria-label="Loading weekly review" placeholder={WeeklyReviewShape} />;
   }
 

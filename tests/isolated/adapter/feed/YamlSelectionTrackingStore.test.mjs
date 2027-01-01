@@ -11,7 +11,8 @@ describe('YamlSelectionTrackingStore', () => {
     mockDataService = {
       user: {
         read: vi.fn(() => storedData),
-        write: vi.fn((path, data) => { storedData = data; return true; }),
+        readStrictEntry: vi.fn(() => ({ found: storedData !== null, value: storedData })),
+        writeAtomic: vi.fn((path, data) => { storedData = data; return true; }),
       },
     };
     store = new YamlSelectionTrackingStore({ dataService: mockDataService });
@@ -49,7 +50,7 @@ describe('YamlSelectionTrackingStore', () => {
 
   test('writes to correct path', async () => {
     await store.incrementBatch(['abc123'], 'testuser');
-    expect(mockDataService.user.write).toHaveBeenCalledWith(
+    expect(mockDataService.user.writeAtomic).toHaveBeenCalledWith(
       'current/feed/_selection_tracking',
       expect.any(Object),
       'testuser'

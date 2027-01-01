@@ -41,24 +41,17 @@
   > .watched-chess { flex: 1; min-height: 0; }
 }
 
-// The table a game is played at: the board takes what the page has, beside its words or above them.
 .chess-friends-table {
-  container: chess-friends-table / size;
+  container: chess-friends-table / inline-size;
   height: 100%;
   display: grid;
-  place-items: center;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
 
-  .chess-partner { --chess-partner-size: min(100cqh - 4rem, 100cqw - 22rem); }
-  .chess-partner__side { width: 17rem; }
-  // The board's own shadow would be cut off at the edge of the page.
-  .chess-board { box-shadow: none; }
+  .chess-partner--offer { place-self: center; }
   .chess-board__axis-label { color: var(--ds-text-mid); }
 }
 
-@container chess-friends-table (max-aspect-ratio: 11 / 10) {
-  .chess-friends-table .chess-partner { --chess-partner-size: min(100cqw - 2.25rem, 100cqh - 19rem); }
-  .chess-friends-table .chess-partner--game { grid-template-columns: auto; justify-items: center; gap: .75rem; }
-  .chess-friends-table .chess-partner__side { width: 100%; }
+@container chess-friends-table (max-width: 40rem) {
   .chess-friends-table .chess-partner--offer { grid-template-columns: auto 1fr; }
   .chess-friends-table .chess-partner__join { grid-column: 1 / -1; justify-self: center; }
 }

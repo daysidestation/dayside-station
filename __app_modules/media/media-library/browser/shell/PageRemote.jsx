@@ -164,7 +164,7 @@ export default function PageRemote({ deviceId, name, title, stale, hotkeys, chil
   // Pages that could not be read leave the ordinary remote, which works without them.
   if (!found) return <>
     <div {...regionProps} className="page-remote-wait">
-      {found === undefined ? <DataSlot name="the pages" outcome="loading" placeholder={PagesShape} data-testid="pages-loading" />
+      {found === undefined ? <DataSlot componentId="PageRemote" regionId="Pages" name="the pages" outcome="loading" placeholder={PagesShape} data-testid="pages-loading" />
         : <div className="ds-slot__stale" role="alert">{refusal ? <Refused refusal={refusal} name="the pages" />
           : <><span>Couldn’t load the pages</span><Button density="compact" variant="secondary" onClick={retry}>Retry</Button></>}</div>}
     </div>

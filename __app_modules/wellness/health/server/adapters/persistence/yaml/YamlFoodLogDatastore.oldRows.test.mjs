@@ -46,6 +46,35 @@ beforeEach(() => {
 afterEach(() => fs.rmSync(root, { recursive: true, force: true }));
 
 describe('food log rows written by the first store (L18.8)', () => {
+  it('keeps unknown fields on the edited log, meal, metadata and surviving items by id', async () => {
+    const original = row('accept0001', {
+      laterField: { source: 'other' }, conversationId: 'device:alice',
+      meal: { ...ROWS.accept0001.meal, laterMeal: 1 },
+      metadata: { laterMetadata: ['kept'], quickInput: { id: 'old' }, quarantined: true },
+      items: [
+        { ...ITEM_WITHOUT_UUID, id: 'item000002', laterItem: 'removed' },
+        { ...ITEM, laterItem: 'kept', settled: false },
+      ],
+    });
+    fs.writeFileSync(file, yaml.dump({ accept0001: original }));
+    const log = await store.findById('alice', 'accept0001');
+    const edited = log.with({
+      conversationId: 'alice', metadata: { source: 'manual' },
+      meal: { ...log.meal, time: 'night' }, items: [{ ...ITEM, label: 'New oats' }],
+    }, new Date('2026-01-05T12:00:00Z'));
+    await store.save(edited);
+    const saved = onDisk().accept0001;
+    expect(saved).toMatchObject({
+      laterField: original.laterField, meal: { time: 'night', laterMeal: 1 },
+      metadata: { laterMetadata: ['kept'], source: 'manual' },
+      items: [{ id: ITEM.id, label: 'New oats', laterItem: 'kept' }],
+    });
+    expect(saved).not.toHaveProperty('conversationId');
+    expect(saved.metadata).not.toHaveProperty('quickInput');
+    expect(saved.metadata).not.toHaveProperty('quarantined');
+    expect(saved.items[0]).not.toHaveProperty('settled');
+  });
+
   it('keeps the item uuid and the accepted date through a read and a save', async () => {
     const log = await store.findById('alice', 'accept0001');
     expect([log.status, log.acceptedAt]).toEqual(['accepted', '2026-01-05 08:02:00']);
@@ -67,10 +96,20 @@ describe('food log rows written by the first store (L18.8)', () => {
   });
 
   it('dates an accepted food_data row by when it was made, never by when it is read', async () => {
+    fs.writeFileSync(file, yaml.dump({ foodda0001: { ...ROWS.foodda0001, chat_id: 'device:alice', laterField: true } }));
     const log = await store.findById('alice', 'foodda0001');
     expect([log.status, log.acceptedAt, log.updatedAt, log.meal.date])
       .toEqual(['accepted', '2026-01-05 08:00:00', '2026-01-05 08:00:00', '2026-01-05']);
     expect(log.items[0].uuid).toBe(UUID);
+    await store.save(log);
+    const saved = onDisk().foodda0001;
+    expect(saved).toMatchObject({
+      laterField: true, conversationId: 'device:alice', metadata: { messageId: '7' },
+      items: [{ uuid: UUID }], acceptedAt: ROWS.foodda0001.createdAt,
+    });
+    expect(saved).not.toHaveProperty('food_data');
+    expect(saved).not.toHaveProperty('message_id');
+    expect(saved).not.toHaveProperty('chat_id');
   });
 
   it('warns of a row it cannot read, and a save beside it leaves every other row as it was', async () => {
@@ -96,5 +135,36 @@ describe('food log rows written by the first store (L18.8)', () => {
       expect((await store.findAll('alice', { status })).map((log) => log.id))
         .toEqual(all.filter((log) => log.status === status).map((log) => log.id));
     }
+  });
+});
+
+describe('a food log file that cannot be used', () => {
+  it.each([['malformed YAML', 'accept0001: { id: "open\n'], ['a list', '- id: accept0001\n'], ['a date', '2026-01-05\n'], ['binary', '!!binary aGk=\n'], ['nothing', '']])(
+    'is never saved over when it holds %s', async (_name, body) => {
+      const log = await store.findById('alice', 'accept0001');
+      fs.writeFileSync(file, body);
+      await expect(store.save(log)).rejects.toThrow();
+      await expect(store.archiveOldLogs('alice')).rejects.toThrow();
+      expect(fs.readFileSync(file, 'utf8')).toBe(body);
+      expect(fs.readdirSync(path.dirname(file))).toEqual(['nutrilog.yml']);
+    },
+  );
+
+  it('keeps fields it does not know on the rows it only moves to an archive', async () => {
+    fs.writeFileSync(file, yaml.dump({ old: row('accept0001', { laterField: { kept: true } }) }));
+    await store.archiveOldLogs('alice');
+    const archived = yaml.load(fs.readFileSync(path.join(path.dirname(file), 'archives/nutrilog/2026-01.yml'), 'utf8'));
+    expect(archived).toEqual({ old: row('accept0001', { laterField: { kept: true } }) });
+    expect(onDisk()).toEqual({});
+  });
+
+  it('keeps unknown fields after an archived log is edited and returned to the same month', async () => {
+    const extra = { laterField: true, metadata: { laterMetadata: 'retained' } };
+    fs.writeFileSync(file, yaml.dump({ accept0001: row('accept0001', extra) }));
+    await store.archiveOldLogs('alice');
+    await store.updateStatus('alice', 'accept0001', 'deleted');
+    await store.archiveOldLogs('alice');
+    const archived = yaml.load(fs.readFileSync(path.join(path.dirname(file), 'archives/nutrilog/2026-01.yml'), 'utf8'));
+    expect(archived.accept0001).toMatchObject({ ...extra, status: 'deleted' });
   });
 });

@@ -59,7 +59,7 @@ function GoalRow({ goal, closed, sources, today, updateTracking, edit }) {
           </div>
         </div>
         {(waitingForProgress || Number.isFinite(reading.progress)) && (
-          <DataSlot name="goal progress" className="life-plan__measure" placeholder={ProgressShape}
+          <DataSlot componentId="GoalRow" regionId="Progress" name="goal progress" className="life-plan__measure" placeholder={ProgressShape}
             outcome={dataOutcome({ data: reading.progress, loading: waitingForProgress })}>
             {!goal.tracking && <small>{pct}%</small>}
             <Progress aria-label={`Progress toward ${goal.name}`} value={pct} color={goalStateColor(goal.state)} size="sm" />
@@ -140,7 +140,7 @@ export function GoalsView({ username }) {
   return (
     <>
       <LifePage title="Goals" actions={actions} scrollReady={hasResult}>
-        <PlanReadSlot label="Goals" data={hasResult ? goals : null} loading={loading || revalidating}
+        <PlanReadSlot componentId="GoalsView" regionId="Goals" label="Goals" data={hasResult ? goals : null} loading={loading || revalidating}
           error={error} refetch={refetch} placeholder={GoalsShape} empty={empty}>
           <div className="life-plan">{content}</div>
         </PlanReadSlot>

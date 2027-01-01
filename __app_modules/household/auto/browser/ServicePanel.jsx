@@ -7,6 +7,7 @@
 // an odometer the car isn't yet giving up. The field for miles exists in the
 // schema and is deliberately not on this form until it would do something.
 
+import { ListShape } from '#frontend/lib/ui/LoadingLayouts.jsx';
 import { useState } from 'react';
 import { localDateKey } from '@/lib/calendarDay.js';
 import { Button, LoadingState, ErrorState, EmptyState, Sheet, Select, useRetryRegion, useSheetSubmission } from '@/lib/ui';
@@ -42,7 +43,8 @@ export default function ServicePanel({
   const records = service?.records || [];
   const due = (reminders || []).filter((r) => r.kind === 'service');
 
-  const content = loading ? <LoadingState label="service history" />
+  const content = loading ? <LoadingState componentId="ServicePanel" regionId="list"
+    placeholder={ServicePanelListShape} label="service history" />
     : error ? <ErrorState error={error} onRetry={retryHistory} label="Service history" />
     : <div className="auto-panel">
       <Button density="compact" className="auto-btn--block" onClick={() => setAdding(true)}>
@@ -104,7 +106,7 @@ export default function ServicePanel({
               ? <ServiceForm vehicleId={vehicleId} availableTypes={types} onClose={close} />
               : typeResource.error
                 ? <ErrorState error={typeResource.error} label="Service types" onRetry={retryTypes} />
-                : <LoadingState label="service types" />}
+                : <LoadingState componentId="ServicePanel" regionId="moreList" placeholder={ServicePanelMoreListShape} label="service types" />}
           </section>
         </Sheet>
       )}
@@ -226,4 +228,12 @@ function ServiceForm({ vehicleId, availableTypes, onClose }) {
       <AutoSheetActions failure={failure} onCancel={onClose} saving={saving} valid={valid} />
     </form>
   );
+}
+
+function ServicePanelListShape() {
+  return <ListShape count={4} detail trailing className="auto-list" itemClass="auto-card" />;
+}
+
+function ServicePanelMoreListShape() {
+  return <ListShape count={4} trailing className="auto-list" />;
 }

@@ -9,6 +9,7 @@ function fixture() {
   const dataService = {
     user: {
       read: (path, user) => values.get(`${user}:${path}`) ?? null,
+      readStrictEntry: (path, user) => ({ found: values.has(`${user}:${path}`), value: values.get(`${user}:${path}`) }),
       write: (path, value, user) => { writes.push({ path, value, user }); values.set(`${user}:${path}`, value); return true; },
     },
     household: { write: () => true },

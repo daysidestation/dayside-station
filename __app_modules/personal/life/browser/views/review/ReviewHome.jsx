@@ -157,7 +157,7 @@ export function ReviewHome() {
             <h3>Your reviews</h3>
             {enabled('notes') && <Link className="life-action" to="/notes" target="_blank" rel="noopener noreferrer">Open Notes in a new tab</Link>}
           </div>
-          <DataSlot name="reviews" placeholder={ReviewListShape} onRetry={refresh} refreshFailed={refreshFailed}
+          <DataSlot componentId="ReviewHome" regionId="ReviewList" name="reviews" placeholder={ReviewListShape} onRetry={refresh} refreshFailed={refreshFailed}
             outcome={dataOutcome({ data: status === 'ready' ? reviews : null, error: status === 'error' })}
             empty={<Text size="sm" c="dimmed">No reviews yet.</Text>}>
             <Stack gap="sm">

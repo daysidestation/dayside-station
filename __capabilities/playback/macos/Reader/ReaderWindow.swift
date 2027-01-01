@@ -40,6 +40,10 @@ import WebKit
     private var keys: Any?
     private var screens: NSObjectProtocol?
     private var shownOn: String?
+    private var showingGame = false
+    private func monitor(game: Bool) -> (display: Display, isFallback: Bool)? {
+        readingDisplay(saved: game ? settings.gameDisplay : settings.saved, connected: ReaderScreens.connected(), game: game)
+    }
 
     init(identity: ReaderIdentity, settings: ReaderSettings) {
         self.identity = identity
@@ -50,11 +54,12 @@ import WebKit
 
     /// Opens the document on the reading monitor. False when no display or address can be found.
     func show(_ document: ReaderDocument, session: Session) -> Bool {
-        guard let choice = readingDisplay(saved: settings.saved, connected: ReaderScreens.connected()),
+        guard let choice = monitor(game: document.isGame),
               let screen = ReaderScreens.screen(for: choice.display),
               let url = ReaderPage.url(server: session.server, document: document),
               let cookie = ReaderPage.cookie(session) else { return false }
         if server != session.server { forget() }
+        showingGame = document.isGame
         server = session.server
         let window = self.window ?? makeWindow()
         self.window = window
@@ -149,7 +154,7 @@ import WebKit
     /// A display was plugged in or out, or the setting changed, while reading.
     func displaysChanged() {
         guard wanted, let window,
-              let choice = readingDisplay(saved: settings.saved, connected: ReaderScreens.connected()),
+              let choice = monitor(game: showingGame),
               let screen = ReaderScreens.screen(for: choice.display) else { return }
         guard choice.display.id != shownOn || window.screen != screen else { return }
         place(on: screen, display: choice.display, fallback: choice.isFallback)
@@ -238,6 +243,7 @@ import WebKit
     private func makeWebView(in window: NSWindow) -> WKWebView {
         let configuration = WKWebViewConfiguration()
         // Kept in memory only, so the session is never written to disk by the page.
+        configuration.mediaTypesRequiringUserActionForPlayback = []
         configuration.websiteDataStore = .nonPersistent()
         configuration.userContentController.addUserScript(WKUserScript(
             source: ReaderPage.script(identity), injectionTime: .atDocumentStart, forMainFrameOnly: true))
@@ -264,7 +270,7 @@ import WebKit
         window.collectionBehavior = [.fullScreenPrimary, .managed]
         window.delegate = self
         let content = NSView()
-        let label = NSTextField(labelWithString: Self.fallbackNotice)
+        let label = NSTextField(labelWithString: showingGame ? "Game monitor not connected. Showing here." : Self.fallbackNotice)
         label.textColor = .white
         label.backgroundColor = NSColor.black.withAlphaComponent(0.75)
         label.drawsBackground = true
@@ -333,6 +339,10 @@ import WebKit
             guard message.name == "reader", message.frameInfo.isMainFrame, let server,
                   message.frameInfo.securityOrigin.host == server.host else { return }
             pageTakesEscape = (message.body as? [String: Any])?["type"] as? String == "open"
+            if pageTakesEscape, let game = (message.body as? [String: Any])?["game"] as? Bool, game != showingGame {
+                showingGame = game
+                displaysChanged()
+            }
             self.message(message.body)
         }
     }

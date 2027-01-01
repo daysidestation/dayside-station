@@ -47,7 +47,7 @@ export default function CurriculumCatalog() {
   const showStandalone = standalone.length > 0 && 'standalone lessons'.includes(query);
 
   return (
-    <PanelFrame
+    <PanelFrame componentId="CurriculumCatalog" regionId="Courses"
       title="Courses"
       state={catalog.state}
       retry={catalog.retry}

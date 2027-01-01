@@ -11,7 +11,7 @@ export function LogReadRegion({ read, placeholder, title, tools, empty, children
   </LifePage>;
 
   return (
-    <DataSlot name="log results" role="region" aria-label="Log results" className={title ? 'life-log-page' : ''}
+    <DataSlot componentId="LogReadRegion" regionId="placeholder" name="log results" role="region" aria-label="Log results" className={title ? 'life-log-page' : ''}
       outcome={outcome} placeholder={placeholder} onRetry={refetch} refreshFailed={Boolean(error)}
       header={heading} empty={empty}>
       {children}

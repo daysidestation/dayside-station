@@ -1,5 +1,7 @@
 # API contracts for contributors
 
+[Contributor rules](../core/governance.md#operation) · [Add an HTTP operation with a worked example](../../runbooks/contributing-api.md)
+
 Use [Admin Access → Actions](/admin/access/actions) on your station to find the owner, permission and access rules for an API or page. [API Explorer](/admin/developer/api-explorer) shows HTTP details visible to your signed-in account. These links are station-relative. In a repository browser, open the paths on your own installation.
 
 Use the [contract playbook](../../runbooks/api-contract-playbook.md) for setup, capture and scaffolding. This guide explains the decisions to make before accepting the scaffold.

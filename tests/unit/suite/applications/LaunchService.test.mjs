@@ -42,6 +42,17 @@ describe('LaunchService', () => {
     });
   });
 
+  it('resolves a game reference before checking play hours, supervision and metering', async () => {
+    const launchGate = vi.fn(async () => null);
+    const recordStart = vi.fn();
+    const launch = new LaunchService({ contentCatalog: mockCatalog, deviceLauncher: mockLauncher, launchGate, recordStart });
+    await launch.launch({ contentId: 'game:n64/mario-kart-64', targetDeviceId: 'tv' });
+    const contentId = 'retroarch:n64/mario-kart-64';
+    expect(mockCatalog.resolve).toHaveBeenCalledWith(contentId);
+    expect(launchGate).toHaveBeenCalledWith(expect.objectContaining({ contentId }));
+    expect(recordStart).toHaveBeenCalledWith(expect.objectContaining({ contentId }));
+  });
+
   it('resolves content, validates device, and launches', async () => {
     const result = await service.launch({
       contentId: 'retroarch:n64/mario-kart-64',

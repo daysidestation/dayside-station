@@ -81,7 +81,7 @@ export function Dashboard() {
   const planOutcome = dataOutcome({ data: hasPlan ? planIsEmpty : null, loading: planLoading, error: planError });
   const planStatus = (
     <section aria-label="Life plan" {...planRegion} className={hasPlan && !planError ? 'life-plan-status--quiet' : undefined}>
-      <DataSlot name="life plan" outcome={planOutcome} placeholder={() => <AlignmentShape triage={enabled('triage')} />}
+      <DataSlot componentId="Dashboard" regionId="content" name="life plan" outcome={planOutcome} placeholder={() => <AlignmentShape triage={enabled('triage')} />}
         refused={<ReadFailure error={planError} retry={retryPlan} />} refreshFailed={!!planError}>
         {!planError && <Text role="status" fz="var(--ds-type-detail)" c="var(--ds-text-mid)">
           {planRevalidating ? 'Refreshing life plan…' : 'Life plan loaded.'}
@@ -129,7 +129,7 @@ export function Dashboard() {
       <SimpleGrid cols={{ base: 1, sm: enabled('values') && dashboard?.valueDrift ? 2 : 1 }} spacing="var(--ds-space-md)">
         <section aria-label="Priorities" {...priorityRegion}>
           <SectionCard title="Priorities">
-            <DataSlot name="priorities" outcome={dataOutcome(priorityRead)} placeholder={PriorityListShape}
+            <DataSlot componentId="Dashboard" regionId="PriorityList" name="priorities" outcome={dataOutcome(priorityRead)} placeholder={PriorityListShape}
               refreshFailed={!!priorityRead.error} refused={<ReadFailure error={priorityRead.error} retry={retryPriorities} />}>
               <PriorityList priorities={priorityRead.data?.priorities ?? []} />
             </DataSlot>
@@ -137,7 +137,7 @@ export function Dashboard() {
         </section>
 
         <Stack component="section" aria-label="Dashboard summary" {...summaryRegion} className="life-dashboard-summary" gap="var(--ds-space-md)">
-          <DataSlot name="dashboard summary" outcome={dataOutcome(summaryRead)} placeholder={DashboardSummaryShape}
+          <DataSlot componentId="Dashboard" regionId="DashboardSummary" name="dashboard summary" outcome={dataOutcome(summaryRead)} placeholder={DashboardSummaryShape}
             refreshFailed={!!summaryRead.error} refused={<ReadFailure error={summaryRead.error} retry={retrySummary} />}>
             {enabled('values') && dashboard?.valueDrift && (
               <SectionCard>

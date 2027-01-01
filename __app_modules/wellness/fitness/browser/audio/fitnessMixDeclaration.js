@@ -57,7 +57,9 @@ export const FITNESS_MIX_DECLARATION = Object.freeze({
     unlock: { channel: 'effects', trim: -16.5 },
     coin: { channel: 'effects', trim: -1.9 },
     ui_feedback: { channel: 'effects', trim: -6 },
-    rest_timer: { channel: 'effects' },
+    // The cycle game's own files (beep, go), as loud as the game plays them:
+    // Games 60 is -16 dB, Effects 100 is 0.
+    rest_timer: { channel: 'effects', trim: -16 },
     'dance_soundboard:*': { channel: 'effects', duck: 0.35 },
     'game:cycle': { channel: 'games', trim: -5.2 },
     // Emulator games defaulted to level 70 on the log curve (−12 dB), not 60.

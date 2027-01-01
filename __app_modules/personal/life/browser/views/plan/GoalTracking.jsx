@@ -40,7 +40,7 @@ export function ReadingSlot({ feed, name = 'goal progress', placeholder = Readin
   if (!feed) return children;
   const { loading, error, retry, refreshFailed } = feed;
   const outcome = dataOutcome({ data: loading || error ? null : feed, loading, error });
-  return <DataSlot name={name} outcome={outcome} placeholder={placeholder} onRetry={retry}
+  return <DataSlot componentId="ReadingSlot" regionId="placeholder" name={name} outcome={outcome} placeholder={placeholder} onRetry={retry}
     refreshFailed={refreshFailed} refused={error && !retry ? <span>{error}</span> : null}>
     {children}
   </DataSlot>;

@@ -8,11 +8,16 @@
  * station on this computer, with a made-up camera and microphone that beeps. `step(words, work)` is one line of the
  * answer. `settings` is what `--set` gave: names of people and devices belong there, not in the file. What fails leaves a picture of every device and browser in the output folder.
  *
+ * Each screen that can is held for the length of the test, so no home or lock screen comes over the page.
+ *
  * Nothing is touched before every device has said that nobody is using it, unless `interrupt` is given.
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+
+/** Longer than any test. It ends with the test, or by itself if the test is killed. */
+const HOLD_SECONDS = 1_800;
 
 const pause = ms => new Promise(done => setTimeout(done, ms));
 
@@ -39,7 +44,8 @@ export function createScreen({ id, send, interrupt = false }) {
       throw /^(Nothing on the page|It is on the page, but|Something lies over|It cannot be brought)/.test(error.cause ?? '') ? new Error(error.cause) : Object.assign(error, { final: true });
     }), { within, what: `${typeof name === 'string' ? `"${name}"` : JSON.stringify(name)} on ${id}` }),
     key: key => command('key', { key }), type: text => command('key', { text }),
-    notes: notes => command('notes', { notes }), open: path => command('open', { path }),
+    notes: notes => command('notes', { notes }), /** `{ test: true }`: the page does not stop at the household's rules about games. */
+    open: (path, { test = false } = {}) => command('open', { path, ...(test && { test }) }),
     sees: (words, options) => until(() => on(words), { what: `${words} on ${id}`, ...options }),
     /** Waits for something only a selector can name. */
     shows: (css, options) => until(async () => (await page(css)).has.length > 0, { what: `${css} on ${id}`, ...options }),
@@ -75,6 +81,11 @@ export async function runDeviceTest({ file, send, read, browser, out, settings =
   let ok = false;
   try {
     for (const id of devices) before[id] = await read(id);
+    for (const id of devices) {
+      // A screen with no home of its own, or an older app, has no hold.
+      try { await send(id, 'hold', { params: { seconds: HOLD_SECONDS }, interrupt }); undo.push(() => send(id, 'hold', { params: { seconds: 0 }, interrupt })); }
+      catch (error) { if (error.answer?.state !== 'unsupported' && !/unsupported|unknown_route|does not take|cannot do/i.test(`${error.cause ?? ''} ${error.message}`)) throw error; }
+    }
     await test({ screen: id => {
       if (!devices.includes(id)) throw new Error(`${id} is not in this test's devices`);
       return createScreen({ id, send, interrupt });

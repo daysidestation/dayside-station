@@ -1,3 +1,4 @@
+import { TableShape } from '../../../lib/ui/LoadingLayouts.jsx';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { TextInput, UnstyledButton } from '@mantine/core';
@@ -343,7 +344,7 @@ export function IndexPage({ kind }) {
       {listed && <span className="access__count access-list__count">{rows.length.toLocaleString()}</span>}
       {rows.length > 12 && <FilterBox label={INDEX.filter(kind)} filter={filter} />}
     </header>
-    {loading && !model && <LoadingState label={lower(word)} rows={5} />}
+    {loading && !model && <LoadingState componentId="IndexPage" regionId="table" placeholder={IndexPageTableShape} label={lower(word)} />}
     {!(loading && !model) && Boolean(error || !model) && <AccessProblem error={error} what={capital(COMMON.thing.model)} onRetry={reload} />}
     {!error && Boolean(unknown) && <p className="access__none" role="status">{INDEX.cannotList(kind, reasonText(model.reasons?.[COUNT[kind]]))}</p>}
     {Boolean(model) && !error && !unknown && <div className="access-index__frame">
@@ -353,4 +354,8 @@ export function IndexPage({ kind }) {
             {rows.length > 0 && <KindSummary kind={kind} rows={rows} />}
           </div>}
   </div>;
+}
+
+function IndexPageTableShape() {
+  return <TableShape count={5} columns={['40%', '35%', '25%']} className="access-index" />;
 }

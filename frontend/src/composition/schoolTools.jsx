@@ -30,7 +30,7 @@ function Tools() {
   return <RouteActivity appId="instruct">
     <AppThemeProvider pack="health">
       <AppChrome app="School" width="standard" appearance>
-        <Suspense fallback={<DataSlot name="School tools" outcome="loading" placeholder={WorkspaceShape} />}><SchoolWorkspace withoutSignIn /></Suspense>
+        <Suspense fallback={<DataSlot componentId="schoolTools.Tools" regionId="Workspace" name="School tools" outcome="loading" placeholder={WorkspaceShape} />}><SchoolWorkspace withoutSignIn /></Suspense>
       </AppChrome>
     </AppThemeProvider>
   </RouteActivity>;

@@ -17,7 +17,7 @@ import {
 } from '../../lib/ui/index.js';
 import { PlayerHeldCard, heldRecoveryModel } from '../../../../__capabilities/playback/browser/public.mjs';
 
-const NotesShape = () => <div><SkeletonText width="40%" /><SkeletonText width="90%" /></div>;
+const NotesShape = () => <div aria-hidden="true"><SkeletonText width="40%" /><SkeletonText width="90%" /></div>;
 
 const tabs = [
   { id: 'controls', label: 'Controls', icon: <IconAdjustments aria-hidden="true" /> },
@@ -194,8 +194,8 @@ function FeedbackExamples() {
       <Demo primitives="DataSlot SkeletonText">
         <SectionCard title="A region that waits">
           <Stack gap="var(--ds-space-md)">
-            <DataSlot name="the notes" outcome="loading" placeholder={NotesShape} />
-            <DataSlot name="the notes" outcome="failed" placeholder={NotesShape} onRetry={() => {}} />
+            <DataSlot componentId="FeedbackExamples" regionId="Notes" name="the notes" outcome="loading" placeholder={NotesShape} />
+            <DataSlot componentId="FeedbackExamples" regionId="Notes2" name="the notes" outcome="failed" placeholder={NotesShape} onRetry={() => {}} />
           </Stack>
         </SectionCard>
       </Demo>
@@ -393,7 +393,7 @@ export default function DsGallery() {
                 </Stack>
               </SectionCard></Demo>
               <Demo primitives="LoadingState ErrorState EmptyState"><SectionCard title="States">
-                <LoadingState label="demo" />
+                <LoadingState label="demo" componentId="DsGallery" regionId="notes" placeholder={NotesShape} />
                 {recovered
                   ? <p role="status">Section loaded</p>
                   : <ErrorState error={new Error('Example failure')} onRetry={() => setRecovered(true)} />}

@@ -18,7 +18,7 @@ import { SchoolButton } from '../../portal/SchoolButton.jsx';
  * it is likely to have, so the panels below it do not move when it answers.
  */
 export default function PanelFrame({
-  title, state, retry, children, feedback, hideTitle = false,
+  componentId, regionId, title, state, retry, children, feedback, hideTitle = false,
   emptyCopy = 'Nothing here yet.',
   // The server's own sentence, where a panel has one. Default stays the
   // generic line: most reads cannot say more than that they failed.
@@ -33,7 +33,7 @@ export default function PanelFrame({
     <section className="teacher-panel" data-state={state}>
       <h2 className={hideTitle ? 'teacher-visually-hidden' : 'teacher-panel__title'}>{title}</h2>
       {feedback}
-      {state === 'loading' && <DataSlot name={title} outcome="loading" placeholder={placeholder} count={count}
+      {state === 'loading' && <DataSlot componentId={componentId} regionId={regionId} name={title} outcome="loading" placeholder={placeholder} count={count}
         role="status" aria-label={`Loading ${title}`} />}
       {state === 'error' && (
         <StateMessage state="error" role="alert" className="teacher-panel__error" title={errorCopy ?? <>Couldn&rsquo;t load {title}.</>}>

@@ -45,6 +45,9 @@ function build({ failReplies = 0, files = new Map(), limits, logger = nullLogger
   const dataService = {
     user: {
       read: (relativePath, username) => files.get(`${username}/${relativePath}`) ?? null,
+      readStrictEntry(relativePath, username) {
+        return { found: files.has(`${username}/${relativePath}`), value: structuredClone(this.read(relativePath, username)) };
+      },
       write: (relativePath, data, username) => { files.set(`${username}/${relativePath}`, structuredClone(data)); return true; },
     },
   };
@@ -291,6 +294,7 @@ test('an opted-in retry after a lost acknowledgment reads the original journal e
       writeFileSync(file, '{}');
       const newFixtureStore = () => ({
         get(key) { return JSON.parse(readFileSync(file, 'utf8'))[key]; },
+        has(key) { return Object.hasOwn(JSON.parse(readFileSync(file, 'utf8')), key); },
         set(key, value) {
           const data = JSON.parse(readFileSync(file, 'utf8'));
           writeFileSync(file, JSON.stringify({ ...data, [key]: value }));

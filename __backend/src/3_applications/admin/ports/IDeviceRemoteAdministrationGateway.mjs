@@ -22,7 +22,7 @@ export class IDeviceRemoteAdministrationGateway {
   async readPage(_deviceId, _what) { throw new Error('Not implemented'); }
   /**
    * A person's hands at the device: `touch` ({ name | css | at, to?, ms? }), `key` ({ key | text }), `notes`
-   * ({ notes }) or `open` ({ path }, a page of this station). Only ever on the app's own screen.
+   * ({ notes }) or `open` ({ path, test }, a page of this station, in test mode or not). Only ever on the app's own screen.
    */
   async useHands(_deviceId, _what, _params) { throw new Error('Not implemented'); }
   async executeAction(_deviceId, _action, _params) { throw new Error('Not implemented'); }

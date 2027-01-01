@@ -10,7 +10,8 @@
  * history shows the grant AND the revocation rather than neither.
  */
 import path from 'path';
-import { loadYaml, saveYaml, ensureDir } from '#system/utils/FileIO.mjs';
+import { loadYamlForUpdate, saveYaml } from '#system/utils/FileIO.mjs';
+import { preserveArcadeOriginal, readArcadeYaml } from './readArcadeYaml.mjs';
 import { InfrastructureError } from '#system/utils/errors/index.mjs';
 import { IArcadeGameGrantLedger } from "../../application/ports/IArcadeGameGrantLedger.mjs";
 
@@ -34,25 +35,35 @@ export class YamlArcadeGameGrantLedger extends IArcadeGameGrantLedger {
     );
   }
 
+  #read(userId, isoDate) {
+    const { file, found, value, malformed } = readArcadeYaml(this.#path(userId, isoDate),
+      path => loadYamlForUpdate(path, rows => rows == null || Array.isArray(rows)));
+    if (!found) return { file, entries: [] };
+    if (!malformed && value == null) return { file, entries: [], empty: true };
+    if (!Array.isArray(value) || !value.every(row => Number.isFinite(row?.deltaMs)
+      || (typeof row?.deltaMs === 'string' && row.deltaMs.trim() && Number.isFinite(Number(row.deltaMs))))) {
+      throw new InfrastructureError('Restore the Arcade grant list including all revocations', { code: 'ARCADE_GRANT_UNREADABLE' });
+    }
+    return { file, entries: value };
+  }
+
   async forUserOn(userId, isoDate) {
     if (!userId) return { grantedMs: 0, entries: [] };
     let entries = [];
     try {
-      entries = loadYaml(this.#path(userId, isoDate)) || [];
+      ({ entries } = this.#read(userId, isoDate));
     } catch (error) {
       // An unreadable ledger must read as NO time, never as unlimited.
-      this.#logger.warn?.('arcade.grant.ledger_unreadable', { userId, isoDate, error: error.message });
+      this.#logger.warn?.('arcade.grant.ledger_unreadable', { userId, isoDate, code: error.code });
       return { grantedMs: 0, entries: [] };
     }
-    if (!Array.isArray(entries)) return { grantedMs: 0, entries: [] };
     const grantedMs = entries.reduce((total, entry) => total + (Number(entry?.deltaMs) || 0), 0);
     return { grantedMs: Math.max(0, grantedMs), entries };
   }
 
   async append(userId, isoDate, entry) {
-    const file = this.#path(userId, isoDate);
-    ensureDir(path.dirname(file));
-    const entries = loadYaml(file) || [];
+    const { file, entries, empty } = this.#read(userId, isoDate);
+    if (empty) preserveArcadeOriginal(file);
     const row = {
       at: entry.at || new Date().toISOString(),
       deltaMs: Number(entry.deltaMs) || 0,

@@ -1,3 +1,4 @@
+import { ListShape } from '#frontend/lib/ui/LoadingLayouts.jsx';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { showFeedToast } from '../feedToasts.jsx';
@@ -156,7 +157,8 @@ export default function Headlines({ pageId }) {
   }).catch(() => {});
 
   const content = initialLoading ? (
-    <LoadingState label="headlines" role="status" className="headlines-state" text="Loading headlines…" />
+    <LoadingState componentId="Headlines" regionId="list"
+      placeholder={HeadlinesListShape} label="headlines" role="status" className="headlines-state" text="Loading headlines…" />
   ) : (
     <>
       <header className="headlines-toolbar">
@@ -281,4 +283,8 @@ function formatTime(iso) {
 
 function formatTimelineTime(iso) {
   return new Date(iso).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+}
+
+function HeadlinesListShape() {
+  return <ListShape count={5} detail className="headline-briefing" />;
 }

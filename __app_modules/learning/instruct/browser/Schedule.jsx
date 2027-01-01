@@ -19,7 +19,7 @@ const heading = item => item.effectiveDate ?? 'Step ' + item.position;
 export function Schedule({ api }) {
   const location = useLocation();
   const load = useCallback(signal => api.library(signal), [api]);
-  return <SchoolRead load={load} label="Schedule" placeholder={ScheduleShape}>{({ programs, materials }, deny) => {
+  return <SchoolRead componentId="Schedule" regionId="Schedule" load={load} label="Schedule" placeholder={ScheduleShape}>{({ programs, materials }, deny) => {
     const published = programs.filter(row => !row.retired).flatMap(row =>
       row.versions.slice().reverse().map(value => ({ value, adopted: row.adoptedRevision === value.revision })));
     return <ReadingPosition>

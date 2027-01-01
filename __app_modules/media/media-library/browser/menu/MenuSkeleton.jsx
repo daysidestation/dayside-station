@@ -4,7 +4,7 @@ export function MenuSkeleton({ count = 10 }) {
   const items = Array.from({ length: count }, (_, index) => index);
 
   return (
-    <div className="menu-items-container menu-skeleton">
+    <div className="menu-items-container menu-skeleton" aria-hidden="true">
       <header className="menu-header">
         <div className="menu-header-left">
           <div className="menu-skeleton-thumb skeleton shimmer" />

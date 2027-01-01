@@ -1,3 +1,5 @@
+import { DataSlot } from '#frontend/lib/ui/DataSlot.jsx';
+import { GridShape } from '#frontend/lib/ui/LoadingLayouts.jsx';
 import SchoolAdminFrame from './SchoolAdminFrame.jsx';
 import { IconCheck } from '@tabler/icons-react';
 import { SchoolButton } from '../portal/SchoolButton.jsx';
@@ -5,7 +7,7 @@ import { SchoolSelect } from '../portal/SchoolSelect.jsx';
 import React, { useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { Navigate } from 'react-router-dom';
 import {
-  Alert, Badge, Card, Chip, Code, Group, Loader, NumberInput,
+  Alert, Badge, Card, Chip, Code, Group, NumberInput,
   Stack, Text, TextInput, Title,
 } from '@mantine/core';
 import getLogger from "../../../../../frontend/src/lib/logging/Logger.js";
@@ -232,7 +234,8 @@ function SchoolDevices() {
           </SchoolSelect>
         </label>
       )}>
-      {loading ? <Loader aria-label="Loading virtual device status" /> : !enabled ? (
+      {loading ? <DataSlot componentId="SchoolDevices" regionId="content" name="virtual device status" outcome="loading"
+        placeholder={SchoolDevicesShape} role="status" aria-label="Loading virtual device status" /> : !enabled ? (
         <Alert color="yellow" title="Virtual device console is off">
           Set <Code>virtualDevices: true</Code> in <Code>school.yml</Code> and restart the backend to enable the simulated devices.
         </Alert>
@@ -487,4 +490,8 @@ function SchoolDevices() {
       )}
     </SchoolAdminFrame>
   );
+}
+
+function SchoolDevicesShape() {
+  return <GridShape count={4} min="12em" />;
 }

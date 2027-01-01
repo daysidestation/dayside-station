@@ -14,9 +14,10 @@ struct Display: Equatable {
 
 /// The saved display if it is connected; else the tallest portrait display; else the main one.
 /// `isFallback` is true only when a saved choice could not be used.
-func readingDisplay(saved: String?, connected: [Display]) -> (display: Display, isFallback: Bool)? {
+func readingDisplay(saved: String?, connected: [Display], game: Bool = false) -> (display: Display, isFallback: Bool)? {
     guard !connected.isEmpty else { return nil }
     if let saved, let match = connected.first(where: { $0.id == saved }) { return (match, false) }
+    if game { return (connected.first(where: \.isMain) ?? connected[0], saved != nil) }
     let portrait = connected.filter { $0.height > $0.width }.max { $0.height < $1.height }
     let pick = portrait ?? connected.first(where: \.isMain) ?? connected[0]
     return (pick, saved != nil)

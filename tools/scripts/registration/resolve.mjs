@@ -1,6 +1,5 @@
 import { createRequire } from 'node:module';
 import { posix } from 'node:path';
-import { PLACEHOLDER_DEBT } from './placeholder-debt.mjs';
 
 // Resolve redirects with the same ranking as the browser, including static children.
 const { matchRoutes } = createRequire(new URL('../../../frontend/package.json', import.meta.url))('react-router-dom');
@@ -56,6 +55,7 @@ const shellFiles = {
     .map(name => 'assets/app-icons/' + name + '.svg'),
   'launch.entry': ['Webcam', 'KeyTest', 'Glympse', 'WebSocket']
     .map(name => 'modules/AppContainer/Apps/' + name + '/' + name + '.jsx'),
+  'launch.placeholder': ['modules/AppContainer/LaunchShapes.jsx'],
   'widget.placeholder': ['modules/Weather/shapes.jsx'],
   'widget.entry': ['modules/Time/Time.jsx', 'modules/Weather/Weather.jsx', 'modules/Weather/WeatherForecast.jsx'],
 };
@@ -120,21 +120,20 @@ function resolveEntries(app, path, field, allowed) {
 
 const dataModes = new Set(['none', 'self', 'host', 'mixed']);
 
-// Whatever waits for data declares where it comes from and the shape it holds
-// meanwhile. The entries that did not when the rule began are listed in one file,
-// and an entry that complies must leave the list.
-function checkHydration(part, name, field, placeholderDebt) {
+function checkHydration(part, field) {
   const sources = part.dataSources ?? part.inputs ?? [];
   if (!dataModes.has(part.data)) throw new Error(field + '.data must be none, self, host or mixed');
   if (part.data === 'host' && part.inputs && !sources.length) throw new Error(field + '.data host needs a source');
   if (part.data === 'none' && sources.length) throw new Error(field + '.data none has sources');
   for (const key of part.waitsFor ?? []) if (!sources.includes(key)) throw new Error(field + '.waitsFor unknown source ' + key);
+  if (needsPlaceholder(part) && !part.placeholder) throw new Error(field + ' waits for data and declares no placeholder');
+}
+
+export function needsPlaceholder(part) {
   // An applet inside the page bundle that names nothing to wait for draws its first screen at once.
   // One the applet container loads always needs a shape: its code arrives later than the launch.
   const immediate = part.appContainer === false && part.waitsFor?.length === 0;
-  const missing = part.data !== 'none' && !part.placeholder && !immediate;
-  if (missing && !placeholderDebt.has(name)) throw new Error(field + ' waits for data and declares no placeholder');
-  if (!missing && placeholderDebt.has(name)) throw new Error(field + ' has left the debt: remove "' + name + '" from placeholder-debt.mjs');
+  return part.appContainer === true || (part.data !== 'none' && !immediate);
 }
 
 function deriveCoverage(experiences, features, fields) {
@@ -173,7 +172,7 @@ function deriveCoverage(experiences, features, fields) {
   }
 }
 
-export function resolve(records, {reserved, exports: allowed, placeholderDebt = PLACEHOLDER_DEBT}) {
+export function resolve(records, {reserved, exports: allowed}) {
   const owners = new Map(), featureIds = new Map(), fields = new Map();
   const launches = new Map(), fitnessAliases = new Map(), widgets = new Map(), homes = new Map();
   const features = new Map(), experiences = [];
@@ -211,7 +210,7 @@ export function resolve(records, {reserved, exports: allowed, placeholderDebt = 
           if (!modes.has(mode)) throw new Error(field + '.launch.modes ' + mode);
       }
       if (app.widget) claim(widgets, app.widget.key, field + '.widget.key');
-      for (const role of ['launch', 'widget']) if (app[role]) checkHydration(app[role], app.id + ' ' + role, field + '.' + role, placeholderDebt);
+      for (const role of ['launch', 'widget']) if (app[role]) checkHydration(app[role], field + '.' + role);
       resolveEntries(app, path, field, allowed);
       experiences.push(app);
     }

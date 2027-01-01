@@ -6,6 +6,9 @@ experiences:
     order: 11
     launch:
       data: self
+      placeholder:
+        file: "./browser/launch-shapes.mjs"
+        exported: WeeklyReviewShape
       key: weekly-review
       order: 10
       param: null

@@ -174,6 +174,7 @@ import { meetingAskBody, createMeetingApprovalsRouter } from '#api/v1/routers/me
 import { createDeviceApiRouter, createDeviceFleetControlService } from '#composition/modules/deviceApi.mjs';
 import { startHomeActivityWatchdog } from '#composition/modules/homeActivityWatchdog.mjs';
 import { createKioskLockWatch } from '#composition/modules/kioskLockWatch.mjs';
+import { createScreenChecks } from '#composition/modules/screenChecks.mjs';
 import { createDeviceStartStatusService } from '#composition/modules/deviceStartStatus.mjs';
 import { createTriggerApiRouter } from "../../__capabilities/device-dispatch/server/composition/triggerApi.mjs";
 import { createPhoneNfcTapIngress, createPhoneNfcTagAdmin } from "../../__capabilities/device-dispatch/server/composition/phoneNfcTaps.mjs";
@@ -795,15 +796,15 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   // ==========================================================================
 
   const authService = new AuthService({
-    accounts: new DataServiceAuthAccountRepository({ dataService, configService }),
+    accounts: new DataServiceAuthAccountRepository({ dataService, configService, logger: rootLogger }),
     authentication: new NodeAuthenticationPrimitives(),
     setupClaims: new SetupClaims({ store: new YamlSetupClaimStore({ dataService }), authentication: new NodeAuthenticationPrimitives() }),
     logger: rootLogger.child({ module: 'auth' }),
   });
   // A fresh install gets the default role map and a signing secret before the
   // gate is built, so the admin routes are never unmapped (public).
-  authService.ensureAuthenticationConfiguration();
-  const authConfig = withHomeAssistantBridgeAuthenticationConfiguration(withApprovalsAuthenticationConfiguration(withDeviceTrustAuthenticationConfiguration(withLocationAuthenticationConfiguration(withStateGatesAuthenticationConfiguration(dataService.system.read('config/auth') || {})))));
+  const installedAuth = authService.ensureAuthenticationConfiguration();
+  const authConfig = withHomeAssistantBridgeAuthenticationConfiguration(withApprovalsAuthenticationConfiguration(withDeviceTrustAuthenticationConfiguration(withLocationAuthenticationConfiguration(withStateGatesAuthenticationConfiguration(installedAuth)))));
   const jwtSecret = authConfig?.jwt?.secret || '';
   // Study links, game tickets and the like. Sign-ins keep the plain secret.
   const grantSecret = demo ? demo.grantSecret(jwtSecret) : jwtSecret;
@@ -4369,6 +4370,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
     contentIdResolver: contentServices.contentIdResolver,
     broadcast: broadcastEvent,
     loadFile,
+    loadForUpdate: householdYamlDocuments.loadForUpdate,
     saveFile,
     contentDispatcher: barcodeContentDispatcher,
     // First refusal on a book tap at a reader with a session open — and the
@@ -5463,7 +5465,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
     readAndroidStatus: (deviceId) => deviceRemoteAdministrationService.getStatus(deviceId),
     readLock: (deviceId) => kioskLockWatch.describe(deviceId),
   });
-  v1Routers.fleet = createFleetRouter({ deviceRegistry, deviceCommands, hardwareManifests,
+  v1Routers.fleet = createFleetRouter({ deviceRegistry, deviceCommands, hardwareManifests, screenChecks: () => screenChecks,
     operatorOf: createOperatorCheck({ registry: pairAhead?.registry ?? workloads, householdId: configService.getDefaultHouseholdId(),
       enforced: rollout.required, scopedAuth: scopedAuthRuntime, identify: pairAhead?.identify }),
     hardwareChecks: createHardwareChecks({ eventBus, logDispatcher: getDispatcher(), dataService, logger: rootLogger.child?.({ module: 'hardware-checks' }) ?? rootLogger }) });
@@ -6010,6 +6012,19 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
     logger: rootLogger.child({ module: 'kiosk-lock-watch' }),
   });
   server?.once?.('close', () => kioskLockWatch.stop());
+  // Opens the important pages on the real screens after each deploy, and tells a phone when one is broken.
+  const screenChecks = createScreenChecks({
+    isDocker, enableScheduler, commands: deviceCommands,
+    folder: dataService.household.resolvePath('hardware/screen-checks', configService.getDefaultHouseholdId()),
+    readDevices: () => adminConfigStore.readDevices(), timezone: () => configService.getTimezone(),
+    sendPush: createPushSender({
+      notificationService: notificationStack?.notificationService,
+      category: 'household_alert', source: 'screen-checks',
+      recipient: () => configService.getHeadOfHousehold(),
+    }),
+    logger: rootLogger.child({ module: 'screen-checks' }),
+  });
+  server?.once?.('close', () => screenChecks.stop());
   const deviceRemoteAdministrationService = new DeviceRemoteAdministrationService({
     gateway: kioskGateway,
     readLock: (deviceId) => kioskLockWatch.describe(deviceId),

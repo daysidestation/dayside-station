@@ -2,6 +2,7 @@ import {SupervisedActivity} from '../../../../../../household/supervision/browse
 import { useMemo, useCallback, useContext, useEffect, useRef, useState, Suspense } from 'react';
 import { Routes, Route, useNavigate, useParams, useLocation } from 'react-router-dom';
 import getLogger from '../../../../../../../frontend/src/lib/logging/Logger.js';
+import { useTestMode } from '../../../../../../../frontend/src/lib/testMode.js';
 import { useDeviceAudience } from '../../../../../../../__capabilities/playback/browser/sessions.mjs';
 import { pianoAudience } from '../../../pianoAudience.js';
 import { getGameIds, getGameEntry } from '../../../gameRegistry.js';
@@ -90,6 +91,8 @@ function GameMountWitness({ gameId, matchId, learnerId, logger, onMount = null }
 export function Games() {
   const pianoUser = useContext(PianoUserContext);
   const { config } = usePianoKioskConfig();
+  // The operator's test: none of the household's rules about who may play, and when, stops it.
+  const testing = useTestMode();
   // MUST pass `schoolLearner` — same idiom as PianoMenu.jsx and
   // PianoVisualizer.jsx. Without it, `undefined` reads as "gated", so a
   // grown-up School does not track (schoolLearner: false on the roster)
@@ -102,10 +105,12 @@ export function Games() {
   // True while a pass game is on screen: the hook must not re-read the bank
   // then, or the game's own consume would read back as a lock under it.
   const passGameRef = useRef(false);
-  const gameAccess = useSchoolGameAccess(learnerId, {
+  const schoolAccess = useSchoolGameAccess(learnerId, {
     schoolLearner: (pianoUser?.users || []).find((u) => u.id === pianoUser?.currentUser)?.schoolLearner,
     pauseBankReads: passGameRef,
   });
+  const gameAccess = testing ? { ...schoolAccess, status: 'ready', unlocked: true, via: 'test', pass: null } : schoolAccess;
+  const gamePolicy = testing ? undefined : config.gameAccess;
   // The early pass (school economy slice 1): one game before school is done.
   // Held here, above the routes, because it outlives the game host.
   const earlyPass = useEarlyPassSession({ learnerId, access: gameAccess });
@@ -118,7 +123,7 @@ export function Games() {
   // not. Checked here as well as on the tile so the direct route
   // (/piano/games/tetris, which a bookmark or a typed URL reaches) is closed
   // too; hiding a tile is not a policy, it is a decoration.
-  if (gamesDisabledFor(config.gameAccess, pianoUser?.currentUser ?? null)) {
+  if (gamesDisabledFor(gamePolicy, pianoUser?.currentUser ?? null)) {
     return (
       <section className="piano-mode__placeholder piano-games__school-lock" role="status">
         <h2>Games are off</h2>
@@ -144,8 +149,8 @@ export function Games() {
 
   const session = earlyPass.holding ? earlyPass : null;
   // A player with games off but some kept (`gameAccess.allow`) sees only those.
-  const offered = gamesOfferedTo(config.gameAccess, learnerId);
-  const host = <OfferedGame gameAccess={config.gameAccess} learnerId={learnerId}><GameHost earlyPass={session} /></OfferedGame>;
+  const offered = gamesOfferedTo(gamePolicy, learnerId);
+  const host = <OfferedGame gameAccess={gamePolicy} learnerId={learnerId}><GameHost earlyPass={session} /></OfferedGame>;
   return (
     <Routes>
       <Route index element={<GamePicker learnerId={learnerId} offered={offered} />} />
@@ -302,7 +307,8 @@ function AuthorizedGameHost({ earlyPass = null }) {
   // switching a challenge on in front of all nine games and every child at
   // once. Both dimensions are absent by default, which reads as "everyone,
   // everywhere", so an unscoped block behaves exactly as it always did.
-  const gateEnabled = entry?.exerciseGate === true
+  const testing = useTestMode();
+  const gateEnabled = !testing && entry?.exerciseGate === true
     && gateAppliesTo(config.gameGate, { learnerId, gameId: entry?.gateAs ?? gameId });
   const learnerGateConfig = gateConfigForLearner(config.gameGate, learnerId);
   const dayProgressRequired = learnerGateConfig?.dailyEscalation?.enabled === true;
@@ -316,7 +322,8 @@ function AuthorizedGameHost({ earlyPass = null }) {
   useEffect(() => {
     if (paid) navigate(pathname, { replace: true, state: null });
   }, [navigate, paid, pathname]);
-  const [gatePending, setGatePending] = useState(gateEnabled && !arrivedPaid);
+  const [gateArmed, setGatePending] = useState(gateEnabled && !arrivedPaid);
+  const gatePending = gateArmed && !testing;
   // Bumped on every match boundary and used as the game's `key`, so a rematch
   // is a genuine REMOUNT — a game that kept its board across "play again"
   // would make the gate a toll on nothing.
@@ -385,7 +392,7 @@ function AuthorizedGameHost({ earlyPass = null }) {
     // limit configured (gameLimit.enabled now only decides whether a limit is
     // ENFORCED — the server answers `limited`). Never while the challenge stands,
     // and never with a friend (`social`; see onSocialChange).
-    learnerId, deviceId, active: Boolean(learnerId) && !gatePending && !entry?.social,
+    learnerId, deviceId, active: Boolean(learnerId) && !gatePending && !entry?.social && !testing,
   });
   // The day's clocks for the game, once the meter has an answer — never a
   // made-up "0:00 left" while it is still opening, off, or failed open.
@@ -487,7 +494,7 @@ function AuthorizedGameHost({ earlyPass = null }) {
   // supervised screen's server, a reload) is told the truth. Null when this
   // player is not offered the ordinary game, and then the game offers no switch.
   const ordinary = entry?.gateAs;
-  const onSocialChange = ordinary && gameOfferedTo(config.gameAccess, learnerId, ordinary) ? (social) => {
+  const onSocialChange = ordinary && gameOfferedTo(testing ? undefined : config.gameAccess, learnerId, ordinary) ? (social) => {
     if (social) return;
     logger.info('piano.game-unsocial', { game: gameId, to: ordinary });
     navigate(subRoute ? `../../${ordinary}` : `../${ordinary}`, {

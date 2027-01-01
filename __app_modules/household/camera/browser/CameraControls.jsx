@@ -1,4 +1,5 @@
 // frontend/src/modules/CameraFeed/CameraControls.jsx
+import { GridShape } from '#frontend/lib/ui/LoadingLayouts.jsx';
 import { useState, useEffect, useRef, useCallback } from 'react';
 
 import { createSettle } from '@shared-contracts/intent/settle.mjs';
@@ -142,7 +143,8 @@ export default function CameraControls({ cameraId, logger }) {
 
   return (
     <div className="camera-viewport__controls" role="region" aria-label="Camera controls" {...regionProps}>
-      {!hasResult && loading && <LoadingState label="camera controls" rows={1} />}
+      {!hasResult && loading && <LoadingState componentId="CameraControls" regionId="grid"
+        placeholder={CameraControlsGridShape} label="camera controls" />}
       {error && <ErrorState error={error} onRetry={retryControls} label="Camera controls" />}
       {commandError && <span role="alert">{commandError}</span>}
       {controls.map(ctrl => {
@@ -168,4 +170,8 @@ export default function CameraControls({ cameraId, logger }) {
       })}
     </div>
   );
+}
+
+function CameraControlsGridShape() {
+  return <GridShape count={3} detail={false} min="5em" />;
 }

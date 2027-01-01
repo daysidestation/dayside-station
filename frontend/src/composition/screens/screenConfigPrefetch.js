@@ -15,6 +15,7 @@ let pending = null;
 
 /** The screen id a pathname shows: `/screen/office` → `office`, a bare `/screen` → the ad-hoc screen. */
 export function screenIdFromPath(pathname) {
+  if (typeof pathname === 'string' && pathname.startsWith('/content/')) return 'window';
   const match = typeof pathname === 'string' ? pathname.match(SCREEN_PATH) : null;
   if (!match) return null;
   const id = match[1] ? decodeURIComponent(match[1]).trim() : '';

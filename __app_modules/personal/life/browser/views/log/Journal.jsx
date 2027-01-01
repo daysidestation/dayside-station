@@ -51,7 +51,7 @@ function JournalHistory({ revision, date, refresh }) {
         <input className="ds-input" type="search" aria-label="Search journal" placeholder="Find a word or date" value={search}
           onChange={event => { setSearch(event.target.value); setCount(10); }} />
       </div>
-      <DataSlot name="your journal" outcome={dataOutcome({ data: result.days, error: result.error })}
+      <DataSlot componentId="JournalHistory" regionId="JournalHistory" name="your journal" outcome={dataOutcome({ data: result.days, error: result.error })}
         placeholder={JournalHistoryShape} count={count} onRetry={() => setRetry(n => n + 1)}
         refused={result.refused ? 'Sign in with your own account to read your journal.' : null}
         refreshFailed={Boolean(result.error)} empty={<p className="life-muted">No entries yet. Write your first entry above.</p>}>

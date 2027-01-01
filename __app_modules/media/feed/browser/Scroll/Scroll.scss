@@ -88,6 +88,8 @@
 // Loading placeholders in the shape of the list: a stack on a phone, a wrapped
 // grid on desktop. The shared LoadingState names the region; its panel is not drawn.
 .scroll-view .scroll-skeleton {
+  display: flex;
+  flex-direction: column;
   --scroll-card-radius: 0;
   gap: 8px;
   padding: 1rem 0 0;
@@ -96,7 +98,7 @@
 
   @media (min-width: 600px) { gap: 12px; }
 
-  .scroll-skeleton-card { height: 120px; }
+  .scroll-skeleton-card { height: 7.5rem; }
 
   @media (min-width: 900px) {
     --scroll-card-radius: var(--feed-radius-md);
@@ -104,10 +106,10 @@
     flex-wrap: wrap;
 
     .scroll-skeleton-card {
-      width: 320px;
+      width: 20rem;
 
-      &:nth-child(odd) { height: 200px; }
-      &:nth-child(even) { height: 160px; }
+      &:nth-child(odd) { height: 12.5rem; }
+      &:nth-child(even) { height: 10rem; }
     }
   }
 }

@@ -54,5 +54,118 @@ export function lookAtPage({ wanted = null, css = null, has = null } = {}) {
   function tidy2(body) { return String((body && (body.innerText || body.textContent)) || '').replace(/[ \t]+/g, ' ').replace(/\s*\n\s*/g, '\n').trim().slice(0, 6000); }
 }
 
+/** Switches test mode on in the page that is open (frontend/src/lib/testMode.js), for a quarter of an hour. */
+export const testModeScript = () => `(()=>{window.__daysideTestMode={until:Date.now()+${15 * 60_000 - 1000}};window.dispatchEvent(new Event('dayside:test-mode'));return true})()`;
+
 /** The script for a device's eval route. What is looked for goes in as data, never as code. */
 export const lookScript = (what = {}) => `(${lookAtPage.toString()})(${JSON.stringify(what).replace(/\u2028|\u2029/g, '')})`;
+
+const NOT_TOUCHED = Object.freeze({
+  not_found: 'Nothing on the page has that name',
+  several: 'More than one thing on the page fits that name',
+  bad_selector: 'That is not a CSS selector',
+  off: 'It is on the page, but switched off',
+  covered: 'Something lies over it',
+  out_of_view: 'It cannot be brought into view',
+});
+
+/** Why what `lookAtPage` answered cannot be pressed, in words, with the names that could have been meant. */
+export function whyNotTouched(found) {
+  const names = found?.names?.length ? `. ${found.error === 'several' ? 'These do' : 'On the page'}: ${found.names.join(' | ')}` : '';
+  return `${NOT_TOUCHED[found?.error] ?? 'The page could not be read'}${names}`;
+}
+
+/** What the page's state machines hold, or what one answers to a move (frontend/src/lib/operatorMachines.js). */
+async function workMachines({ machine = null, move = null, value = null } = {}) {
+  const all = window.__daysideMachines || {}, has = (within, name) => Object.prototype.hasOwnProperty.call(within, name);
+  const told = name => ({ state: all[name].read(), moves: Object.keys(all[name].actions || {}) });
+  if (machine === null) return { machines: Object.fromEntries(Object.keys(all).map(name => [name, told(name)])) };
+  if (!has(all, machine)) return { error: `The page has no "${machine}". It has: ${Object.keys(all).join(', ') || 'nothing to move'}` };
+  if (move === null) return told(machine);
+  if (!has(all[machine].actions || {}, move)) return { error: `"${machine}" has no move "${move}". It has: ${told(machine).moves.join(', ') || 'none'}` };
+  const answer = await all[machine].actions[move](value);
+  await new Promise(done => setTimeout(done, 300));
+  return { answer: answer === undefined ? null : answer, ...told(machine) };
+}
+
+/** How smooth the page is for some seconds, and how much it holds. */
+function measurePage({ seconds }) {
+  return new Promise((done) => {
+    const start = performance.now(), frames = [];
+    let last = start;
+    const frame = (now) => {
+      frames.push(now - last);
+      last = now;
+      if (now - start < seconds * 1000) return window.requestAnimationFrame(frame);
+      const sorted = frames.slice(1).sort((a, b) => a - b), { memory } = performance;
+      return done({ seconds, fps: Math.round(sorted.length / ((now - start) / 1000)), slowFrames: sorted.filter(ms => ms > 50).length,
+        typicalFrameMs: Math.round(sorted[Math.floor(sorted.length / 2)] || 0), longestFrameMs: Math.round(sorted[sorted.length - 1] || 0),
+        elements: document.getElementsByTagName('*').length, ...(memory && { heapMb: Number((memory.usedJSHeapSize / 1048576).toFixed(1)) }) });
+    };
+    window.requestAnimationFrame(frame);
+  });
+}
+
+/**
+ * What is broken on the page that is open, for a check nobody watches: a mistake in its code, no words at all, text that
+ * is cut off or lies over other text, and a page wider than the screen. It finds broken pages, not ugly ones: text a
+ * style shortens with three dots, or that scrolls, is meant to be that way.
+ */
+export function findFaults({ has = null } = {}) {
+  const faults = [], say = (kind, text) => { if (faults.length < 20) faults.push({ kind, text: String(text || '').replace(/\s+/g, ' ').trim().slice(0, 80) }); };
+  for (const error of window.__daysideErrors || []) say('error', error);
+  if (!document.body.innerText.trim()) say('empty', '');
+  if (has !== null && !document.querySelector(has)) say('missing', has);
+  const root = document.documentElement;
+  if (root.scrollWidth > root.clientWidth + 2) say('wide', `${root.scrollWidth - root.clientWidth} px`);
+  const walker = document.createTreeWalker(document.body, window.NodeFilter.SHOW_TEXT), texts = [];
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const el = node.parentElement;
+    if (!node.textContent.trim() || !el || el.closest('script,style,noscript,[aria-hidden=true]') || (el.checkVisibility && !el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }))) continue;
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    const box = range.getBoundingClientRect();
+    if (box.width < 2 || box.height < 2) continue;
+    // Shortened to whole lines is meant; squeezed until half a line shows is not.
+    for (let up = el, n = 0; up && n < 4; up = up.parentElement, n++) {
+      const style = getComputedStyle(up), line = parseFloat(style.lineHeight);
+      if (style.webkitLineClamp === 'none' || !(line > 0)) continue;
+      const part = ((up.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom)) / line) % 1;
+      if (up.scrollHeight > up.clientHeight + 2 && part > 0.15 && part < 0.85) say('cut', node.textContent);
+      break;
+    }
+    let seen = { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight }, cut = false, meant = false;
+    for (let up = el; up && up !== document.body; up = up.parentElement) {
+      const style = window.getComputedStyle(up), frame = up.getBoundingClientRect();
+      if (style.textOverflow === 'ellipsis' || style.webkitLineClamp !== 'none' || /auto|scroll/.test(style.overflowX + style.overflowY) || (style.maskImage && style.maskImage !== 'none')) meant = true;
+      if (style.overflowX === 'visible' && style.overflowY === 'visible') continue;
+      if (!meant && (box.right > frame.right + 2 || box.left < frame.left - 2 || box.bottom > frame.bottom + 3 || box.top < frame.top - 3)) cut = true;
+      seen = { left: Math.max(seen.left, frame.left), top: Math.max(seen.top, frame.top), right: Math.min(seen.right, frame.right), bottom: Math.min(seen.bottom, frame.bottom) };
+    }
+    const shown = { left: Math.max(box.left, seen.left), top: Math.max(box.top, seen.top), right: Math.min(box.right, seen.right), bottom: Math.min(box.bottom, seen.bottom) };
+    if (shown.right - shown.left < 2 || shown.bottom - shown.top < 2) { if (!meant && cut) say('cut', node.textContent); continue; }
+    if (cut || (!meant && (box.right > window.innerWidth + 2 || box.left < -2))) say('cut', node.textContent);
+    // Under a window or a cover it is not read, so it overlaps nothing.
+    const top = document.elementFromPoint((shown.left + shown.right) / 2, (shown.top + shown.bottom) / 2);
+    // Words that run over several lines only fill those lines, not the box around them all.
+    const lines = Array.from(range.getClientRects()).map(line => ({ left: Math.max(line.left, seen.left), top: Math.max(line.top, seen.top), right: Math.min(line.right, seen.right), bottom: Math.min(line.bottom, seen.bottom) }))
+      .filter(line => line.right - line.left > 2 && line.bottom - line.top > 2);
+    texts.push({ el, text: node.textContent, lines, reached: !top || top === el || el.contains(top) || top.contains(el) });
+  }
+  for (let i = 0; i < texts.length; i++) {
+    for (let j = i + 1; j < texts.length; j++) {
+      const a = texts[i], b = texts[j];
+      if (a.el === b.el || (!a.reached && !b.reached)) continue;
+      const over = a.lines.some(one => b.lines.some(two => Math.min(one.right, two.right) - Math.max(one.left, two.left) > 3
+        && Math.min(one.bottom, two.bottom) - Math.max(one.top, two.top) > Math.min(one.bottom - one.top, two.bottom - two.top) * 0.45));
+      if (over) say('overlap', `${a.text.trim().slice(0, 36)} / ${b.text.trim().slice(0, 36)}`);
+    }
+  }
+  // A rehearsal marks its pages. Without the mark this is the page of whoever is at the screen.
+  return { path: location.pathname, looking: Array.isArray(window.__daysideStopped), faults };
+}
+
+const call = (work, what) => `(${work.toString()})(${JSON.stringify(what)})`;
+export const machinesScript = what => call(workMachines, what);
+export const measureScript = what => call(measurePage, what);
+export const faultsScript = what => call(findFaults, what);

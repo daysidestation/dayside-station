@@ -25,8 +25,6 @@ import { Sheet } from '@/lib/ui/Sheet.jsx';
 import { IconChevronDown, IconDotsVertical } from '@tabler/icons-react';
 import { Button } from '@/lib/ui/Button.jsx';
 import { PlainButton } from "../shared/PlainButton.jsx";
-import { isCollection } from "./useItemVerbs.jsx";
-import { isShowItem } from "../search/showOn.js";
 import { readingOf } from "../lib/reading.js";
 import { usePressHoldOffer } from "../../../../../frontend/src/lib/ui/usePressHoldOffer.js";
 import mediaLog from "../logging/mediaLog.js";
@@ -38,8 +36,8 @@ import { FleetContext } from '../fleet/FleetProvider.jsx';
 import { entryIn, statusIn } from '../fleet/fleetStatus.js';
 import { titleProps } from './titleAt.js';
 import { entryIcon } from './entryIcon.js';
-import { itemMenuEntries, menuItemKind, MENU_LABELS, splitItemMenu } from "../actions/itemMenuTable.js";
-import { holdsGames, isGame } from "../cast/gameTargets.js";
+import { itemMenuEntries, MENU_LABELS, splitItemMenu } from "../actions/itemMenuTable.js";
+import { itemAccess } from "../lib/itemAccess.js";
 import { offersShuffle } from "../../../../../__capabilities/content-catalog/browser/kind-labels.mjs";
 import { TopMoreMenu } from '@/lib/ui/TopMore.jsx';
 import { usePhoneKeeps } from "../cast/usePhoneKeeps.jsx";
@@ -76,8 +74,6 @@ function PlayNextItems({ testId, fire, label }) {
 }
 
 // What the entries behind More are for; the first is named by the item's own verb. A kind not named here is about the item.
-// In the dropdown, words too long for half a line take the whole of it.
-const wideWord = (label) => String(label ?? '').length > 20;
 const MORE_GROUPS = [
   { key: 'play', label: null, kinds: ['continue', 'playNow', 'playHere', 'openScreen', 'shuffle', 'playOn', 'openWindow'] },
   { key: 'queue', label: 'Queue', kinds: ['playNext', 'playFirst', 'add', 'addOn'] },
@@ -154,7 +150,6 @@ export function ItemMenu({
 }) {
   const quality = usePlaybackQuality();
   const triggerRef = useRef(null);
-  const collection = isCollection(item);
   const phoneKeeps = usePhoneKeeps();
   const putOnDisplay = usePutOnDisplay();
   const { offered: windows } = useOpenWindow();
@@ -186,7 +181,7 @@ export function ItemMenu({
   // then the rest behind this menu's More.
   const entries = splitItemMenu(itemMenuEntries({
     surface,
-    kind: menuItemKind({ collection, show: isShowItem(item), reading, game: isGame(item), games: holdsGames(item) }),
+    kind: itemAccess(item).kind,
     shuffle: offersShuffle(item),
     verbs: verbsOf(item),
     where: { elsewhere, short: named.short, sentence: named.sentence, ask: destination.source === 'ask', note, read },
@@ -260,7 +255,9 @@ export function ItemMenu({
   const inside = (
     <>
       <Menu.Label className="item-menu-dropdown__title" data-testid={`${testId}-menu-title`}>{item?.title ?? 'This item'}</Menu.Label>
-      {topEntries.map((entry, index) => renderEntry(entry, index))}
+      {topEntries.map((entry, index) => entry.kind === 'playNext' ? (
+        <React.Fragment key="queue"><Menu.Divider />{renderEntry(entry, index)}</React.Fragment>
+      ) : renderEntry(entry, index))}
       {moreGroups.length > 0 && (
         <TopMoreMenu
           items={moreGroups}
@@ -288,7 +285,7 @@ export function ItemMenu({
       {inside}
     </ActionMenu>
   );
-  // One of the four first verbs as a menu item (Play Next with its hold offer).
+  // A primary action as a menu item (Play Next with its hold offer).
   // The first is what the row's ▶ does: the dropdown's one strong entry.
   function renderEntry(entry, index) {
     if (entry.divider) return <Menu.Divider key={entry.key ?? `divider-${index}`} />;
@@ -307,7 +304,7 @@ export function ItemMenu({
     if (entry.edition) return (event) => { event?.stopPropagation?.(); onEdition(entry.edition); };
     return entry.kind === 'quality' ? openQuality : fire(entry.kind);
   }
-  // A group behind More in the dropdown: its label, then its entries as plain words, two to a line.
+  // A group behind More in the dropdown: its label, then its entries in keyboard order.
   function renderGroup(group) {
     return (
       <React.Fragment key={group.key}>
@@ -315,7 +312,7 @@ export function ItemMenu({
         <div className="item-menu-dropdown__words">
           {group.entries.map((entry) => (
             <Menu.Item key={entry.kind} data-testid={wordTestId(entry)} className="item-menu-dropdown__word"
-              data-wide={wideWord(entry.label) || undefined} onClick={pickOf(entry)}>
+              leftSection={<EntryIcon kind={entry.edition ? 'details' : entry.kind} />} onClick={pickOf(entry)}>
               {entry.label}
             </Menu.Item>
           ))}
@@ -334,7 +331,7 @@ export function ItemMenu({
       </li>
     );
   }
-  // One of the four first verbs as a row of the phone's sheet. A pick closes the sheet first.
+  // A primary action as a row of the phone's sheet. A pick closes the sheet first.
   function renderRow(entry, index) {
     if (entry.divider) return <li key={entry.key ?? `divider-${index}`} role="separator" className="item-menu__divider" />;
     if (entry.kind === 'playNext') return <PlayNextRows key="playNext" testId={testId} fire={fire} label={entry.label} close={closeSheet} />;

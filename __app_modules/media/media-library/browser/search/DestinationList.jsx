@@ -349,7 +349,7 @@ export function DestinationMenu({
           </Menu.Item>
         )}
         {devices.length === 0 && (fleet?.loading || fleet?.error) && (
-          <ReadSlot name="the devices" error={fleet.error} onSignIn={() => close(false)} outcome={dataOutcome({ loading: fleet.loading && !fleet.unread?.list, error: fleet.error || fleet.unread?.list })}
+          <ReadSlot componentId="DestinationList.DestinationMenu" regionId="DestinationRows" name="the devices" error={fleet.error} onSignIn={() => close(false)} outcome={dataOutcome({ loading: fleet.loading && !fleet.unread?.list, error: fleet.error || fleet.unread?.list })}
             placeholder={DestinationRowsShape} onRetry={fleet.retryList ?? fleet.refresh} />
         )}
         {split.top.map((device) => (

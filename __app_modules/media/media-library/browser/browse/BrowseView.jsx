@@ -247,7 +247,7 @@ function SectionPage({ section, source, ...props }) {
   if (isFolder) return <BrowsePage {...props} />;
   return (
     <Stack role="region" aria-label="Browse results" aria-busy="true" data-testid="browse-view" className="browse-view" gap="md">
-      <DataSlot name="this list" data-testid="browse-view-loading" outcome="loading" placeholder={Shape} />
+      <DataSlot componentId="BrowseView.SectionPage" regionId="content" name="this list" data-testid="browse-view-loading" outcome="loading" placeholder={Shape} />
     </Stack>
   );
 }
@@ -738,7 +738,8 @@ function BrowsePage({
             const rowIsContainer = row.itemType === 'container';
             // A source ("Movies & TV") is entered, not played: › opens it, Play lives in ⋮.
             const isSourceRow = rowIsContainer && /^[\w-]+:$/.test(String(id));
-            // An item's row: its picture in the list's one frame, or its number.
+            // Game boxes vary by console, even within one list.
+            const gameBox = !cover && isGame(row);
             const number = !shelf && numbered ? Number(row.itemIndex ?? row.metadata?.itemIndex) : null;
             const about = shelf ? null : aboutLine(row);
             const watched = !shelf && watchState(row)?.kind === 'watched';
@@ -784,7 +785,7 @@ function BrowsePage({
                         {about && !cover && <span className="browse-row-about">{about}</span>}
                       </>
                     ))}
-                  art={<ArtFrame item={{ ...row, id }} iconSize={22} onFailed={() => pictureFailed(String(id))} />}
+                  art={<ArtFrame alone={gameBox} className={gameBox ? 'browse-game-box' : ''} item={{ ...row, id }} iconSize={22} onFailed={() => pictureFailed(String(id))} />}
                   leading={number ? <span className="browse-row-number">{number}</span> : shelf && !row.thumbnail ? sourceIconFor(row) : null}
                   testId={`browse-open-${id}`}
                   focusId={id}
@@ -917,7 +918,7 @@ function BrowsePage({
       )}
 
       {(loading || error) && (
-        <DataSlot name="this list" data-testid={listWait.outcome === 'loading' ? 'browse-view-loading' : 'browse-view-error'}
+        <DataSlot componentId="BrowsePage" regionId="content" name="this list" data-testid={listWait.outcome === 'loading' ? 'browse-view-loading' : 'browse-view-error'}
           placeholder={isLibrariesPage || isSources ? LibraryGroupsShape : ListHere}
           outcome={listWait.outcome} onRetry={retry} />
       )}

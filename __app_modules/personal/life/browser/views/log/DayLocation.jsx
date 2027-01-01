@@ -144,7 +144,7 @@ export function DayLocation({ date, username, standalone = false }) {
     ? <p className="life-muted">No movement recorded. Choose a different date to see places and routes.</p>
     : <p role="status">No map available for this date.</p>;
   return (
-    <DataSlot name="location history" outcome={outcome} placeholder={standalone ? MapShape : MovementShape}
+    <DataSlot componentId="DayLocation" regionId="standaloneMapShapeMovement" name="location history" outcome={outcome} placeholder={standalone ? MapShape : MovementShape}
       empty={standalone ? empty : null} onRetry={reload} refreshFailed={Boolean(error && !mapUnavailable)}>
       <LocationHistory data={data} standalone={standalone} loading={loading} reload={reload} />
     </DataSlot>

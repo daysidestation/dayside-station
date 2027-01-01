@@ -4,7 +4,7 @@
  * Real components and styles, made-up people and workouts, no backend: every
  * request is answered by this file or refused.
  *
- * Run: node tests/_infrastructure/harnesses/fitness-home-layout.mjs [--only=cards,list,bank,window,detail] [--out-dir <dir>]
+ * Run: node tests/_infrastructure/harnesses/fitness-home-layout.mjs [--only=cards,list,suggestions,bank,window,detail] [--out-dir <dir>]
  * Prints one line per check and exits 1 if any fails. Screenshots go to the
  * printed directory.
  */
@@ -16,6 +16,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { chromium } from 'playwright';
+import { faultsScript } from '../../../__backend/src/1_adapters/devices/pageHands.mjs';
 
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 const sass = createRequire(join(repo, 'frontend/package.json'))('sass-embedded');
@@ -41,6 +42,8 @@ import FitnessMomentum from './__app_modules/wellness/fitness/browser/widgets/Fi
 import FitnessSessionsWidget from './__app_modules/wellness/fitness/browser/widgets/FitnessSessionsWidget/FitnessSessionsWidget.jsx';
 import FitnessSessionDetailWidget from './__app_modules/wellness/fitness/browser/widgets/FitnessSessionDetailWidget/FitnessSessionDetailWidget.jsx';
 import FitnessChart from './__app_modules/wellness/fitness/browser/widgets/FitnessChart/FitnessChart.jsx';
+import SuggestionCard from './__app_modules/wellness/fitness/browser/widgets/FitnessSuggestionsWidget/SuggestionCard.jsx';
+import './__app_modules/wellness/fitness/browser/widgets/FitnessSuggestionsWidget/FitnessSuggestionsWidget.scss';
 import { getWidgetRegistry } from './__capabilities/screen-host/browser/widgets/registry.js';
 import { useHomePadNav } from './__app_modules/wellness/fitness/browser/lib/homePadNav/useHomePadNav.js';
 import { FitnessRewardsContext } from 'fixture:rewards';
@@ -80,6 +83,7 @@ window.renderHome = ({ view, selectable = [] }) => flushSync(() => root.render(<
 </div></PadHome></App>));
 getWidgetRegistry().register('fitness:chart', FitnessChart);
 window.renderDetail = id => flushSync(() => root.render(<App><div style={{ position: 'absolute', inset: '0 0 0 33%', padding: '1rem' }}><FitnessSessionDetailWidget key={id} sessionId={id} /></div></App>));
+window.renderSuggestions = list => flushSync(() => root.render(<App><div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 194px)', gap: 12, padding: 24 }}>{list.map((suggestion, i) => <SuggestionCard key={i} suggestion={suggestion} />)}</div></App>));
 window.renderBank = () => flushSync(() => root.render(<App><FitnessModuleContainer moduleId="fitness:bank" /></App>));
 `;
 
@@ -202,6 +206,8 @@ try {
     await page.evaluate(() => document.fonts.ready);
     await page.waitForTimeout(400); // the module's fade-in
     await page.screenshot({ path: join(outDir, `${name}.png`) });
+    const { faults } = await page.evaluate(faultsScript({}));
+    check(`${name}: the check after a deploy finds nothing broken`, faults.length === 0, faults);
   };
 
   if (has('cards') || has('list')) {
@@ -273,6 +279,16 @@ try {
     check('list: the gamepad row clears the fade', clear(down), down);
     check('list: the gamepad row clears the date header', clear(up), up);
   }
+  if (has('suggestions')) {
+    const words = 'Open-world racing across stunning landscapes. Desert canyons, jungle trails, coastal highways and volcanic terrain with more to see on every road.';
+    const common = { title: 'Example Workout', description: words, thumbnail: '/x.svg', poster: '/x.svg', durationMinutes: 30 };
+    await page.evaluate(list => window.renderSuggestions(list), [{ ...common, type: 'next_up' }, { ...common, type: 'resume', progress: { percent: 59 } },
+      { ...common, type: 'memorable', reason: 'Effort 19' }, { ...common, type: 'discovery', reason: 'Last done 322 days ago' }]);
+    await shot('suggestions');
+    const style = await page.addStyleTag({ content: '.suggestion-card__title-desc { flex: 0 1 auto !important; -webkit-line-clamp: 5 !important }' }), { faults } = await page.evaluate(faultsScript({}));
+    check('broken on purpose: the check after a deploy sees a line cut through the middle', faults.some(({ kind }) => kind === 'cut'), faults);
+    await style.evaluate(el => el.remove());
+  }
   if (has('detail')) {
     await page.evaluate(() => window.renderDetail('group:joined'));
     await page.waitForSelector('.race-chart__gap-label');
@@ -302,6 +318,17 @@ try {
     });
     check('detail: the description ends at a full sentence', !text.cut && SENTENCES.some((_, i) => text.text === SENTENCES.slice(0, i + 1).join(' ')), text);
     check('detail: the description is clear of the buttons', text.clear >= 0, text);
+    // The check after a deploy has to notice a page that did break.
+    for (const [kind, css] of [
+      ['cut', '.session-detail__thumb-desc, .session-detail__thumb-desc * { -webkit-line-clamp: none !important; text-overflow: clip !important; mask: none !important } .session-detail__thumb-desc { height: 9px !important; overflow: hidden !important }'],
+      ['overlap', '.session-detail__meta-item:nth-of-type(n+2) { transform: translateX(-70px) }'],
+      ['wide', 'html, body { overflow: visible !important } #root { width: 130vw !important }'],
+      ['empty', '#root { visibility: hidden }'],
+    ]) {
+      const style = await page.addStyleTag({ content: css }), { faults } = await page.evaluate(faultsScript({}));
+      check(`broken on purpose: the check after a deploy says "${kind}"`, faults.some(fault => fault.kind === kind), faults);
+      await style.evaluate(el => el.remove());
+    }
   }
   if (has('bank')) {
     await page.evaluate(() => window.renderBank());

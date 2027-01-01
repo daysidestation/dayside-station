@@ -1,3 +1,4 @@
+import { ListShape } from '#frontend/lib/ui/LoadingLayouts.jsx';
 import { SchoolActivityFrame } from '../portal/SchoolActivityFrame.jsx';
 import { useSchoolApi } from '../runtime/useSchoolApi.js';
 import { SchoolButton } from '../portal/SchoolButton.jsx';
@@ -241,8 +242,10 @@ export default function LearningCatalogBrowser({ onLaunch, surfaceId = null, res
           </SchoolButton>}
         </div>
       )}
-      {catalogs === null && <LoadingState label="Loading the catalog…" />}
-      {loadingLesson && <LoadingState label={loadingLesson} />}
+      {catalogs === null && <LoadingState componentId="LearningCatalogBrowser" regionId="list"
+        placeholder={LearningCatalogBrowserListShape} label="Loading the catalog…" />}
+      {loadingLesson && <LoadingState componentId="LearningCatalogBrowser" regionId="moreList"
+        placeholder={LearningCatalogBrowserMoreListShape} label={loadingLesson} />}
       {catalogs !== null && !loadingLesson && current?.kind !== 'lesson' && (
         <>
           <h2 className="school-learning-catalog__browse-heading" ref={browseHeadingRef} tabIndex={-1}>
@@ -371,4 +374,12 @@ function CalculatorContinuationCode({ learnerId, moduleCode }) {
   }, [learnerId, moduleCode, schoolApi]);
   if (!code) return null;
   return <small className="school-learning-catalog__calculator-code">Continue on calculator · Code: {code}</small>;
+}
+
+function LearningCatalogBrowserListShape() {
+  return <ListShape count={5} detail trailing />;
+}
+
+function LearningCatalogBrowserMoreListShape() {
+  return <ListShape count={4} detail className="school-learning-catalog__modules" />;
 }

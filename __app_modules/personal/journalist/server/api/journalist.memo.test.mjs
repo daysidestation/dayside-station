@@ -31,6 +31,9 @@ function build({ transcript = TRANSCRIPT, failReplies = 0, failEchoes = 0, files
   const dataService = {
     user: {
       read: (relativePath, username) => files.get(`${username}/${relativePath}`) ?? null,
+      readStrictEntry(relativePath, username) {
+        return { found: files.has(`${username}/${relativePath}`), value: structuredClone(this.read(relativePath, username)) };
+      },
       write: (relativePath, data, username) => { files.set(`${username}/${relativePath}`, structuredClone(data)); return true; },
     },
   };

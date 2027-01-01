@@ -58,7 +58,7 @@ export default function ProgramDayBypassPanel({ learnerId, learnerName }) {
   ), { onSuccess: () => { setRetractReason(''); refreshBoth(); } });
 
   return (
-    <PanelFrame
+    <PanelFrame componentId="ProgramDayBypassPanel" regionId="Today-s-piano-lesson"
       title="Today's piano lesson"
       state={log.state}
       retry={log.retry}

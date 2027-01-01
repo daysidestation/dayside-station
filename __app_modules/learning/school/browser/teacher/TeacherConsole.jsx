@@ -125,7 +125,7 @@ function SchoolPanels({ panelKey, actor, PianoProgramsPanel, onDenied, renderAss
     setRosterFailed(false);
     setAttempt(value => value + 1);
   }} />;
-  if (status !== 'ready' || !kids) return <DataSlot name="School workspace" outcome="loading" placeholder={ConsoleShape} />;
+  if (status !== 'ready' || !kids) return <DataSlot componentId="SchoolPanels" regionId="Console" name="School workspace" outcome="loading" placeholder={ConsoleShape} />;
 
   const learner = kids.find((kid) => kid.id === route.learnerId) ?? null;
   const goGlobal = (section) => navigate(teacherSectionPath(section, route.base));

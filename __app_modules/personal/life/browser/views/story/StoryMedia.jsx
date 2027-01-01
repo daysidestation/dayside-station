@@ -18,7 +18,7 @@ function Notice({ retry, children }) {
 
 function MediaItems({ name, placeholder, items, error, retry, renderItems }) {
   const outcome = dataOutcome({ data: items, error });
-  return <DataSlot name={name} outcome={outcome} placeholder={placeholder} onRetry={retry}
+  return <DataSlot componentId="MediaItems" regionId="placeholder" name={name} outcome={outcome} placeholder={placeholder} onRetry={retry}
     header={outcome === 'loading' && <span role="status" className="life-story__status">Loading {name}…</span>}
     refused={error === 'signin' ? <>Sign in to read your journal. <Button variant="plain" density="compact" onClick={retry}>Retry</Button></> : null}
     empty={<Notice retry={retry}>No {name} for this day.</Notice>}

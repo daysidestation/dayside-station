@@ -2,7 +2,7 @@ import { androidToken } from './androidCredentials.mjs';
 import { IDeviceRemoteAdministrationGateway } from '#apps/admin/ports/IDeviceRemoteAdministrationGateway.mjs';
 import { DaysideAndroidRestClient } from './DaysideAndroidRestClient.mjs';
 import { DeviceRemoteGatewayError } from './DeviceRemoteGatewayError.mjs';
-import { lookScript } from './pageHands.mjs';
+import { lookScript, testModeScript } from './pageHands.mjs';
 
 export const DAYSIDE_ANDROID_PROVIDER = 'dayside-android';
 
@@ -87,6 +87,7 @@ const CONFLICT_WORDS = Object.freeze({
   no_kiosk_activity: 'the kiosk window is not open',
   not_in_foreground: 'the kiosk is not in front',
   no_page_in_front: 'no page is in front',
+  held: 'its page is being held up. End the hold first',
   left_the_front: 'the screen changed before the gesture ended',
   update_in_progress: 'an update is already running',
   not_ready: 'the device is not ready yet',
@@ -242,12 +243,15 @@ export class DaysideAndroidRemoteAdministrationAdapter extends IDeviceRemoteAdmi
       return { pressed: params.key ?? 'text' };
     }
     if (what === 'notes') return { notes: this.#data(await target.client.post('/debug/notes', params, { timeout: 40_000 })).notes };
+    if (what === 'hold') return { heldSeconds: this.#data(await target.client.post('/kiosk/hold', { seconds: params.seconds })).heldSec };
     if (what === 'open') {
       const home = new URL(this.#data(await target.client.get('/kiosk/status')).startUrl);
       const url = new URL(params.path, home);
       if (url.origin !== home.origin) fail('Only a page of this station can be opened', 'INVALID_ACTION');
       this.#data(await target.client.post('/kiosk/load', { url: url.href }, { timeout: LOAD_TIMEOUT_MS }));
-      return { opened: url.pathname + url.search };
+      // Only here, in the page just opened: it goes when that page does.
+      if (params.test) this.#data(await target.client.post('/debug/eval', { js: testModeScript() }, { timeout: 15_000 }));
+      return { opened: url.pathname + url.search, ...(params.test && { test: true }) };
     }
     return fail('Remote action is not supported', 'INVALID_ACTION');
   }

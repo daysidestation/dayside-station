@@ -1,3 +1,4 @@
+import { ArticleShape } from '#frontend/lib/ui/LoadingLayouts.jsx';
 import { useMemo, useState } from 'react';
 import { Badge, Button, Group, Stack, Text } from '@mantine/core';
 import { Sheet, LoadingState, ErrorState, useRetryRegion } from "../../../../../frontend/src/lib/ui/index.js";
@@ -174,9 +175,13 @@ export function RunDetail({ run, onClose }) {
     <section {...regionProps} aria-label="Run detail">
       {entry.data ? <Detail row={entry.data} logger={logger} />
         : entry.error ? <ErrorState error={entry.error} onRetry={retry} label="Run detail" />
-        : <LoadingState label="Run detail" />}
+        : <LoadingState componentId="RunDetail" regionId="article" placeholder={RunDetailArticleShape} label="Run detail" />}
     </section>
   </Sheet>;
 }
 
 export default RunDetail;
+
+function RunDetailArticleShape() {
+  return <ArticleShape count={5} className="health-auditor-detail__section" />;
+}

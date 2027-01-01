@@ -4,3 +4,6 @@ compatibility: Read existing namespace maps and preserve sibling records during 
 migration: Keep legacy records in their existing namespace. No bulk migration is needed.
 recovery: Stop before writing if a namespace or study undo is unreadable. Repair the source and retry.
 test: __capabilities/playback/server/adapters/persistence/YamlMediaProgressMemory.corruptNamespace.test.mjs
+cases:
+  compatibility: a study update keeps old names, unquoted dates, unknown fields and the other rows
+  recovery: a read of the corrupt file first does not make the next write succeed

@@ -174,7 +174,7 @@ export function PhotoLibrary() {
       {picks.length === PLAYLIST_LIMIT && <p role="status">Selection full. Remove a photo to select another.</p>}
       {mode === 'Selection' && picks.length > 0 && <p className="life-muted">Picks stay here until you leave Photos. Save them in the order you selected them.</p>}
       {mode === 'Selection' && picks.length > 0 && <SaveSelection key={picks.map(p => p.id).join()} items={picks} />}
-      <DataSlot name="Immich photos" outcome={outcome} placeholder={PhotoGridShape} count={limit}
+      <DataSlot componentId="PhotoLibrary" regionId="PhotoGrid" name="Immich photos" outcome={outcome} placeholder={PhotoGridShape} count={limit}
         refreshFailed={Boolean(path && error)} onRetry={reload}
         empty={<p role="status">{mode === 'Selection' ? 'No photos selected.' : 'No photos found.'}{' '}
           {mode === 'Recent' && !terms && !date && !container

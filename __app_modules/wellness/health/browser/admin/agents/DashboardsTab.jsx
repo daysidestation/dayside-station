@@ -1,5 +1,6 @@
 // frontend/src/modules/Admin/Agents/DashboardsTab.jsx
 
+import { GridShape } from '#frontend/lib/ui/LoadingLayouts.jsx';
 import React, { useState, useCallback } from 'react';
 import {
   Stack, Paper, Text, Group, Button, Badge, Alert,
@@ -88,7 +89,7 @@ function DashboardsTab({ agentId, userId }) {
         </Group>
       </Paper>
 
-      {loading && <LoadingState label="dashboard" rows={1} />}
+      {loading && <LoadingState componentId="DashboardsTab" regionId="grid" placeholder={DashboardsTabGridShape} label="dashboard" />}
 
       {!loading && !date && (
         <Paper p="xl" ta="center">
@@ -288,3 +289,7 @@ function DashboardsTab({ agentId, userId }) {
 }
 
 export default DashboardsTab;
+
+function DashboardsTabGridShape() {
+  return <GridShape count={3} min="10em" />;
+}

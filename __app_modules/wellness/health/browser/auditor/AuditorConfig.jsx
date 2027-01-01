@@ -1,3 +1,4 @@
+import { FormShape } from '#frontend/lib/ui/LoadingLayouts.jsx';
 import { useEffect, useId, useMemo, useState } from 'react';
 import { Button, Checkbox, NumberInput, SegmentedControl, Select, SimpleGrid, Stack, Switch, Text } from '@mantine/core';
 import { SectionCard, LoadingState, ErrorState, useRetryRegion } from "../../../../../frontend/src/lib/ui/index.js";
@@ -109,7 +110,8 @@ export function AuditorConfig({ resource, spend }) {
   };
 
   if (!settings) return <section {...regionProps} aria-label="Auditor settings">
-    {resource.error ? <ErrorState error={resource.error} onRetry={retry} label="Auditor settings" /> : <LoadingState label="Auditor settings" />}
+    {resource.error ? <ErrorState error={resource.error} onRetry={retry} label="Auditor settings" /> : <LoadingState componentId="AuditorConfig" regionId="form"
+      placeholder={AuditorConfigFormShape} label="Auditor settings" />}
   </section>;
   const disabled = !!busy;
   const running = (resource.data.runs || []).some(run => ['queued', 'running', 'retry'].includes(run.status));
@@ -162,3 +164,7 @@ export function AuditorConfig({ resource, spend }) {
 }
 
 export default AuditorConfig;
+
+function AuditorConfigFormShape() {
+  return <FormShape count={4} inline />;
+}

@@ -1,3 +1,4 @@
+import { PlotShape } from '#frontend/lib/ui/LoadingLayouts.jsx';
 import { browserPreference } from '@/lib/browserPreference.js';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { SegmentedControl } from '@mantine/core';
@@ -106,7 +107,7 @@ export function TodayView({ entities, rooms, summary, haUrl, toggle }) {
 
   let body;
   if (!timeline && error) body = <ErrorState error={error} onRetry={retry} label="Timeline" />;
-  else if (!timeline) body = <LoadingState label="the timeline" rows={6} />;
+  else if (!timeline) body = <LoadingState componentId="TodayView" regionId="plot" placeholder={TodayViewPlotShape} label="the timeline" />;
   else if (!timeline.lanes?.length) {
     body = <EmptyState title="No timeline lanes" hint="Add lanes under timeline.lanes in household/home/dashboard.yml" />;
   } else body = <Timeline timeline={timeline} onOpen={openLane} />;
@@ -137,3 +138,7 @@ export function TodayView({ entities, rooms, summary, haUrl, toggle }) {
 }
 
 export default TodayView;
+
+function TodayViewPlotShape() {
+  return <PlotShape ratio="3 / 1" />;
+}

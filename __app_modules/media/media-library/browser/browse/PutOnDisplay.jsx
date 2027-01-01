@@ -76,7 +76,7 @@ function Displays({ visit, title, onDone }) {
   const displays = useMemo(() => [...(ofHouse?.displays ?? []), ...(ofMine?.displays ?? []).map((display) => ({ ...display, mine: true }))].sort((a, b) => Number(b.holds) - Number(a.holds)), [ofHouse, ofMine]);
   const save = (side, edit) => { onDone(); side.run(edit); };
   return (
-    <ReadSlot name={DISPLAYS_OF[lacking] ?? 'the displays'} outcome={outcome} error={error} placeholder={Wait} onRetry={retry} refreshFailed={refreshFailed}>
+    <ReadSlot componentId="PutOnDisplay.Displays" regionId="content" name={DISPLAYS_OF[lacking] ?? 'the displays'} outcome={outcome} error={error} placeholder={Wait} onRetry={retry} refreshFailed={refreshFailed}>
       {kinds.length > 0 && (
         <>
           {displays.length > 0 && (

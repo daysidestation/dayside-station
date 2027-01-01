@@ -1,6 +1,7 @@
 import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import { DaysideAPI } from '../../../lib/api.mjs';
-import { encodeContentId } from '../../../lib/contentIdPath.js';
+import { encodeContentId, windowContentId } from '../../../lib/contentIdPath.js';
+import { catalogReference, gameReference } from '../../../../../shared/contracts/media/itemFormat.mjs';
 import useDocumentTitle from '../../../hooks/useDocumentTitle.js';
 import getLogger from '../../../lib/logging/Logger.js';
 import { getActionBus } from '../../../../../__capabilities/screen-host/browser/input.mjs';
@@ -11,6 +12,7 @@ import { isNotationId } from '../../../../../__app_modules/learning/piano/browse
 import { TitleWindowShape } from './TitleWindowShape.jsx';
 import './TitleWindow.css';
 
+const GameWindow = lazy(() => import('../../../../../__app_modules/games/emulator/browser/standalone.mjs'));
 const ArtMode = lazy(() => import('./ArtMode.jsx'));
 const ScoreWindow = lazy(() => import('../../../../../__app_modules/learning/piano/browser/score-window.mjs')
   .then((module) => ({ default: module.ScoreWindow })));
@@ -35,11 +37,11 @@ export const artOf = ({ title, metadata = {}, ...record }) => ({
 });
 
 /**
- * One title in a window of its own (/screen/window?item=<id>), opened in what its kind opens in (the Library's
+ * One title in a window of its own (/content/<content-id> or /content/games/<system>/<game>), opened in what its kind opens in (the Library's
  * lib/openWays.js). The address keeps the title, so a reload opens it again. The window closes with the title.
  */
 export default function TitleWindow({
-  item = new URLSearchParams(window.location.search).get('item'),
+  item = windowContentId(window.location),
   go = (href) => window.location.replace(href),
   close = () => window.close(),
 }) {
@@ -58,14 +60,16 @@ export default function TitleWindow({
     let live = true;
     setFailed(false);
     (async () => {
-      const record = { ...await DaysideAPI(`api/v1/info/${encodeContentId(item)}`), id: item };
+      // Consoles have a list endpoint and no playable item record.
+      const record = gameReference(item)?.startsWith('console:') ? { id: item, type: 'console' }
+        : { ...await DaysideAPI(`api/v1/info/${encodeContentId(catalogReference(item))}`), id: item };
       // Fitness not answering is no reason to refuse the video: it plays.
       const fitness = await readFitnessPage(record).catch((error) => { logger().warn('title-window.fitness-unknown', { item, error: error.message }); return null; });
       if (!live) return;
       const opens = openWayOf(record, { isScore: isNotationId, fitnessPage: () => fitness });
       logger().info('title-window.open', { item, way: opens.way, href: opens.href ?? null });
       if (opens.way === 'page') { goRef.current(opens.href); return; }
-      setShown({ way: opens.way, record, ...(opens.way === 'art' && { picture: artOf(record) }) });
+      setShown({ ...opens, record, ...(opens.way === 'art' && { picture: artOf(record) }) });
       if (opens.way === 'read') getActionBus().emit('display:content', { id: item });
       else if (opens.way === 'play') getActionBus().emit('media:play', { contentId: item });
       else if (opens.way === 'queue') getActionBus().emit('media:queue', { contentId: item });
@@ -96,6 +100,7 @@ export default function TitleWindow({
   if (!shown) return <TitleWindowShape />;
   return (
     <Suspense fallback={<TitleWindowShape />}>
+      {shown.way === 'game' && <GameWindow target={shown} onLeave={leave} />}
       {shown.way === 'art' && <div className="title-window__art"><ArtMode picture={shown.picture} onExit={leave} /></div>}
       {shown.way === 'score' && <ScoreWindow contentId={item} />}
     </Suspense>

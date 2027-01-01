@@ -9,7 +9,7 @@ export function fixture() {
       {id: 'demo-station', label: 'Demo Station', feature: 'demo', kind: 'station', home: '/demo-station',
         routes: [{path: '/demo-station'}], entry: entry('StationApp'), provides: []},
       {id: 'demo-item', label: 'Demo Item', feature: 'demo',
-        launch: {...presentation('DemoLaunch'), key: 'demo-item', order: 0, param: null, modes: ['standalone'], appContainer: true},
+        launch: {...presentation('DemoLaunch'), key: 'demo-item', order: 0, param: null, modes: ['standalone'], appContainer: true, placeholder: entry('DemoWidget')},
         widget: {...presentation('DemoWidget'), key: 'demo-item', inputs: []}},
     ],
     features: [{id: 'demo', title: 'Demo', group: 'Demo', description: 'Demo feature', order: 0,

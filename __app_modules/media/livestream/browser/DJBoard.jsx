@@ -1,3 +1,5 @@
+import { DataSlot } from '#frontend/lib/ui/DataSlot.jsx';
+import { GridShape } from '#frontend/lib/ui/LoadingLayouts.jsx';
 // frontend/src/modules/LiveStream/DJBoard.jsx
 import React, { useState, useEffect, useCallback } from 'react';
 import { DaysideAPI } from "../../../../frontend/src/lib/api.mjs";
@@ -64,7 +66,8 @@ const DJBoard = ({ channel, onBack }) => {
     refresh();
   };
 
-  if (!status) return <div className="djboard">Loading...</div>;
+  if (!status) return <div className="djboard"><DataSlot componentId="DJBoard" regionId="content" name="soundboard" outcome="loading"
+    placeholder={DJBoardShape} role="status" aria-label="Loading soundboard" /></div>;
 
   const soundboard = status.soundboard || [];
 
@@ -119,3 +122,7 @@ const DJBoard = ({ channel, onBack }) => {
 };
 
 export default DJBoard;
+
+function DJBoardShape() {
+  return <GridShape count={8} min="8em" ratio="1 / 1" detail={false} />;
+}

@@ -1,0 +1,27 @@
+version: 1
+id: economy.market-state
+compatibility: >-
+  Keep market state/{collection}.yml as a mapping keyed by ID. Pass the complete
+  collection to the updater, including older savings terms and fields unknown to this
+  version. An updater can edit the mapping in place or return its replacement.
+  Keep journal transactions in append order under journal/YYYY-MM-DD.yml.
+migration: >-
+  No rewrite is needed. Only a missing collection starts as an empty mapping.
+  State is separate from the dated journal shards and the rebuildable balances cache.
+  Only a missing journal file starts an empty transaction list. Historical reads
+  skip blank and null days. Restore those files before appending to them.
+recovery: >-
+  Display reads can return an empty mapping. Updates refuse unreadable, malformed,
+  blank or non-mapping state before running the updater. Repair file access or restore
+  a verified copy of that collection before retrying. The journal alone cannot recover
+  all savings terms and approvals.
+  An unreadable, malformed, blank or non-list journal stops an append before any
+  requested day is written. If a disk write fails mid-batch, verify the affected
+  transaction IDs across all days before retrying.
+  Weekly printing reserves the close date before sending. A startedAt entry without
+  a printed count means delivery is uncertain. Check the printer and reprint only missing
+  statements by hand. The next sweep will skip the reserved week.
+test: __app_modules/money/economy/server/adapters/persistence/YamlMarketStore.test.mjs
+cases:
+  compatibility: keeps older savings terms, unknown fields and neighboring accounts on an in-place update
+  recovery: refuses damaged state before calling the updater even after a display read

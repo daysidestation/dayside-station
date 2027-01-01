@@ -90,7 +90,7 @@ function DayDetail({ learnerId, deckId, day, actorId }) {
     deps: [learnerId, deckId, day, actorId], panel: `${PANEL}-day`,
     isEmpty: (d) => !(d?.answers ?? []).length && !(d?.recordings ?? []).length,
   });
-  if (record.state === 'loading') return <DataSlot name="the day" outcome="loading" placeholder={LinesShape} role="status" aria-label="Loading the day" />;
+  if (record.state === 'loading') return <DataSlot componentId="DayDetail" regionId="Lines" name="the day" outcome="loading" placeholder={LinesShape} role="status" aria-label="Loading the day" />;
   if (record.state === 'error') {
     return <p className="teacher-panel__error">Couldn’t load this day. <SchoolButton variant="plain" type="button" className="teacher-panel__retry" onClick={record.retry}>Retry</SchoolButton></p>;
   }
@@ -182,7 +182,7 @@ function Loaded({ learnerId, deckId, title, actorId }) {
     if (next) teacherLog.read('opened', { panel: PANEL, learnerId, deckId, day });
   };
   return (
-    <PanelFrame title={`${title ?? 'Card ladder'} — day by day`} state={record.state} retry={record.retry}
+    <PanelFrame componentId="CardLadderDaysPanel.Loaded" regionId="content" title={`${title ?? 'Card ladder'} — day by day`} state={record.state} retry={record.retry}
       emptyCopy="No days opened yet for this deck."
       unavailableCopy="Card ladder is not available on this install.">
       {record.data?.typingRecovery && <TypingRecoverySummary report={record.data.typingRecovery} />}

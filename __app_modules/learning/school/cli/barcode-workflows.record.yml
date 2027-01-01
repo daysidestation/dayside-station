@@ -1,0 +1,19 @@
+version: 1
+id: school.barcode-print-history
+compatibility: >-
+  The barcode simulator keeps its own job list for the rolling quota.
+  Preserve existing rows and extra fields, appending the time, page count
+  and job name after a send. Dry runs leave history alone.
+migration: >-
+  Continue print-log.json under the simulator state directory. Each list
+  entry has a timestamp in at and a positive number of pages. This file is
+  separate from household print records.
+recovery: >-
+  Only absence starts a new list. An unreadable or invalid history blocks a
+  send. Restore access or the verified job list. If the job was already sent
+  and the log could not be updated, reconcile the completed job and its page
+  count before another attempt to avoid a duplicate.
+test: __app_modules/learning/school/cli/barcode-workflows.test.mjs
+cases:
+  compatibility: retains previous jobs and counts each appended job toward the same print quota
+  recovery: refuses to send or reset quota when the print history cannot be read

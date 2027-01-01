@@ -68,10 +68,18 @@ it('requires operator authentication and a live exact grant for each installed d
   const { inspectInstalledCli, createJobDispatch } = await import('#composition/access/workloadSurfaceInventory.mjs');
   const { mounted } = await inspectInstalledCli();
   const commands = mounted.filter(row => row.operation.startsWith('dscli '));
-  expect(commands).toHaveLength(81);
-  for (const { operation } of commands) {
+  expect(commands).toHaveLength(91);
+  // The historical evidence loop expects one ordered observation per command.
+  // These later additions each need four independently registered scenarios.
+  const individual = new Set(['page', 'touch', 'key', 'type', 'notes', 'open', 'hold', 'screen', 'reboot', 'test',
+    'see', 'home', 'state', 'move', 'eval', 'measure', 'load', 'watch', 'checks']
+    .map(verb => 'cli.device.' + verb));
+  for (const { operation, workloadAction } of commands) {
     const [, owner, verb] = operation.split(' ');
     const id = 'cli.' + owner + '.' + verb;
+    expect(workloadAction).toBe(id);
+    const separate = individual.delete(id);
+    const record = (scenario, outcome) => observeOutcome(id, separate ? scenario : 'operator-authorization', outcome);
     let live = true;
     let cliGrant = true;
     const verifyWorkload = vi.fn(async request => live && request.operation === 'job.run' &&
@@ -87,12 +95,12 @@ it('requires operator authentication and a live exact grant for each installed d
     });
     const personal = ['health', 'life'].includes(owner);
     const input = { operation, householdId: 'home', personId: personal ? 'alice' : null, dataRoot: '/data' };
-    const refusal = async (proof, code) => {
+    const refusal = async (proof, code, scenario) => {
       const error = await authority.authorizeCli(input, proof).then(() => null, cause => cause);
       expect(error).toMatchObject({ code });
-      observeOutcome(id, 'operator-authorization', error.code);
+      record(scenario, error.code);
     };
-    await refusal('expired', 'unauthenticated');
+    await refusal('expired', 'unauthenticated', 'invalid-context');
     expect(verifyWorkload).not.toHaveBeenCalled();
     if (personal) {
       for (const personId of [null, ' ', 'bob']) {
@@ -101,16 +109,23 @@ it('requires operator authentication and a live exact grant for each installed d
     }
     const result = await authority.authorizeCli(input, 'valid');
     expect(result).toEqual({ authorized: true });
-    observeOutcome(id, 'operator-authorization', 'allow');
+    expect(verifyWorkload).toHaveBeenCalledWith(expect.objectContaining({
+      operation: 'job.run', target: { householdId: 'home', type: 'job.alice', id },
+    }));
+    record('positive', result.authorized ? 'allow' : 'deny');
     // A negative CLI grant returns false to LocalOperatorAuthority. The
     // separate delegated workload check throws before it can return a boolean.
+    verifyWorkload.mockClear();
     cliGrant = false;
-    await refusal('valid', 'forbidden');
+    await refusal('valid', 'forbidden', 'denied');
+    expect(verifyWorkload).not.toHaveBeenCalled();
     cliGrant = true;
     live = false;
     const revoked = await authority.authorizeCli(input, 'valid').then(() => null, cause => cause);
     expect(revoked).toBeInstanceOf(Error);
     expect(revoked.message).toBe('Job grant unavailable');
-    observeOutcome(id, 'operator-authorization', revoked.message);
+    expect(verifyWorkload).toHaveBeenCalled();
+    record('unavailable', revoked.message);
   }
+  expect([...individual]).toEqual([]);
 });

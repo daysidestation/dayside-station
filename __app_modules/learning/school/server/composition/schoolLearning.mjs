@@ -35,6 +35,7 @@ export function createSchoolLearningLoop({
   }
   const sessions = new YamlRemediationSessionRepository({
     directory: configService.getHouseholdPath('school/runtime/remediation', householdId),
+    logger,
   });
   const offers = new CreateAdaptiveRemediationOffer({
     sessions,

@@ -1,6 +1,89 @@
 {
   "tests": [
     {
+      "id": "fleet.screen-checks",
+      "dimensions": [
+        [
+          "get",
+          "head",
+          "picture.get",
+          "picture.head"
+        ]
+      ],
+      "file": "tests/isolated/composition/backendContract.hardware.test.mjs",
+      "fullName": "shows fleet and shutdown state only to an installation owner",
+      "assembly": "Fleet router with the installation access policy and synthetic screen checks",
+      "cases": {
+        "positive": [
+          200
+        ],
+        "denied": [
+          403
+        ],
+        "invalid-context": [
+          401
+        ],
+        "unavailable": [
+          503
+        ]
+      },
+      "descriptions": {
+        "positive": "Installation owner reads the report or picture with the fleet read grant.",
+        "denied": "A member cannot read the report or picture. Neither service runs.",
+        "invalid-context": "No session. Neither service runs.",
+        "unavailable": "Screen checks are unavailable to an authorized reader."
+      }
+    },
+    {
+      "id": "cli.device",
+      "dimensions": [
+        [
+          "page",
+          "touch",
+          "key",
+          "type",
+          "notes",
+          "open",
+          "hold",
+          "screen",
+          "reboot",
+          "test",
+          "see",
+          "home",
+          "state",
+          "move",
+          "eval",
+          "measure",
+          "load",
+          "watch",
+          "checks"
+        ]
+      ],
+      "file": "tests/isolated/api/access/scopedCli.test.mjs",
+      "fullName": "requires operator authentication and a live exact grant for each installed dscli action",
+      "assembly": "Installed CLI operator authorization with synthetic workload credentials",
+      "cases": {
+        "positive": [
+          "allow"
+        ],
+        "denied": [
+          "forbidden"
+        ],
+        "invalid-context": [
+          "unauthenticated"
+        ],
+        "unavailable": [
+          "Job grant unavailable"
+        ]
+      },
+      "descriptions": {
+        "positive": "Valid operator proof and an active workload grant for the exact household command authorize dispatch.",
+        "denied": "A signed-in operator without the CLI grant is refused before checking the workload credential.",
+        "invalid-context": "An expired operator proof is rejected before checking the workload credential.",
+        "unavailable": "The operator has the CLI grant but the command's delegated workload credential has been revoked."
+      }
+    },
+    {
       "id": "homeline.share.start",
       "file": "__app_modules/household/homeline/api.contract.test.mjs",
       "fullName": "places and controls video calls only for a caller holding the household grant",
@@ -424,6 +507,28 @@
         "denied": "another account with its own write grant",
         "invalid-context": "no signed-in account",
         "unavailable": "Notes is unconfigured"
+      }
+    },
+    {
+      "id": "browser.content.splat",
+      "file": "frontend/api.contract.test.mjs",
+      "fullName": "checks the shared screen grant for the standalone content window",
+      "assembly": "Built browser routes and the compiled shared page permission with a synthetic household",
+      "cases": {
+        "positive": [
+          "allow"
+        ],
+        "denied": [
+          "deny"
+        ],
+        "invalid-context": [
+          "deny"
+        ]
+      },
+      "descriptions": {
+        "positive": "A member with the household shared screen grant may open the content window.",
+        "denied": "A signed-in member without that grant is forbidden from opening the content window.",
+        "invalid-context": "An anonymous visitor cannot open the content window without proof."
       }
     },
     {

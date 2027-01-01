@@ -1,0 +1,17 @@
+version: 1
+id: school.reassignments
+compatibility: >-
+  Keep the original and destination learners, assessment, attribution and extra
+  fields on each row and the document. Append moves in order without retractions.
+migration: >-
+  Keep the entries list in school/records/reassignments.yml. The audit record is
+  separate from the provenance on the moved evidence. No conversion is required.
+recovery: >-
+  Only an absent file starts an empty log. Display reads return an empty list for
+  unreadable files, malformed YAML or a missing or invalid entries list.
+  Append refuses to overwrite the file. Restore access or recover the audit file, then check the moved evidence before recording the missing event.
+  The move may already have succeeded.
+test: __app_modules/learning/school/server/adapters/persistence/schoolLogPreservation.test.mjs
+cases:
+  compatibility: keeps previous evidence moves and extra audit fields in order
+  recovery: refuses to append to an unreadable reassignment trail

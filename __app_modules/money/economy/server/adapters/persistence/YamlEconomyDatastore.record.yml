@@ -1,0 +1,9 @@
+version: 1
+id: economy.ledger
+compatibility: Append to the day file and leave earlier rows with unknown kinds and fields as they are.
+migration: Keep the day files and their row lists. No conversion is needed.
+recovery: Refuse an append when the day file is unreadable, malformed or not a list. Restore a verified copy and retry.
+test: __app_modules/money/economy/server/adapters/persistence/YamlEconomyDatastore.test.mjs
+cases:
+  compatibility: "leaves earlier rows as they were, with fields and kinds it does not know"
+  recovery: "refuses the append and leaves the file as it was"

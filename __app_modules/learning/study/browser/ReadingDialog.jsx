@@ -1,3 +1,4 @@
+import { ArticleShape } from '#frontend/lib/ui/LoadingLayouts.jsx';
 import { useEffect, useRef } from 'react';
 import { useApiResource } from '@/lib/hooks/useApiResource.js';
 import { Button } from '@/lib/ui/Button.jsx';
@@ -23,7 +24,7 @@ export default function ReadingDialog({ chapter, edition, onClose, onSave, busy,
     size="44rem" onClose={onClose} className="study-reader" closeButtonProps={{ 'aria-label': 'Close chapter', size: 44 }}>
     {error || (data && (!Array.isArray(verses) || !verses.length))
       ? <ErrorState label="Chapter" error={error} onRetry={reload} />
-      : !data ? <LoadingState label="chapter" />
+      : !data ? <LoadingState componentId="ReadingDialog" regionId="article" placeholder={ReadingDialogArticleShape} label="chapter" />
         : <>
           {onSave && <div className="study-reader-tools">
             {feedback || <span>Choose a verse number to save your place.</span>}
@@ -48,4 +49,8 @@ export default function ReadingDialog({ chapter, edition, onClose, onSave, busy,
             : <Button density="compact" disabled={busy} onClick={() => onSave('complete')}>Mark complete</Button>}
         </>}
   </FormDialog>;
+}
+
+function ReadingDialogArticleShape() {
+  return <ArticleShape count={9} className="study-reader" />;
 }

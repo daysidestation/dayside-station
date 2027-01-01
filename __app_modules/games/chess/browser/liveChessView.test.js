@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  currentGameFor, headlineFor, headlineForWatcher, isMyTurn, mayEnd, moveInWords, offersFor, partnerOf, seatOf, tapSquare,
+  currentGameFor, headlineFor, headlineForWatcher, isMyTurn, mayEnd, moveInWords, offersFor, partnerOf, seatOf, takenBy, tapSquare,
 } from './liveChessView.js';
 
 const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
@@ -76,5 +76,16 @@ describe('a live game as one player sees it', () => {
     expect(moveInWords({ san: 'Nbxd5+', to: 'd5', captured: 'p' })).toBe('took a pawn on d5 with a knight');
     expect(moveInWords({ san: 'O-O-O', to: 'c8' })).toBe('castled');
     expect(moveInWords({ san: 'exd8=Q#', to: 'd8', captured: 'r', promotion: 'q' })).toBe('took a rook on d8 with a pawn, which became a queen');
+  });
+});
+
+describe('takenBy', () => {
+  it('names what a colour took, strongest first', () => {
+    const fen = 'r1bqk2r/ppp2ppp/2n5/3Np3/1b2P3/5N2/PPP2PPP/R1BQKB1R b KQkq - 0 7';
+    expect(takenBy(fen, 'w')).toEqual(['bN', 'bP']);
+    expect(takenBy(fen, 'b')).toEqual(['wP']);
+  });
+  it('does not count a promoted pawn as taken', () => {
+    expect(takenBy('QNBQKBNR/8/8/8/8/8/1PPPPPPP/4k3 w - - 0 1', 'b')).toEqual(['wR']);
   });
 });

@@ -99,7 +99,7 @@ export function ValuesView({ username }) {
   return (
     <>
       <LifePage title="Values" titleRef={headingRef} actions={actions} scrollReady={Boolean(plan)}>
-        <PlanReadSlot label="Values" data={plan} loading={loading} error={readError} refetch={refetch} placeholder={ValuesShape}>
+        <PlanReadSlot componentId="ValuesView" regionId="Values" label="Values" data={plan} loading={loading} error={readError} refetch={refetch} placeholder={ValuesShape}>
           {content}
         </PlanReadSlot>
       </LifePage>

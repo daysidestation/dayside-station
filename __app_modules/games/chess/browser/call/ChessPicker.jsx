@@ -1,3 +1,6 @@
+import { Skeleton } from '#frontend/lib/ui/Skeleton.jsx';
+import { DataSlot } from '#frontend/lib/ui/DataSlot.jsx';
+import { useLoadingRegion } from '#frontend/lib/ui/useLoadingRegion.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import ProfileAvatar from '../../../../../frontend/src/lib/identity/ProfileAvatar.jsx';
 import { useCall } from '../../../../../__capabilities/calling/browser/session.mjs';
@@ -39,8 +42,9 @@ export function ChessPicker({ onPick }) {
     if (here.current) setState({ busy: false, problem: said });
   }
 
+  const readTimer = useLoadingRegion('ChessPicker', 'players', !me ? 'cancelled' : !people ? 'loading' : people.length ? 'loaded' : 'empty');
   if (!me) return <p role="status">Chess needs to know who you are. End the call, sign in and call again.</p>;
-  if (!people) return <p role="status">Looking who lives here</p>;
+  if (!people) return <div role="status" aria-label="Looking who lives here"><DataSlot timing={readTimer} outcome="loading" name="players" placeholder={ChessPickerShape} /></div>;
   const others = people.filter(person => person.id !== me);
   return <>
     <p>Who is at the screen?</p>
@@ -50,4 +54,13 @@ export function ChessPicker({ onPick }) {
       : <p role="alert">The household list did not load. Open this again.</p>}
     {state.problem && <p role="alert">{state.problem}</p>}
   </>;
+}
+
+function ChessPickerShape() {
+  return <div className="chess-picker" aria-hidden="true">
+    {Array.from({ length: 4 }, (_, i) => <div key={i} style={{ padding: '0.6rem', minWidth: '6rem' }}>
+      <Skeleton circle height="3.5rem" style={{ margin: '0 auto 0.35rem' }} />
+      <Skeleton height="0.8em" />
+    </div>)}
+  </div>;
 }

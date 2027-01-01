@@ -30,6 +30,9 @@ experiences:
       exported: videocallIcon
     launch:
       data: self
+      placeholder:
+        file: "./browser/launch-shapes.mjs"
+        exported: VideoCallShape
       key: videocall
       call: true
       order: 1
@@ -50,6 +53,9 @@ experiences:
     feature: homeline
     launch:
       data: self
+      placeholder:
+        file: "./browser/launch-shapes.mjs"
+        exported: ScreenViewShape
       key: screen-view
       order: 2
       param:

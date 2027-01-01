@@ -35,6 +35,6 @@ export function Admission({ record, load, placeholder, children }) {
   if (answer.state === 'admitted' && page) {
     return <HeldLocation location={page.location} type={page.type} held={held}>{children(deny, page.record)}</HeldLocation>;
   }
-  if (held || answer.state === 'admitted') return <Waiting label="School tools" placeholder={placeholder} />;
+  if (held || answer.state === 'admitted') return <Waiting componentId="Admission" regionId="content" label="School tools" placeholder={placeholder} />;
   return <Refused denied={answer.state === 'denied'} label="School" onRetry={() => { setAnswer({}); return reload(); }} />;
 }

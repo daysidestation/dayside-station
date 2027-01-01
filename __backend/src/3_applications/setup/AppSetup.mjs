@@ -1,3 +1,4 @@
+import { canEditSetupFile } from '#shared-contracts/householdConfig.mjs';
 import { SetupProblem, conflict, invalid } from '#shared-contracts/setupProblems.mjs';
 import { fingerprint, isRecord } from '#system/utils/canonicalJson.mjs';
 
@@ -97,7 +98,10 @@ export class AppSetup {
     const record = this.#store.readRecord();
     const { state, revision, digest } = this.#inspect(app, record);
     if (state === 'by-hand') {
-      throw new SetupProblem(409, 'edited_by_hand', 'These settings were edited by hand. Change them in Config.');
+      const guidance = canEditSetupFile(app.path)
+        ? 'Change them in Config.'
+        : 'Ask the station operator to edit the existing settings file directly.';
+      throw new SetupProblem(409, 'edited_by_hand', 'These settings were edited by hand. ' + guidance);
     }
     if (input.revision !== revision) conflict();
     if (state === 'off' && input.answers[app.optIn] !== true) invalid(app.optIn, 'This app is already off.');

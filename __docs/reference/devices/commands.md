@@ -20,8 +20,11 @@ dscli device controls den-tv                    # what the app that is on offers
 dscli device do den-tv next --allow-write       # one of those. --confirm for one that asks first
 ```
 
+To look at any page on a real screen, load test it, watch it or move its state machines, see
+[Remote control of our screens](../cli/remote-control.md).
+
 `commands` in `status` lists what a device takes. A Linux terminal takes `logs`, `screenshot`, `sound`, `reload`,
-`restart` and `show-page` (listed as `show`). An Android screen takes `reload`, `restart`, `show-page`,
+`restart`, `show-page` (listed as `show`), and `page`, `touch`, `key`, `type` and `open`. An Android screen takes `reload`, `restart`, `show-page`,
 `screenshot` and everything under [Working it as a person would](#working-it-as-a-person-would).
 `equipment` comes from the station's last [hardware report](hardware-names.md), so it works for any device that sends one.
 `volume`, `on` and `off` are not in that list: they use the controls set for the device in `hardware/devices.yml`.
@@ -56,6 +59,7 @@ dscli device type den-tablet "a few words" --allow-write
 dscli device notes den-piano 60+64+67,72 --allow-write       # a chord, then a note
 dscli device open den-tablet /tablet/kid/member --allow-write
 dscli device screen den-tablet off --allow-write             # or on
+dscli device hold den-tablet --minutes 20 --allow-write      # keep its page up; --end ends it
 dscli device reboot den-tablet --allow-write
 ```
 
@@ -67,7 +71,26 @@ dscli device reboot den-tablet --allow-write
 - `--at` is a place on the whole screen, so it also works on a native home, which has no page to read.
 - These are refused with `in_use` like `reload`. After the first one goes through, the same operator keeps the controls
   while less than five minutes pass between two commands, because those touches now count as use themselves.
-- They need an app with `POST /debug/touch`. An older one answers `failed`.
+- On Android they need an app with `POST /debug/touch`. An older one answers `failed`. A Linux terminal has no `back` key,
+  opens only addresses at or below its start page, and takes any single character as a key.
+
+### Holding a page up
+
+`device hold` keeps the page on an Android screen for a time: 10 minutes unless `--minutes` says otherwise, 60 at most.
+The page does not close for being idle, the screen does not time out, and a home or lock screen that comes over it is
+answered by bringing the page back. The station's own rules cannot turn the screen off meanwhile, such as the one that
+keeps the piano's screen off while the piano is. A person still can: the power button works, and Back closes the page
+and ends the hold. `device test` holds every screen it works and lets them go at the end.
+
+### Test mode
+
+`dscli device open ID PATH --test` opens a page that does not stop at the household's rules about games: school first,
+the curfew, games switched off for a member, the exercise before a match, and game time. No minutes are counted in it.
+
+Nobody at the screen can turn it on. No button, setting or address does: the station sets it inside the page through the
+route only the operator key reaches ([`testMode.js`](../../../frontend/src/lib/testMode.js)). It ends when another page
+opens or this one loads again, and after fifteen minutes at the latest. The page logs `test-mode.on`. It changes no record: school
+stays as it was. What is then played is real, so a game played to its end counts on the board-game day.
 
 ### Testing on the real devices
 

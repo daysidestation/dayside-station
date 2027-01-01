@@ -61,14 +61,14 @@
  */
 import path from 'path';
 import yaml from 'js-yaml';
-import { fileExists, readFile, writeFileAtomic, saveYamlToPathAtomic } from '#system/utils/FileIO.mjs';
+import { getLinkStatsIfPresent, readTextFromPath, writeFileAtomic, saveYamlToPathAtomic } from '#system/utils/FileIO.mjs';
 import { IReadingLogStore } from "../../application/ports/IReadingLogStore.mjs";
 
 const LEARNER_ID_RE = /^[a-z0-9][a-z0-9_-]*$/i;
 const STUDY_DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 const isSafeLearnerId = (id) => typeof id === 'string' && LEARNER_ID_RE.test(id);
 const isStudyDay = (day) => typeof day === 'string' && STUDY_DAY_RE.test(day);
-const DUMP_OPTIONS = { indent: 2, lineWidth: -1, noRefs: true };
+const DUMP_OPTIONS = { indent: 2, lineWidth: -1, noRefs: true, preserveMode: true };
 const orNull = (value) => (typeof value === 'string' && value ? value : null);
 
 /** Filesystem-safe instant: `2026-08-26T18-04-00-000Z`. */
@@ -117,7 +117,7 @@ export class YamlReadingLogStore extends IReadingLogStore {
    * entry we cannot delete.
    *
    * @returns {{status: 'missing'|'empty'|'ok'|'corrupt'|'unreadable',
-   *            rows: object[], entries: unknown[], unrecognised: number,
+   *            rows: object[], entries: unknown[], unrecognised: number, document?: object,
    *            text: string|null, file: string, reason: string|null}}
    */
   #load(learnerId, studyDay) {
@@ -126,11 +126,15 @@ export class YamlReadingLogStore extends IReadingLogStore {
       status, rows: [], entries: [], unrecognised: 0, text: null, reason: null, file, ...extra,
     });
 
-    if (!fileExists(file)) return answer('missing');
-    const text = readFile(file);
-    // FileIO.readFile collapses every read failure to null; we already know the
-    // file is there, so this is EACCES, EISDIR or worse — bytes we cannot rescue.
-    if (typeof text !== 'string') return answer('unreadable', { reason: 'file exists but could not be read' });
+    let text;
+    try {
+      // An unavailable link still owns its name. Only a missing directory
+      // entry justifies starting a new day.
+      if (!getLinkStatsIfPresent(file)) return answer('missing');
+      text = readTextFromPath(file);
+    } catch {
+      return answer('unreadable', { reason: 'reading log could not be opened' });
+    }
     // A zero-byte shard holds no evidence, so replacing it destroys nothing —
     // but a file that is zero-byte BECAUSE it was truncated has already lost
     // its rows, and that is worth a line in the log.
@@ -150,6 +154,7 @@ export class YamlReadingLogStore extends IReadingLogStore {
     const unrecognised = entries.length - rows.length;
     return answer('ok', {
       text,
+      document: raw,
       entries,
       rows,
       unrecognised,
@@ -175,7 +180,7 @@ export class YamlReadingLogStore extends IReadingLogStore {
     const base = `${file}.corrupt-${stampFor(this.#clock())}`;
     let preservedAt = base;
     // Never overwrite an earlier rescue: the whole point is that these survive.
-    for (let n = 2; fileExists(preservedAt); n += 1) preservedAt = `${base}-${n}`;
+    for (let n = 2; getLinkStatsIfPresent(preservedAt); n += 1) preservedAt = `${base}-${n}`;
     // Atomic like the shard write: a crash mid-copy must not leave a truncated
     // rescue, which would be the same torn-write class we are rescuing FROM.
     writeFileAtomic(preservedAt, text);
@@ -257,7 +262,7 @@ export class YamlReadingLogStore extends IReadingLogStore {
         : loaded.entries;
       saveYamlToPathAtomic(
         loaded.file,
-        { learnerId, studyDay, reads: [...existing, stored] },
+        { ...loaded.document, learnerId, studyDay, reads: [...existing, stored] },
         DUMP_OPTIONS,
       );
       return stored;

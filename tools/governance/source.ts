@@ -10,6 +10,16 @@ const quick = /(?:\/(?:manifest\.yaml|capability\.yml|api\.contract\.yml)|\/devi
 
 const supporting = /^(?:__docs\/reference\/core\/business-events\.md|tools\/device\/|__config\/templates\/household\/|__backend\/src\/(?:3_applications\/auth|5_composition\/generated)\/|shared\/contracts\/|tests\/unit\/registration\/baseline.json)|\/(?:browser|eventbus)\/.+\.[cm]?[jt]sx?$/;
 
+export function changedFiles(ctx: Context, base: string, ref?: string): ReadonlySet<string> {
+  if (!hash.test(base) || (ref !== undefined && ref !== 'index' && !hash.test(ref)))
+    throw new Error('Only full Git object IDs can select the changes.');
+  const git = (...args: string[]) => execFileSync('git', args, {cwd: ctx.root, maxBuffer, encoding:'utf8'}).split('\0').filter(Boolean);
+  const target = ref === 'index' ? ['--cached', base] : ref ? [base, ref] : [base];
+  const changed = new Set(git('diff','--no-ext-diff','--no-renames','--name-only','-z',...target,'--'));
+  if (!ref) for (const name of git('ls-files','--others','--exclude-standard','-z')) changed.add(name);
+  return changed;
+}
+
 export function source(location:string, full:boolean, ref?:string, historyOnly=false):Context {
   const root=realpathSync(location);
   function list(...args:string[]) {
@@ -53,10 +63,16 @@ export function source(location:string, full:boolean, ref?:string, historyOnly=f
       start=end+size+2;
     }
   }
-  const batch=historyOnly ? [] : [...files].filter(path=>objects.get(path) && (quick.test(path) || ownerEntry.test(path) || supporting.test(path) ||
+  // Include transitive facade targets and checker inputs in the batch. Reading
+  // those one by one would launch a Git process for each referenced module.
+  const batch=historyOnly ? [] : [...files].filter(path=>objects.get(path) && !/\.(test|spec|stories)\.[cm]?[jt]sx?$/.test(path)
+    && (quick.test(path) || ownerEntry.test(path) || supporting.test(path) ||
+    /^(?:tools\/governance\/(?:checkers\/)?[^/]+\.ts|frontend\/src\/assets\/app-icons\/[^/]+\.svg)$/.test(path) ||
+    /\.record\.yml$/.test(path) ||
     /\/[^/]*EventBus[^/]*\.[cm]?[jt]sx?$/.test(path) ||
-    (full && /^(?:__app_modules|__capabilities|__backend\/src|frontend\/src)\/.+\.[cm]?[jt]sx?$/.test(path))));
-  for(let n=0;n<batch.length;n+=256) load(batch.slice(n,n+256));
+    /^(?:frontend\/src|__capabilities\/[^/]+\/(?:server|portable))\/.+\.[cm]?[jt]sx?$/.test(path) ||
+    (full && /^(?:__app_modules|__capabilities|__backend\/src)\/.+\.[cm]?[jt]sx?$/.test(path))));
+  for(let n=0;n<batch.length;n+=512) load(batch.slice(n,n+512));
   const read=(path:string)=>{
     if (!cache.has(path)) load([path]);
     return cache.get(path)!;

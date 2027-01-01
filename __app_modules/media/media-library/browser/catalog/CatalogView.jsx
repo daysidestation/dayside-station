@@ -117,7 +117,7 @@ function Page({ focusedId }) {
     <div className="catalog-view" data-testid="catalog-view" ref={root}>
       <h1 className="catalog-view__title">{AREA_LABEL.catalog}</h1>
       <h2 className="catalog-view__all">Everything we have</h2>
-      <DataSlot name="the catalog" data-testid="catalog-list" placeholder={CatalogShape} onRetry={overview.reload} refreshFailed={overview.refreshFailed}
+      <DataSlot componentId="CatalogView.Page" regionId="Catalog" name="the catalog" data-testid="catalog-list" placeholder={CatalogShape} onRetry={overview.reload} refreshFailed={overview.refreshFailed}
         outcome={dataOutcome({ data: groups, loading: !overview.settled, error: overview.error })}>
         <Rows>
           {(groups ?? []).map(({ title, shelves }) => (

@@ -1,7 +1,7 @@
 import {it,expect} from 'vitest';
 import crypto from 'node:crypto';
 import {YamlJournalEntryRepository} from './YamlJournalEntryRepository.mjs';
-function setup(){let data={messages:[]},fail=false;const repo=new YamlJournalEntryRepository({dataService:{user:{read:()=>structuredClone(data),write:(_,next)=>{if(fail)return false;data=structuredClone(next);return true;}}},userResolver:{resolveUser:()=> 'sample'},logger:{debug(){},error(){}}});return {repo,data:()=>data,fail:()=>{fail=true;}};}
+function setup(){let data={messages:[]},fail=false;const repo=new YamlJournalEntryRepository({dataService:{user:{read:()=>structuredClone(data),readStrictEntry:()=>({found:true,value:structuredClone(data)}),write:(_,next)=>{if(fail)return false;data=structuredClone(next);return true;}}},userResolver:{resolveUser:()=> 'sample'},logger:{debug(){},error(){}}});return {repo,data:()=>data,fail:()=>{fail=true;}};}
 const entry={chatId:'telegram:b42_c101',messageId:'99',role:'user',senderId:'101',senderName:'Sample',text:'I will contact Sample on Monday',source:{platform:'telegram',conversationId:'telegram:b42_c101',messageId:'99',senderId:'101',verified:true,replyToMessageId:'88'}};
 it('preserves verified provenance and hashes final persisted receipt fields',async()=>{
  const d=setup(),row=await d.repo.saveMessage(entry);

@@ -1,3 +1,6 @@
+import { ListShape } from '#frontend/lib/ui/LoadingLayouts.jsx';
+import { DataSlot } from '#frontend/lib/ui/DataSlot.jsx';
+import { useLoadingRegion } from '#frontend/lib/ui/useLoadingRegion.js';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import getLogger from '../../../../../../../frontend/src/lib/logging/Logger.js';
 import { DaysideAPI, DaysideMediaPath } from '../../../../../../../frontend/src/lib/api.mjs';
@@ -19,7 +22,8 @@ const when = (ms) => (ms ? new Date(ms).toLocaleString([], { month: 'short', day
  */
 export default function RoomRecordings() {
   const logger = useMemo(() => getLogger().child({ component: 'piano-room-recordings' }), []);
-  const [recordings, setRecordings] = useState([]);
+  const [recordings, setRecordings] = useState(null);
+  const [readError, setReadError] = useState(false);
   const [playing, setPlaying] = useState(null);
   const [naming, setNaming] = useState(null);
   const [deleting, setDeleting] = useState(null);
@@ -27,14 +31,16 @@ export default function RoomRecordings() {
   const canDelete = rolesAllow(getUser()?.roles, 'piano.recordings.delete');
 
   const load = useCallback(async () => {
+    setReadError(false);
     try {
       setRecordings((await DaysideAPI(API)).recordings ?? []);
     } catch (error) {
+      setReadError(true);
       logger.warn('piano.room-recordings.load-failed', { error: error.message });
     }
   }, [logger]);
 
-  const coming = recordings.some((r) => r.state !== 'ready');
+  const coming = recordings?.some((r) => r.state !== 'ready');
   useEffect(() => { load(); }, [load]);
   useEffect(() => {
     if (!coming) return undefined;
@@ -65,6 +71,10 @@ export default function RoomRecordings() {
     change('deleted', id, () => DaysideAPI(`${API}/${id}`, {}, 'DELETE'));
   };
 
+  const outcome = recordings ? (recordings.length ? 'loaded' : 'empty') : readError ? 'failed' : 'loading';
+  const readTimer = useLoadingRegion('RoomRecordings', 'recordings', outcome);
+  if (!recordings) return <DataSlot timing={readTimer} name="recordings" outcome={outcome}
+    placeholder={RoomRecordingsShape} onRetry={load} />;
   if (!recordings.length) return null;
   return (
     <section className="piano-studio__room" aria-labelledby="piano-studio-room">
@@ -110,4 +120,11 @@ export default function RoomRecordings() {
       </ul>
     </section>
   );
+}
+
+function RoomRecordingsShape() {
+  return <section className="piano-studio__room" aria-hidden="true">
+    <div className="piano-studio__head"><h3>The room</h3></div>
+    <ListShape className="piano-studio__takes" count={3} trailing />
+  </section>;
 }

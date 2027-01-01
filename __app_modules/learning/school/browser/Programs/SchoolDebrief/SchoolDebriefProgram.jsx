@@ -1,3 +1,5 @@
+import { ArticleShape } from '#frontend/lib/ui/LoadingLayouts.jsx';
+import { DataSlot } from '#frontend/lib/ui/DataSlot.jsx';
 import { SchoolActivityFrame } from '../../portal/SchoolActivityFrame.jsx';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createSchoolDebriefApi } from "./schoolDebriefApi.js";
@@ -210,8 +212,10 @@ export default function SchoolDebriefProgram({ learnerId, learnerName = null, de
   else if (doneOnOpen) body = <SummaryItem view={todayView} earned={null} coinsLive={coinsLive} onFinish={onExit} />;
   else if (!day && todayView?.phase === 'rejected' && !lateDay) body = <TalkToGrownUpItem onFinish={onExit} />;
   else if (!day && error && failedStart) body = notice(error, true);
-  else if (!day) body = todayView ? <SchoolDebriefStartCard today={todayView} lateDay={lateDay} onStart={start} /> : waiting('Loading…');
-  else if (!view) body = waiting('Loading…');
+  else if (!day) body = todayView ? <SchoolDebriefStartCard today={todayView} lateDay={lateDay} onStart={start} /> : <DataSlot componentId="SchoolDebriefProgram" regionId="content" name="school day" outcome="loading"
+    placeholder={SchoolDebriefProgramShape} role="status" aria-label="Loading school day" />;
+  else if (!view) body = <DataSlot componentId="SchoolDebriefProgram" regionId="content" name="school day" outcome="loading"
+    placeholder={SchoolDebriefProgramShape} role="status" aria-label="Loading school day" />;
   else if (!['completed', 'excused', 'rejected'].includes(view.phase) && !prompts) body = notice(LOAD_FAILED, true);
   else if (['completed', 'excused'].includes(view.phase)) body = <SummaryItem view={view} earned={earned} coinsLive={coinsLive} onFinish={onExit} />;
   else if (view.phase === 'rejected') body = <TalkToGrownUpItem onFinish={onExit} />;
@@ -260,4 +264,8 @@ export default function SchoolDebriefProgram({ learnerId, learnerName = null, de
       </div>
     </SchoolActivityFrame>
   );
+}
+
+function SchoolDebriefProgramShape() {
+  return <ArticleShape count={3} className="sd-item sd-waiting" />;
 }

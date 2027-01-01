@@ -406,6 +406,11 @@ describe('the start card on a screen a game was sent to', () => {
     expect(await view.findByRole('button', { name: CONTINUE })).toBeTruthy();
     expect(view.engines[0].boot).not.toHaveBeenCalled();
   });
+  it('boots without a Play dialog when the host warns about unsaved progress', async () => {
+    const view = setup({ props: { cannotSaveHere: true, confirmUnsaved: false, persistence: { saveMode: 'none', persist: false, userId: null } } });
+    await waitFor(() => expect(view.engines[0].boot).toHaveBeenCalled());
+    expect(view.queryByRole('button', { name: 'Play' })).toBeNull();
+  });
   it('says before a game that cannot save starts, once', async () => {
     const view = setup({ firstFrame: async () => false, props: { cannotSaveHere: true, persistence: { saveMode: 'none', persist: false, userId: null } } });
     const card = await view.findByRole('dialog', { name: 'Example Quest' });

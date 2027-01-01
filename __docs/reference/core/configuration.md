@@ -1,5 +1,7 @@
 # Configuration System Reference
 
+[Contributor rules](./governance.md#configuration) · [Add a household YAML setting](../../runbooks/contributing-configuration.md)
+
 ## Overview
 
 DaysideStation uses a hierarchical, file-based configuration system with:

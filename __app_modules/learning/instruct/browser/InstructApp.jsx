@@ -64,10 +64,10 @@ export function InstructApp({ api, SchoolWorkspace, WorkspaceShape }) {
       account={{ currentId: session?.personId, currentName: session?.displayName || session?.personId, members: [], settings: assigned || session?.administrator ? undefined : () => navigate('/settings/sessions') }}>
       <div key={session && scopedSessionKey(session)} className={native && !assigned ? 'instruct-tools' : 'instruct-overview'}>
         {assigned ? <Courses api={api} assigned /> : native ? <Admission record={admissionKey(route, query)} load={api.checkAccess} placeholder={WorkspaceShape}>{(deny, record) =>
-          <Suspense fallback={<Waiting label="School tools" placeholder={WorkspaceShape} />}><SchoolWorkspace panelKey={record} onDenied={deny} renderAssignments={participantId => <AssignmentList key={participantId} {...{ api, participantId, deny }} />} /></Suspense>}
+          <Suspense fallback={<Waiting componentId="InstructApp" regionId="Workspace" waitType="code" label="School tools" placeholder={WorkspaceShape} />}><SchoolWorkspace panelKey={record} onDenied={deny} renderAssignments={participantId => <AssignmentList key={participantId} {...{ api, participantId, deny }} />} /></Suspense>}
         </Admission> : view === 'people'
           ? <People api={api} participantId={participantId} studyDay={day} />
-          : view === 'today' ? <Roster api={api} placeholder={TodayShape}>{(data, deny) => <Today {...data} api={api} deny={deny} />}</Roster>
+          : view === 'today' ? <Roster componentId="InstructApp" regionId="Today" api={api} placeholder={TodayShape}>{(data, deny) => <Today {...data} api={api} deny={deny} />}</Roster>
             : view === 'live' ? <Live api={api} key={query.get('lesson') || query.get('liveAssignment')} />
             : schedule ? <Schedule api={api} /> : library ? <Library api={api} key={query.get('libraryId')} /> : <Courses api={api} />}
       </div>

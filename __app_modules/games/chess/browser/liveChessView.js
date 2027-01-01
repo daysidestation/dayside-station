@@ -59,6 +59,18 @@ export function tapSquare({ fen, color, selected }, square) {
   return { selected: null, move: null };
 }
 
+const FULL_SET = Object.freeze({ q: 1, r: 2, b: 2, n: 2, p: 8 });
+
+/** The pieces this colour has taken, strongest first: what the other side's set is short of. A promoted pawn is not a taken one. */
+export function takenBy(fen, color) {
+  const them = color === 'w' ? 'b' : 'w';
+  const left = { q: 0, r: 0, b: 0, n: 0, p: 0 };
+  for (const piece of Object.values(fenToPosition(fen) ?? {})) if (piece[0] === them) left[piece[1].toLowerCase()] += 1;
+  const promoted = ['q', 'r', 'b', 'n'].reduce((sum, kind) => sum + Math.max(0, left[kind] - FULL_SET[kind]), 0);
+  return Object.entries(FULL_SET).flatMap(([kind, count]) => (
+    Array(Math.max(0, count - left[kind] - (kind === 'p' ? promoted : 0))).fill(`${them}${kind.toUpperCase()}`)));
+}
+
 /** The last move, for the board's highlight. */
 export function lastMoveOf(game) {
   const last = game?.moves?.at?.(-1);

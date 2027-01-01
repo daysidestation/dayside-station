@@ -1,3 +1,4 @@
+import { ListShape } from '../ui/LoadingLayouts.jsx';
 import { createContext, Suspense, useContext, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import ProfileAvatar from './ProfileAvatar.jsx';
@@ -38,11 +39,16 @@ export function AssignmentLauncher({ host, learner, learners, ...button }) {
         {/* The full-screen sheet is an edge-to-edge stage: it neither pads nor scrolls its content. */}
         <div className="assignment-sheet">
           {watch && !chosen ? <div role="group" aria-label="Whose assignments?" className="assignment-people">{learners.filter(person => waiting.includes(person.id)).map(person =>
-            <Button key={person.id} variant="secondary" onClick={() => setPicked(person.id)}><ProfileAvatar id={person.id} name="" /> {person.name}</Button>)}</div> : <Suspense fallback={<LoadingState label="My assignments" text="Loading assignments…" />}>
+            <Button key={person.id} variant="secondary" onClick={() => setPicked(person.id)}><ProfileAvatar id={person.id} name="" /> {person.name}</Button>)}</div> : <Suspense fallback={<LoadingState componentId="AssignmentLauncher" regionId="list"
+              placeholder={AssignmentLauncherListShape} waitType="code" label="My assignments" text="Loading assignments…" />}>
             <Panel host={host} {...(watch && { learner: chosen })} />
           </Suspense>}
         </div>
       </Sheet>
     </AppThemeProvider>, document.body)}
   </>;
+}
+
+function AssignmentLauncherListShape() {
+  return <ListShape count={4} icon="avatar" detail />;
 }

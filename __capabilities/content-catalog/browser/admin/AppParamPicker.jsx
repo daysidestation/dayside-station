@@ -2,7 +2,9 @@
 // after selecting an app that requires a parameter (e.g. `app:hymn` needs a
 // number). Extracted verbatim from ListsItemRow.jsx (Task 14).
 import React, { useState, useRef, useMemo } from 'react';
-import { Button, Group, Loader, Text, TextInput, Combobox, useCombobox, InputBase, ScrollArea } from '@mantine/core';
+import { DataSlot } from '@/lib/ui/DataSlot.jsx';
+import { Skeleton } from '@/lib/ui/Skeleton.jsx';
+import { Button, Group, Text, TextInput, Combobox, useCombobox, InputBase, ScrollArea } from '@mantine/core';
 import { getChildLogger } from "../../../../frontend/src/lib/logging/singleton.js";
 
 // Lazy admin logger with session logging enabled
@@ -112,12 +114,16 @@ export function AppParamPicker({ appId, param, options, onCommit, onCancel }) {
   );
 }
 
-export function AppParamResolutionNotice({ resolution, onRetry, onCancel }) {
+function OptionPickerShape() {
+  return <div aria-hidden="true"><Skeleton width="100%" height="2.25em" /></div>;
+}
+
+export function AppParamResolutionNotice({ resolution, timing, onRetry, onCancel }) {
   if (resolution?.phase === 'loading') {
     return (
       <Group gap="xs" wrap="nowrap" role="status" className="app-param-resolution">
-        <Loader size={12} />
-        <Text size="xs">Loading options for {resolution.appId}…</Text>
+        <DataSlot timing={timing} outcome="loading" name="options" placeholder={OptionPickerShape}
+          aria-label={`Loading options for ${resolution.appId}…`} style={{ flex: 1 }} />
         <Button size="compact-xs" variant="subtle" onClick={onCancel}>Cancel</Button>
       </Group>
     );

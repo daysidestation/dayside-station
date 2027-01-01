@@ -1,0 +1,26 @@
+version: 1
+id: school.review-queue
+compatibility: >-
+  Store one list per session under school/runtime/review. Keep each itemId unique
+  within that session. Preserve existing answers, verdicts, notes and extra fields
+  when a settled session reopens. A missing verdict still means pending.
+migration: >-
+  No bulk rewrite. New files use .yml. Existing .yaml files keep their extension.
+  Move between <sessionId> and <sessionId>.settled as the last pending item is graded
+  or a new item is added.
+recovery: >-
+  After an interrupted rename, accept identical settled rows, a completed final
+  grade with unchanged answers or a reopened queue with the exact old grades
+  followed by new rows. Retire the redundant name only on update. Enqueue and
+  resolve refuse unreadable YAML, invalid rows or conflicting copies.
+  A conflict keeps pending work visible but blocks session grading and omits
+  disputed grades from learner history. Pause updates and privately back up all
+  named files. Compare item IDs, answers, notes and verdicts with the original
+  work and the teacher. Never infer a grade from modification time. Keep one
+  verified list in school/runtime/review, using the live name if any item is
+  pending or the settled name if all are graded. Move the extra copies outside
+  that folder, reopen the session and verify the pending items before retrying.
+test: tests/isolated/adapter/school/reviewQueue.test.mjs
+cases:
+  compatibility: retains legacy answers and unknown fields through settlement and reopening
+  recovery: refuses to replace an unreadable queue even after a successful display read

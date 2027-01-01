@@ -1,3 +1,5 @@
+import { DataSlot } from '#frontend/lib/ui/DataSlot.jsx';
+import { GridShape } from '#frontend/lib/ui/LoadingLayouts.jsx';
 // Composer.jsx — mode root: a blank staff you can play into immediately, with a
 // "Songs" gallery one tap away. Wired to the composition API, the active piano
 // user, config, and the chrome breadcrumb. Distinct from the Composers
@@ -157,7 +159,8 @@ export function Composer() {
         persistent ? (
           <Gallery list={api.list} onOpen={openSong} onNew={newDraft} />
         ) : (
-          <p className="piano-mode__placeholder">{currentUser ? 'Pick a player to see saved songs.' : 'Loading…'}</p>
+          currentUser ? <p className="piano-mode__placeholder">Pick a player to see saved songs.</p> : <DataSlot componentId="Composer" regionId="content" name="players" outcome="loading"
+            placeholder={ComposerShape} role="status" aria-label="Loading players" />
         )
       )}
     </section>
@@ -165,3 +168,7 @@ export function Composer() {
 }
 
 export default Composer;
+
+function ComposerShape() {
+  return <GridShape count={6} className="composer-gallery__grid" itemClass="composer-gallery__tile" ratio="2 / 1" />;
+}

@@ -1,3 +1,6 @@
+import { Skeleton } from '#frontend/lib/ui/Skeleton.jsx';
+import { DataSlot } from '#frontend/lib/ui/DataSlot.jsx';
+import { useLoadingRegion } from '#frontend/lib/ui/useLoadingRegion.js';
 // One picture, large, over the whole page. It is looked at, not played: no player, no bar and no words of playing.
 import React, { useEffect, useState } from 'react';
 import { IconX } from '@tabler/icons-react';
@@ -23,10 +26,12 @@ export function PictureView({ contentId, label = null, thumbnail = null }) {
   useHotkey('escape', () => pop());
   const full = pictureUrl(data);
   const failed = broken || error || (data && !full);
+  const readTimer = useLoadingRegion('PictureView', 'picture', failed ? 'failed' : ready ? 'loaded' : thumbnail ? 'cancelled' : 'loading');
   if (error?.status === 404) return <NotFoundView />;
   return (
     <section className="picture-view" aria-label="Picture" data-testid="picture-view">
       {/* The small copy is there at once; the whole picture takes its place when it has loaded. */}
+      {!thumbnail && !ready && !failed && <DataSlot timing={readTimer} outcome="loading" name="picture" placeholder={PictureViewShape} />}
       {thumbnail && !ready && <img className="picture-view__picture" src={DaysideMediaPath(thumbnail)} alt={title ?? ''} />}
       {full && !broken && (
         <img className="picture-view__picture" data-testid="picture-view-full" data-ready={ready || undefined} src={DaysideMediaPath(full)}
@@ -41,3 +46,7 @@ export function PictureView({ contentId, label = null, thumbnail = null }) {
 }
 
 export default PictureView;
+
+function PictureViewShape() {
+  return <Skeleton className="picture-view__picture" height="100%" radius="0" />;
+}

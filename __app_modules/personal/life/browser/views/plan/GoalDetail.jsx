@@ -204,7 +204,7 @@ export function GoalDetail({ goalId, username }) {
   return (
     <LifePage title={goal?.name || 'Goal'} titleRef={headingRef} scrollReady={hasResult}
       actions={routed && enabled('goals') && <Link className="life-action" to="/life/plan/goals">All goals</Link>}>
-      <PlanReadSlot label="Goal" data={hasResult ? goal ?? [] : null} loading={loading}
+      <PlanReadSlot componentId="GoalDetail" regionId="GoalDetail" label="Goal" data={hasResult ? goal ?? [] : null} loading={loading}
         error={error} refetch={refetch} placeholder={GoalDetailShape} empty={<Text c="dimmed">Goal not found</Text>}>
         {content}
       </PlanReadSlot>

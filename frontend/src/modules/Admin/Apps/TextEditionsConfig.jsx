@@ -1,5 +1,7 @@
+import { LoadingState } from '../../../lib/ui/states.jsx';
+import { FormShape } from '../../../lib/ui/LoadingLayouts.jsx';
 import React, { useEffect, useState } from 'react';
-import { Stack, Select, Text, Loader, Group } from '@mantine/core';
+import { Stack, Select, Text, Group } from '@mantine/core';
 import { SectionCard } from '../../../lib/ui/cards.jsx';
 import { StateMessage } from '../../../lib/ui/states.jsx';
 import ConfigFormWrapper from '../shared/ConfigFormWrapper.jsx';
@@ -45,7 +47,7 @@ function TextEditionsContent({ data, setData }) {
   }, []);
 
   if (failed) return <Text c="red">Home did not answer its text library. Reload to try again.</Text>;
-  if (!volumes) return <Group gap="xs"><Loader size="xs" /><Text c="dimmed">Reading the editions…</Text></Group>;
+  if (!volumes) return <Group gap="xs"><LoadingState componentId="Edition" regionId="rows" label="Reading the editions…" placeholder={EditionShape} /><Text c="dimmed">Reading the editions…</Text></Group>;
   if (!volumes.length) {
     return <StateMessage title="No text here has more than one edition"
       detail="When the library holds the same text in two or more editions, such as two translations of a book, this page is where you choose the one your screens and phones open with." />;
@@ -95,4 +97,8 @@ export default function TextEditionsConfig() {
       {({ data, setData }) => <TextEditionsContent data={data} setData={setData} />}
     </ConfigFormWrapper>
   );
+}
+
+function EditionShape() {
+  return <FormShape count={4} inline />;
 }

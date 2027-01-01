@@ -136,6 +136,7 @@ it('keeps the Fitness facade local and retires its generated bindings with its o
   writeFileSync(join(owner, 'browser/index.js'), "export const Game = {};");
   const launch = {...fixture().experiences[2].launch, entry:{file:'./browser/index.js', exported:'Game'},
     key:'fitness:game', modes:['fitness'], aliases:['demo-item'], appContainer:false};
+  delete launch.placeholder;
   const app = {id:'fitness:game', label:'Game', feature:null, launch};
   const save = () => writeFileSync(join(owner, 'manifest.yaml'),
     stringify({owner:'fitness', experiences:[app], features:[]}));

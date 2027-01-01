@@ -119,20 +119,75 @@ Spinners inside a pressed button, progress of something the person started, and 
 
 - **`npm run registration:check`** refuses a waiting entry with no `placeholder`, a `placeholder` that is not an approved
   export, and a `waitsFor` name that is not one of the entry's sources.
-- **The debt list**, `tools/scripts/registration/placeholder-debt.mjs`, names the entries that did not comply when the
-  rule began. It only gets shorter: do not add to it. The check also fails while an entry that now complies is still
-  listed.
+- The architecture check uses the same rule. There are no grandfathered entries. A lazy launch requires a shape even with `data: none`.
 - **The fallback** is three plain lines, shown by `DataSlot` and the widget host when no shape was given. It logs
   `ui.placeholder.missing` with the component's name, once per page load. Seeing that event means a shape is missing.
 
-The check covers manifest entries only. Regions inside a component depend on review.
+## Auditing regions
+
+Run `npm run audit:loading-shapes` at the repository root for totals by module. Pass a local output path
+with `npm run audit:loading-shapes -- /tmp/loading.json` for the inventory, excluded files, source lines,
+read chains, branch evidence, child shapes and timing coverage. Each named component definition counts once.
+Entry counts are separate because one component may have multiple roles.
+
+### Declaring a local region
+
+A JSX slot is an implementation declaration. Give each independently waiting region a stable pair of literal IDs
+and a shape. Use the same pair across outcome branches. Multiple mounted instances share a profiling key and
+have separate clocks. A wrapper forwards the caller's IDs and shape. Keep independent waits distinct.
+
+```jsx
+<DataSlot componentId="Library" regionId="shelves" name="shelves"
+  outcome={outcome} placeholder={ShelfRowsShape} onRetry={reload}>
+  <Shelves rows={rows} />
+</DataSlot>
+```
+
+For conditional mounts, declare the IDs in the owner's `useLoadingRegion` call and pass `timing` to the slot.
+Use the persistent form when the outcome matters. A loading-only mount without an owner clock records
+cancellation on removal, including when replaced by content. Its duration is useful but the outcome is ambiguous.
+
+`npm run audit:loading-shapes -- --check` checks declarations in CI independently of the request scanner.
+The JSON `inventory` lists deduplicated keys, declaration sites, forwarded props, inactive slots and errors.
+The manifest remains the source for host waits and lazy launches. Pass the JSON path to the profiler to compare
+observations with declarations, for example `node tools/scripts/loading-profile.mjs /tmp/loading.json < events.jsonl`.
+An unseen key needs exercise. An unknown key indicates a mismatch or different revision. A missing shape is a defect.
+Direct custom markup outside the supported slots is outside this contract. Add new shared wrappers to the
+declaration check when introducing them.
+
+### Discovering possible omissions
+
+The separate component totals are static candidates. A matching tag does not prove a shape actually appears. Check conditional mounts,
+aliases, chained requests, provider reads, and custom controls before interpreting totals. Review missing or
+generic branches first. Confirm an initial wait with a delayed answer, then check retry, known-data refresh,
+tab order and layout stability. Event handlers and playback progress can resemble data reads.
+
+## Measuring a wait
+
+Give a persistent `DataSlot` static `componentId` and `regionId` strings. Supply `refreshing` for a refresh
+that leaves known content visible. If only the waiting branch renders a slot, keep the clock in the owner.
+Pass the return value of `useLoadingRegion('school', 'roster', outcome)` as `timing` to the slot.
+This lets the owner report success or failure after the shape disappears. A clock removed before settlement
+reports cancellation. Use registry keys or code constants. Never use a display label, URL, query or person ID.
+
+`ui.loading.complete` records the component, region, wait type (api, host, code or refresh), outcome, missing
+shape flag, elapsedMs and visibleMs. Elapsed time begins at the committed wait. Visible time starts at the
+slot fade or immediate host shape and excludes document-hidden intervals. It estimates display time without
+measuring occlusion. A quick answer can have zero visible time. Look for `ui.loading.pending` after ten
+seconds without a matching completion in the same browser session and waitId.
+
+For nearest-rank p50 and p95 in milliseconds, pipe JSON Lines into the profiler. Use the configured store URL.
+
+```sh
+curl -fsS "$LOG_STORE_URL/select/logsql/query" -d 'query=_time:24h AND "ui.loading.complete"' |
+  node tools/scripts/loading-profile.mjs
+```
 
 ## Adding one
 
 1. Write the shape from the component's own markup and export it by name.
 2. Draw it from the component too, if the component makes its own request.
-3. Add `data`, `waitsFor` if needed, and `placeholder` to the manifest entry. Remove the entry from the debt list if it is
-   there.
+3. Add `data`, `waitsFor` if needed, and `placeholder` to the manifest entry.
 4. Run `npm run registration:generate`, then `npm run registration:check`.
 5. Look at the shape beside the loaded component at the sizes it is used. Aim for a layout shift total under 0.05, with
    nothing already on the page moving more than 8 pixels.

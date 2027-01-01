@@ -25,7 +25,8 @@ const opened = (overrides = {}) => ({
 });
 
 /** A v1 file, the shape every real shelf is in until the migration runs. */
-const LEGACY_FILE = `items:
+const LEGACY_FILE = `laterField: { season: 2 }
+items:
   - itemId: learner_a:9780064400558:e1
     bookId: '9780064400558'
     progressMode: page
@@ -272,11 +273,30 @@ describe('YamlBookLogStore', () => {
       const [before] = await subject.listForLearner('learner_a');
       await subject.appendEntry({ learnerId: 'learner_a', readingId: before.id, on: '2026-08-05', page: 120, idempotencyKey: 'p2' });
 
-      expect(read('learner_a').schema).toBe('school.book-log/v2');
+      const converted = read('learner_a');
+      expect(converted).toMatchObject({ schema: 'school.book-log/v2', laterField: { season: 2 } });
+      expect(converted).not.toHaveProperty('items');
       expect(fs.readFileSync(path.join(dir(), 'learner_a.v1.bak'), 'utf8')).toBe(LEGACY_FILE);
       const [after] = await subject.listForLearner('learner_a');
       expect(after.entries.map((entry) => entry.page)).toEqual([84, 120]);
     });
+  });
+
+  it('keeps fields it does not know on a v2 reading and its entries', async () => {
+    const subject = store();
+    const reading = await subject.openReading(opened());
+    await subject.appendEntry({ learnerId: 'learner_a', readingId: reading.id, on: '2026-08-05', page: 10, idempotencyKey: 'p1' });
+    const shelf = read('learner_a');
+    shelf.laterField = { season: 3 };
+    shelf.readings[0].laterField = 'kept';
+    shelf.readings[0].entries[0].laterField = 'kept too';
+    write('learner_a', yaml.dump(shelf));
+    await store().appendEntry({ learnerId: 'learner_a', readingId: reading.id, on: '2026-08-06', page: 20, idempotencyKey: 'p2' });
+    const saved = read('learner_a');
+    expect(saved.laterField).toEqual(shelf.laterField);
+    const [after] = saved.readings;
+    expect(after.laterField).toBe('kept');
+    expect(after.entries.map((entry) => [entry.page, entry.laterField])).toEqual([[10, 'kept too'], [20, undefined]]);
   });
 
   describe('damaged is loud', () => {

@@ -10,6 +10,7 @@ import {
   truncateToLength,
 } from "../../domain/services/HistoryFormatter.mjs";
 import { parseGPTResponse } from "../services/QuestionParser.mjs";
+import { tryQueueOperation } from '../services/optionalMessageQueue.mjs';
 import {
   formatQuestion,
   formatChoicesAsKeyboard,
@@ -99,7 +100,7 @@ export class InitiateDebriefInterview {
 
       // 2. Clear any existing queue
       if (this.#messageQueueRepository) {
-        await this.#messageQueueRepository.clearQueue(conversationId);
+        await tryQueueOperation(this.#logger, 'clearQueue', () => this.#messageQueueRepository.clearQueue(conversationId));
       }
 
       // 3. Load journal history

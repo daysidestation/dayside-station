@@ -1,3 +1,4 @@
+import { FormShape } from '../../../lib/ui/LoadingLayouts.jsx';
 import React, { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Alert, Anchor, Badge, Button, Group, Paper, PasswordInput, Stack, Text, TextInput, Title } from '@mantine/core';
@@ -90,7 +91,8 @@ export default function ServiceConnection({ provider }) {
         <Title order={2}>{name}</Title>
         {label && <Badge color={color} variant="light">{label}</Badge>}
       </Group>
-      {!saved && busy === 'load' && <LoadingState label={`${name} connection`} />}
+      {!saved && busy === 'load' && <LoadingState componentId="ServiceConnection" regionId="form"
+        placeholder={ServiceConnectionFormShape} label={`${name} connection`} />}
       {error && <Alert color="red">{error}</Alert>}
       {message && <Alert color="green">{message}</Alert>}
       {!saved && !busy && <Group><Button variant="light" onClick={load}>Try again</Button></Group>}
@@ -149,4 +151,8 @@ export default function ServiceConnection({ provider }) {
       )}
     </Stack>
   );
+}
+
+function ServiceConnectionFormShape() {
+  return <FormShape count={3} />;
 }

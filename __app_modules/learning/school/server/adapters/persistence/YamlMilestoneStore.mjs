@@ -4,13 +4,8 @@
  * whole-list replace (the assignments posture); statuses are DERIVED by
  * `GetMilestoneStatuses` on every read, never stored.
  */
-import yaml from 'js-yaml';
-import { readTextFromPath, writeFileAtomic } from '#system/utils/FileIO.mjs';
-
-const dumpYaml = (value) => yaml.dump(value, { indent: 2, lineWidth: -1, noRefs: true });
-
-async function atomicWrite(file, text) { writeFileAtomic(file, text); }
-
+import { saveYamlToPathAtomic } from '#system/utils/FileIO.mjs';
+import { planRows, readPlan } from './planningRecords.mjs';
 
 export class YamlMilestoneStore {
   #configService; #logger; #writeChain = Promise.resolve();
@@ -23,33 +18,23 @@ export class YamlMilestoneStore {
 
   #file() { return this.#configService.getHouseholdPath('school/plans/milestones.yml'); }
 
-  #readState() {
-    let text;
-    try { text = readTextFromPath(this.#file()); } catch { return { state: 'missing', milestones: [], history: [] }; }
-    try {
-      const raw = yaml.load(text);
-      if (raw && typeof raw === 'object') return { state: 'ok', milestones: raw.milestones ?? [], history: raw.history ?? [] };
-    } catch { /* fall through */ }
-    this.#logger.error?.('school.milestones.file-corrupt', { file: this.#file() });
-    return { state: 'corrupt', milestones: [], history: [] };
+  #read(forUpdate = false) {
+    return readPlan(this.#file(), raw => planRows(raw.milestones), {
+      logger: this.#logger, event: 'school.milestones.file-corrupt', forUpdate,
+    });
   }
 
-  #read() { return this.#readState(); }
+  list() { return structuredClone(this.#read()?.milestones ?? []); }
 
-  list() { return structuredClone(this.#read().milestones); }
-
-  historyLength() { return (this.#read().history ?? []).length; }
+  historyLength() { return this.#read()?.history?.length ?? 0; }
 
   /** The edit trail, oldest first (admin advocacy #9): who replaced milestones, when. */
   history() {
-    return (this.#read().history ?? []).map(({ at, editedBy, milestones }) => ({ at, editedBy, count: (milestones ?? []).length }));
+    return (this.#read()?.history ?? []).map(({ at, editedBy, milestones }) => ({ at, editedBy, count: (milestones ?? []).length }));
   }
 
   async replace(milestones, { editedBy = null, at = new Date().toISOString() } = {}) {
-    this.#writeChain = this.#writeChain.then(async () => {
-      await this.#write(() => milestones, { editedBy, at });
-    });
-    await this.#writeChain;
+    return this.#write(() => milestones, { editedBy, at });
   }
 
   /**
@@ -58,23 +43,22 @@ export class YamlMilestoneStore {
    * teachers saving different learners cannot lose each other's edit.
    */
   async replaceForLearner(learnerId, rows, { editedBy = null, at = new Date().toISOString() } = {}) {
-    this.#writeChain = this.#writeChain.then(async () => {
-      await this.#write((current) => [
-        ...current.filter((m) => m.learnerId !== learnerId), ...rows,
-      ], { editedBy, at });
-    });
-    await this.#writeChain;
+    return this.#write(current => [
+      ...current.filter(m => m.learnerId !== learnerId), ...rows,
+    ], { editedBy, at });
   }
 
-  async #write(nextFrom, { editedBy, at }) {
-    const current = this.#readState();
-    if (current.state === 'corrupt') {
-      throw new Error(`milestones.yml exists but cannot be read — fix or move it before editing (${this.#file()})`);
-    }
-    const milestones = nextFrom(current.milestones);
-    const history = [...current.history, { at, editedBy, milestones }];
-    await atomicWrite(this.#file(), dumpYaml({ milestones, history }));
-    this.#logger.info?.('school.milestones.replaced', { editedBy, count: milestones.length });
+  #write(nextFrom, { editedBy, at }) {
+    const queued = this.#writeChain.then(() => {
+      const current = this.#read(true);
+      const milestones = nextFrom(current?.milestones ?? []);
+      if (!planRows(milestones)) throw new Error('Invalid milestones');
+      const history = [...(current?.history ?? []), { at, editedBy, milestones }];
+      saveYamlToPathAtomic(this.#file(), { ...current, milestones, history }, { noRefs: true, preserveMode: true });
+      this.#logger.info?.('school.milestones.replaced', { editedBy, count: milestones.length });
+    });
+    this.#writeChain = queued.catch(() => {});
+    return queued;
   }
 }
 

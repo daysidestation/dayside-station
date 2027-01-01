@@ -173,7 +173,7 @@ function LifeAppShell({ identity, features }) {
 
   const overviewActions = { onCapture: () => setPanel('capture'), onCustomize: () => setPanel('settings') };
   const routes = (
-    <Suspense fallback={<DataSlot name={active?.label ?? 'Life'} outcome="loading" placeholder={LifeRouteShape} />}>
+    <Suspense fallback={<DataSlot componentId="LifeAppShell" regionId="LifeRoute" name={active?.label ?? 'Life'} outcome="loading" placeholder={LifeRouteShape} />}>
       <Routes>
         {landingPages.now.map(page =>
           <Route key={page.href} path={page.href.slice('/life/'.length)} element={page.id === 'triage'

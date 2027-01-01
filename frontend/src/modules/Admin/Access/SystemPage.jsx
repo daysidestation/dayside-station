@@ -1,3 +1,4 @@
+import { TableShape } from '../../../lib/ui/LoadingLayouts.jsx';
 import { useWide } from './accessShell.js';
 import React from 'react';
 import { Link } from 'react-router-dom';
@@ -54,7 +55,7 @@ export default function SystemPage() {
     <header className="access-list__head"><h1 className="access__title">{SYSTEM.title}</h1></header>
     <p className="access-system__lede">{SYSTEM.lede} {SYSTEM.servicesAt} <Link to={LIST_PATH.service}>{SYSTEM.services}</Link> {SYSTEM.pageEnd}</p>
     {error && <AccessProblem error={error} what={SYSTEM.what} onRetry={reload} />}
-    {!error && !data && <LoadingState label={SYSTEM.title} rows={6} />}
+    {!error && !data && <LoadingState componentId="SystemPage" regionId="table" placeholder={SystemPageTableShape} label={SYSTEM.title} />}
     {!error && data && <div className="access-system__parts">
       <Part title={SYSTEM.jobs} count={jobs.length} job={SYSTEM.jobsJob}>
         {/* What every job shares is said once; a column is drawn only for what differs between them. */}
@@ -85,4 +86,8 @@ export default function SystemPage() {
     </div>}
     {!error && data && <EnforceSteps />}
   </div>;
+}
+
+function SystemPageTableShape() {
+  return <TableShape count={6} columns={['30%', '40%', '30%']} className="access-index access-system__table" />;
 }

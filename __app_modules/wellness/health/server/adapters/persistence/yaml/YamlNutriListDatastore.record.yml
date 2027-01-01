@@ -1,0 +1,9 @@
+version: 1
+id: nutrition.food-list
+compatibility: Preserve unknown fields on changed and unchanged rows. Read lists and the older mapping keyed by ID.
+migration: A save that changes an older mapping stores it as a list. Rows keep their IDs and fields.
+recovery: Refuse to save over an unreadable, empty or malformed list or receipt file. Finish a prepared transaction on the next read. Repair the source and retry.
+test: __app_modules/wellness/health/server/adapters/persistence/yaml/YamlNutriListDatastore.saving.test.mjs
+cases:
+  compatibility: "keeps fields it does not know, on the row it changes and on the others"
+  recovery: "refuses to save over receipts that are damaged anywhere"

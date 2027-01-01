@@ -1,0 +1,9 @@
+version: 1
+id: nutrition.scale-observations
+compatibility: Preserve unknown fields and rows that are not valid observations during appends and updates.
+migration: Keep the current list and move closed rows unchanged into month archives. No conversion is needed.
+recovery: Refuse to write when the file is malformed or not a list. Repair the source and retry.
+test: __app_modules/wellness/health/server/adapters/persistence/yaml/YamlObservationStore.test.mjs
+cases:
+  compatibility: "the malformed row is preserved on disk (not silently dropped) after an unrelated write"
+  recovery: "openForScale and append also surface the corrupt-file error rather than silently succeeding"

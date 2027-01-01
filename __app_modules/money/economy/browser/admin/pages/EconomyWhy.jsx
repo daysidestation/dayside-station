@@ -5,6 +5,7 @@
  * in order, what each decided and why, with a limit's remaining and ceiling.
  * Usage and balances are as of now; only the calendar moves to the instant.
  */
+import { ListShape } from '#frontend/lib/ui/LoadingLayouts.jsx';
 import { Fragment, useEffect, useState } from 'react';
 import { Alert, Badge, Button, Group, Select, Stack, Table, Text, TextInput, Title, UnstyledButton } from '@mantine/core';
 import { IconChevronDown, IconChevronRight } from '@tabler/icons-react';
@@ -137,7 +138,8 @@ export default function EconomyWhy() {
           <Button type="submit" disabled={!person || !date} loading={state.loading}>Show</Button>
         </Group>
       </form>
-      {state.loading && !state.value ? <LoadingState label="the offers" /> : state.error ? (
+      {state.loading && !state.value ? <LoadingState componentId="EconomyWhy" regionId="list"
+        placeholder={EconomyWhyListShape} label="the offers" /> : state.error ? (
         state.error.status && state.error.status < 500
           ? <Alert color="red" title="Cannot answer">{state.error.message}</Alert>
           : <ErrorState label="Why" error={state.error} onRetry={ask} />
@@ -152,4 +154,8 @@ export default function EconomyWhy() {
       ) : null}
     </Stack>
   );
+}
+
+function EconomyWhyListShape() {
+  return <ListShape count={4} detail trailing />;
 }

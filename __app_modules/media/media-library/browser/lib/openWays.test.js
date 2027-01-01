@@ -32,9 +32,9 @@ describe('what each kind opens in', () => {
 
   it('a game opens on its own page, or the Library’s where there is no copy to play', () => {
     const metadata = { runtimes: {}, library: { system: 'gb', gameId: 'a b', saves: true } };
-    expect(way({ id: 'retroarch:gb/a', metadata })).toEqual({ way: 'page', href: '/games/play/gb/a%20b' });
-    expect(way({ id: 'retroarch:gb/a', metadata: { runtimes: {}, library: null } }).href).toBe('/library/item/retroarch/gb/a');
-    expect(way({ id: 'retroarch:gb', type: 'console' }).href).toBe('/library/item/retroarch/gb');
+    expect(way({ id: 'retroarch:gb/a', metadata })).toEqual({ way: 'game', system: 'gb', game: 'a b' });
+    expect(way({ id: 'retroarch:gb/a', metadata: { runtimes: {}, library: null } }).href).toBe('/library/item/games/gb/a');
+    expect(way({ id: 'retroarch:gb', type: 'console' }).href).toBe('/library/catalog/games/gb');
   });
 
   it('fitness opens in the Fitness app', () => {

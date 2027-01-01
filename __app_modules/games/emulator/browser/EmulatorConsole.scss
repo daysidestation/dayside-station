@@ -714,3 +714,35 @@
     color: #fff;
   }
 }
+
+// The bezel, its cutout and the controls share a 1920 × 1080 design.
+// Fit the whole console inside the window, including on a non-widescreen monitor.
+.game-standalone-fullscreen,
+.screen-game-fullscreen {
+  display: grid;
+  place-items: center;
+  container-type: size;
+
+  > .emulator-console {
+    width: min(100cqw, 100cqh * 16 / 9);
+    height: min(100cqh, 100cqw * 9 / 16);
+  }
+}
+
+.emulator-start-screen {
+  position: absolute;
+  inset: 0;
+  z-index: 2200;
+  container-type: size;
+  overflow: hidden;
+  background: #000;
+
+  .emulator-launch-card {
+    font-size: clamp(12px, min(3cqh, 3.5cqw), 36px);
+    padding: 1em;
+  }
+  .emulator-launch-card__sheet { width: 100%; min-width: 0; }
+  .emulator-launch-card__body { flex: auto; width: 100%; }
+  .emulator-launch-card__cover { display: none; }
+  .emulator-launch-card h2 { font-size: 1.35em; }
+}

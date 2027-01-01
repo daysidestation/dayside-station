@@ -1,0 +1,9 @@
+version: 1
+id: piano.medallion-log
+compatibility: Keep unknown fields on the log and earlier entries through migration and repeated appends.
+migration: Copy the older coin log into the medallion log once and rename the original as a backup.
+recovery: Refuse a malformed, shortened or conflicting log. Restore a verified copy or the backup and retry.
+test: __app_modules/learning/piano/server/adapters/persistence/medallionMigration.test.mjs
+cases:
+  compatibility: "preserves dated and undated evidence, levels and the original on repeated reads"
+  recovery: "appends beside entries with fields it does not know, and refuses a log it cannot use"

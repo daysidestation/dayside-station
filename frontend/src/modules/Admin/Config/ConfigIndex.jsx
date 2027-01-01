@@ -1,3 +1,4 @@
+import { ListShape } from '../../../lib/ui/LoadingLayouts.jsx';
 import React, { useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Alert, Stack, Text, Group, Paper, Center, Badge, UnstyledButton } from '@mantine/core';
@@ -38,7 +39,7 @@ function ConfigIndex() {
     <Stack component="section" gap="lg" aria-label="Config files" {...regionProps}>
       <Text component="h1" size="xl" fw={600}>Config Files</Text>
 
-      {loading && <LoadingState label="config files" />}
+      {loading && <LoadingState componentId="ConfigIndex" regionId="list" placeholder={ConfigIndexListShape} label="config files" />}
       {!loading && error && <ErrorState error={error} onRetry={retry} label="Config files" />}
       {!loading && !error && data?.warnings?.length > 0 && (
         <Alert color="yellow" role="alert" title="Some settings could not be loaded">
@@ -120,3 +121,7 @@ function ConfigIndex() {
 }
 
 export default ConfigIndex;
+
+function ConfigIndexListShape() {
+  return <ListShape count={5} icon="folder" trailing />;
+}

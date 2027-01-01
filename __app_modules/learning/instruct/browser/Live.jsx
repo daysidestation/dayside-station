@@ -49,7 +49,7 @@ export function ParticipantAssignments({ api, host }) {
     {lesson ? <>
       <Button density="compact" variant="secondary" onClick={() => setLesson(null)}>All assignments</Button>
       <Room api={api} {...lesson} />
-    </> : <SchoolRead load={load} label="My assignments" placeholder={AssignmentsShape}>{({ assignments }, deny) => <>
+    </> : <SchoolRead componentId="Live.ParticipantAssignments" regionId="Assignments" load={load} label="My assignments" placeholder={AssignmentsShape}>{({ assignments }, deny) => <>
       <h3>{hosts[host]} assignments</h3>
       {assignments.length ? <ul>{assignments.map(item => {
         const live = item.continuation;
@@ -92,9 +92,9 @@ export function Live({ api }) {
     {api.calls && !lesson && !assignmentId && <Places key={visitPage} calls={api.calls} resumeId={resumeId} activities={api.stageProviders} onVisiting={setVisiting} />}
     <div className="visit-rest" hidden={visiting}>
     {lesson ? <Room key={lesson} api={api} sessionId={lesson} /> :
-      <SchoolRead load={api.sessions} label="Live lessons" placeholder={LiveShape}>{({ sessions }, deny) =>
+      <SchoolRead componentId="Live" regionId="Live" load={api.sessions} label="Live lessons" placeholder={LiveShape}>{({ sessions }, deny) =>
         <>
-        {assignmentId && !sessions.some(row => row.assignmentId === assignmentId) ? <SchoolRead load={api.enrollments} onDenied={deny} label="Assignment" placeholder={AssignmentsShape}>{({ runs, learners }) => {
+        {assignmentId && !sessions.some(row => row.assignmentId === assignmentId) ? <SchoolRead componentId="Live" regionId="Assignments" load={api.enrollments} onDenied={deny} label="Assignment" placeholder={AssignmentsShape}>{({ runs, learners }) => {
           const run = runs.find(row => row.entries.some(item => item.assignmentId === assignmentId));
           const entry = run?.entries.find(row => row.assignmentId === assignmentId);
           return entry && ['ready', 'launched'].includes(entry.state)
@@ -295,7 +295,7 @@ function Room({ api, sessionId, assignmentId }) {
   const offline = !snapshot && ([lost, closedHere].includes(status) ? <div>
     <p role="alert">{status}</p>
     <Button density="compact" onClick={retry}>Reconnect</Button>
-  </div> : <><p role="status">{status}…</p><Waiting label="lesson" placeholder={LessonShape} /></>);
+  </div> : <><p role="status">{status}…</p><Waiting componentId="Live.Room" regionId="Lesson" label="lesson" placeholder={LessonShape} /></>);
   if (offline) return call ? <section className="instruct-library">{offline}<section>{call}</section></section> : offline;
   const { title, participantId, mode, state, instructions, cue, next, control, local, canDirect, pending } = snapshot;
   const provider = api.activities?.get(snapshot.provider);
@@ -366,7 +366,7 @@ function Activity({ snapshot, provider, send, busy, directing, setCueHost, voice
       {label}
     </Button>
   );
-  return <Suspense fallback={<Waiting label="activity" placeholder={LessonShape} />}>
+  return <Suspense fallback={<Waiting componentId="Live.Activity" regionId="Lesson" waitType="code" label="activity" placeholder={LessonShape} />}>
     {teaching && <nav aria-label="Teaching controls">
       {demonstrating && <span role="status">Demonstration · No credit</span>}
       {!demonstrating && move('demonstrate', 'Demonstrate')}

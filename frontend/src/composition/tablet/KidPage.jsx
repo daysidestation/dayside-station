@@ -7,6 +7,7 @@ import { TodaySections, useTodaySections } from '../../../../__app_modules/learn
 import {
   ChessPartner, offersFor, shownGameFor, useLiveChessGames,
 } from '../../../../__app_modules/games/chess/browser/live.mjs';
+import { useTestMode } from '../../lib/testMode.js';
 import { PageCalls } from '../../../../__app_modules/learning/instruct/browser/page-calls.mjs';
 import { stageProviders } from '../stageProviders.js';
 import './KidPage.scss';
@@ -113,14 +114,15 @@ function Page({ deviceId, inCall, fetchImpl = defaultFetch }) {
     return next;
   }), []);
 
+  const testing = useTestMode();
   const chess = (
     <ChessPartner
       playerId={userId}
       playerName={name || userId}
       live={live}
-      canJoin={access.allowed}
+      canJoin={testing || access.allowed}
       lockedReason={access.reason}
-      deviceId={deviceId}
+      deviceId={testing ? null : deviceId}
       onBeat={keepWindowOpen}
       dismissed={dismissed}
       onDismiss={onDismiss}

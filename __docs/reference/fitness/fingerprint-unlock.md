@@ -73,15 +73,15 @@ subscription to the identity topic:
   only if `authz.locks` includes that lock (or `authz.admin`, for an admin-only prompt). A
   wrong finger sets state to *denied*, and a known person without the right sets
   *unauthorized*; neither closes the modal — only an explicit cancel or a granting finger ends it. On grant
-  the provider resolves the consumer's promise, holds an "Access Granted" confirmation
-  while the success chime plays, and resolves the verdict (chime end / silent device /
-  safety cap).
+  the provider resolves the consumer's promise at once. The success chime and a short
+  "access granted" confirmation play over whatever was unlocked; neither delays it.
 - **No modal open**: only admin matches matter. In the normal phase a match
   opens the lockdown ceremony; during the ceremony a match aborts it; once
   locked, a match releases the lock. See [emergency-lockdown.md](./emergency-lockdown.md).
 
-The success chime sound and volume are config-driven (`fitness.yml → unlock.{sound,volume}`,
-fallbacks otherwise); the cue element is primed from the unlock tap gesture so it plays even
+The success chime is config-driven (`unlock.sound`; unset is silent), its loudness is the
+audio mix's `unlock` asset, and it yields to a governance cue that is playing
+([audio-duck-cues.md](./audio-duck-cues.md)). The cue element is primed from the unlock tap gesture so it plays even
 in the menu where no player is mounted.
 
 ## Data model

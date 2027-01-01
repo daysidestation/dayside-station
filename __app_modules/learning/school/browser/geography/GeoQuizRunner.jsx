@@ -1,3 +1,4 @@
+import { RunnerLoading } from '../RunnerLoading.jsx';
 import { useLearningActivity } from '../useLearningActivity.js';
 import { SchoolActivityFrame } from '../portal/SchoolActivityFrame.jsx';
 import { SchoolButton } from '../portal/SchoolButton.jsx';
@@ -142,7 +143,7 @@ function GeoQuizContent({ bank, onExit }) {
   if (!sessionId) {
     return (
       <div className="school-runner school-runner--geo" data-testid="geo-loading">
-        <p className="school-runner__loading">Loading…</p>
+        <RunnerLoading mode="map" />
       </div>
     );
   }

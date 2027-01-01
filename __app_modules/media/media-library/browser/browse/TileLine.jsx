@@ -182,7 +182,7 @@ export function TileGrid({ id, title, tiles, onBack = null, backTo = null, actio
         </Title>
         <div className="home-row-head-actions">{action}</div>
       </div>
-      <DataSlot {...slot} outcome={outcome} onRetry={retry} placeholder={Shape} empty={empty} data-testid={`home-grid-${id}-${outcome}`}>
+      <DataSlot componentId="TileLine.TileGrid" regionId="content" {...slot} outcome={outcome} onRetry={retry} placeholder={Shape} empty={empty} data-testid={`home-grid-${id}-${outcome}`}>
         <div className={`home-grid${rows.length ? '' : ' home-grid--single'}`} aria-busy={waiting > 0 || undefined}>
           <div className="home-grid-lead">{lead ?? (waiting > 0 ? <TileShape lead /> : null)}</div>
           {rows.length > 0 && <ArtCollection className="home-grid-rows" items={itemsOf(rest)}>{rows}</ArtCollection>}

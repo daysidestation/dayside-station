@@ -191,7 +191,7 @@ export class RetroArchAdapter {
   #gameFacts(consoleId, gameId) {
     const link = this.#libraryLink(`${consoleId}/${gameId}`);
     return {
-      type: 'game', mediaKind: 'game', console: consoleId,
+      type: 'game', mediaKind: 'game', console: consoleId, reference: `game:${consoleId}/${gameId}`,
       runtimes: link ? ['native', 'library'] : ['native'],
       ...(link && { library: { system: link.system, gameId: link.gameId, saves: link.savesHere } }),
     };
@@ -208,7 +208,7 @@ export class RetroArchAdapter {
         localId: id,
         title: cfg.label,
         type: 'console',
-        metadata: { type: 'console', mediaKind: 'game', gameCount, menuStyle: cfg.menuStyle },
+        metadata: { type: 'console', mediaKind: 'game', reference: `console:${id}`, gameCount, menuStyle: cfg.menuStyle },
         actions: { list: { contentId: compoundId } }
       }), { childCount: gameCount });
     });

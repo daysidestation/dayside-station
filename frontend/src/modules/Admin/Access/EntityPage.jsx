@@ -1,3 +1,4 @@
+import { ListShape } from '../../../lib/ui/LoadingLayouts.jsx';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { Button, TextInput } from '@mantine/core';
@@ -235,7 +236,7 @@ export default function EntityPage({ kind, id, resource, title, head = null, doc
   const reading = loading && !data;
   const failed = !reading && Boolean(error || !data);
   return <div className="access access--entity">
-    {reading && <LoadingState label={id} />}
+    {reading && <LoadingState componentId="EntityPage" regionId="list" placeholder={EntityPageListShape} label={id} />}
     {failed && <>
       <h1 className="access__name">{id}</h1>
       <AccessProblem error={error} what={quoted(id)} onRetry={reload} />
@@ -260,4 +261,8 @@ export default function EntityPage({ kind, id, resource, title, head = null, doc
         {dock}
       </div>}
   </div>;
+}
+
+function EntityPageListShape() {
+  return <ListShape count={4} detail trailing />;
 }

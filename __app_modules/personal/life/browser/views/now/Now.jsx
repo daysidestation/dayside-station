@@ -135,7 +135,7 @@ function TriageQueue({ owner, section }) {
         </Link>}
     </div>}
     {t.needsLogin ? <TriageLogin signInReason={t.signInReason} onLogin={retry} /> :
-      <DataSlot name="triage" className="life-now-queue" outcome={outcome}
+      <DataSlot componentId="TriageQueue" regionId="content" name="triage" className="life-now-queue" outcome={outcome}
         placeholder={section === 'today' ? QueueShape : DecisionListShape}
         empty={<p className="life-muted">Triage isn’t set up for this account.</p>}
         refreshFailed={!!t.error}

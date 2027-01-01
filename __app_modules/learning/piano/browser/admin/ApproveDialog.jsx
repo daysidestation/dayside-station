@@ -1,5 +1,7 @@
+import { LoadingState } from '#frontend/lib/ui/states.jsx';
+import { ListShape } from '#frontend/lib/ui/LoadingLayouts.jsx';
 import React, { useEffect, useState } from 'react';
-import { Alert, Badge, Button, Group, List, Loader, Modal, Stack, Text } from '@mantine/core';
+import { Alert, Badge, Button, Group, List, Modal, Stack, Text } from '@mantine/core';
 import { IconAlertTriangle, IconArrowBackUp, IconCheck } from '@tabler/icons-react';
 import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
 import { barsLabel } from "./MeasureStrip.jsx";
@@ -135,7 +137,7 @@ export default function ApproveDialog({
             : 'The kiosk will go back to cutting this score itself. The draft is kept.'}
         </Text>
         <Text size="sm" c="dimmed">{KEEP_TEXT}</Text>
-        {loading ? <Group gap="xs"><Loader size="xs" /><Text size="sm">Checking learner progress</Text></Group> : null}
+        {loading ? <Group gap="xs"><LoadingState componentId="LearnerImpact" regionId="rows" label="Checking learner progress" placeholder={LearnerImpactShape} /><Text size="sm">Checking learner progress</Text></Group> : null}
         {!loading && impact && rows.length === 0 ? <Text size="sm">No learner has progress on this score.</Text> : null}
         {rows.map((row) => <LearnerImpact key={row.userId} row={row} measures={measures} />)}
         {error ? <Alert color="red" variant="light" icon={<IconAlertTriangle size={16} />}>{error}</Alert> : null}
@@ -154,4 +156,8 @@ export default function ApproveDialog({
       </Stack>
     </Modal>
   );
+}
+
+function LearnerImpactShape() {
+  return <ListShape count={3} icon="avatar" detail />;
 }

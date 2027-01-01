@@ -1,3 +1,4 @@
+import { useLoadingRegion } from './useLoadingRegion.js';
 import { useLayoutEffect, useState } from 'react';
 import { createAppLogger } from './createAppLogger.js';
 import { Button } from './Button.jsx';
@@ -5,7 +6,7 @@ import { SkeletonText } from './Skeleton.jsx';
 import { useRetryRegion } from './useRetryRegion.js';
 import './DataSlot.scss';
 
-const log = createAppLogger('ui').child('data-slot');
+const log = createAppLogger('ui');
 const reported = new Set();
 
 // One wait often passes through several slots: the access check, then the code, then the
@@ -51,18 +52,22 @@ export function FallbackPlaceholder({ name = 'unknown' }) {
  * refused and asking again would change nothing.
  */
 export function DataSlot({
+  componentId = 'DataSlot', regionId = 'content', timing, refreshing = false, waitType = 'api',
   name, outcome, placeholder: Placeholder, count, onRetry, refreshFailed = false, refused = null,
   header = null, empty = null, className = '', children, ...props
 }) {
   const { regionProps, retry } = useRetryRegion(onRetry ?? noRetry, outcome === 'loading');
   const appear = useAppearDelay(outcome === 'loading');
-  const shape = Placeholder ? <Placeholder count={count} /> : <FallbackPlaceholder name={name} />;
+  const local = useLoadingRegion(componentId, regionId, timing ? null : outcome, waitType, !Placeholder);
+  useLoadingRegion(componentId, regionId, refreshing && outcome !== 'loading' ? 'loading' :
+    refreshFailed ? 'failed' : outcome === 'loading' ? 'cancelled' : outcome, 'refresh');
+  const shape = Placeholder ? <Placeholder count={count} /> : <FallbackPlaceholder name={componentId + '/' + regionId} />;
   const retryButton = onRetry && <Button density="compact" variant="secondary" onClick={retry}>Retry</Button>;
 
   return (
     <div {...props} {...regionProps} className={`ds-slot ds-slot--${outcome} ${className}`.trim()}>
       {header}
-      {outcome === 'loading' && <div className="ds-slot__body" style={appear} aria-hidden="true">{shape}</div>}
+      {outcome === 'loading' && <div className="ds-slot__body" style={appear} onAnimationStart={(timing ?? local).animation} aria-hidden="true">{shape}</div>}
       {outcome === 'failed' && (
         <div className="ds-slot__body">
           <div className="ds-slot__held" aria-hidden="true">{shape}</div>

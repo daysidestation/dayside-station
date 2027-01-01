@@ -39,9 +39,8 @@ export const CEREMONY_DEBOUNCE_MS = 400;
 // the UX assets moved out from under `apps/`, the config was corrected and the
 // constant here was not, so the "fallback" pointed at a 404. Unset means
 // silent (`playCueOnce` returns false on a falsy sound), which is honest.
-// Safety cap on the success-screen hold: if the chime never reports completion
-// (silent/autoplay-rejected device), resolve the verdict anyway after this.
-const SUCCESS_HOLD_CAP_MS = 6000;
+/** How long the confirmation stays up. The grant itself never waits for it, nor for the chime. */
+export const GRANTED_BANNER_MS = 1500;
 const CONFIRM_BANNER_MS = 15000;
 
 export const IdentityContext = createContext(null);
@@ -72,10 +71,16 @@ export function IdentityProvider({ children }) {
   // Who the open prompt is waiting for, so it can show their faces.
   const [expectedPeople, setExpectedPeople] = useState([]);
   const accessRef = useRef({});
-  // An admin's first touch with no prompt open (lock screen, emergency stop).
-  const [confirming, setConfirming] = useState(null);
-  const confirmTimerRef = useRef(null);
-  useEffect(() => () => clearTimeout(confirmTimerRef.current), []);
+  // A word to the person who touched: an admin's first touch with no prompt open
+  // (lock screen, emergency stop), or a grant.
+  const [banner, setBanner] = useState(null);
+  const bannerTimerRef = useRef(null);
+  useEffect(() => () => clearTimeout(bannerTimerRef.current), []);
+  const showBanner = useCallback((person, words, ms) => {
+    clearTimeout(bannerTimerRef.current);
+    setBanner({ person, words });
+    bannerTimerRef.current = setTimeout(() => setBanner(null), ms);
+  }, []);
 
   // Refs read inside the (stable) WS handler to avoid stale closures.
   const activeLockRef = useRef(null);
@@ -98,11 +103,6 @@ export function IdentityProvider({ children }) {
   // Why the last recognised finger was refused ('not-expected' | null).
   const [unlockReason, setUnlockReason] = useState(null);
   const verdictResolverRef = useRef(null);
-  // A decided-but-not-yet-resolved grant (during the "Access Granted" chime
-  // hold). If a cancel/tap lands in that window, clearUnlock must honor THIS
-  // grant rather than downgrade it to a cancellation — otherwise a successful
-  // (often retry) unlock launches anonymous. See IdentityProvider.test.jsx.
-  const pendingGrantRef = useRef(null);
   const emergencyRef = useRef(emergency);
   emergencyRef.current = emergency;
 
@@ -151,14 +151,13 @@ export function IdentityProvider({ children }) {
     if (!msg || msg.topic !== IDENTITY_TOPIC) return;
     const lock = activeLockRef.current;
 
-    clearTimeout(confirmTimerRef.current);
     if (msg.confirmRequired && !lock) {
-      setConfirming(resolvePerson(msg.userId));
-      confirmTimerRef.current = setTimeout(() => setConfirming(null), CONFIRM_BANNER_MS);
+      showBanner(resolvePerson(msg.userId), 'touch again to confirm', CONFIRM_BANNER_MS);
       logger().info('confirm-required', { userId: msg.userId ?? null, phase: emergencyRef.current?.phase ?? null });
       return;
     }
-    setConfirming(null);
+    clearTimeout(bannerTimerRef.current);
+    setBanner(null);
 
     // (1) A modal is open: only the active lock's authorization matters.
     if (lock) {
@@ -207,29 +206,11 @@ export function IdentityProvider({ children }) {
       setUnlockState('granted');
       setUnlockedUser(person);
 
-      // Commit the grant: from here the outcome is decided. A cancel during the
-      // hold (below) must resolve THIS, not a cancellation.
-      const grantVerdict = { matched: true, userId: msg.userId };
-      const grantResolver = verdictResolverRef.current;
-      pendingGrantRef.current = grantVerdict;
-
-      // Hold the "Access Granted" confirmation while the chime plays, then resolve.
-      // Resolves on chime end, on a silent/rejected device, or after the safety cap.
-      let done = false;
-      let capTimer = null;
-      const finish = () => {
-        if (done) return;
-        done = true;
-        clearTimeout(capTimer);
-        // A cancelled/replaced request owns a different resolver. Its old
-        // sound or safety timer must not touch the new request's grant.
-        if (verdictResolverRef.current !== grantResolver) return;
-        pendingGrantRef.current = null;
-        resolveVerdict(grantVerdict);
-      };
-      const played = playCueOnce({ asset: 'unlock', sound: soundRef.current, onDone: finish });
-      if (!played) { finish(); return; }
-      capTimer = setTimeout(finish, SUCCESS_HOLD_CAP_MS);
+      // Act at once: the chime and the confirmation play over whatever was asked
+      // for, which usually closes its own prompt.
+      resolveVerdict({ matched: true, userId: msg.userId });
+      showBanner(person, 'access granted', GRANTED_BANNER_MS);
+      playCueOnce({ asset: 'unlock', sound: soundRef.current });
       return;
     }
 
@@ -268,7 +249,7 @@ export function IdentityProvider({ children }) {
       logger().info('emergency-release-scan', { userId: msg.userId ?? null });
       emergencyRef.current?.release?.();
     }
-  }, [resolvePerson, resolveVerdict]);
+  }, [resolvePerson, resolveVerdict, showBanner]);
 
   // Subscribe once. handleIdentity is stable (deps are stable callbacks).
   useEffect(() => {
@@ -314,7 +295,6 @@ export function IdentityProvider({ children }) {
     setUnlockReason(null);
     setExpectEnforced(enforced);
     adminOnlyRef.current = !!adminOnly;
-    pendingGrantRef.current = null; // fresh attempt — no decided grant yet
     setActiveLock(lock);
     setUnlockState('scanning');
     if (emergencyRef.current?.supervisionEnabled) {
@@ -357,11 +337,8 @@ export function IdentityProvider({ children }) {
     setUnlockedUser(null);
     setExpectedPeople([]);
     setUnlockState('idle');
-    // Honor a grant that was already decided (a tap during the success-hold);
-    // only a cancel with NO decided grant resolves as a true cancellation.
-    const pendingGrant = pendingGrantRef.current;
-    pendingGrantRef.current = null;
-    resolveVerdict(pendingGrant || { matched: false, reason: 'cancelled' });
+    // Nothing is left to resolve after a grant; otherwise this is a cancellation.
+    resolveVerdict({ matched: false, reason: 'cancelled' });
   }, [resolveVerdict]);
 
   const value = useMemo(() => ({
@@ -393,10 +370,10 @@ export function IdentityProvider({ children }) {
   return (
     <IdentityContext.Provider value={value}>
       {children}
-      {confirming ? (
+      {banner ? (
         <div className="identity-confirm" role="status">
-          <img src={confirming.avatarSrc} alt="" />
-          <span>{`${confirming.name} — touch again to confirm`}</span>
+          <img src={banner.person.avatarSrc} alt="" />
+          <span>{`${banner.person.name} — ${banner.words}`}</span>
         </div>
       ) : null}
     </IdentityContext.Provider>

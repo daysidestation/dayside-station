@@ -47,7 +47,7 @@ export function Library({ api }) {
     if (!Array.isArray(result?.programs) || !Array.isArray(result.materials)) throw new Error('Library unavailable');
     return result;
   }, [api]);
-  return <SchoolRead load={load} label="Library" placeholder={LibraryShape}>{({ programs, materials }, deny) => {
+  return <SchoolRead componentId="Library" regionId="Library" load={load} label="Library" placeholder={LibraryShape}>{({ programs, materials }, deny) => {
     const row = programs.find(item => item.id === id);
     const target = (libraryId, libraryNew) => instructLocation(location, { libraryId, libraryNew });
     return <ReadingPosition>

@@ -171,8 +171,11 @@ read the descriptor's `duckTo` and `volume`.
   session once, even after a null event tick.
 - **Sensor recovery** — the producer emits no cycle event and the consumer
   releases only a retained cycle cue; base HR warning/lock audio remains active.
-- **Shared success cue** — cancellation checks source ownership before pausing,
-  preserving a newer success sound and its completion callback.
+- **One-shots yield** — the unlock chime and the rest timer's sounds (`playCueOnce`) are
+  dropped while a governance cue or the powerdown sound has the element (`fitness.cue.yielded`).
+  A governance cue takes the element from a one-shot.
+- **Newer owner** — cancellation checks source ownership before pausing, so a
+  powerdown sound that took the element plays on with its completion callback.
 - **Unmount mid-duck** — a dedicated unmount-only effect calls `stopSession()`,
   lifting exactly once.
 
@@ -213,6 +216,6 @@ at warn:
 
 - a new token plays the cue and dips every playing channel by the asset's declared duck; the same token never replays;
 - the duck lifts on natural end, rejected autoplay, a media error, suppression, an item change and unmount;
-- suppression stops only a cue that still owns the shared element, so a later success cue keeps playing;
+- suppression stops only a cue that still owns the shared element, so a powerdown sound that took it keeps playing;
 - cycle-only suppression leaves base HR warnings alone;
 - a safety cue plays at its fixed level even with the master muted.

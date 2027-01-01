@@ -1,8 +1,9 @@
+import { Skeleton } from '#frontend/lib/ui/Skeleton.jsx';
 // ContentDisplays.jsx — display-mode cards for a row's committed content value
 // (resolved card, unresolved warning, resolving spinner, empty placeholder).
 import React, { useState } from 'react';
 import { useDisplayClock } from '../../../../frontend/src/lib/hooks/useDisplayClock.js';
-import { Text, Loader, Group, Avatar, Badge, Box, ActionIcon } from '@mantine/core';
+import { Text, Group, Avatar, Badge, Box, ActionIcon } from '@mantine/core';
 import {
   IconChevronRight, IconAlertTriangle, IconCheck, IconPhoto, IconPlayerPlay,
   IconSearch, IconList,
@@ -165,7 +166,7 @@ export function ResolvingDisplay({ value, onClick }) {
     <div onClick={onClick} className="content-display" style={{ cursor: 'pointer' }}>
       <Group gap={6} wrap="nowrap" style={{ flex: 1 }}>
         <Avatar size={28} radius="sm" color="dark">
-          <Loader size={14} color="dimmed" />
+          <Skeleton height="100%" />
         </Avatar>
         <Box style={{ flex: 1, minWidth: 0 }}>
           <Text size="xs" truncate fw={500} c="dimmed">{value}</Text>

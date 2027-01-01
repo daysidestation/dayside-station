@@ -17,6 +17,7 @@
  * `Form` gets { value, onChange, ctx } — `value` is this area's keys,
  * `ctx` the whole market as it would be with them (for id pickers).
  */
+import { FormShape, TableShape } from '#frontend/lib/ui/LoadingLayouts.jsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert, Badge, Button, Drawer, Group, List, Stack, Table, Text,
@@ -99,7 +100,8 @@ function HistoryDrawer({ opened, onClose, onRolledBack, logger }) {
   };
   return (
     <Drawer opened={opened} onClose={onClose} position="right" size="md" title="Saved settings">
-      {loading && !value ? <LoadingState label="history" /> : error ? <ErrorState label="The history" error={error} onRetry={reload} /> : (
+      {loading && !value ? <LoadingState componentId="HistoryDrawer" regionId="table"
+        placeholder={HistoryDrawerTableShape} label="history" /> : error ? <ErrorState label="The history" error={error} onRetry={reload} /> : (
         (value || []).length === 0 ? <Text size="sm">Nothing saved from the Admin yet.</Text> : (
           <Table aria-label="Settings history">
             <Table.Thead><Table.Tr><Table.Th>#</Table.Th><Table.Th>Saved</Table.Th><Table.Th>What</Table.Th><Table.Th /></Table.Tr></Table.Thead>
@@ -149,9 +151,9 @@ export default function AreaForm({ area, title, keys, Form }) {
     setLocal(pick(base, keys)); setDirty(false);
   }, [base, keys]);
 
-  if (loading && !s) return <LoadingState label={`${title} settings`} />;
+  if (loading && !s) return <LoadingState componentId="AreaForm" regionId="form" placeholder={AreaFormFormShape} label={`${title} settings`} />;
   if (error) return <ErrorState label={`The ${title} settings`} error={error} onRetry={reload} />;
-  if (!local) return <LoadingState label={`${title} settings`} />;
+  if (!local) return <LoadingState componentId="AreaForm" regionId="form" placeholder={AreaFormFormShape} label={`${title} settings`} />;
 
   const ctx = { ...base, ...local };
   const mine = inArea(keys);
@@ -310,4 +312,12 @@ export default function AreaForm({ area, title, keys, Form }) {
       </Stack>
     </SettingsFormContext.Provider>
   );
+}
+
+function HistoryDrawerTableShape() {
+  return <TableShape count={4} columns={['25%', '20%', '40%', '15%']} />;
+}
+
+function AreaFormFormShape() {
+  return <FormShape count={5} inline />;
 }

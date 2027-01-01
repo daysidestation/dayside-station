@@ -1,3 +1,4 @@
+import { ListShape } from '../../../lib/ui/LoadingLayouts.jsx';
 import React, { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { Navigate, useSearchParams } from 'react-router-dom';
 import { Alert, Button, Loader, Paper, Stack, Text } from '@mantine/core';
@@ -166,7 +167,8 @@ function DemoDirector() {
   if (isMissing(error) || isMissing(list.error)) return <NoSuchPage />;
   if (!list.data && list.error) return <ErrorState label="The moments" error={list.error} onRetry={list.reload} />;
   if (!status && error && !list.loading) return <ErrorState label="The Director" error={error} onRetry={reload} />;
-  if (!list.data || !status) return <LoadingState label="the moments" />;
+  if (!list.data || !status) return <LoadingState componentId="DemoDirector" regionId="list"
+    placeholder={DemoDirectorListShape} label="the moments" />;
 
   const { moments } = list.data;
   const { take, current } = status;
@@ -237,4 +239,8 @@ function DemoDirector() {
       </ConfirmModal>
     </Stack>
   );
+}
+
+function DemoDirectorListShape() {
+  return <ListShape count={4} detail icon="avatar" className="director" />;
 }

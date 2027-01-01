@@ -93,7 +93,7 @@ export default function FlashcardReviewsPanel({ learnerId, learnerName = null, e
   // to read, so a learner without flashcards never sees a skeleton flash by.
   if (!enrolledDeckIds.length && (record.state === 'loading' || record.state === 'empty')) return null;
   return (
-    <PanelFrame title="Flashcard reviews" state={record.state} retry={record.retry}
+    <PanelFrame componentId="FlashcardReviewsPanel" regionId="Flashcard-reviews" title="Flashcard reviews" state={record.state} retry={record.retry}
       emptyCopy="No flashcard reviews yet."
       unavailableCopy="Flashcards are not available on this install.">
       {decks.map((deck) => (

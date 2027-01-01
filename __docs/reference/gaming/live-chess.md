@@ -97,7 +97,8 @@ wants to play chess* and **Join**, once the child's `piano.games` entitlement
 page. Each presence beat also tells the page window it is in use (`dayside.activity('command')`), so its two-minute idle
 close waits for the game, but only while the child is there: on their own move, a tablet untouched for 2 minutes stops
 beating, so the seat goes away, the piano may end the game, and the window may close. Waiting on the partner needs no
-touch. A finished game put away with **Done** stays put away on that tablet (`localStorage` `chess-live:put-away`).
+touch. A finished game put away with **Done** stays put away on that tablet (`localStorage` `chess-live:put-away`). A page
+the operator opened in [test mode](../devices/commands.md#test-mode) may join without the entitlement.
 
 ## In a call
 

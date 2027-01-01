@@ -1,10 +1,12 @@
+import { ArticleShape } from '#frontend/lib/ui/LoadingLayouts.jsx';
+import { DataSlot } from '#frontend/lib/ui/DataSlot.jsx';
 import { useApiResource } from '../../../../frontend/src/lib/hooks/useApiResource.js';
 import { useOverlayFocusReturn } from '../../../../frontend/src/lib/ui/dismiss/useOverlayFocusReturn.js';
 import { ErrorState } from '../../../../frontend/src/lib/ui/states.jsx';
 import { catalogDescriptorOptions, parseCatalogDescriptor } from '../lib/catalogDescriptor.js';
 import React, { useState, useMemo } from 'react';
 import {
-  Text, ActionIcon, Loader, Group, Badge, Box, Drawer, Stack, UnstyledButton,
+  Text, ActionIcon, Group, Badge, Box, Drawer, Stack, UnstyledButton,
   Divider,
 } from '@mantine/core';
 import {
@@ -73,7 +75,8 @@ function ItemDetails({ contentValue }) {
 
 function ItemDetailsBody({ itemInfo, loading, error, reload, hasParent, navigateToParent }) {
   if (error) return <ErrorState label="Item details" error={error} onRetry={reload} />;
-  if (loading) return <Group justify="center" py="xl"><Loader size="lg" /></Group>;
+  if (loading) return <DataSlot componentId="ItemDetailsBody" regionId="content" name="item details" outcome="loading"
+    placeholder={ItemDetailsBodyShape} role="status" aria-label="Loading item details" />;
   if (!itemInfo) return <Text size="sm" c="dimmed" ta="center" py="xl">No item selected</Text>;
 
   return (
@@ -162,3 +165,7 @@ function ItemDetailsBody({ itemInfo, loading, error, reload, hasParent, navigate
 }
 
 export default ItemDetailsDrawer;
+
+function ItemDetailsBodyShape() {
+  return <ArticleShape count={4} cover />;
+}

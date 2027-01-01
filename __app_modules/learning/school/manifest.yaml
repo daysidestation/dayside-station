@@ -5,6 +5,9 @@ experiences:
     feature: null
     launch:
       data: self
+      placeholder:
+        file: "./browser/launch-shapes.mjs"
+        exported: MediaLessonShape
       key: lesson
       order: 12
       browserOrder: 11
@@ -40,6 +43,9 @@ experiences:
       - path: /school/*
     launch:
       data: self
+      placeholder:
+        file: "./browser/launch-shapes.mjs"
+        exported: SchoolRosterShape
       key: school
       order: 13
       appContainer: true

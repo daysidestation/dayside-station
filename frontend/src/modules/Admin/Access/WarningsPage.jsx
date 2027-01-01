@@ -1,3 +1,4 @@
+import { ListShape } from '../../../lib/ui/LoadingLayouts.jsx';
 import React, { useEffect, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { UnstyledButton } from '@mantine/core';
@@ -34,7 +35,7 @@ function SelfCheckedOf({ group }) {
 function SelfChecked() {
   const outline = useAccessRead(treeOf({ channel: 'http' }), KIND.operation.many);
   if (outline.error) return <p className="access__none">{WARN.listUnread}</p>;
-  if (!outline.data) return <LoadingState label={WARN.loading} rows={2} />;
+  if (!outline.data) return <LoadingState componentId="SelfChecked" regionId="list" placeholder={SelfCheckedListShape} label={WARN.loading} />;
   return <ul className="access-selfcheck" id="self-checked" aria-label={WARN.selfChecked}>
     {catalogGroups(outline.data.groups).map(group => <SelfCheckedOf key={group.id} group={group} />)}
     {/* A server that marks none of them leaves the count without its list: say so, never an empty space. */}
@@ -124,11 +125,19 @@ export default function WarningsPage() {
   const failed = !reading && Boolean(error || !model);
   return <div className="access access--warnings">
     <header className="access__head"><h1 className="access__title">{HEADING.warnings}</h1></header>
-    {reading && <LoadingState label={COMMON.thing.model} rows={5} />}
+    {reading && <LoadingState componentId="WarningsPage" regionId="list" placeholder={WarningsPageListShape} label={COMMON.thing.model} />}
     {failed && <AccessProblem error={error} what={capital(COMMON.thing.model)} onRetry={reload} />}
     {!reading && !failed && <>
       <RefusalsOverview model={model} resource={refusals} since={since} onSince={setSince} filter={filter} />
       <NotCovered model={model} refusals={scoped ? whole : refusals} since={since} />
     </>}
   </div>;
+}
+
+function SelfCheckedListShape() {
+  return <ListShape count={2} icon="check" />;
+}
+
+function WarningsPageListShape() {
+  return <ListShape count={4} detail />;
 }

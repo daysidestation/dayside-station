@@ -10,7 +10,8 @@ import {NodeAsyncScheduler} from '../../../../../__backend/src/1_adapters/schedu
 it('keeps School pending when its owner reports a boolean write failure, then recovers',async()=>{
   const root=mkdtempSync(path.join(tmpdir(),'gratitude-write-failure-'));const data=new Map();let failing=true;
   const write=(key,value)=>{if(failing)return false;data.set(key,structuredClone(value));return true;};
-  const owner=createGratitudeServices({dataService:{household:{read:key=>data.get(key)??null,write,writeAtomic:write}},logger:{}});
+  const readStrictEntry=key=>({found:data.has(key),value:structuredClone(data.get(key))});
+  const owner=createGratitudeServices({dataService:{household:{read:key=>data.get(key)??null,readStrictEntry,write,writeAtomic:write}},logger:{}});
   const {service}=createGratitudeRuntime({configService:{getHouseholdAppConfig:()=>({}),getMediaDir:()=>root},store:new YamlProgramDayStore({rootDir:path.join(root,'records')}),assignments:{get:async()=>({programs:[{programId:'gratitude'}]})},scheduler:new NodeAsyncScheduler(),clock:()=>new Date('2026-11-16T18:00:00Z'),logger:{},
     decisionGateway:{evaluate:async()=>({model:'test',answers:{effort:{type:'yesNo',probability:.99}}})},aiGateway:{chatStructured:async()=>({subject:'Toys'})},publish:body=>owner.publishSchoolGratitude({...body,householdId:'home'}),
   });
@@ -26,7 +27,8 @@ it('keeps School pending when its owner reports a boolean write failure, then re
 it('connects persisted School evidence to exactly one normal Gratitude selection',async()=>{
   const root=mkdtempSync(path.join(tmpdir(),'gratitude-assembly-'));
   const data=new Map();let decisions=0;
-  const owner=createGratitudeServices({dataService:{household:{read:key=>structuredClone(data.get(key)??null),write:(key,value)=>data.set(key,structuredClone(value)),writeAtomic:(key,value)=>{data.set(key,structuredClone(value));return true;}}},logger:{}});
+  const readStrictEntry=key=>({found:data.has(key),value:structuredClone(data.get(key))});
+  const owner=createGratitudeServices({dataService:{household:{read:key=>structuredClone(data.get(key)??null),readStrictEntry,write:(key,value)=>data.set(key,structuredClone(value)),writeAtomic:(key,value)=>{data.set(key,structuredClone(value));return true;}}},logger:{}});
   const configService={getHouseholdAppConfig:()=>({}),getMediaDir:()=>path.join(root,'media'),getHouseholdPath:p=>path.join(root,p)};
   const store=new YamlGratitudeStore({configService});
   const defaults={configService,store,assignments:{get:async()=>({programs:[{programId:'gratitude'}]})},scheduler:new NodeAsyncScheduler(),clock:()=>new Date('2026-11-16T18:00:00Z'),timezone:'America/Los_Angeles',logger:{}};

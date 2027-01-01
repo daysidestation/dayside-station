@@ -1,3 +1,6 @@
+import { Skeleton } from '#frontend/lib/ui/Skeleton.jsx';
+import { DataSlot } from '#frontend/lib/ui/DataSlot.jsx';
+import { useLoadingRegion } from '#frontend/lib/ui/useLoadingRegion.js';
 /** `/share/screen`: a small window that shows this computer's screen on a household screen for as long as it is open. */
 import React, { useEffect, useRef, useState } from 'react';
 import { Button, Stack, Text, Title } from '@mantine/core';
@@ -47,7 +50,7 @@ function useFittedWindow() {
 
 export default function ScreenShare() {
   useDocumentTitle('Share your screen');
-  const { data, error, refetch } = useApiResource('api/v1/device');
+  const { data, error, reload } = useApiResource('api/v1/device');
   const share = useScreenShare();
   const content = useFittedWindow();
   const [chosen, setChosen] = useState(lastScreen);
@@ -62,13 +65,15 @@ export default function ScreenShare() {
   const problem = !canCapture ? 'This browser cannot share its screen. Use Chrome on a computer.'
     : error && !data ? 'The list of screens did not load.' : devices?.length === 0 ? 'No household screen can show this yet.' : share.problem;
 
+  const readTimer = useLoadingRegion('ScreenShare', 'screens', !canCapture || sharing ? 'cancelled' : devices ? (devices.length ? 'loaded' : 'empty') : error ? 'failed' : 'loading');
   return <AppThemeProvider pack={MEDIA_PACK} forceColorScheme="dark"><main className="screen-share">
     <Stack gap="md" ref={content}>
       <header className="screen-share__head"><img src="/icon.svg" width="28" height="28" alt="" /><Title order={1} size="h2">Share your screen</Title></header>
       <div className="screen-share__do">
+        {canCapture && !sharing && !error && !devices && <DataSlot timing={readTimer} outcome="loading" name="screens" placeholder={ScreenShareShape} />}
         {sharing ? <Button color="red" radius="xl" onClick={share.stop}>Stop sharing</Button>
           : canCapture && to && <SplitPlay actions={SHARE} action="share" screens={screens} screen={to.id} onScreen={choose} busy={share.phase === 'choosing'} onPress={start} />}
-        {error && !data && <Button radius="xl" onClick={() => refetch()}>Try again</Button>}
+        {error && !data && <Button radius="xl" onClick={reload}>Try again</Button>}
       </div>
       {problem && !sharing && <Text size="sm" role="alert">{problem}</Text>}
       <div className="screen-share__said">
@@ -81,4 +86,8 @@ export default function ScreenShare() {
       {!sharing && canCapture && !inMacApp() && <CaptureHelp returned={share.returned} blocked={share.blocked} />}
     </Stack>
   </main></AppThemeProvider>;
+}
+
+function ScreenShareShape() {
+  return <Skeleton height="2.5em" width="14em" radius="2em" />;
 }

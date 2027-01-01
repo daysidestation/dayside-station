@@ -252,7 +252,7 @@ it.each(['standalone','embedded'])('mounts the %s game host and clears its obser
     : <GamePlayer host={{deviceId}} renderShell={({onSelectGame})=><button onClick={()=>onSelectGame(game)}>Play</button>}/>;
   let ui;
   await act(async()=>{ui=render(element);});
-  await act(async()=>{fireEvent.click(ui.getByText('Play'));});
+  if (deviceId==='embedded') await act(async()=>{fireEvent.click(ui.getByText('Play'));});
   await tracker.recordObservation.execute(posts.shift());
   expect(replay(deviceId).activities[0].payload.phase).toBe('paused');
   vi.advanceTimersByTime(100);

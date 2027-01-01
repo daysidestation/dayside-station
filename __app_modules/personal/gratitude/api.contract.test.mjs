@@ -20,7 +20,8 @@ async function setup(onTestFinished) {
   const files = new Map();
   const write = vi.fn((path, data, household) => { files.set(household + '/' + path, structuredClone(data)); return true; });
   const read = vi.fn((path, household) => structuredClone(files.get(household + '/' + path) ?? null));
-  const { gratitudeService } = createGratitudeServices({ logger, dataService: { household: { read, write, writeAtomic: write, resolvePath: path => join(root, path) } } });
+  const readStrictEntry = (path, household) => ({ found: files.has(household + '/' + path), value: read(path, household) });
+  const { gratitudeService } = createGratitudeServices({ logger, dataService: { household: { read, readStrictEntry, write, writeAtomic: write, resolvePath: path => join(root, path) } } });
   const names = { member: 'Reader', other: 'Second reader' };
   const gratitudeHouseholdService = new GratitudeHouseholdService({ gratitudeService, householdDirectory: { timezone: () => 'UTC',
     defaultHouseholdId: () => 'home', userIds: () => Object.keys(names), userProfile: id => ({ display_name: names[id] }) } });

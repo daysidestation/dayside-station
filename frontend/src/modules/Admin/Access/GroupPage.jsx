@@ -1,3 +1,4 @@
+import { FormShape } from '../../../lib/ui/LoadingLayouts.jsx';
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Button, Checkbox, Select, TextInput } from '@mantine/core';
@@ -244,7 +245,8 @@ export function NewGroupPage() {
         </div>
         <p className="access-head__summary">{GROUP.newJob}</p>
       </header>
-      {editing.loading ? <LoadingState label={COMMON.thing.policy} rows={4} /> : <>
+      {editing.loading ? <LoadingState componentId="NewGroupPage" regionId="form"
+        placeholder={NewGroupPageFormShape} label={COMMON.thing.policy} /> : <>
         <EditingLock editing={editing} />
         {made && !undone && <p className="access__decides" role="status">{flow.roleId ? GROUP.madeWith(groupName(flow.id), roleName(policy, flow.roleId)) : GROUP.made(groupName(flow.id))}{' '}
           <Link to={linkTo({ kind: 'group', id: flow.id })}>{GROUP.open}</Link></p>}
@@ -366,4 +368,8 @@ export function GroupsInPane({ policy, state, retry, current }) {
         <span className="access-pane__fact">{group.personIds.length ? GROUP.people(group.personIds.length) : GROUP.nobodyIn}</span>
       </Link></li>)}</ul>
   </div>;
+}
+
+function NewGroupPageFormShape() {
+  return <FormShape count={4} />;
 }

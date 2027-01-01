@@ -1,3 +1,6 @@
+import { useLoadingRegion } from '#frontend/lib/ui/useLoadingRegion.js';
+import { DataSlot } from '#frontend/lib/ui/DataSlot.jsx';
+import { ScreenViewShape } from '../LaunchShapes.jsx';
 /**
  * The screen's end of a shared computer screen: it joins the lease that opened
  * it, answers, and shows the picture. It sends nothing back, so it never asks
@@ -90,12 +93,15 @@ function JoinedScreen({ deviceId, clear }) {
     return () => clearTimeout(timer);
   }, [live, logger]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const timing = useLoadingRegion('screen-view', 'join', session ? 'loaded' : 'loading');
   const onPicture = video => {
     if (verify()) logger.info('screen-view.showing', { callId: session.callId, width: video.videoWidth, height: video.videoHeight });
   };
 
   return (
     <div className="screen-view">
+      {!session && <DataSlot timing={timing} name="ScreenView" outcome="loading" placeholder={ScreenViewShape}
+        style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }} />}
       <SharedPicture stream={share.stream} onPicture={onPicture} onMuted={() => logger.warn('screen-view.muted', {})} />
       {!live && <p role="status">{session ? 'Connecting to the shared screen' : 'Waiting for the shared screen'}</p>}
     </div>

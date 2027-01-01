@@ -22,10 +22,9 @@ export default function EmptyState({ icon = null, title, hint = null, actionLabe
   );
 }
 
-export function LoadingState({ label = 'Loading…' }) {
+export function LoadingState({ componentId, regionId, placeholder, label = 'Loading…', ...props }) {
   return (
-    <HouseLoadingState label={label} rows={0} className="school-empty school-empty--loading" data-testid="loading-state" aria-live="polite">
-      <p className="school-empty__title">{label}</p>
-    </HouseLoadingState>
+    <HouseLoadingState {...props} componentId={componentId} regionId={regionId} placeholder={placeholder} label={label} className="school-empty school-empty--loading"
+      data-testid="loading-state" aria-live="polite" text={label} />
   );
 }

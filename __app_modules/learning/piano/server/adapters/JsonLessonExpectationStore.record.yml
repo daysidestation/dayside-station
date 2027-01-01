@@ -1,0 +1,19 @@
+version: 1
+id: piano.lesson-expectations
+compatibility: >-
+  Keep one lessons map per show. Index lessons by bare ID, accept plex-prefixed
+  keys, and preserve extra show and lesson fields across batch updates.
+  The measured seed remains separate.
+migration: >-
+  Continue content/piano/lesson-expectations/<showKey>.json. A legacy show
+  without a version gains schemaVersion 1 on update. Refuse other versions
+  and leave _measured.json outside the show index.
+recovery: >-
+  Display reads skip invalid documents. Only an absent file starts a new
+  show. A malformed document, lessons array or conflicting identity blocks
+  the batch. Restore access or a verified matching show file with lessons
+  keyed by ID before retrying the build.
+test: __app_modules/learning/piano/server/adapters/JsonLessonExpectationStore.test.mjs
+cases:
+  compatibility: keeps legacy show and lesson metadata while updating a batch by bare key
+  recovery: leaves malformed, incompatible and wrong-show files intact on batch writes

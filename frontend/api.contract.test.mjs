@@ -47,7 +47,7 @@ it.for([generated, launches])('rejects an omitted supplied fragment %s even when
   expect(() => suppliedInventory(file)).toThrow(file);
 });
 
-it('declares the public Station shell and the four protected shared screen entries', () => {
+it('declares the public Station shell and the five protected shared screen entries', () => {
   const [browser] = loadContractManifests(['frontend']);
   const root = browser.operations.find(row => row.operation === '/');
   expect(root).toMatchObject({
@@ -55,6 +55,7 @@ it('declares the public Station shell and the four protected shared screen entri
     browserEntry: { render: 'SetupCheck>StationEntry', resourceType: 'app', scope: 'system', proof: ['open'] },
   });
   for (const [operation, operationId] of [
+    ['/content/*', 'browser.content.splat'],
     ['/screen', 'browser.screen'],
     ['/screen/:screenId/*', 'browser.screen.screenId.splat'],
     ['/screens', 'browser.screens'],
@@ -73,7 +74,7 @@ it('declares every built SPA entry once, including the three existing IAM pages'
   const report = inspectBuiltBrowserSurfaces(builtManifest(), catalog);
   expect(report.opaque).toEqual([]);
   const operations = manifests.flatMap(manifest => manifest.operations.filter(row => row.channel === 'spa'));
-  expect(operations).toHaveLength(177);
+  expect(operations).toHaveLength(178);
   expect(operations.find(row => row.operation === '/instruct')).toMatchObject({
     operationId: 'browser.instruct', action: 'instruct.enter', access: 'protected', surfaceId: 'instruct',
     browserEntry: { render: 'SetupCheck>AuthGate:instruct:scopedOnly=true:legacy=default:InstructApp', proof: ['session'] },
@@ -89,7 +90,7 @@ it('declares every built SPA entry once, including the three existing IAM pages'
   expect(operations.map(row => row.operation).sort()).toEqual(report.mounted.map(row => row.operation).sort());
   expect(report.mounted.every(row => row.surfaceId !== 'unattributed-spa')).toBe(true);
   const rows = inventory({ mounted: report.mounted, registrations: catalog.inventory() }).rows;
-  expect(rows.filter(row => row.channel === 'spa' && row.observed)).toHaveLength(177);
+  expect(rows.filter(row => row.channel === 'spa' && row.observed)).toHaveLength(178);
 });
 
 function compileBrowser(manifest = builtManifest(), edit = () => {}, beforeInstall = () => {}, absent = 'report') {
@@ -205,7 +206,7 @@ it('mounts Showtime and Actions once with their own entry checks and session pro
 it('compiles browser entry declarations and retains only the real admin and finance registrations', () => {
   const { catalog, result } = compileBrowser();
   expect(result.issues).toEqual([]);
-  expect(result.operations.filter(row => row.channel === 'spa')).toHaveLength(177);
+  expect(result.operations.filter(row => row.channel === 'spa')).toHaveLength(178);
   expect(result.permissions.filter(row => row.id === 'access.sessions.self')).toEqual([
     expect.objectContaining({ owner: '__backend', browserEntryOwners: ['frontend'], scope: 'person' }),
   ]);
@@ -273,6 +274,41 @@ it('keeps the preinstalled admin guard live and requires independent finance/API
   await expect(dispatchContract({ key: { channel: 'spa', surfaceId: 'admin', operation: '/admin/*' },
     catalog, ctx: identity, accessService, invoke: effects })).rejects.toMatchObject({ code: 'forbidden' });
   expect(effects).toHaveBeenCalledOnce();
+});
+
+it('checks the shared screen grant for the standalone content window', async () => {
+  const id = 'browser.content.splat';
+  const { catalog, result, mounts } = compileBrowser();
+  expect(result.issues).toEqual([]);
+  const page = result.operations.find(row => row.operationId === id);
+  expect(page).toMatchObject({
+    owner: 'frontend', operation: '/content/*', surfaceId: 'shared', channel: 'spa',
+    action: 'browser.shared.view', access: 'protected',
+    browserEntry: { render: 'SetupCheck>ScreenRoute', resourceType: 'app', scope: 'household', proof: ['session', 'device'] },
+  });
+  expect(mounts.mounted.filter(row => row.operation === page.operation)).toEqual([
+    expect.objectContaining({ surfaceId: 'shared', browserRender: page.browserEntry.render, developmentOnly: false }),
+  ]);
+
+  // The window is a verified app context in this fixture. A page grant cannot authorize a content API request.
+  const householdId = 'fixture';
+  const target = { type: page.browserEntry.resourceType, id: 'window', householdId };
+  const grants = [{ id: 'fixture.window', action: page.action, scope: 'household', grantee: { kind: 'person', id: 'alice' }, effect: 'allow' }];
+  const member = person => ({ active: true, householdId, personId: person, accountId: person, ageClass: 'adult', roles: ['member'], revision: 1 });
+  const access = new AccessService({ catalog, clock: () => 1, policies: { read: () => ({ revision: 1, householdId, grants }) },
+    memberships: { forAccount: (_household, account) => member(account), member: (_household, person) => member(person) } });
+
+  for (const [scenario, who, effect, reason] of [
+    ['positive', 'alice', 'allow', 'granted'],
+    ['denied', 'bo', 'deny', 'forbidden'],
+    ['invalid-context', null, 'deny', 'unauthenticated'],
+  ]) {
+    const identity = who ? { session: { id: 's' }, membership: member(who), actor: { kind: 'account', id: who },
+      evidence: [{ kind: 'session', ref: 's', expiresAt: 100 }] } : { actor: { kind: 'anonymous', id: 'visitor' }, evidence: [] };
+    const answer = await access.authorize({ householdId, surface: 'browser', ...identity }, page.action, target);
+    expect(answer).toMatchObject({ effect, reason });
+    observeOutcome(id, scenario, answer.effect);
+  }
 });
 
 it('opens the page of one note only for the person whose notes they are', async () => {

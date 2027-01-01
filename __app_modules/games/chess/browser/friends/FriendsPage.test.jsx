@@ -441,14 +441,16 @@ describe('a game in the address', () => {
   it('says where the partner is only to the one who is not at the piano, and says the last move in words', async () => {
     signIn('alex');
     const id = await gameUnderWay(station.chess, { moves: [['e2', 'e4'], ['d7', 'd5'], ['e4', 'd5']] });
+    const side = name => within(document.querySelector(`.chess-partner__half--${name}`));
     const view = await open(`/chess/friends/${id}`);
-    expect(document.querySelector('.chess-partner__partner-where').textContent).toBe('Black');
-    expect(screen.getByText('You took a pawn on d5 with a pawn')).toBeTruthy();
+    expect(side('partner').getByText('Black')).toBeTruthy();
+    expect(side('partner').getByText('Moved a pawn to d5')).toBeTruthy();
+    expect(side('me').getByText('Took a pawn on d5 with a pawn')).toBeTruthy();
     view.unmount();
     signIn('robin');
     await open(`/chess/friends/${id}`);
-    expect(document.querySelector('.chess-partner__partner-where').textContent).toBe('At the piano, White');
-    expect(screen.getByText('Alex took a pawn on d5 with a pawn')).toBeTruthy();
+    expect(side('partner').getByText('At the piano, White')).toBeTruthy();
+    expect(side('partner').getByText('Took a pawn on d5 with a pawn')).toBeTruthy();
   });
 
   it('shows whoever offered the game that it is waiting', async () => {

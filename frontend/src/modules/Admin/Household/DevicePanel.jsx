@@ -1,3 +1,4 @@
+import { ListShape } from '../../../lib/ui/LoadingLayouts.jsx';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActionIcon, Anchor, Button } from '@mantine/core';
 import { IconX } from '@tabler/icons-react';
@@ -52,7 +53,7 @@ export function DevicePanel({ device, names, now, hasConsole, inHousehold, onClo
       {sources && (events === null || events.length > 0) && (
         <section aria-label="Latest events">
           <h3>Latest events</h3>
-          {events === null ? <LoadingState label="events" /> : (
+          {events === null ? <LoadingState componentId="DevicePanel" regionId="list" placeholder={DevicePanelListShape} label="events" /> : (
             <ol>{events.map((event, index) => (
               <li key={`${event.at}-${index}`} data-level={event.level}><span>{event.event}</span><small>{event.at ? when(event.at, now).replace(/^at /, '') : ''}</small></li>
             ))}</ol>
@@ -61,4 +62,8 @@ export function DevicePanel({ device, names, now, hasConsole, inHousehold, onClo
       )}
     </aside>
   );
+}
+
+function DevicePanelListShape() {
+  return <ListShape count={5} trailing />;
 }

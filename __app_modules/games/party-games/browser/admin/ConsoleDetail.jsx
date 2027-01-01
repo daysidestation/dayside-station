@@ -1,8 +1,10 @@
+import { DataSlot } from '#frontend/lib/ui/DataSlot.jsx';
+import { GridShape } from '#frontend/lib/ui/LoadingLayouts.jsx';
 import { ErrorState } from '../../../../../frontend/src/lib/ui/states.jsx';
 import { useApiResource } from '../../../../../frontend/src/lib/hooks/useApiResource.js';
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useParams } from 'react-router-dom';
-import { SimpleGrid, Card, Image, Text, Stack, Loader, Select, Group, Button, Alert } from '@mantine/core';
+import { SimpleGrid, Card, Image, Text, Stack, Select, Group, Button, Alert } from '@mantine/core';
 import getLogger from "../../../../../frontend/src/lib/logging/Logger.js";
 import { useWebSocketSubscription } from "../../../../../frontend/src/hooks/useWebSocket.js";
 import { wsService } from "../../../../../frontend/src/services/WebSocketService.js";
@@ -97,7 +99,8 @@ const ConsoleDetail = () => {
     }
   }, [targetId, clearAttempt, logger]);
 
-  if (loading) return <Loader />;
+  if (loading) return <DataSlot componentId="ConsoleDetail" regionId="content" name="games" outcome="loading"
+    placeholder={ConsoleDetailShape} role="status" aria-label="Loading games" />;
   if (error) return <ErrorState label="games" error={error} onRetry={reload} />;
 
   const canLaunch = (game) => !!target && target.allow.includes(game.id);
@@ -169,3 +172,7 @@ const ConsoleDetail = () => {
 };
 
 export default ConsoleDetail;
+
+function ConsoleDetailShape() {
+  return <GridShape count={6} ratio="3 / 4" />;
+}

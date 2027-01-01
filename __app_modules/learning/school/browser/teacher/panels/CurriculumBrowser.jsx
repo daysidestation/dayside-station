@@ -187,7 +187,7 @@ export default function CurriculumBrowser({ courseId = null, lessonId = null }) 
   };
 
   return (
-    <PanelFrame
+    <PanelFrame componentId="CurriculumBrowser" regionId="content"
       title={lessonId ? "Lesson settings" : "Lessons"}
       state={catalog.state}
       retry={catalog.retry}

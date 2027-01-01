@@ -1,3 +1,4 @@
+import { ArticleShape } from '#frontend/lib/ui/LoadingLayouts.jsx';
 import { useState, useRef, useCallback, useEffect, useLayoutEffect } from 'react';
 import { getReducedMotionQuery } from '@/lib/ui/browserMotion.js';
 import { useDismissLayer } from '@/lib/ui/dismiss/useDismissLayer.js';
@@ -362,7 +363,7 @@ export default function DetailView({ renderDialog, focusOnEntry = false, item, s
 
         {loading && (
           <div className="detail-section">
-            <LoadingState role="status" label="the article" rows={4} />
+            <LoadingState componentId="DetailView" regionId="article" placeholder={DetailViewArticleShape} role="status" label="the article" />
           </div>
         )}
 
@@ -425,4 +426,8 @@ function YouTubeHero({ item, heroImage, activeMedia, onPlay }) {
       </Button>
     </div>
   );
+}
+
+function DetailViewArticleShape() {
+  return <ArticleShape count={6} cover className="detail-content" />;
 }

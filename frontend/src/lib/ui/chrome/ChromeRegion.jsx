@@ -1,3 +1,4 @@
+import { ListShape } from '../LoadingLayouts.jsx';
 import { Component, useLayoutEffect, useRef } from 'react';
 import { ErrorState, LoadingState } from '../states.jsx';
 import { DataSlot } from '../DataSlot.jsx';
@@ -35,7 +36,7 @@ function ScopedContent({ owner, phase, retry, error, placeholder, children }) {
 
   if (placeholder && !showContent) {
     return <RegionBoundary retry={retry}>
-      <DataSlot name="profile" outcome={phase === 'failed' ? 'failed' : 'loading'}
+      <DataSlot componentId="ChromeRegion.ScopedContent" regionId="placeholder" name="profile" outcome={phase === 'failed' ? 'failed' : 'loading'}
         placeholder={placeholder} onRetry={retry}
         refused={error?.message && <>
           <span>Couldn’t load profile</span>
@@ -53,7 +54,8 @@ function ScopedContent({ owner, phase, retry, error, placeholder, children }) {
     {phase === 'failed' && (showContent
         ? <div className="ds-chrome-region__notice" role="alert">Refresh failed. <Button density="compact" onClick={retry}>Retry</Button></div>
         : <ErrorState error={error} onRetry={retry} />)}
-    {!showContent && phase !== 'failed' && <LoadingState role="status" />}
+    {!showContent && phase !== 'failed' && <LoadingState componentId="ScopedContent" regionId="list"
+      placeholder={ScopedContentListShape} role="status" />}
   </RegionBoundary>;
 }
 
@@ -64,4 +66,8 @@ export function ChromeRegion({ owner, resourceKey, phase, minBlockSize, retry, .
     <ScopedContent key={JSON.stringify([owner, resourceKey])} {...content}
       owner={owner} phase={phase} retry={retryHere} />
   </div>;
+}
+
+function ScopedContentListShape() {
+  return <ListShape count={1} icon="avatar" />;
 }

@@ -1,0 +1,9 @@
+version: 1
+id: journalist.messages
+compatibility: Preserve earlier messages, owner fields and the newest-first storage order when changing a conversation.
+migration: Keep users/<username>/lifelog/journalist/messages.yml as a mapping with a messages list. Only a missing file starts empty.
+recovery: Refuse changes to unreadable or malformed journals. Restore the original mapping and message list from a verified copy before retrying.
+test: __app_modules/personal/journalist/server/adapters/persistence/YamlJournalEntryRepository.test.mjs
+cases:
+  compatibility: preserves earlier messages and extra journal fields through append edit and delete
+  recovery: refuses damaged journals before every mutation and preserves the original bytes

@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { mkdtemp, rm, mkdir, writeFile, readFile, readdir } from 'node:fs/promises';
+import { mkdtemp, rm, mkdir, writeFile, readFile, readdir, symlink, readlink } from 'node:fs/promises';
 import yaml from 'js-yaml';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -42,6 +42,17 @@ describe('YamlReadingLogStore', () => {
     const rows = await store.listForDay('user_5', '2026-08-26');
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ contentId: 'plex:620681', title: 'The Jungle Book' });
+  });
+
+  it('preserves older reads without pick IDs and additional fields on the day and row', async () => {
+    const learnerId = 'child', studyDay = '2026-08-26';
+    const old = { title: 'One', source: { edition: 2 } };
+    const origin = { importedFrom: 'previous-library' };
+    const file = await seed(learnerId, studyDay, yaml.dump({ learnerId, studyDay, origin, reads: [old] }));
+    const store = makeStore();
+    expect(await store.listForDay(learnerId, studyDay)).toEqual([old]);
+    const added = await store.append({ learnerId, studyDay, at: FROZEN, title: 'Two', pickId: 'next' });
+    expect(yaml.load(await readFile(file, 'utf8'))).toEqual({ learnerId, studyDay, origin, reads: [old, added] });
   });
 
   it('keeps two reads on the same day in append order', async () => {
@@ -182,11 +193,32 @@ describe('YamlReadingLogStore', () => {
   });
 
   describe('a shard whose bytes cannot be rescued', () => {
-    // A directory where the shard should be: `fileExists` says yes, the read
+    // A directory where the shard should be: the entry exists, the read
     // fails (EISDIR). Deterministic, and unlike chmod 000 it holds as root.
     const seedUnreadable = async () => {
       await mkdir(path.join(dir, 'user_5', '2026-08-26.yml'), { recursive: true });
     };
+
+    it('keeps an unavailable linked reading log and reserves earlier rescue names', async () => {
+      const store = new YamlReadingLogStore({
+        configService: { getHouseholdPath: () => dir }, logger: silent, clock: () => new Date(FROZEN),
+      });
+      const folder = path.join(dir, 'child');
+      const file = path.join(folder, '2026-08-26.yml');
+      const entry = { learnerId: 'child', studyDay: '2026-08-26', at: FROZEN, contentId: 'book:1' };
+      await mkdir(folder);
+      await symlink('absent.yml', file);
+      expect(await store.listForDay('child', entry.studyDay)).toEqual([]);
+      await expect(store.append(entry)).rejects.toThrow(/refusing to overwrite/);
+      expect(await readlink(file)).toBe('absent.yml');
+      await rm(file);
+      await writeFile(file, 'reads: [broken');
+      const rescue = file + '.corrupt-' + STAMP;
+      await symlink('absent-backup', rescue);
+      await store.append(entry);
+      expect(await readlink(rescue)).toBe('absent-backup');
+      expect(await readFile(rescue + '-2', 'utf8')).toBe('reads: [broken');
+    });
 
     it('append throws rather than replace what it could not read', async () => {
       const logger = recordingLogger();

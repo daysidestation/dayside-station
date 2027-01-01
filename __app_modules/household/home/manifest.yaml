@@ -24,6 +24,9 @@ experiences:
       exported: default
     launch:
       data: none
+      placeholder:
+        file: "./browser/launch-shapes.mjs"
+        exported: PowerOffShape
       key: wrapup
       order: 4
       param: null
@@ -45,6 +48,9 @@ experiences:
       exported: default
     launch:
       data: none
+      placeholder:
+        file: "./browser/launch-shapes.mjs"
+        exported: PowerOffShape
       key: office_off
       order: 5
       param: null

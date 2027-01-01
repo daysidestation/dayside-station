@@ -3,6 +3,7 @@ import { useDeviceActivity } from '../../../../../__capabilities/screen-host/bro
 import { useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import getLogger from '../../../../../frontend/src/lib/logging/Logger.js';
+import { useTestMode } from '../../../../../frontend/src/lib/testMode.js';
 import { usePianoKioskConfig } from './PianoConfig.jsx';
 import { gamesDisabledFor } from './gameAccessPolicy.js';
 import { coursesDisabledFor } from './courseAccessPolicy.js';
@@ -80,7 +81,8 @@ export function PianoMenu() {
   // An admin can lift it for whoever is selected (code or phone; State Gates'
   // piano.curfew-lift). It does not touch a child's schoolwork gate.
   const unlocks = useApproverUnlock();
-  const curfewFor = (userId) => curfewWindow && onKiosk && !unlocks?.isUnlocked('curfew', userId);
+  const testing = useTestMode();
+  const curfewFor = (userId) => curfewWindow && onKiosk && !testing && !unlocks?.isUnlocked('curfew', userId);
   const curfew = curfewFor(currentUser);
   const canAskCurfew = Boolean(unlocks) && Boolean(currentUser) && currentUser !== GUEST_PROFILE.id;
   // The owed lesson survives curfew; everything else the gate leaves open

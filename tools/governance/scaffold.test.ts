@@ -39,12 +39,10 @@ test('the example widget installs through the generated registry and uses a publ
   await publish(root, artifacts, {check: true});
 
   const policy = 'tools/scripts/owner-entry-policy.mjs';
-  const debt = 'tools/scripts/registration/placeholder-debt.mjs';
   mkdirSync(path('tools/scripts/registration'), {recursive: true});
   const approved = Object.fromEntries(entries.map(name => [name, null]));
   writeFileSync(path(policy), 'export const OWNER_ENTRY_POLICY = ' + JSON.stringify(approved));
-  writeFileSync(path(debt), 'export const PLACEHOLDER_DEBT = new Set([])');
-  const files = new Set([policy, debt, ...sources, app + '/manifest.yaml', ...artifacts.keys()]);
+  const files = new Set([policy, ...sources, app + '/manifest.yaml', ...artifacts.keys()]);
   const ctx = {root, files, read, full: true};
   for (const result of [...registration(ctx), ...capabilities(ctx)]) {
     assert.deepEqual(result.findings, []);

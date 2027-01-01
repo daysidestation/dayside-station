@@ -5,6 +5,7 @@
  * migration (plan per child, then apply, confirmed). Every other step is a
  * deliberate config edit; there are no buttons for them.
  */
+import { TableShape } from '#frontend/lib/ui/LoadingLayouts.jsx';
 import { useEffect, useState } from 'react';
 import { Alert, Badge, Button, Group, List, Modal, Stack, Table, Text, Title } from '@mantine/core';
 import { LoadingState, ErrorState } from '@/lib/ui/states.jsx';
@@ -205,7 +206,8 @@ export default function EconomyRollout() {
         <Title order={2}>Rollout</Title>
         <Button variant="default" size="xs" onClick={reload} loading={loading}>Refresh</Button>
       </Group>
-      {loading && !value ? <LoadingState label="the rollout" /> : error ? (
+      {loading && !value ? <LoadingState componentId="EconomyRollout" regionId="table"
+        placeholder={EconomyRolloutTableShape} label="the rollout" /> : error ? (
         <ErrorState label="The rollout" error={error} onRetry={reload} />
       ) : (
         <>
@@ -235,4 +237,8 @@ export default function EconomyRollout() {
       <Migration names={names} logger={logger} onApplied={reload} />
     </Stack>
   );
+}
+
+function EconomyRolloutTableShape() {
+  return <TableShape count={4} columns={['35%', '25%', '20%', '20%']} />;
 }

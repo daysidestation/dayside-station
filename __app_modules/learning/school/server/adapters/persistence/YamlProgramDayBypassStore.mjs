@@ -1,4 +1,5 @@
-import { loadYamlFromPath, saveYamlToPathAtomic } from '#system/utils/FileIO.mjs';
+import { saveYamlToPathAtomic } from '#system/utils/FileIO.mjs';
+import { assertLogEntry, readSchoolLog } from './schoolLogDocument.mjs';
 
 /** Append-only, study-day-scoped program obligation bypass ledger. */
 export class YamlProgramDayBypassStore {
@@ -11,15 +12,17 @@ export class YamlProgramDayBypassStore {
 
   /** Missing file (nothing has ever been excused) reads as an empty ledger. */
   async list() {
-    const raw = loadYamlFromPath(this.#file());
-    return Array.isArray(raw) ? raw : [];
+    return readSchoolLog(this.#file(), { flat: true }) ?? [];
   }
 
   async append(record) {
-    const run = async () => {
-      const records = await this.list();
+    const run = () => {
+      assertLogEntry(record);
+      const file = this.#file();
+      const records = readSchoolLog(file, { flat: true });
+      if (!records) throw new Error('program-day-bypasses.yml cannot be read — restore it before recording');
       records.push(structuredClone(record));
-      saveYamlToPathAtomic(this.#file(), records, { noRefs: true });
+      saveYamlToPathAtomic(file, records, { noRefs: true });
       return structuredClone(record);
     };
     const queued = this.#writeChain.then(run);

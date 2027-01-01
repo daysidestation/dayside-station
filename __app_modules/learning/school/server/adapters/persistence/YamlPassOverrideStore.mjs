@@ -5,13 +5,11 @@
  * override ?? the unit's authored `passing.percent`); authored curriculum
  * stays untouched — an override is data, reversible, and audited.
  */
-import yaml from 'js-yaml';
-import { readTextFromPath, writeFileAtomic } from '#system/utils/FileIO.mjs';
+import { saveYamlToPathAtomic } from '#system/utils/FileIO.mjs';
+import { isRecord } from '#system/utils/canonicalJson.mjs';
+import { readPlan } from './planningRecords.mjs';
 
-const dumpYaml = (value) => yaml.dump(value, { indent: 2, lineWidth: -1, noRefs: true });
-
-async function atomicWrite(file, text) { writeFileAtomic(file, text); }
-
+const validPercent = value => Number.isInteger(value) && value >= 1 && value <= 100;
 
 export class YamlPassOverrideStore {
   #configService; #logger; #writeChain = Promise.resolve();
@@ -24,43 +22,35 @@ export class YamlPassOverrideStore {
 
   #file() { return this.#configService.getHouseholdPath('school/plans/pass-overrides.yml'); }
 
-  #readState() {
-    let text;
-    try { text = readTextFromPath(this.#file()); } catch { return { state: 'missing', overrides: {}, history: [] }; }
-    try {
-      const raw = yaml.load(text);
-      if (raw && typeof raw === 'object') return { state: 'ok', overrides: raw.overrides ?? {}, history: raw.history ?? [] };
-    } catch { /* fall through */ }
-    this.#logger.error?.('school.pass-overrides.file-corrupt', { file: this.#file() });
-    return { state: 'corrupt', overrides: {}, history: [] };
+  #read(forUpdate = false) {
+    return readPlan(this.#file(), raw => isRecord(raw.overrides) && Object.values(raw.overrides).every(validPercent), {
+      logger: this.#logger, event: 'school.pass-overrides.file-corrupt', forUpdate,
+    });
   }
 
   /** The edit trail, oldest first (admin advocacy #9). */
-  history() { return [...this.#read().history]; }
+  history() { return this.#read()?.history ?? []; }
 
-  #read() { return this.#readState(); }
-
-  all() { return { ...this.#read().overrides }; }
+  all() { return this.#read()?.overrides ?? {}; }
 
   percentFor(unitId) {
-    const value = this.#read().overrides[unitId];
+    const value = this.all()[unitId];
     return Number.isInteger(value) ? value : null;
   }
 
   async set(unitId, percent, { editedBy = null, at = new Date().toISOString() } = {}) {
-    this.#writeChain = this.#writeChain.then(async () => {
-      const current = this.#readState();
-      if (current.state === 'corrupt') {
-        throw new Error(`pass-overrides.yml exists but cannot be read — fix or move it before editing (${this.#file()})`);
-      }
-      const overrides = { ...current.overrides };
+    if (percent !== null && !validPercent(percent)) throw new Error('Invalid pass percentage');
+    const queued = this.#writeChain.then(() => {
+      const current = this.#read(true);
+      const overrides = { ...current?.overrides };
       if (percent === null) delete overrides[unitId];
       else overrides[unitId] = percent;
-      const history = [...current.history, { at, editedBy, unitId, percent }];
-      await atomicWrite(this.#file(), dumpYaml({ overrides, history }));
+      const history = [...(current?.history ?? []), { at, editedBy, unitId, percent }];
+      saveYamlToPathAtomic(this.#file(), { ...current, overrides, history }, { noRefs: true, preserveMode: true });
       this.#logger.info?.('school.pass-override.set', { unitId, percent, editedBy });
     });
-    await this.#writeChain;
+    this.#writeChain = queued.catch(() => {});
+    return queued;
   }
 }
 

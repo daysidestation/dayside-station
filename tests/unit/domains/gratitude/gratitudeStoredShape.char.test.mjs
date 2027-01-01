@@ -20,7 +20,8 @@ function makeDataService() {
     files,
     household: {
       read: (rel, hid) => files.get(`${hid}:${rel}`) ?? null,
-      write: (rel, data, hid) => { files.set(`${hid}:${rel}`, data); }
+      readStrictEntry: (rel, hid) => ({ found: files.has(`${hid}:${rel}`), value: structuredClone(files.get(`${hid}:${rel}`)) }),
+      write: (rel, data, hid) => { files.set(`${hid}:${rel}`, data); return true; }
     }
   };
 }

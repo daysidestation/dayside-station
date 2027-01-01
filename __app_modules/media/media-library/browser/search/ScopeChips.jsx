@@ -73,7 +73,7 @@ export function ScopeChips() {
 
   return (
     <div className="media-scope-chips" data-testid="scope-chips" ref={rootRef}>
-      {scopesLoading && !scopes.length ? <WaitSlot name="the filters" outcome="loading" placeholder={ScopeChipsShape} onRetry={retryScopeConfig} /> : <div className="media-scope-chip-row" role="group" aria-label="Search scope">
+      {scopesLoading && !scopes.length ? <WaitSlot componentId="ScopeChips" regionId="ScopeChips" name="the filters" outcome="loading" placeholder={ScopeChipsShape} onRetry={retryScopeConfig} /> : <div className="media-scope-chip-row" role="group" aria-label="Search scope">
         {scopes.map((scope) => (
           <Button bare
             key={scope.key}

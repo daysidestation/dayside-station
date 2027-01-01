@@ -1,11 +1,3 @@
-// The board takes what the stage has, beside its words or above them.
-.shared-chess {
-  --chess-partner-size: min(calc(100cqh - 4.5rem), calc(100cqw - 22rem));
-  container: shared-chess / size; height: 100%; display: grid; place-items: center; overflow: auto; background: #e9efec; color: #17312a;
-  .chess-partner--game { gap: 1.5rem; }
-  .chess-partner__side { width: 15rem; }
-}
-@container shared-chess (max-aspect-ratio: 11 / 10) {
-  .shared-chess .chess-partner--game { --chess-partner-board: min(calc(100cqw - 4rem), calc(100cqh - 17rem)); grid-template-columns: auto; justify-items: center; gap: .5rem; }
-  .shared-chess .chess-partner__side { width: auto; }
+.shared-chess { height: 100%; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); background: #e9efec; color: #17312a;
+  > [role='status'] { place-self: center; }
 }

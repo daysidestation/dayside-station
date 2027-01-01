@@ -1,3 +1,5 @@
+import { DataSlot } from '#frontend/lib/ui/DataSlot.jsx';
+import { ListShape } from '#frontend/lib/ui/LoadingLayouts.jsx';
 import { useSchoolAdminApi } from '../runtime/useSchoolFeatureApi.js';
 import SchoolAdminFrame from './SchoolAdminFrame.jsx';
 /**
@@ -21,7 +23,7 @@ import SchoolAdminFrame from './SchoolAdminFrame.jsx';
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Alert, Badge, Card, Code, Divider, Group, Loader, Select, Stack, Text,
+  Alert, Badge, Card, Code, Divider, Group, Select, Stack, Text,
 } from '@mantine/core';
 import getLogger from "../../../../../frontend/src/lib/logging/Logger.js";
 
@@ -162,7 +164,8 @@ export default function SessionHistory() {
         </Alert>
       )}
 
-      {loading && <Loader />}
+      {loading && <DataSlot componentId="SessionHistory" regionId="content" name="sessions" outcome="loading"
+        placeholder={SessionHistoryShape} role="status" aria-label="Loading sessions" />}
 
       {!loading && !error && threads.length === 0 && learnerId && (
         <Card withBorder padding="lg" className="school-admin__empty">
@@ -264,4 +267,8 @@ export default function SessionHistory() {
       </Stack>
     </SchoolAdminFrame>
   );
+}
+
+function SessionHistoryShape() {
+  return <ListShape count={5} detail trailing />;
 }

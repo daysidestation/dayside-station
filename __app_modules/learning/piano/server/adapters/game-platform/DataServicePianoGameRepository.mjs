@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { deepMerge } from "#system/utils/deepMerge.mjs";
 import yaml from 'js-yaml';
-import { fileSignature, listSubdirectories, listYamlFiles, readTextFromPathAsync } from "#system/utils/FileIO.mjs";
+import { fileSignature, listSubdirectories, listYamlFiles, readDirectoryAsync, readTextFromPathAsync, writeFileExclusive } from "#system/utils/FileIO.mjs";
 import { createRecentFiles } from "#system/utils/recentFiles.mjs";
 import { IPianoGameRepository } from "../../application/game-platform/ports/IPianoGameRepository.mjs";
 
@@ -75,10 +75,35 @@ function stamp(record, field) {
   return { ...record, [field]: new Date().toISOString() };
 }
 
+// Keep the original timestamp name unless another writer already claimed it.
+// Only EEXIST is a collision: never retry an interrupted write as a new game.
+function createGameFile(dir, stem, record) {
+  try {
+    const content = yaml.dump(record, { lineWidth: -1, quotingType: '"' });
+    for (let collision = 0; collision < 100; collision++) {
+      const suffix = collision ? `.${collision}` : '';
+      try {
+        const file = path.join(dir, `${stem}${suffix}.yml`);
+        writeFileExclusive(file, content);
+        return file;
+      } catch (error) {
+        if (error.code !== 'EEXIST') throw error;
+      }
+    }
+  } catch {
+    return false;
+  }
+  return false;
+}
+
 export class DataServicePianoGameRepository extends IPianoGameRepository {
   // file -> { signature, summary, whole }. Game files are written once, so after the
   // first full read a listing costs one stat per file.
   #summaries = new Map();
+
+  // Keep replay checks separate for the player's history and each archive day.
+  #savedGames = new Map();
+  #writes = new Map();
 
   #recent;
 
@@ -94,6 +119,7 @@ export class DataServicePianoGameRepository extends IPianoGameRepository {
   }
 
   #told(written) {
+    if (!written) return false;
     try { this.#onEvidenceChanged?.('piano.board-game'); } catch { /* never fails the save */ }
     return written;
   }
@@ -130,12 +156,36 @@ export class DataServicePianoGameRepository extends IPianoGameRepository {
     return this.dataService.user.write(path, deepMerge(current, config), userId);
   }
 
-  readProgress(gameId, userId) {
-    const stored = this.dataService.user.read(`apps/${gameId}/ladder`, userId);
+  #readUserDocument(key, userId) {
+    const { found, value: data } = this.dataService.user.readStrictEntry(key, userId);
+    if (found === false) return null;
+    if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('Invalid piano game document');
+    return data;
+  }
+
+  #storedLadder(gameId, userId) {
+    const stored = this.#readUserDocument(`apps/${gameId}/ladder`, userId);
+    if (!stored) return null;
+    const level = 'unlocked_through' in stored ? stored.unlocked_through : stored.unlockedThrough;
+    if ((level === undefined && !('series' in stored || (gameId === 'chess' && 'results' in stored))) ||
+        (level !== undefined && (!Number.isInteger(level) || level < 0)) ||
+        ['series', 'results'].some(key => key in stored && (!Array.isArray(stored[key]) ||
+          !stored[key].every(entry => ['win', 'loss', 'draw'].includes(typeof entry === 'string' ? entry : entry?.result)))) ||
+        ('applied_game_ids' in stored && (!Array.isArray(stored.applied_game_ids) ||
+          !stored.applied_game_ids.every(id => typeof id === 'string' && id.trim())))) {
+      throw new Error('Invalid piano ladder');
+    }
+    return stored;
+  }
+
+  readProgress(gameId, userId, { forUpdate = false } = {}) {
+    const stored = forUpdate ? this.#storedLadder(gameId, userId) : this.dataService.user.read(`apps/${gameId}/ladder`, userId);
+    const receipts = forUpdate ? { appliedGameIds: stored?.applied_game_ids ?? [] } : {};
     if (!stored) return null;
     if (gameId === 'chess' && Array.isArray(stored.results)) {
       const nativeLevel = Math.max(0, Number(stored.unlocked_through) || 0);
       return {
+        ...receipts,
         // OpponentLadder presents positions one-based; Chess mechanics and its
         // durable ladder remain zero-based.
         unlockedThrough: nativeLevel + 1,
@@ -146,6 +196,7 @@ export class DataServicePianoGameRepository extends IPianoGameRepository {
       };
     }
     return {
+      ...receipts,
       unlockedThrough: stored.unlocked_through ?? stored.unlockedThrough,
       // Legacy ladders stored bare result strings. Normalize lazily so old
       // progress remains readable by the richer counted-series aggregate.
@@ -156,59 +207,117 @@ export class DataServicePianoGameRepository extends IPianoGameRepository {
   }
 
   writeProgress(gameId, userId, progress) {
-    if (gameId === 'chess') {
-      const level = Math.max(0, Number(progress.unlockedThrough || 1) - 1);
-      return this.dataService.user.write(`apps/${gameId}/ladder`, {
-        unlocked_through: level,
-        results: (progress.series || []).map((entry) => ({
-          level, result: entry.result, counted: entry.counted !== false, at: null,
-        })),
-      }, userId);
-    }
-    return this.dataService.user.write(`apps/${gameId}/ladder`, {
-      unlocked_through: progress.unlockedThrough,
-      series: progress.series,
-    }, userId);
+    const stored = this.#storedLadder(gameId, userId) ?? {};
+    const level = gameId === 'chess' ? Math.max(0, Number(progress.unlockedThrough || 1) - 1) : progress.unlockedThrough;
+    const next = { ...stored, unlocked_through: level };
+    const key = gameId === 'chess' ? 'results' : 'series';
+    const entries = progress.series || [];
+    const previous = gameId === 'chess'
+      ? (stored.results ?? []).filter(entry => Number(entry?.level) === level)
+      : stored.series ?? [];
+    // The surviving tail precedes the new result. Keep its existing annotations.
+    next[key] = entries.map((entry, index) => {
+      if (typeof entry === 'string') return entry;
+      const old = index < entries.length - 1 ? previous[previous.length - entries.length + 1 + index] : null;
+      const prior = old?.result === entry.result ? old : {};
+      return gameId === 'chess' ? { ...prior, level, ...entry, at: prior.at ?? null } : { ...prior, ...entry };
+    });
+    if (progress.gameId) next.applied_game_ids = [...(stored.applied_game_ids ?? []), progress.gameId];
+    return this.dataService.user.write(`apps/${gameId}/ladder`, next, userId);
   }
 
   /** The player's unfinished games, as `resumeSlot.mjs` shapes them. */
   readResumeSlot(gameId, userId) {
-    return this.dataService.user.read(`apps/${gameId}/resume`, userId) || null;
+    const slot = this.#readUserDocument(`apps/${gameId}/resume`, userId);
+    if (slot && (!slot.games || typeof slot.games !== 'object' || Array.isArray(slot.games))) throw new Error('Invalid piano resume slot');
+    return slot;
   }
 
   writeResumeSlot(gameId, userId, slot) {
     return this.dataService.user.write(`apps/${gameId}/resume`, slot, userId);
   }
 
-  saveRecord(gameId, userId, record) {
-    return this.#told(this.dataService.user.write(
-      `apps/${gameId}/games/${Date.now()}.yml`, stamp({ ...record, user_id: userId }, 'created_at'), userId,
-    ));
+  #indexGame(file, signature, record) {
+    if (!signature) return;
+    if (!isWhole(record) || typeof record.game_id !== 'string' || !record.game_id.trim()) return;
+    const key = JSON.stringify([path.dirname(file), record.user_id ?? null, record.game_id]);
+    this.#savedGames.set(key, { file, signature });
   }
 
-  saveArchive(gameId, userSegment, record) {
+  // Older files have timestamp names, so a retry after restart must also
+  // recognise the identity in the original document. Never infer an ID for
+  // an anonymous game. Only completed writes establish a replay.
+  async #saveGame(gameId, dir, stem, record, onReplay) {
+    const id = record.game_id;
+    if (typeof id !== 'string' || !id.trim()) return this.#told(Boolean(createGameFile(dir, stem, record)));
+    // Keep the lookup and exclusive creation together while a cold lookup yields.
+    const run = (this.#writes.get(dir) ?? Promise.resolve()).catch(() => {}).then(async () => {
+      const key = JSON.stringify([dir, record.user_id ?? null, id]);
+      const saved = this.#savedGames.get(key);
+      if (!saved || fileSignature(saved.file) !== saved.signature) {
+        this.#savedGames.delete(key);
+        let names;
+        try { names = await readDirectoryAsync(dir); }
+        catch (error) { if (error.code !== 'ENOENT') throw error; names = []; }
+        for (const name of names) {
+          if (name.startsWith('._') || !/\.ya?ml$/.test(name)) continue;
+          await this.#summaryOf(gameId, path.join(dir, name), null, true);
+          if (this.#savedGames.has(key)) break;
+        }
+      }
+      const prior = this.#savedGames.get(key);
+      if (prior) {
+        // Use the saved result and move count for retries. Keeping whole games
+        // out of the summary cache bounds memory even on a large history.
+        const original = yaml.load(await readTextFromPathAsync(prior.file));
+        if (!isWhole(original) || original.game_id !== id || (original.user_id ?? null) !== (record.user_id ?? null)) return false;
+        onReplay?.(original);
+        return true;
+      }
+      const file = createGameFile(dir, stem, record);
+      if (!file) return false;
+      this.#indexGame(file, fileSignature(file), record);
+      return this.#told(true);
+    });
+    this.#writes.set(dir, run);
+    try { return await run; }
+    catch { return false; }
+    finally { if (this.#writes.get(dir) === run) this.#writes.delete(dir); }
+  }
+
+  async saveRecord(gameId, userId, record, { onReplay, studyDate } = {}) {
+    const dir = this.dataService.user.resolveDir(`apps/${gameId}/games`, userId);
+    const player = { ...record, user_id: userId, player_save: { version: 1, study_date: studyDate ?? null } };
+    return this.#saveGame(gameId, dir, Date.now(), stamp(player, 'created_at'), onReplay);
+  }
+
+  async saveArchive(gameId, userSegment, record, { onReplay } = {}) {
     const day = /^\d{4}-\d{2}-\d{2}$/.test(record.played_on || '')
       ? record.played_on : new Date().toISOString().slice(0, 10);
-    return this.#told(this.dataService.household.write(
-      `gaming/log/${gameId}/${day}/${userSegment}-${Date.now()}.yml`, stamp(record, 'archived_at'),
-    ));
+    const dir = this.dataService.household.resolveDir(`gaming/log/${gameId}/${day}`);
+    return this.#saveGame(gameId, dir, `${userSegment}-${Date.now()}`, stamp(record, 'archived_at'), onReplay);
   }
 
   // Async on purpose: a cold read is ~2000 files with full move lists (about
   // 2s of parsing). Awaiting each read hands the event loop back between
   // files instead of holding it for the whole sweep.
   /** The file's summary (null when it is not a game) and whether the record is whole. */
-  async #summaryOf(gameId, file, fallbackUser) {
+  async #summaryOf(gameId, file, fallbackUser, forSave = false) {
     const signature = fileSignature(file);
     const cached = this.#summaries.get(file);
     if (signature && cached?.signature === signature) return cached;
     let text;
-    try { text = await readTextFromPathAsync(file); } catch { return { summary: null, whole: false }; } // not kept: the next read may work
+    try { text = await readTextFromPathAsync(file); } catch (error) {
+      if (forSave) throw error;
+      return { summary: null, whole: false }; // not kept: the next read may work
+    }
+    if (forSave && !signature) throw new Error('Cannot verify game file');
     const read = { signature, summary: null, whole: false };
     try {
       const record = yaml.load(text);
-      read.summary = summarizeGame(gameId, record, fallbackUser);
+      this.#indexGame(file, signature, record);
       read.whole = isWhole(record);
+      read.summary = summarizeGame(gameId, record, fallbackUser);
     } catch { /* a torn or hand-mangled file is not a game */ }
     if (signature) this.#summaries.set(file, read);
     return read;
@@ -263,7 +372,7 @@ export class DataServicePianoGameRepository extends IPianoGameRepository {
     const unreadOf = new Set();
     const cannotRead = (name, owner) => {
       unread.push(name);
-      const player = owner ?? /^(.+)-\d+\.ya?ml$/.exec(name)?.[1];
+      const player = owner ?? /^(.+)-\d+(?:\.\d+)?\.ya?ml$/.exec(name)?.[1];
       for (const id of player ? [String(player)] : wanted) if (wanted.has(id)) unreadOf.add(id);
     };
     let fresh = false;

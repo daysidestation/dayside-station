@@ -197,7 +197,7 @@ function Session({ cardId }) {
 
   return (
     <SessionLayout regionProps={regionProps}>
-      <DataSlot name="triage session" className="life-triage__progress" outcome={outcome}
+      <DataSlot componentId="TriageSessionView.Session" regionId="TriageCard" name="triage session" className="life-triage__progress" outcome={outcome}
         placeholder={TriageCardShape} refreshFailed={!!t.error}
         empty={<Text c="var(--ds-text-mid)">Triage isn&apos;t set up for this person.</Text>}
         refused={<Group gap="var(--ds-space-sm)">

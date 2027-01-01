@@ -35,7 +35,7 @@ function LogSources({ date, weekly, renderItems, openDate }) {
     const journal = sources.includes('journalist');
     return journal || sources.length > 1 ? [{ day, journal, sources }] : [];
   }).sort((a, b) => Number(b.journal) - Number(a.journal) || b.sources.length - a.sources.length).slice(0, 3);
-  return <DataSlot name="Lifelog" outcome={outcome}
+  return <DataSlot componentId="LogSources" regionId="LogSourcesShapeweeklyweekly" name="Lifelog" outcome={outcome}
     placeholder={() => <LogSourcesShape weekly={weekly} />} onRetry={refetch}
     refreshFailed={known && !!error}>
     {items.length ? renderItems(items) : <p className="life-muted">No summaries for {weekly ? 'this week' : 'this day'}. Try another date or source.</p>}

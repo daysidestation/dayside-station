@@ -1,3 +1,4 @@
+import { GridShape } from '../../../lib/ui/LoadingLayouts.jsx';
 import React, { useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -76,7 +77,7 @@ function IntegrationsIndex() {
         <Text component="h1" className="ds-page-title">Integrations</Text>
       </Group>
 
-      {loading && <LoadingState label="integrations" />}
+      {loading && <LoadingState componentId="IntegrationsIndex" regionId="grid" placeholder={IntegrationsIndexGridShape} label="integrations" />}
       {!loading && error && <ErrorState error={error} onRetry={retry} label="Integrations" />}
       {ready && integrations.length === 0 && <EmptyState title="No integrations found." />}
 
@@ -129,3 +130,7 @@ function IntegrationsIndex() {
 }
 
 export default IntegrationsIndex;
+
+function IntegrationsIndexGridShape() {
+  return <GridShape count={6} min="15em" />;
+}

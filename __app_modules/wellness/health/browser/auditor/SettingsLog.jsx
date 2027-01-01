@@ -1,3 +1,4 @@
+import { ListShape } from '#frontend/lib/ui/LoadingLayouts.jsx';
 import { useState } from 'react';
 import { Button, Stack, Text } from '@mantine/core';
 import { SectionCard, LoadingState, ErrorState, useRetryRegion } from "../../../../../frontend/src/lib/ui/index.js";
@@ -36,7 +37,8 @@ export function SettingsLog() {
   const entries = log.data?.entries || [];
   return <SectionCard title="Settings changes">
     <section {...regionProps} aria-label="Settings changes">
-      {!log.data ? (log.error ? <ErrorState error={log.error} onRetry={retry} label="Settings changes" /> : <LoadingState label="Settings changes" rows={2} />)
+      {!log.data ? (log.error ? <ErrorState error={log.error} onRetry={retry} label="Settings changes" /> : <LoadingState componentId="SettingsLog" regionId="list"
+        placeholder={SettingsLogListShape} label="Settings changes" />)
         : !entries.length ? <Text size="sm" c="dimmed">No settings changes yet.</Text>
         : <Stack gap={4}>
           {(all ? entries : entries.slice(0, COLLAPSED)).map((entry, i) => <Text size="sm" key={`${entry.at}:${entry.field}:${i}`}>{logLine(entry)}</Text>)}
@@ -51,3 +53,7 @@ export function SettingsLog() {
 }
 
 export default SettingsLog;
+
+function SettingsLogListShape() {
+  return <ListShape count={5} detail trailing />;
+}

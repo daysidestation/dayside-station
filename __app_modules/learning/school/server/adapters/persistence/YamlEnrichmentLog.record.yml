@@ -1,0 +1,16 @@
+version: 1
+id: school.enrichment
+compatibility: >-
+  Preserve the ordered credits, learner lists, subjects, attribution and any extra
+  fields on the document and rows. A withdrawal appends a retraction by ID.
+migration: >-
+  No rewrite is required. Continue the entries list in school/records/enrichment.yml
+  and keep each multi-learner credit together.
+recovery: >-
+  Only an absent file starts an empty log. Display reads return an empty list for
+  unreadable files, malformed YAML or a missing or invalid entries list.
+  Append refuses to overwrite the file. Restore access or reconcile the credited learners and withdrawals against a verified copy before retrying.
+test: __app_modules/learning/school/server/adapters/persistence/schoolLogPreservation.test.mjs
+cases:
+  compatibility: preserves learner credits and enrichment metadata across appends
+  recovery: refuses to append to an unreadable enrichment log

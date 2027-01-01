@@ -1,0 +1,16 @@
+version: 1
+id: school.program-day-bypasses
+compatibility: >-
+  Preserve the ordered, top-level list of signed decisions with its extra fields.
+  A retraction appends a row naming the bypassId. Retain the original decision.
+migration: >-
+  Continue the flat list in school/records/program-day-bypasses.yml without wrapping
+  earlier rows in a mapping. The active view excludes retracted bypass IDs.
+recovery: >-
+  Only an absent file starts an empty log. Display reads return an empty list for
+  unreadable files, malformed YAML or a document other than a list of mappings.
+  Append refuses to overwrite the file. Restore access or recover the ordered decisions and retractions from a verified copy before retrying.
+test: __app_modules/learning/school/server/adapters/persistence/schoolLogPreservation.test.mjs
+cases:
+  compatibility: keeps signed bypass fields in the flat ledger after retraction
+  recovery: refuses to append to an unreadable bypass ledger and resumes after repair

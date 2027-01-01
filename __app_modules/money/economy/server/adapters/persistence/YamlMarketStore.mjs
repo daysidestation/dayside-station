@@ -16,9 +16,14 @@
  */
 import path from 'node:path';
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { loadYaml, saveYamlToPathAtomic, fileExists, fileSignature, dirExists, listEntries, copyDirectoryOnce, copyFileOnce, renameFile } from '#system/utils/FileIO.mjs';
+import {
+  loadYaml, loadYamlForUpdate, saveYamlToPathAtomic, fileSignature, dirExists, listEntries, getLinkStatsIfPresent,
+  readYamlFromPath, readDirectory, copyDirectoryOnce, copyFileOnce, renameFile,
+} from '#system/utils/FileIO.mjs';
 
 const SHARD = /^\d{4}-\d{2}-\d{2}\.yml$/;
+// YAML timestamps and binary scalars are objects too, but cannot hold a collection.
+const stateMap = value => Object.prototype.toString.call(value) === '[object Object]';
 
 const queues = new Map();
 const held = new AsyncLocalStorage();
@@ -43,15 +48,21 @@ export class MarketStoreError extends Error {
 }
 
 function writeAtomic(file, value) {
-  saveYamlToPathAtomic(file, value, { noRefs: true, lineWidth: 160 });
+  saveYamlToPathAtomic(file, value, { noRefs: true, lineWidth: 160, preserveMode: true });
 }
 
-function readYaml(file, { strict = false } = {}) {
-  if (!fileExists(file)) return null;
+function readYaml(file, { strict = false, forAppend = false } = {}) {
   try {
-    return loadYaml(file);
-  } catch (e) {
-    if (strict) throw new MarketStoreError('CORRUPT_JOURNAL', `cannot parse ${path.basename(file)}: ${e.message}`, { file });
+    if (!strict) return loadYaml(file);
+    if (!getLinkStatsIfPresent(file)) return null;
+    const rows = readYamlFromPath(file);
+    // Legacy blank days contributed no transactions. Never use that fallback
+    // to authorize replacing a shard in an append.
+    if (rows == null && !forAppend) return [];
+    if (!Array.isArray(rows)) throw new Error('Expected a journal list');
+    return rows;
+  } catch {
+    if (strict) throw new MarketStoreError('CORRUPT_JOURNAL', `cannot parse or read ${path.basename(file)}`, { file });
     return null;
   }
 }
@@ -91,12 +102,14 @@ export class YamlMarketStore {
         if (!byDay.has(day)) byDay.set(day, []);
         byDay.get(day).push(t);
       }
-      for (const [day, list] of byDay) {
+      // Validate every affected day first. A bad later shard must not leave
+      // a partially appended batch that duplicates transactions on retry.
+      const changes = [...byDay].map(([day, list]) => {
         const file = this.#shard(day);
-        const existing = readYaml(file, { strict: true });
-        if (existing != null && !Array.isArray(existing)) throw new MarketStoreError('CORRUPT_JOURNAL', `${day}.yml is not a list`, { file });
-        writeAtomic(file, [...(existing || []), ...list]);
-      }
+        const existing = readYaml(file, { strict: true, forAppend: true });
+        return [file, [...(existing ?? []), ...list]];
+      });
+      for (const [file, rows] of changes) writeAtomic(file, rows);
       return { before, after: this.journalVersion() };
     });
   }
@@ -114,29 +127,39 @@ export class YamlMarketStore {
   /** Every transaction, oldest first. strict throws on a bad shard. */
   readJournal({ strict = false, fromDay = null } = {}) {
     const dir = path.join(this.#base, 'journal');
-    if (!dirExists(dir)) return [];
-    const days = listEntries(dir).filter((f) => SHARD.test(f)).sort();
+    let days;
+    try {
+      if (!getLinkStatsIfPresent(dir)) return [];
+      days = readDirectory(dir).filter((f) => SHARD.test(f)).sort();
+    } catch {
+      if (strict) throw new MarketStoreError('CORRUPT_JOURNAL', 'cannot list journal', { file: dir });
+      return [];
+    }
     const out = [];
     for (const f of days) {
       if (fromDay && f.slice(0, 10) < fromDay) continue;
       const v = readYaml(path.join(dir, f), { strict });
-      if (v == null) continue;
-      if (!Array.isArray(v)) { if (strict) throw new MarketStoreError('CORRUPT_JOURNAL', `${f} is not a list`); continue; }
-      out.push(...v);
+      if (Array.isArray(v)) out.push(...v);
     }
     return out;
   }
 
   /** A state collection: a map keyed by id. */
-  readState(name) { const v = readYaml(this.#state(name)); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; }
-  writeState(name, value) { return this.withLock(() => writeAtomic(this.#state(name), value)); }
+  readState(name) { const v = readYaml(this.#state(name)); return stateMap(v) ? v : {}; }
+  async writeState(name, value) {
+    if (!stateMap(value)) throw new MarketStoreError('INVALID_STATE', 'Expected a state mapping');
+    await this.updateState(name, () => value);
+  }
   /** Read-modify-write one collection under the lock. */
   updateState(name, fn) {
     return this.withLock(async () => {
-      const cur = this.readState(name);
-      const next = await fn(cur);
-      writeAtomic(this.#state(name), next ?? cur);
-      return next ?? cur;
+      const file = this.#state(name);
+      // The display fallback in readState cannot authorize a replacement.
+      const { value: cur = {} } = loadYamlForUpdate(file, stateMap);
+      const next = (await fn(cur)) ?? cur;
+      if (!stateMap(next)) throw new MarketStoreError('INVALID_STATE', 'Expected a state mapping');
+      writeAtomic(file, next);
+      return next;
     });
   }
 

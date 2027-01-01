@@ -1,8 +1,8 @@
+import { SchoolStartup } from './SchoolStartup.jsx';
+import { useLoadingRegion } from '#frontend/lib/ui/useLoadingRegion.js';
 import { StationApp } from '../../../../__capabilities/screen-host/browser/station.mjs';
 import {MyLessons} from '../../../../frontend/src/composition/learning.jsx';
-import { SubmitButton } from '#frontend/lib/ui/SubmitButton.jsx';
-import { ErrorState, StateMessage } from '#frontend/lib/ui/states.jsx';
-import { SchoolRosterLoading } from './SchoolRosterLoading.jsx';
+import { ErrorState } from '#frontend/lib/ui/states.jsx';
 import { useSchoolCatalog } from './runtime/useSchoolCatalog.js';
 import { useLanguageApi } from './runtime/useSchoolFeatureApi.js';
 import { SchoolActivityFrame } from './portal/SchoolActivityFrame.jsx';
@@ -1249,26 +1249,9 @@ function SchoolShell({ clear, mode = null, idleTimeoutSeconds = null, screenOffT
   const scanScope = shelfOwner && shelfScanReady ? shelfOwner : null;
   // `!lock.resolved` is part of this gate on purpose: a locked panel must never
   // flash the browsable home for the beat it takes the screen config to land.
+  const timing = useLoadingRegion('school', 'roster', status === 'error' ? 'failed' : status === 'ready' && lock.resolved ? 'loaded' : 'loading');
   if (status !== 'ready' || !lock.resolved) {
-    const retryingRoster = status === 'retrying';
-    const showRecovery = status === 'error' || retryingRoster;
-    return <div className="school-app">
-      <SchoolActivityFrame layout="focus" className="school-startup" title="School">
-        <StateMessage state={showRecovery && !retryingRoster ? 'error' : 'loading'}>
-          {showRecovery ? (
-            <>
-              {retryingRoster
-                ? <p role="status">Loading the learner list…</p>
-                : <p role="alert">Could not load the learner list.</p>}
-              <SubmitButton as={SchoolButton} type="button" pending={retryingRoster} onClick={retryRoster}>
-                {retryingRoster ? 'Connecting…' : 'Try again'}
-              </SubmitButton>
-            </>
-          ) : <p role="status">Opening School…</p>}
-          {status !== 'error' && <SchoolRosterLoading />}
-        </StateMessage>
-      </SchoolActivityFrame>
-    </div>;
+    return <SchoolStartup status={status} retryRoster={retryRoster} timing={timing} />;
   }
   return (
     <OwnExitContext.Provider value={ownExit.claim}>

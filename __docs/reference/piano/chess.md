@@ -207,7 +207,8 @@ per-user override, and the in-game settings panel offers it as a pair of tap tar
 | `chords` | file = root, rank = quality | Three, spelled as a chord |
 | `staff` | file = a note on the treble staff, rank = a note on the bass staff | Two — one on each staff, left hand picks the row, right hand the column |
 
-Under `staff` the rim stops printing text and draws the note itself, on the staff it is read from.
+Under `staff` the rim stops printing text and draws the note itself, on the staff it is read from. Each card carries
+its note as its label (`C5`), which is how a [test on the real piano](../devices/commands.md#testing-on-the-real-devices) reads it.
 The octave matters, which is the whole point of reading: C4 and C5 are different lines. Everything
 else in the game is unchanged — narrowing, hover, pick-up, badges, the record — because it is a
 different vocabulary for the same 64 squares, not a different game.

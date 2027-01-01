@@ -53,3 +53,16 @@ describe('StandaloneBank (/app/bank)', () => {
     expect(await screen.findByTestId('balance-silver')).toHaveTextContent('12');
   });
 });
+
+it('holds the door while the roster request is pending', () => {
+  api.people.mockReturnValueOnce(new Promise(() => {}));
+  const { container } = render(<StandaloneBank />);
+  expect(container.querySelector('.bank-door[aria-hidden] .ds-skeleton')).toBeTruthy();
+});
+
+it('offers retry instead of treating a failed roster as an empty household', async () => {
+  api.people.mockResolvedValueOnce({ ok:false });
+  render(<StandaloneBank />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Retry' }));
+  expect(await screen.findByText('Kid One')).toBeTruthy();
+});

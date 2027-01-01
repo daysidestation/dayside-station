@@ -1,3 +1,4 @@
+import { ListShape } from '#frontend/lib/ui/LoadingLayouts.jsx';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { UnstyledButton, Button, Text } from '@mantine/core';
 import { Sheet, SubmitButton, LoadingState, EmptyState, ErrorState, useFocusAfterRemoval, useRetryRegion, useSheetSubmission } from '@/lib/ui';
@@ -238,7 +239,8 @@ function TemplatePickerVisit({ onClose, onLogged, bucketId, focusTemplateId, ins
           </div>
         ) : (
           <>
-            {loading ? <LoadingState label="meals" /> : null}
+            {loading ? <LoadingState componentId="TemplatePickerVisit" regionId="list"
+              placeholder={TemplatePickerVisitListShape} label="meals" /> : null}
             {!loading && !loadError && templates.length === 0 ? (
               <EmptyState title="No meals or templates yet"
                 hint="Save one from a meal's ⋯ menu, or wait for a suggestion." />
@@ -290,3 +292,7 @@ function TemplatePickerVisit({ onClose, onLogged, bucketId, focusTemplateId, ins
   );
 }
 export default TemplatePicker;
+
+function TemplatePickerVisitListShape() {
+  return <ListShape count={4} icon="check" trailing className="health-templates__list" />;
+}

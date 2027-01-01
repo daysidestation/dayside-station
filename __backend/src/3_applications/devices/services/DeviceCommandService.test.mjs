@@ -118,6 +118,15 @@ it('lends a person\'s hands to one operator at a time, never over somebody\'s us
   expect((await on('key', { key: 'enter' })).state).toBe('in_use');
 });
 
+it('holds a page up, and ends the hold', async () => {
+  remote.useHands = vi.fn(async () => ({}));
+  for (const seconds of [1800, 0]) {
+    expect((await service.run({ deviceId: 'tablet', action: 'hold', params: { seconds }, interrupt: true })).state).toBe('done');
+    expect(remote.useHands).toHaveBeenLastCalledWith('tablet', 'hold', { seconds });
+  }
+  expect((await service.run({ deviceId: 'tablet', action: 'hold', params: { seconds: 3601 }, interrupt: true })).state).toBe('failed');
+});
+
 it.each([['touch', {}], ['touch', { name: 'a', css: 'b' }], ['touch', { at: { x: 2, y: 0 } }], ['key', {}], ['notes', { notes: [{ note: 200 }] }],
   ['open', { path: 'https://elsewhere.example/' }], ['open', { path: '//elsewhere.example' }]])('does not send a %s that makes no sense: %j', async (action, params) => {
   remote.useHands = vi.fn();
@@ -156,4 +165,37 @@ it('lists what the app that is on offers, and does one of those only', async () 
   expect(await act({ control: 'reel' })).toEqual({ state: 'done', result: { done: 'reel', note: 'It is in the tree' } });
   app.controls = () => null;
   expect((await run('controls')).result).toEqual({ on: null, controls: [] });
+});
+
+it('works the page of a terminal that runs code for the station, and refuses a rehearsal where there is none', async () => {
+  const terminals = { run: vi.fn(async () => ({ state: 'done', result: {} })) };
+  service = new DeviceCommandService({ reports, remote, terminals, isRemote: id => id === 'tablet', lastUse });
+  heard({ commands: ['eval', 'open', 'home', 'touch'] });
+  expect(service.commands('den-tv')).toEqual(['page', 'touch', 'open', 'state', 'move', 'measure', 'eval', 'home']);
+  await run('open', { params: { path: '/x', rehearse: true, answers: { '/api/v1/a': 1 }, extra: 1 } });
+  expect(terminals.run).toHaveBeenLastCalledWith('den-tv', 'open', { path: '/x', rehearse: true, answers: { '/api/v1/a': 1 } }, { timeoutMs: 75_000 });
+  for (const params of [{ path: '/x', answers: { '/api/a': 1 } }, { path: '/x', rehearse: true, answers: { 'https://a/': 1 } }]) expect((await run('open', { params })).state).toBe('failed');
+  lastUse.mockResolvedValue('a workout');
+  for (const [action, params, state] of [['state', {}, 'done'], ['measure', { seconds: 5 }, 'done'], ['page', {}, 'done'], ['move', { machine: 'a', move: 'b' }, 'in_use'], ['eval', { js: '1' }, 'in_use']]) expect([action, (await run(action, { params, by: 'other' })).state]).toEqual([action, state]);
+  lastUse.mockResolvedValue(null);
+  remote.useHands = vi.fn();
+  expect(await service.run({ deviceId: 'tablet', action: 'open', params: { path: '/x', rehearse: true } })).toMatchObject({ state: 'failed', error: expect.stringContaining('rehearse') });
+  expect(remote.useHands).not.toHaveBeenCalled();
+});
+
+it('does not take the music of an empty menu for somebody using the screen', async () => {
+  const machine = { state: 'done', result: { state: { playing: true }, moves: [] } };
+  const terminals = { run: vi.fn(async () => machine) };
+  service = new DeviceCommandService({ reports, terminals, lastUse });
+  const menu = extra => heard({ commands: ['reload', 'eval'], use: { sounding: true, ...extra } });
+  menu();
+  expect(await service.inUse('den-tv')).toBe(null);
+  expect(terminals.run).toHaveBeenCalledWith('den-tv', 'state', { machine: 'background-music' }, expect.anything());
+  menu({ lastInputAt: new Date().toISOString() });
+  expect(await service.inUse('den-tv')).toMatch(/touched/);
+  menu();
+  machine.result.state.playing = false;
+  expect(await service.inUse('den-tv')).toMatch(/making sound/);
+  terminals.run.mockRejectedValue(new Error('gone'));
+  expect(await service.inUse('den-tv')).toMatch(/making sound/);
 });

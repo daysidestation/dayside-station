@@ -522,7 +522,7 @@ export function HistoryView() {
   let body = null;
   // The pane waits with the list, and keeps its space when that failed: the list has the message and Retry.
   let pane = !wide ? null : outcome === 'loading'
-    ? <DataSlot name="what was played" outcome="loading" placeholder={HistoryPaneShape} className="history-pane" />
+    ? <DataSlot componentId="HistoryView" regionId="HistoryPane" name="what was played" outcome="loading" placeholder={HistoryPaneShape} className="history-pane" />
     : outcome === 'failed' ? <div className="history-pane ds-slot__held" aria-hidden="true"><HistoryPaneShape /></div> : null;
   if (outcome === 'loaded') {
     let position = 0;
@@ -565,7 +565,7 @@ export function HistoryView() {
           <Title order={1} className="history-title">History</Title>
           <DeviceFilter devices={devices} value={device} onChange={choose} pending={outcome === 'loading' && !device} />
         </div>
-        <DataSlot name="history" outcome={outcome} placeholder={HistoryShape} onRetry={retry} refreshFailed={stale}
+        <DataSlot componentId="HistoryView" regionId="History" name="history" outcome={outcome} placeholder={HistoryShape} onRetry={retry} refreshFailed={stale}
           className="history-days" data-testid={outcome === 'loading' ? 'history-loading' : outcome === 'failed' || stale ? 'history-error' : 'history-days'}
           empty={<p className="history-empty" data-testid="history-empty">{device ? noneOn(device) : EMPTY_COPY}</p>}>
           {body}

@@ -1,19 +1,28 @@
 import { describe, expect, it, vi } from 'vitest';
 import { ActionCatalog } from '#apps/auth/ActionCatalog.mjs';
+import { loadContractManifests } from '#system/config/apiContractLoader.mjs';
 import { registerWorkloadPolicies } from './workloadPolicies.mjs';
 import { inspectInstalledCli, inspectRuntimeJobs } from './workloadSurfaceInventory.mjs';
+
+const commandNames = rows => rows.map(row => row.operation).sort();
+const [tools] = loadContractManifests(['tools']);
+const declared = commandNames(tools.operations.filter(row => row.channel === 'cli'));
+// Every dscli command and the operator inventory require scoped dispatch.
+// Check names as well as totals so substituting a command cannot hide drift.
+const requiresDispatch = name => name.startsWith('dscli ') || name === 'identity-access inventory';
 
 describe('installed workload policies', () => {
   it('covers the installed CLI names and registers only commands requiring the loopback operator', async () => {
     const catalog = new ActionCatalog();
     const { mounted: installed, opaque } = await inspectInstalledCli(catalog);
     expect(opaque).toEqual([]);
-    expect(installed).toHaveLength(85);
+    expect(commandNames(installed)).toEqual(declared);
 
     const { mounted, pending } = registerWorkloadPolicies(catalog, installed);
     expect(mounted).not.toBe(installed);
-    expect(pending).toHaveLength(73);
+    expect(commandNames(pending)).toEqual(declared.filter(requiresDispatch));
     expect(catalog.surfaces()).toHaveLength(12);
+    expect(commandNames(catalog.surfaces())).toEqual(declared.filter(name => !requiresDispatch(name)));
 
     const find = operation => mounted.find(row => row.operation === operation);
     const preview = catalog.surface(find('identity-access preview'));
@@ -29,7 +38,7 @@ describe('installed workload policies', () => {
     expect(installed.every(row => row.surfaceId === 'unattributed-cli')).toBe(true);
     const scoped = new ActionCatalog();
     expect(registerWorkloadPolicies(scoped, installed, { scopedCli: true }).pending).toEqual([]);
-    expect(scoped.surfaces()).toHaveLength(85);
+    expect(commandNames(scoped.surfaces())).toEqual(declared);
   });
 
   it('requires installed delegated dispatch and leaves unknown jobs outside the catalog', () => {
@@ -160,7 +169,7 @@ it('refuses independently installed targets and kinds changed in a fresh declara
 it('retains installed CLI declarations while separately reporting whether the operator listener is configured', async () => {
   for (const listenerConfigured of [false, true]) {
     const report = await inspectInstalledCli(undefined, { listenerConfigured });
-    expect(report.mounted).toHaveLength(85);
+    expect(commandNames(report.mounted)).toEqual(declared);
     expect(report.mounted.every(row => row.workloadListenerConfigured === listenerConfigured)).toBe(true);
     expect(report.mounted.every(row => row.workloadListenerListening === false)).toBe(true);
     expect(registerWorkloadPolicies(new ActionCatalog(), report.mounted, { scopedCli: true }).pending).toEqual([]);

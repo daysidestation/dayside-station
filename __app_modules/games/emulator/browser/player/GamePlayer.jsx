@@ -1,3 +1,6 @@
+import { ArcadeShape } from '../ui/ArcadeShape.jsx';
+import { DataSlot } from '@/lib/ui/DataSlot.jsx';
+import { useLoadingRegion } from '@/lib/ui/useLoadingRegion.js';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { DaysideAPI, DaysideMediaPath } from "../../../../../frontend/src/lib/api.mjs";
@@ -55,9 +58,10 @@ function HostedConsole({ useBluetooth, ...props }) {
  * @param {Function} [props.onMount]  called once the library has loaded, or with { failed: true }
  * @param {Function} [props.registerCloseGuard]  receives the running game's save barrier
  * @param {React.ComponentType} [props.placeholder]  the browse UI's shape, shown until the library is read
+ * @param {boolean} [props.confirmUnsaved] Require acknowledgement before playing without saves.
  * @param {Function} [props.renderShell]  ({ library, viewer, onSelectGame, inputEnabled, onExit, onStartFailed }) => the browse UI
  */
-export default function GamePlayer({ host: hostProp, directLaunch = null, onMount, registerCloseGuard, placeholder: Placeholder = null, renderShell = null }) {
+export default function GamePlayer({ host: hostProp, directLaunch = null, onMount, registerCloseGuard, placeholder: Placeholder = null, renderShell = null, confirmUnsaved = true }) {
   const host = useMemo(() => resolveGameHost(hostProp), [hostProp]);
   const { logger, logNamespace: ns, identity, admission, createGate, useBluetooth, chrome, playHours } = host;
   // The host's optional session hooks (paid play): read through a ref so a
@@ -221,6 +225,10 @@ export default function GamePlayer({ host: hostProp, directLaunch = null, onMoun
   }, [meterDeviceId, logger]);
 
   const launchKey = launch?.key ?? null;
+  const cannotSaveHere = !!unsavable && launch?.game.savesHere === false;
+  useEffect(() => {
+    if (cannotSaveHere && !confirmUnsaved) setNotice('Progress won’t be saved when you close this game.');
+  }, [launchKey, cannotSaveHere, confirmUnsaved]);
   useEffect(() => {
     const reporter = reporterRef.current;
     const game = launch?.game;
@@ -302,7 +310,8 @@ export default function GamePlayer({ host: hostProp, directLaunch = null, onMoun
     };
   }, [saveClient, saveJournal, sent, leaveWhenKept, viewer]);
 
-  const buildLaunchContext = useCallback((game, { userId, persist }) => {
+  const buildLaunchContext = useCallback((game, decision) => {
+    const { userId } = decision;
     const controls = buildEjsControls(library?.input?.keyboard || {});
     // What the play costs is the host's: Fitness may meter coins, a page with
     // nothing to grant plays free.
@@ -318,7 +327,7 @@ export default function GamePlayer({ host: hostProp, directLaunch = null, onMoun
       // dot matrix). EmulatorJS's built-ins stay available alongside.
       shaders: loadEmulatorShaders,
     };
-    return { game, engineConfig, gate, persistence: buildPersistence(game, { userId, persist }) };
+    return { game, engineConfig, gate, persistence: buildPersistence(game, decision) };
   }, [library, createGate, buildPersistence, subscribeBudget]);
 
   // Commit a launch. `remountKey` forces a fresh console mount (the load path).
@@ -390,7 +399,9 @@ export default function GamePlayer({ host: hostProp, directLaunch = null, onMoun
     // garage touch would launch the game in THIS browser — so say where it plays.
     if (!identity.canVerify()) {
       logger.info(`${ns}.owned-launch.off-kiosk`, { game: game.id, owner });
-      setNotice(`${title} is ${ownerCard?.name || owner}'s game — play it at the garage.`);
+      const message = `${title} is ${ownerCard?.name || owner}'s game — play it at the garage.`;
+      if (hostRef.current.onStartRefused) hostRef.current.onStartRefused({ title: 'Game unavailable', detail: `Sign in as ${ownerCard?.name || owner} to play ${title} here.` });
+      else setNotice(message);
       return;
     }
     setPendingGame(game);
@@ -441,7 +452,7 @@ export default function GamePlayer({ host: hostProp, directLaunch = null, onMoun
   // on 2026-09-12 a test override left `adminGate: false` in the live file and
   // the arcade stayed open for a day with nothing in the log to show it.
   // A host that grants no admission (the standalone default) says so too.
-  const handleSelectGame = useCallback(async (game) => {
+  const handleSelectGame = useCallback(async (game, saveChoice = null) => {
     // The server would refuse this page the ROM: say so instead of booting a
     // console that cannot load (signed out, and not a household screen).
     if (viewer?.admitted === false) {
@@ -457,6 +468,13 @@ export default function GamePlayer({ host: hostProp, directLaunch = null, onMoun
       logger.info(`${ns}.launch-refused`, { game: game.id, reason: 'play-hours', detail: refusal.detail });
       if (hostRef.current.onStartRefused) hostRef.current.onStartRefused(refusal);
       else setNotice(`${refusal.title}. ${refusal.detail}`);
+      return;
+    }
+    // A standalone window can pick an authorized save, including a child's.
+    // The checkpoint API verifies the selected player on every read and write.
+    if (!admission && viewer?.userId && saveChoice && supportsSave(game.saveMode)
+        && (!game.saveOwner || String(game.saveOwner).toLowerCase() === String(saveChoice.userId).toLowerCase())) {
+      startGame(game, saveChoice);
       return;
     }
     if (arcadeUnlocked) { launchFresh(game); return; }
@@ -491,7 +509,7 @@ export default function GamePlayer({ host: hostProp, directLaunch = null, onMoun
         if (verdict?.notice) setNotice(verdict.notice);
       }
     });
-  }, [viewer, arcadeUnlocked, admission, adminGate, launchFresh, logger, ns, settings, apiOptions, playHours]);
+  }, [viewer, arcadeUnlocked, admission, adminGate, launchFresh, startGame, logger, ns, settings, apiOptions, playHours]);
 
   // Deep link (Fitness: /fitness/games/:system/:game; /games/play/...). It
   // selects the game once, exactly as a tap on its cover would: through the
@@ -690,9 +708,10 @@ export default function GamePlayer({ host: hostProp, directLaunch = null, onMoun
       : null
   ), [hostTimer, arcadeGameBudget.visible, arcadeGameBudget.ms, arcadeGameBudget.urgency, arcadeGameBudget.stale, arcadeGameBudget.label]);
 
+  const libraryTiming = useLoadingRegion('GamePlayer', 'library', error ? 'failed' : library ? 'loaded' : 'loading');
   if (error) return <div className="fitness-emulator__error">Video games are not available right now. Check that this server has a games folder set up, then open the page again.</div>;
-  if (!library && Placeholder) return <Placeholder />;
-  if (!library) return <div className="fitness-emulator__loading">Loading…</div>;
+  if (!library) return <DataSlot timing={libraryTiming} name="games" outcome="loading"
+    placeholder={Placeholder ?? ArcadeShape} style={{ height: '100%' }} />;
 
   // Who sent the running game here, when that is somebody other than the player.
   const sender = launch?.userId ? sent?.({ viewer, game: launch.game })?.startedBy : null;
@@ -751,7 +770,8 @@ export default function GamePlayer({ host: hostProp, directLaunch = null, onMoun
             autosaveSeconds={autosaveSeconds}
             nowPlaying={launch.person}
             startedBy={startedBy}
-            cannotSaveHere={!!unsavable && launch.game.savesHere === false}
+            cannotSaveHere={cannotSaveHere}
+            confirmUnsaved={confirmUnsaved}
             systemLabel={arcadeGameBudget.systemLabel}
             sessionTimer={sessionTimer}
             sessionOverlayConfig={arcadeGameBudget.overlayConfig}

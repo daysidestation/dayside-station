@@ -22,6 +22,44 @@ beforeEach(() => {
 const att = (over = {}) => ({ id: 'att_1', at: '2026-07-21T10:00:00.000Z', sessionId: 'ses_1', bankId: 'b', itemId: 'q1', itemType: 'multiple_choice', mode: 'quiz', given: 'x', correct: true, attributedTo: USER, ...over });
 
 describe('attempt log', () => {
+  it('includes legacy attempt days once and keeps both learners on the original extension when reassigning', () => {
+    const day = '2026-07-21', to = 'other';
+    const file = user => path.join(tmp, 'users', user, 'apps/school/attempts', day + '.yaml');
+    const store = new YamlSchoolDatastore({ configService: {
+      getUserProfile: id => ({ id }), getUserDir: id => path.join(tmp, 'users', id),
+    } });
+    for (const user of [USER, to]) fs.mkdirSync(path.dirname(file(user)), { recursive: true });
+    const previous = att({ extra: { source: 'old' } });
+    const neighbor = att({ id: 'neighbor', sessionId: 'other', attributedTo: to });
+    fs.writeFileSync(file(USER), JSON.stringify([previous]));
+    fs.writeFileSync(file(to), JSON.stringify([neighbor]));
+    expect(store.listAttemptDays(USER)).toEqual([day]);
+    expect(store.readAllAttempts(USER)).toEqual([previous]);
+    expect(store.readAttemptsInRange(USER, day, day)).toEqual([previous]);
+    const added = att({ id: 'added', sessionId: 'keep' });
+    store.appendAttempt(USER, added);
+    expect(store.moveAttempts({ fromUserId: USER, toUserId: to, day, assessmentId: previous.sessionId })).toBe(1);
+    expect(store.readAllAttempts(USER)).toEqual([added]);
+    expect(store.readAllAttempts(to)).toMatchObject([neighbor, { ...previous, attributedTo: to, reassignedFrom: USER }]);
+    for (const user of [USER, to]) expect(fs.readdirSync(path.dirname(file(user)))).toEqual([day + '.yaml']);
+  });
+
+  it('refuses to append to competing attempt files or a damaged legacy day', () => {
+    const dir = path.join(tmp, 'users', USER, 'apps/school/attempts');
+    const base = path.join(dir, '2026-07-21');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(base + '.yaml', 'attempts: [broken');
+    expect(() => ds.appendAttempt(USER, att())).toThrow(/corrupt/);
+    expect(fs.readFileSync(base + '.yaml', 'utf8')).toBe('attempts: [broken');
+    expect(fs.existsSync(base + '.yml')).toBe(false);
+    fs.writeFileSync(base + '.yaml', '[]');
+    fs.writeFileSync(base + '.yml', JSON.stringify([att()]));
+    expect(ds.listAttemptDays(USER)).toEqual(['2026-07-21']);
+    expect(ds.readAllAttempts(USER)).toEqual([att()]);
+    expect(() => ds.appendAttempt(USER, att({ id: 'new' }))).toThrow(/corrupt|multiple/i);
+    expect(fs.readFileSync(base + '.yaml', 'utf8')).toBe('[]');
+    expect(fs.readFileSync(base + '.yml', 'utf8')).toBe(JSON.stringify([att()]));
+  });
   it('appends two attempts on one day and both survive', () => {
     ds.appendAttempt(USER, att({ id: 'att_1' }));
     ds.appendAttempt(USER, att({ id: 'att_2' }));
@@ -242,6 +280,59 @@ describe('report cards (Task 6)', () => {
     ds.writeReportCard(USER, 'fall-2026', { ...CARD, supersededVersions: 1 });
     expect(ds.archiveReportCard(USER, 'fall-2026')).toBe(2);
     expect(fs.existsSync(path.join(tmp, 'users', USER, 'apps', 'school', 'report-cards', 'fall-2026.v2.yml'))).toBe(true);
+  });
+
+  const cardFile = (suffix) => path.join(tmp, 'users', USER, 'apps', 'school', 'report-cards', 'fall-2026' + suffix);
+
+  it('archives legacy report card bytes with comments and unknown fields intact', () => {
+    fs.mkdirSync(path.dirname(cardFile('.yaml')), { recursive: true });
+    const legacy = '# original\r\nlearnerId: kid1\r\nextra: { scale: A }\r\n';
+    fs.writeFileSync(cardFile('.yaml'), legacy);
+    expect(() => ds.writeReportCard(USER, 'fall-2026', CARD)).toThrow(/already closed/);
+    expect(ds.archiveReportCard(USER, 'fall-2026')).toBe(1);
+    expect(fs.existsSync(cardFile('.yaml'))).toBe(false);
+    expect(fs.readFileSync(cardFile('.v1.yml'), 'utf8')).toBe(legacy);
+    expect(ds.listReportCardVersions(USER, 'fall-2026')).toEqual([
+      { version: 1, record: { learnerId: USER, extra: { scale: 'A' } } },
+    ]);
+  });
+
+  it('archives malformed report cards byte for byte before freezing a replacement', () => {
+    ds.writeReportCard(USER, 'fall-2026', CARD);
+    const broken = Buffer.concat([Buffer.from('courses: [\n'), Buffer.from([0xff])]);
+    fs.writeFileSync(cardFile('.yml'), broken);
+    expect(ds.archiveReportCard(USER, 'fall-2026')).toBe(1);
+    expect(fs.readFileSync(cardFile('.v1.yml'))).toEqual(broken);
+    expect(fs.existsSync(cardFile('.yml'))).toBe(false);
+    ds.writeReportCard(USER, 'fall-2026', CARD);
+    expect(ds.archiveReportCard(USER, 'fall-2026')).toBe(2);
+    expect(fs.readFileSync(cardFile('.v1.yml'))).toEqual(broken);
+    expect(ds.listReportCardVersions(USER, 'fall-2026')).toEqual([{ version: 2, record: CARD }]);
+  });
+
+  it('leaves the original freeze untouched when the archive copy is denied', () => {
+    ds.writeReportCard(USER, 'fall-2026', CARD);
+    const original = fs.readFileSync(cardFile('.yml'));
+    const copy = vi.spyOn(fs, 'copyFileSync').mockImplementationOnce(() => {
+      throw Object.assign(new Error('read denied'), { code: 'EACCES' });
+    });
+    try {
+      expect(() => ds.archiveReportCard(USER, 'fall-2026')).toThrow(expect.objectContaining({ code: 'EACCES' }));
+    } finally { copy.mockRestore(); }
+    expect(fs.readFileSync(cardFile('.yml'))).toEqual(original);
+    expect(fs.existsSync(cardFile('.v1.yml'))).toBe(false);
+  });
+
+  it('refuses competing current files and skips an occupied legacy archive version', () => {
+    ds.writeReportCard(USER, 'fall-2026', CARD);
+    fs.writeFileSync(cardFile('.yaml'), 'other: true\n');
+    expect(() => ds.archiveReportCard(USER, 'fall-2026')).toThrow(/multiple/i);
+    expect(ds.readReportCard(USER, 'fall-2026')).toEqual(CARD);
+    fs.renameSync(cardFile('.yaml'), cardFile('.v1.yaml'));
+    expect(ds.archiveReportCard(USER, 'fall-2026')).toBe(2);
+    expect(ds.listReportCardVersions(USER, 'fall-2026')).toEqual([
+      { version: 1, record: { other: true } }, { version: 2, record: CARD },
+    ]);
   });
 
   it('archiveReportCard is a no-op (returns 0) when nothing is frozen yet', () => {

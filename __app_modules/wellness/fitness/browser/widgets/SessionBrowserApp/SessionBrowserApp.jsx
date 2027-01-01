@@ -197,7 +197,7 @@ const SessionBrowserApp = () => {
           
           <div className="session-list-container">
             <h3>{selectedDate ? `Sessions for ${selectedDate}` : 'Sessions'}</h3>
-            <DataSlot name="sessions" outcome={sessions.outcome} placeholder={SessionListShape}
+            <DataSlot componentId="SessionBrowserApp" regionId="SessionList" name="sessions" outcome={sessions.outcome} placeholder={SessionListShape}
               empty={<div className="empty-state">No sessions</div>} onRetry={() => fetchSessions(selectedDate)}>
             <div className="session-list">
               {sessions.rows.map((session) => (
@@ -222,7 +222,7 @@ const SessionBrowserApp = () => {
 
         <div className="main-content">
           {selectedSessionId ? (
-            <DataSlot className="session-detail" name="details" outcome={sessionDetail.outcome}
+            <DataSlot componentId="SessionBrowserApp" regionId="SessionChart" className="session-detail" name="details" outcome={sessionDetail.outcome}
               placeholder={SessionChartShape} onRetry={() => fetchSessionDetail(selectedSessionId)}>
               <div className="session-detail__content">
                 <FitnessChart

@@ -231,7 +231,7 @@ export function DetailView({ contentId, focusPlay = false }) {
   return (
     <Stack component="section" gap="md" aria-label="Item details" data-testid={SURFACE[outcome]} className="detail-view" {...regionProps}>
       {back}
-      <ReadSlot name="this item" outcome={outcome} error={error} placeholder={DetailShape} onRetry={retry} refreshFailed={!!error && !loading}
+      <ReadSlot componentId="DetailView" regionId="Detail" name="this item" outcome={outcome} error={error} placeholder={DetailShape} onRetry={retry} refreshFailed={!!error && !loading}
         empty={<EmptyState title="No details available for this item" />}>
         {body}
       </ReadSlot>

@@ -6,12 +6,13 @@ import { judge, PROBE } from './sound.mjs'
  *
  * `Window` is Electron's BrowserWindow. `place()` puts the window on its own output, for a terminal with more than one.
  * Without it, the window is full screen wherever the desktop opens it. Call `tick()` every second or two.
+ * `person()` hears of input on the screen, and answers true when it was the station's operator and not somebody there.
  */
-export function screen({ name, Window, store, config, place = null, log = () => {}, quitting = () => false, clock = Date.now, front = keepsFront(process.env, place) }) {
+export function screen({ name, Window, store, config, place = null, log = () => {}, quitting = () => false, clock = Date.now, front = keepsFront(process.env, place), person = () => false }) {
   const title = 'dayside-' + name
   const look = `({ ready: !!document.querySelector(${JSON.stringify(config.ready)}), mark: document.documentElement.dataset.companion ?? null })`
   let win = null, shown = true, healthy = false, probing = false, mark = null, lastInputAt = null, lastSound = null
-  let muted = false, resting = false, covered = false, placed = false, placing = false, misses = 0
+  let muted = false, hushed = false, resting = false, covered = false, placed = false, placing = false, misses = 0
   const watch = watchdog(config.timeout, () => { log('page is not healthy; starting it again'); open() }, clock())
 
   function open() {
@@ -33,7 +34,7 @@ export function screen({ name, Window, store, config, place = null, log = () => 
     hold(next, () => quitting() || !shown || win !== next, place && (() => { placed = false }))
     if (front) next.on('blur', () => setTimeout(comeBack, 200))
     const contents = next.webContents
-    if (muted) contents.setAudioMuted(true)
+    if (muted || hushed) contents.setAudioMuted(true)
     lock(contents, config)
     contents.on('render-process-gone', (_event, { reason }) => {
       if (win === next && !contents.isDestroyed()) {
@@ -45,7 +46,7 @@ export function screen({ name, Window, store, config, place = null, log = () => 
     contents.on('did-navigate-in-page', (_event, url, main) => {
       if (main && win === next && !config.allowed(url)) watch.failed(clock())
     })
-    contents.on('input-event', (_event, { type }) => { if (touch(type)) lastInputAt = new Date().toISOString() })
+    contents.on('input-event', (_event, { type }) => { if (touch(type) && !person()) lastInputAt = new Date().toISOString() })
     contents.on('did-finish-load', () => contents.setVisualZoomLevelLimits(1, 1).catch(() => {}))
     contents.loadURL(config.start, { extraHeaders: 'Cache-Control: no-cache\n' }).catch(error => log('load failed:', error.code))
     previous?.destroy()
@@ -116,7 +117,21 @@ export function screen({ name, Window, store, config, place = null, log = () => 
       ...(lastSound ? [{ id: 'sound', state: lastSound.state === 'ok' ? 'ok' : 'failed', detail: lastSound.state }] : []),
     ],
     status: () => ({ healthy, shown, open: win !== null, url: win?.webContents.getURL() ?? null }),
-    mute(on) { muted = on; win?.webContents.setAudioMuted(on) },
+    mute(on) { muted = on; win?.webContents.setAudioMuted(muted || hushed) },
+    /** No sound while the operator looks at a page, whichever screen is in charge. */
+    hush(on) { hushed = on; win?.webContents.setAudioMuted(muted || hushed) },
+    get contents() { return win?.webContents ?? null },
+    /** Shows another page in the same window. `before` runs when the old one is gone and nothing of the new one is asked for yet. */
+    async load(url, before = null) {
+      if (!win) open()
+      show()
+      healthy = false
+      mark = null
+      const { webContents } = win
+      if (before) { await webContents.loadURL('about:blank'); await before() }
+      watch.healthy(clock())
+      await webContents.loadURL(url, { extraHeaders: 'Cache-Control: no-cache\n' })
+    },
     /** Its display is asleep. */
     rest(on) { resting = on },
     /** Another program is in front of it on its display. */
@@ -147,7 +162,7 @@ export function screen({ name, Window, store, config, place = null, log = () => 
     },
     // Whether sound still advances. Skipped while the page is not ready, or has no sound to give.
     async sound() {
-      if (!win || !healthy || muted) return { state: 'skipped' }
+      if (!win || !healthy || muted || hushed) return { state: 'skipped' }
       return lastSound = judge(await win.webContents.executeJavaScript(PROBE, true))
     },
   }

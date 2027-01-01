@@ -1,3 +1,4 @@
+import { PlotShape } from '#frontend/lib/ui/LoadingLayouts.jsx';
 import { ErrorState, LoadingState, useRetryRegion } from '@/lib/ui';
 import { addCalendarDays } from '../../../../../frontend/src/lib/calendarDay.js';
 import { MEDICAL_METRICS } from '../../portable/contracts/health/medicalMetrics.mjs';
@@ -29,7 +30,7 @@ function MedicalTrend({ tile, through, width }) {
       <h2>{title}</h2>
       <div>{tile.title && label} {unit}</div>
       <div>{start} – {through}</div>
-      {med.loading ? <LoadingState label={label} rows={2} /> :
+      {med.loading ? <LoadingState componentId="MedicalTrend" regionId="plot" placeholder={MedicalTrendPlotShape} label={label} /> :
         med.error ? <ErrorState error={med.error} onRetry={retry} label={label} /> :
         !points.length ? <p>No readings in this period</p> : (
           <>
@@ -79,4 +80,8 @@ function TrendPlot({ points, days, through, width, paired }) {
       ))}
     </svg>
   );
+}
+
+function MedicalTrendPlotShape() {
+  return <PlotShape ratio="3 / 1" />;
 }

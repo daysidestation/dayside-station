@@ -49,6 +49,9 @@ public interface KioskSurface extends FrontSurface {
 
     void setKeepScreenOn(boolean on);
 
+    /** The page is being held up (POST /kiosk/hold), so nothing but a person turns the screen off. */
+    default boolean held() { return false; }
+
     void setImmersive(boolean on);
 
 }
