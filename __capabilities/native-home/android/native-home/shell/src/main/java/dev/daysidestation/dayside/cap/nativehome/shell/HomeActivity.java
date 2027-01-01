@@ -64,7 +64,8 @@ public class HomeActivity extends Activity implements HomeHost {
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        setShowWhenLocked(true);
+        if (android.os.Build.VERSION.SDK_INT >= 27) setShowWhenLocked(true);
+        else getWindow().addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED);
         UiTelemetry.install(this);
         // The home draws its own Lock control (the payload's open bar).
         dev.daysidestation.dayside.shellkit.LockControl.ownSlot(getClass().getName());

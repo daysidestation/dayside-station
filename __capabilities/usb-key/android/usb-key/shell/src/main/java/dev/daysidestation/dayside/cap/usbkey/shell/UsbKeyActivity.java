@@ -40,7 +40,8 @@ public final class UsbKeyActivity extends Activity {
 
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
-        setShowWhenLocked(true);
+        if (android.os.Build.VERSION.SDK_INT >= 27) setShowWhenLocked(true);
+        else getWindow().addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE);
         take(getIntent());
     }

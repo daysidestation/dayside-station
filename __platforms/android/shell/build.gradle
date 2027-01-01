@@ -342,6 +342,8 @@ androidComponents {
             dependsOn sign
             outputs.upToDateWhen { false }
         }
+        // Lint reads the folder the proof is written to.
+        tasks.matching { it.name.contains(variantName) && it.name.toLowerCase().contains('lint') }.configureEach { dependsOn sign }
         // An app whose proof names another payload installs, then refuses to start it: a kiosk
         // left with its lifeline only. Read both back out of the finished APK.
         tasks.matching { it.name == "package${variantName}" }.configureEach {

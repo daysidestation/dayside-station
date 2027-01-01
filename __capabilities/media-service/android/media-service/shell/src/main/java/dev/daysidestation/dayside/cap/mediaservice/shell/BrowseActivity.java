@@ -3072,7 +3072,7 @@ public final class BrowseActivity extends Activity {
         name.setMaxLines(ItemPage.TITLE_LINES);
         name.setEllipsize(TextUtils.TruncateAt.END);
         name.setPadding(0, 0, 0, dp(ItemPage.GAP_IN_GROUP_DP));
-        name.setAccessibilityHeading(true);
+        if (android.os.Build.VERSION.SDK_INT >= 28) name.setAccessibilityHeading(true);
         words.addView(name);
         framePart("title", name);
         bigTitle(name);
@@ -3575,7 +3575,7 @@ public final class BrowseActivity extends Activity {
         // options as chips on one line; 8 dp between sections.
         int side = dp(16), slider = side - dp(dev.daysidestation.dayside.shellkit.NotchSlider.INSET_DP);
         TextView heading = t.text(this, "Playback options", Type.TITLE, t.ink, true);
-        heading.setAccessibilityHeading(true);
+        if (android.os.Build.VERSION.SDK_INT >= 28) heading.setAccessibilityHeading(true);
         heading.setGravity(Gravity.CENTER_VERTICAL);
         heading.setPaddingRelative(side, 0, side, 0);
         col.addView(heading, new LinearLayout.LayoutParams(-1, dp(HowSheet.TITLE_DP)));
@@ -3793,7 +3793,7 @@ public final class BrowseActivity extends Activity {
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(0, dp(afterSummaryGap()), 0, 0);
         TextView heading = sp(t.text(this, ItemPage.listHeading(pageFacts().parentWords()), Type.LABEL, t.inkMuted, true), ItemPage.META_SP);
-        heading.setAccessibilityHeading(true);
+        if (android.os.Build.VERSION.SDK_INT >= 28) heading.setAccessibilityHeading(true);
         heading.setPadding(0, 0, 0, dp(4));
         box.addView(heading);
         for (int i = w.from; i < w.to; i++) box.addView(episodeRow(courseRows.get(i), i == w.current, 0, i != w.current));
@@ -4057,7 +4057,7 @@ public final class BrowseActivity extends Activity {
         String left = count > 0 ? ItemPage.seasonsHeading(pageWords()) : "", right = counted != null ? counted : ItemPage.showSummary(finished, seasons.size());
         TextView c = sp(t.text(this, left, Type.LABEL, DaysideTheme.withAlpha(t.ink, 0xCC), false), ItemPage.META_SP);
         c.setSingleLine(true);
-        c.setAccessibilityHeading(true);
+        if (android.os.Build.VERSION.SDK_INT >= 28) c.setAccessibilityHeading(true);
         row.addView(c, new LinearLayout.LayoutParams(-2, -2));
         row.addView(new View(this), new LinearLayout.LayoutParams(0, 0, 1));
         TextView sum = sp(t.text(this, right, Type.LABEL, t.inkMuted, false), ItemPage.META_SP);
@@ -4153,7 +4153,7 @@ public final class BrowseActivity extends Activity {
         name.setMaxLines(ItemPage.TITLE_LINES);
         name.setEllipsize(TextUtils.TruncateAt.END);
         name.setPadding(0, 0, 0, dp(ItemPage.GAP_IN_GROUP_DP));
-        name.setAccessibilityHeading(true);
+        if (android.os.Build.VERSION.SDK_INT >= 28) name.setAccessibilityHeading(true);
         words.addView(name);
         framePart("title", name);
         bigTitle(name);
@@ -4229,7 +4229,7 @@ public final class BrowseActivity extends Activity {
         row.setPadding(0, dp(ItemPage.GAP_BETWEEN_GROUPS_DP), 0, dp(ItemPage.GAP_IN_GROUP_DP));
         TextView count = sp(t.text(this, counted, Type.LABEL, DaysideTheme.withAlpha(t.ink, 0xCC), false), ItemPage.META_SP);
         count.setSingleLine(true);
-        count.setAccessibilityHeading(true);
+        if (android.os.Build.VERSION.SDK_INT >= 28) count.setAccessibilityHeading(true);
         row.addView(count, new LinearLayout.LayoutParams(-2, -2));
         row.addView(new View(this), new LinearLayout.LayoutParams(0, 0, 1));
         final String[] options = ItemPage.summaries(p);

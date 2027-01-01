@@ -80,7 +80,7 @@ final class SpeedControl {
             LinearLayout body = sheet.body();
             body.setPadding(Math.round(16 * d), 0, Math.round(16 * d), Math.round(8 * d));
             TextView heading = t.text(a, "Speed", Type.TITLE, t.ink, true);
-            heading.setAccessibilityHeading(true);
+            if (android.os.Build.VERSION.SDK_INT >= 28) heading.setAccessibilityHeading(true);
             heading.setMinHeight(Math.round(HowSheet.TITLE_DP * d));
             heading.setGravity(Gravity.CENTER_VERTICAL);
             body.addView(heading, new LinearLayout.LayoutParams(-1, -2));

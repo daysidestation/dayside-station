@@ -189,6 +189,8 @@ public final class SpecialPermissionChecks {
                 } catch (RuntimeException unknown) { return null; }
             }
 
+            /** USE_BIOMETRIC comes with the biometric feature. Without it the answer is false. */
+            @android.annotation.SuppressLint("MissingPermission")
             @Override public boolean strongBiometricReady() {
                 if (Build.VERSION.SDK_INT < 30) return false;
                 try {

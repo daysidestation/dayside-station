@@ -193,7 +193,7 @@ public final class NotchSlider extends View {
         announceValue();
     }
 
-    private void announceValue() { setStateDescription(count == 0 ? "" : spoken.of(index)); }
+    private void announceValue() { if (android.os.Build.VERSION.SDK_INT >= 30) setStateDescription(count == 0 ? "" : spoken.of(index)); }
 
     @Override protected void onMeasure(int w, int h) {
         setMeasuredDimension(getDefaultSize(getSuggestedMinimumWidth(), w), resolveSize(dp(scaled() ? scaleDp() : 48), h));
