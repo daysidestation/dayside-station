@@ -1,0 +1,18 @@
+version: 1
+id: gratitude.board
+compatibility: >-
+  Keep household options, selections and discarded items in separate lists for gratitude and hopes.
+  Preserve existing rows and extra fields during additions, printing and option recycling.
+  Older selections can lack print history until marked as printed.
+migration: >-
+  No bulk migration. A missing gratitude/{options,selections,discarded}.{gratitude,hopes}.yml
+  starts as an empty list. Restore only the lists supplied in a snapshot.
+recovery: >-
+  Display reads can return an empty list. Updates refuse unreadable, malformed, blank
+  or non-list files and report failed writes. Check access or restore a verified list
+  before retrying. If a multi-file restore fails mid-write, inspect the before-restore
+  snapshot of all six lists and restore that copy by name.
+test: __app_modules/personal/gratitude/server/adapters/persistence/YamlGratitudeDatastore.test.mjs
+cases:
+  compatibility: retains legacy selections without print history and extra fields when updating and recycling rows
+  recovery: refuses to replace damaged board lists even after a display read

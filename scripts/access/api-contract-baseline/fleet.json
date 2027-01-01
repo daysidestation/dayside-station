@@ -260,6 +260,19 @@
     "authority": null
   },
   {
+    "id": "cli.device.checks",
+    "resourceType": "operator-command",
+    "scope": "system",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"local-operator-cli","channel":"cli","operation":"dscli device checks","variant":"","operationId":"cli.device.checks"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "fleet",
+    "authority": null
+  },
+  {
     "id": "cli.device.measure",
     "resourceType": "operator-command",
     "scope": "system",
@@ -494,6 +507,10 @@
       {"surfaceId":"http.fleet","channel":"http","operation":"HEAD /api/v1/fleet/hardware","variant":"","operationId":"fleet.hardware.head"},
       {"surfaceId":"http.fleet","channel":"http","operation":"GET /api/v1/fleet/checks","variant":"","operationId":"fleet.checks.get"},
       {"surfaceId":"http.fleet","channel":"http","operation":"HEAD /api/v1/fleet/checks","variant":"","operationId":"fleet.checks.head"},
+      {"surfaceId":"http.fleet","channel":"http","operation":"GET /api/v1/fleet/:id/screen-checks","variant":"","operationId":"fleet.screen-checks.get"},
+      {"surfaceId":"http.fleet","channel":"http","operation":"HEAD /api/v1/fleet/:id/screen-checks","variant":"","operationId":"fleet.screen-checks.head"},
+      {"surfaceId":"http.fleet","channel":"http","operation":"GET /api/v1/fleet/:id/screen-checks/:build/:page","variant":"","operationId":"fleet.screen-checks.picture.get"},
+      {"surfaceId":"http.fleet","channel":"http","operation":"HEAD /api/v1/fleet/:id/screen-checks/:build/:page","variant":"","operationId":"fleet.screen-checks.picture.head"},
       {"surfaceId":"http.fleet","channel":"http","operation":"GET /api/v1/fleet/:id","variant":"","operationId":"fleet.read.get"},
       {"surfaceId":"http.fleet","channel":"http","operation":"HEAD /api/v1/fleet/:id","variant":"","operationId":"fleet.read.head"}
     ],

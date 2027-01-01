@@ -1,11 +1,13 @@
 import { posix } from 'node:path';
-import { getBindingIdentifiers, isTSInterfaceDeclaration } from '@babel/types';
+import { getBindingIdentifiers, isTSInterfaceDeclaration, traverseFast,
+  type ExportNamedDeclaration, type ImportDeclaration } from '@babel/types';
 import { isMap, parseDocument } from 'yaml';
 import type { Context, Finding, Outcome } from '../types.ts';
 import { initializer, statements } from './pilot-source.ts';
 
 const policy = 'tools/scripts/owner-entry-policy.mjs';
 const capability = /^(__capabilities\/[^/]+)\/(browser|server|portable|shared|services|cli)\//;
+const moduleOwner = /^(__capabilities\/[^/]+|__app_modules\/[^/]+\/[^/]+)\//;
 const android = /^((?:__capabilities\/[^/]+|__app_modules\/[^/]+\/[^/]+)\/android\/([^/]+))\/(?:(?:shell|payload)\/build\.gradle|capability\.yml)$/;
 const facade = /^__capabilities\/[^/]+\/(?:browser|server|portable)\/public\.[cm]?[jt]sx?$/;
 const code = /\.[cm]?[jt]sx?$/;
@@ -60,8 +62,67 @@ function exportedNames(body: ReturnType<typeof statements>) {
   return names;
 }
 
-function resolveRelative(ctx: Context, file: string, request: string) {
-  const path = posix.join(posix.dirname(file), request.split('?')[0]);
+type Request = { request: string; declaration?: ImportDeclaration | ExportNamedDeclaration };
+
+function moduleRequests(body: ReturnType<typeof statements>, source: string) {
+  const requests: Request[] = [];
+  const calls = /\b(?:import|require)\s*[.(\/]|\\u/.test(source);
+  for (const statement of body) {
+    if (statement.type === 'ImportDeclaration' || statement.type === 'ExportNamedDeclaration') {
+      if (statement.source) requests.push({request: statement.source.value, declaration: statement});
+    } else if (statement.type === 'ExportAllDeclaration') requests.push({request: statement.source.value});
+    if (!calls) continue;
+    traverseFast(statement, node => {
+      let arg;
+      if (node.type === 'ImportExpression') arg = node.source;
+      else if (node.type === 'TSImportType') arg = node.argument;
+      else if (node.type === 'TSExternalModuleReference') arg = node.expression;
+      else if (node.type === 'CallExpression') {
+        const target = node.callee;
+        if (target.type === 'Import' || (target.type === 'Identifier' && target.name === 'require') ||
+            (target.type === 'MemberExpression' && !target.computed && target.object.type === 'Identifier' &&
+              target.object.name === 'require' && target.property.type === 'Identifier' && target.property.name === 'resolve'))
+          arg = node.arguments[0];
+      }
+      if (arg?.type === 'StringLiteral') requests.push({request: arg.value});
+      else if (arg?.type === 'TemplateLiteral' && !arg.expressions.length && arg.quasis[0].value.cooked)
+        requests.push({request: arg.quasis[0].value.cooked});
+    });
+  }
+  return requests;
+}
+
+// Read the candidate package, never the checkout's runtime resolver. A nested
+// package starts a new scope even if it does not declare any imports.
+export function packageResolver(ctx: Context) {
+  const packages = new Map<string, Record<string, unknown>>();
+  const directories = new Map<string, string>();
+  return (file: string, request: string) => {
+    const from = posix.dirname(file);
+    let dir = directories.get(from) ?? from;
+    while (dir !== '.' && !ctx.files.has(posix.join(dir, 'package.json'))) dir = posix.dirname(dir);
+    directories.set(from, dir);
+    const path = posix.join(dir, 'package.json');
+    if (!ctx.files.has(path)) return;
+    if (!packages.has(path)) packages.set(path, JSON.parse(ctx.read(path)).imports ?? {});
+    const imports = packages.get(path)!;
+    let target = imports[request];
+    if (!Object.hasOwn(imports, request)) {
+      const pattern = Object.keys(imports).filter(key => {
+        const [prefix, suffix, more] = key.split('*');
+        return suffix !== undefined && more === undefined && request.startsWith(prefix) &&
+          request.endsWith(suffix) && request.length > prefix.length + suffix.length;
+      }).sort((a, b) => b.indexOf('*') - a.indexOf('*') || b.length - a.length)[0];
+      if (!pattern) return;
+      const match = request.slice(pattern.indexOf('*'), request.length - pattern.split('*')[1].length);
+      const template = imports[pattern];
+      if (typeof template === 'string') target = template.replaceAll('*', () => match);
+    }
+    if (typeof target === 'string' && target.startsWith('./')) return posix.join(dir, target);
+  };
+}
+
+function resolveBrowser(ctx: Context, file: string, path: string) {
   if (posix.extname(path) || !(file.includes('/browser/') || file.startsWith('frontend/src/'))) return path;
   for (const base of [path, path + '/index'])
     for (const ext of ['mjs', 'js', 'jsx', 'ts', 'tsx', 'cjs'])
@@ -70,20 +131,39 @@ function resolveRelative(ctx: Context, file: string, request: string) {
 }
 
 // Check requests for named exports and follow one hop through public facades.
-// The native owner audit still handles package aliases, dynamic imports and cycles.
+// The native owner audit also handles bundler aliases and cycles.
 function inspectImports(ctx: Context, entries: Set<string>, findingsFor: (file: string) => Finding[]) {
   const exports = new Map<string, ReturnType<typeof exportedNames>>();
+  const packageImport = packageResolver(ctx);
+  const resolve = (file: string, request: string) => {
+    const clean = request[0] + request.slice(1).split(/[?#]/)[0];
+    return clean.startsWith('.') ? posix.join(posix.dirname(file), clean) : packageImport(file, clean);
+  };
+  // Most sources never leave their own package. Only use the cheap literal scan
+  // to skip parsing. Escaped specifiers and public facades always reach Babel.
+  function mayCross(file: string, owner: string | undefined, source: string) {
+    if (/['"`][.#\\][^'"`\r\n]*\\|['"`]\\/.test(source) ||
+      source.includes('__capabilities/') || source.includes('__app_modules/')) return true;
+    for (const [, request] of source.matchAll(/['"`]((?:#|\.\.?\/)[^'"`\r\n]*)/g)) {
+      if (request.startsWith('#frontend/') && file.startsWith('frontend/src/')) return true;
+      if (!owner && request.startsWith('.')) continue;
+      const target = resolve(file, request);
+      if (target && moduleOwner.test(target) && !target.startsWith(owner + '/')) return true;
+    }
+    return false;
+  }
   for (const file of ctx.files) {
     if (!code.test(file) || tests.test(file)) continue;
-    if (!/^(?:(?:__app_modules\/[^/]+\/[^/]+|__capabilities\/[^/]+)\/(?:browser|server|portable|shared)\/|frontend\/src\/|__backend\/src\/)/.test(file)) continue;
-    const owner = capability.exec(file)?.[1];
+    if (!/^(?:(?:__app_modules\/[^/]+\/[^/]+|__capabilities\/[^/]+)\/(?:browser|server|portable|shared|services|cli)\/|frontend\/src\/|__backend\/src\/)/.test(file)) continue;
+    const owner = moduleOwner.exec(file)?.[1];
+    const provider = owner?.startsWith('__capabilities/');
     const shell = file.startsWith('frontend/src/');
-    if (!ctx.full && !shell && !/\/(?:browser|server|portable|src|src\/composition)\/[^/]+$/.test(file)
-        && !(owner && entries.has(file) && file.includes('/browser/'))) continue;
+    if (!ctx.full && !ctx.changed?.has(file) && !shell && !/\/(?:browser|server|portable|src|src\/composition)\/[^/]+$/.test(file)
+        && !(provider && entries.has(file) && file.includes('/browser/'))) continue;
     const source = ctx.read(file);
-    if (!owner && !source.includes('__capabilities/') && !(shell && source.includes('#frontend/'))) continue;
+    if (!provider && !mayCross(file, owner, source)) continue;
     const body = statements(ctx, file, source);
-    if (owner && entries.has(file)) {
+    if (provider && entries.has(file)) {
       const names = exportedNames(body);
       exports.set(file, names);
       if (facade.test(file) && !names.size) findingsFor(file).push({
@@ -91,20 +171,21 @@ function inspectImports(ctx: Context, entries: Set<string>, findingsFor: (file: 
         remedy: 'Export the reviewed public names explicitly.',
       });
     }
-    for (const node of body) {
-      if (node.type !== 'ImportDeclaration' && node.type !== 'ExportNamedDeclaration' && node.type !== 'ExportAllDeclaration') continue;
-      if (shell && node.source?.value.startsWith('#frontend/')) {
-        findingsFor(file).push({subject:node.source.value, path:file, code:'frontend-alias',
+    for (const { request, declaration: node } of moduleRequests(body, source)) {
+      if (!request.startsWith('.') && !request.startsWith('#')) continue;
+      const resolved = resolve(file, request);
+      if (shell && request.startsWith('#frontend/') && !resolved) {
+        findingsFor(file).push({subject:request, path:file, code:'frontend-alias',
           message:'The root #frontend import alias is unavailable inside the frontend package.',
           remedy:'Use a relative path to the shared UI module inside frontend/src.'});
         continue;
       }
-      if (!node.source?.value.startsWith('.')) continue;
-      const target = resolveRelative(ctx, file, node.source.value);
-      const other = capability.exec(target)?.[1];
+      if (!resolved) continue;
+      const target = resolveBrowser(ctx, file, resolved);
+      const other = moduleOwner.exec(target)?.[1];
       const add = (code: string, message: string, remedy: string, name = '') => findingsFor(other ? target : file)
         .push({subject: `${file} -> ${target}${name}`, path: file, code, message, remedy});
-      if (owner && target.startsWith('__app_modules/')) {
+      if (provider && target.startsWith('__app_modules/')) {
         add('direction', `A capability depends on an application at ${target}.`, 'Move the binding to composition and inject it.');
         continue;
       }
@@ -117,7 +198,7 @@ function inspectImports(ctx: Context, entries: Set<string>, findingsFor: (file: 
         add('missing-target', `Missing target ${target}.`, 'Restore the implementation or fix the public interface.');
         continue;
       }
-      if (!code.test(target) || node.type === 'ExportAllDeclaration' || node.source.value.includes('?')) continue;
+      if (!code.test(target) || !node || request.includes('?')) continue;
       if (!exports.has(target)) exports.set(target, exportedNames(statements(ctx, target)));
       const names = exports.get(target)!;
       const typeOnly = node.type === 'ImportDeclaration' ? node.importKind === 'type' : node.exportKind === 'type';
@@ -145,9 +226,9 @@ export function check(ctx: Context): Outcome[] {
   const ui: Outcome = {kind: 'shared-ui', discovered: [], registered: [], findings: [], limits: [
     'Counts capability browser owners. Runtime placements, accessibility, props and data flow require review.',
   ]};
-  const scope = ctx.full ? 'Application and capability browser, server, portable and shared sources plus frontend/src and __backend/src' : 'Top-level owner sources, frontend/src and capability browser entries';
+  const scope = ctx.full ? 'Application and capability browser, server, portable, shared, services and CLI sources plus frontend/src and __backend/src' : 'Changed sources, top-level owner sources, frontend/src and capability browser entries';
   for (const result of [service, ui]) result.limits!.push(
-    `${scope}, static relative ESM and the shell package boundary. Wildcard exports are unresolved. The owner audit covers other aliases, dynamic literals and cycles.`,
+    `${scope}, relative and local package imports including literal lazy loads. Computed paths, conditional aliases and wildcard names need review. The owner audit covers bundler aliases and cycles.`,
   );
   const findingsFor = (file: string) => (file.startsWith('frontend/src/') || capability.exec(file)?.[2] === 'browser' ? ui : service).findings;
   const entries = readOwnerEntries(ctx, findingsFor);

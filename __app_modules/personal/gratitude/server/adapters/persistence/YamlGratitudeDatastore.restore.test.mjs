@@ -16,7 +16,8 @@ describe('gratitude snapshot restore', () => {
       logger: { info() {} },
       dataService: { household: {
         read: (rel) => files.get(rel) ?? null,
-        write: (rel, data) => { files.set(rel, data); },
+        readStrictEntry: (rel) => ({ found: files.has(rel), value: structuredClone(files.get(rel)) }),
+        write: (rel, data) => { files.set(rel, data); return true; },
         resolvePath: (rel) => path.join(dir, `${rel}.yml`),
       } },
     });

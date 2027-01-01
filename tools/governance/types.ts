@@ -4,6 +4,9 @@ export type Context = {
   files: ReadonlySet<string>;
   read: (path: string) => string;
   full: boolean;
+  /** Changes against the trusted destination, including untracked working files. */
+  previous?: Context;
+  changed?: ReadonlySet<string>;
 };
 
 export type Finding = {
@@ -14,6 +17,8 @@ export type Finding = {
   code?: string;
   owner?: string;
   advisory?: boolean;
+  /** A static publication cannot establish that an event crosses owners. */
+  inference?: 'cross-owner-event';
 };
 
 export type Outcome = {
@@ -24,6 +29,8 @@ export type Outcome = {
   limits?: string[];
   /** A dynamic consumer can exist even when a static scan has no match. */
   staleAdvisory?: boolean;
+  /** Configuration locations whose absence from setup is documented and checked. */
+  reviewedAbsent?: string[];
 };
 
 export type Checker = (ctx: Context) => Outcome[];

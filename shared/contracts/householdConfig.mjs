@@ -11,12 +11,9 @@
  * Paths are relative to the household folder, WITHOUT extension — callers
  * resolve .yml/.yaml via `resolveYamlPath`.
  *
- * This map is now the ONLY way a household app config is found. The retiring
- * flat `<household>/config/<app>.yml` fallback was deleted in Phase E, after
- * `__backend/tests/unit/system/config/registryCompleteness.test.mjs` proved every
- * registered path resolves on disk and no unregistered colocated config exists.
- * An app missing from this map no longer degrades to a flat file — it simply
- * has no config. Add the entry here; that is the only edit an app needs.
+ * The loader can still read legacy apps/ files unless the owner opts out.
+ * New paths need a setup example or an explicit decision below explaining
+ * what happens without one. This decision never validates or writes YAML.
  *
  * WHY THIS LIVES IN shared/contracts/ RATHER THAN 0_system/config/:
  * it is a naming CONTRACT, not config internals. It declares where files live;
@@ -150,7 +147,8 @@ export const HOUSEHOLD_APP_CONFIG_ADMIN_ACCESS = Object.freeze({
   'gratitude/config': 'write',
   'hardware/barcode/config': 'write',
   'hardware/barcode/relay': 'write',
-  'hardware/omr/readers': 'write',
+  // Enabling scan and card ingestion is an installation decision, outside the generic editor.
+  'hardware/omr/readers': 'none',
   'hardware/pressure-mats/config': 'write',
   'hardware/scales': 'write',
   'hardware/virtual-devices': 'write',
@@ -182,6 +180,105 @@ export const HOUSEHOLD_APP_CONFIG_ADMIN_ACCESS = Object.freeze({
   'work/config': 'write',
 });
 
+// Each path below intentionally has no initial setup template. The cited
+// reader or editor explains the default or the choice the household makes
+// later. Add a template and remove its decision together. These entries
+// neither grant access nor declare any field-level validation.
+export const HOUSEHOLD_APP_CONFIG_NO_TEMPLATE = Object.freeze({
+  'audio/mix': {
+    reason: 'Device settings overlay the built-in mix defaults. Only households changing those defaults need this file.',
+    evidence: '__capabilities/audio-mix/server/adapters/HouseholdMixSettings.mjs',
+  },
+  'camera/archive': {
+    reason: 'Archive and ledger plans require local cameras and storage. The gateway returns no plan until configured.',
+    evidence: '__app_modules/household/camera/server/composition/ConfiguredCameraJobRuntimeGateway.mjs',
+  },
+  'demo-station/config': {
+    reason: 'Admin offers a link only to households with a separate demo station. Setup has no address to supply.',
+    evidence: 'frontend/src/modules/Admin/Director/useDemoStation.js',
+  },
+  'donow/config': {
+    reason: 'DoNow uses its own screen and presence defaults. Device-specific overrides depend on the installed screens.',
+    evidence: '__app_modules/household/donow/server/composition/donow.mjs',
+  },
+  'economy/config': {
+    reason: 'The ledger defaults to per-user storage. A switch to journal storage is a separate household choice.',
+    evidence: '__app_modules/money/economy/server/composition/economyApi.mjs',
+  },
+  'finance/config': {
+    reason: 'The Finance form collects account and payroll identifiers after the household selects providers.',
+    evidence: '__app_modules/money/finance/browser/admin/FinanceConfig.jsx',
+  },
+  'gaming/games': {
+    reason: 'RetroArch launch overrides require a selected device and its control adapter. No override target is assumed.',
+    evidence: '__backend/src/app.mjs',
+  },
+  'gratitude/config': {
+    reason: 'The Gratitude form starts with an empty category list. The household chooses categories and display settings there.',
+    evidence: '__app_modules/personal/gratitude/browser/admin/GratitudeConfig.jsx',
+  },
+  'hardware/barcode/config': {
+    reason: 'Scanner mappings depend on registered household devices. The reader starts with an empty settings map.',
+    evidence: '__backend/src/app.mjs',
+  },
+  'hardware/virtual-devices': {
+    reason: 'Scripts drive virtual hardware in a demo household. The simulator accepts an empty script by default.',
+    evidence: '__backend/src/5_composition/virtualHardware.mjs',
+  },
+  'home-assistant-bridge/config': {
+    reason: 'The household chooses which gates and triggers to expose. The bridge starts with an empty exposure list.',
+    evidence: '__capabilities/home-assistant-bridge/server/adapters/HouseholdExposureStore.mjs',
+  },
+  'lifelog/config': {
+    reason: 'The knowledge extractor uses the gateway model unless the household explicitly overrides it.',
+    evidence: '__app_modules/personal/lifelog/cli/knowledge.cli.mjs',
+  },
+  'livestream/config': {
+    reason: 'Channel definitions depend on household sources. The live stream reader defaults to an empty list.',
+    evidence: '__app_modules/media/livestream/server/composition.mjs',
+  },
+  'media/text-editions': {
+    reason: 'The content registry accepts no household edition preference until the owner selects editions.',
+    evidence: '__backend/src/5_composition/contentRegistry.mjs',
+  },
+  'newsreporter/config': {
+    reason: 'The reporter lookup starts with an empty map. Each reporter needs its own household definition.',
+    evidence: '__app_modules/media/newsreporter/server/adapters/NewsReporterConfigProjection.mjs',
+  },
+  'playback-hub/config': {
+    reason: 'The hub may switch only configured devices. Without a device list its switch inventory is empty.',
+    evidence: '__backend/src/5_composition/access/workloads.mjs',
+  },
+  'share/config': {
+    reason: 'Sharing defaults to the phone. Additional targets depend on the screens installed in this household.',
+    evidence: '__app_modules/household/share/server/composition/share.mjs',
+  },
+  'shutdown/config': {
+    reason: 'Shutdown targets depend on installed screens and devices. The default target lists are empty and an active lockdown is stored separately.',
+    evidence: '__backend/src/app.mjs',
+  },
+  'state-gates/approvals': {
+    reason: 'Request types require an explicit choice of approvers. Without the file the approval service has no configured types.',
+    evidence: '__backend/src/app.mjs',
+  },
+  'state-gates/config': {
+    reason: 'The engine already loads its installed policy. Creating an override during setup would replace that policy.',
+    evidence: '__capabilities/state-gates/server/composition.mjs',
+  },
+  'state-gates/supervisor-presence': {
+    reason: 'A household chooses its own supervisors and trackers. Without a list the presence requirement stays off.',
+    evidence: '__backend/src/app.mjs',
+  },
+  'supervision/config': {
+    reason: 'A fresh installation waits for enrollment. Existing supervision can retain its stored configuration and device state.',
+    evidence: '__backend/src/5_composition/modules/supervision.mjs',
+  },
+  'work/config': {
+    reason: 'Work activity is opt-in. The activity reader stays off unless the household explicitly enables it.',
+    evidence: '__backend/src/app.mjs',
+  },
+});
+
 /** Grouped path for an app, or null when the app is not registered. */
 export function appConfigRelPath(appName) {
   return Object.hasOwn(HOUSEHOLD_APP_CONFIGS, appName) ? HOUSEHOLD_APP_CONFIGS[appName] : null;
@@ -190,4 +287,10 @@ export function appConfigRelPath(appName) {
 /** Every registered app name. */
 export function allAppNames() {
   return Object.keys(HOUSEHOLD_APP_CONFIGS);
+}
+
+/** Whether App setup can point to Config for a hand-edited template file. */
+export function canEditSetupFile(relativePath) {
+  const match = typeof relativePath === 'string' && /^household\/(.+)\.ya?ml$/.exec(relativePath);
+  return !!match && HOUSEHOLD_APP_CONFIG_ADMIN_ACCESS[match[1]] === 'write';
 }

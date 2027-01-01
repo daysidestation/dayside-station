@@ -38,3 +38,19 @@ it('holds a conflict or a truncated log without replacing either history', ({ on
   expect(() => migrateMedallionLog(dir)).toThrow(/Invalid/);
   expect(fs.readFileSync(target, 'utf8')).toBe('entries: []');
 });
+
+it('appends beside entries with fields it does not know, and refuses a log it cannot use', ({ onTestFinished }) => {
+  const { usersDir, source, target } = fixture(onTestFinished);
+  fs.rmSync(source);
+  const earlier = { at: '2026-12-01', metal: 'silver', laterField: 'kept' };
+  fs.writeFileSync(target, YAML.stringify({ schema: 'piano.medallion-log/v1', created: '2026-11-30', seeded: '2026-12-01', count: 1, entries: [earlier] }));
+  new YamlPianoMedallionLogStore({ usersDir }).append('kid', [{ at: '2026-12-02', metal: 'gold' }]);
+  expect(YAML.parse(fs.readFileSync(target, 'utf8'))).toMatchObject({ created: '2026-11-30', seeded: '2026-12-01', count: 2,
+    entries: [earlier, { at: '2026-12-02', metal: 'gold' }] });
+
+  for (const body of ['entries: [ broken', '- at: 2026-12-01\n', '2026-12-01\n', '', 'count: 2\nentries: [{ metal: gold }]\n']) {
+    fs.writeFileSync(target, body);
+    expect(() => new YamlPianoMedallionLogStore({ usersDir }).append('kid', [{ at: '2026-12-03', metal: 'gold' }])).toThrow();
+    expect(fs.readFileSync(target, 'utf8')).toBe(body);
+  }
+});

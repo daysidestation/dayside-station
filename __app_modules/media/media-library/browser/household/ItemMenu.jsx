@@ -25,8 +25,6 @@ import { Sheet } from '@/lib/ui/Sheet.jsx';
 import { IconChevronDown, IconDotsVertical } from '@tabler/icons-react';
 import { Button } from '@/lib/ui/Button.jsx';
 import { PlainButton } from "../shared/PlainButton.jsx";
-import { isCollection } from "./useItemVerbs.jsx";
-import { isShowItem } from "../search/showOn.js";
 import { readingOf } from "../lib/reading.js";
 import { usePressHoldOffer } from "../../../../../frontend/src/lib/ui/usePressHoldOffer.js";
 import mediaLog from "../logging/mediaLog.js";
@@ -38,8 +36,8 @@ import { FleetContext } from '../fleet/FleetProvider.jsx';
 import { entryIn, statusIn } from '../fleet/fleetStatus.js';
 import { titleProps } from './titleAt.js';
 import { entryIcon } from './entryIcon.js';
-import { itemMenuEntries, menuItemKind, MENU_LABELS, splitItemMenu } from "../actions/itemMenuTable.js";
-import { holdsGames, isGame } from "../cast/gameTargets.js";
+import { itemMenuEntries, MENU_LABELS, splitItemMenu } from "../actions/itemMenuTable.js";
+import { itemAccess } from "../lib/itemAccess.js";
 import { offersShuffle } from "../../../../../__capabilities/content-catalog/browser/kind-labels.mjs";
 import { TopMoreMenu } from '@/lib/ui/TopMore.jsx';
 import { usePhoneKeeps } from "../cast/usePhoneKeeps.jsx";
@@ -152,7 +150,6 @@ export function ItemMenu({
 }) {
   const quality = usePlaybackQuality();
   const triggerRef = useRef(null);
-  const collection = isCollection(item);
   const phoneKeeps = usePhoneKeeps();
   const putOnDisplay = usePutOnDisplay();
   const { offered: windows } = useOpenWindow();
@@ -184,7 +181,7 @@ export function ItemMenu({
   // then the rest behind this menu's More.
   const entries = splitItemMenu(itemMenuEntries({
     surface,
-    kind: menuItemKind({ collection, show: isShowItem(item), reading, game: isGame(item), games: holdsGames(item) }),
+    kind: itemAccess(item).kind,
     shuffle: offersShuffle(item),
     verbs: verbsOf(item),
     where: { elsewhere, short: named.short, sentence: named.sentence, ask: destination.source === 'ask', note, read },

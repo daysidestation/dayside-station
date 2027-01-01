@@ -1,0 +1,17 @@
+version: 1
+id: school.milestones
+compatibility: >-
+  Keep extra document fields and prior history in school/plans/milestones.yml.
+  A learner edit replaces only that learner's targets and retains other learners'
+  milestone rows, including fields the editor does not know.
+migration: >-
+  Older plans may omit history. Start the edit trail on the next successful
+  replacement. The document must contain a milestones list.
+recovery: >-
+  Both replacement methods refuse an unreadable file, a bare list, invalid
+  milestones or damaged history. Recover the mapping and original history or
+  restore access before retrying with the same store.
+test: __app_modules/learning/school/server/adapters/persistence/planningStores.test.mjs
+cases:
+  compatibility: keeps earlier milestone edits, extra fields and sibling targets
+  recovery: refuses an unreadable milestone plan and retries both replacement methods

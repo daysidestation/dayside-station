@@ -1,0 +1,16 @@
+version: 1
+id: school.academic-periods
+compatibility: >-
+  Replace the current periods list in school/plans/periods.yml. Keep extra document
+  fields and earlier history entries, then append the new validated calendar and editor.
+migration: >-
+  Use the configured calendar until the first save. Older files without history
+  receive their first edit entry on the next successful save.
+recovery: >-
+  Display reads log damage and fall back to the configured calendar. Edits refuse
+  unreadable or malformed plans, non-list periods and invalid history. Restore the
+  original calendar and history or repair permissions, then retry the edit.
+test: __app_modules/learning/school/server/adapters/persistence/planningStores.test.mjs
+cases:
+  compatibility: keeps extra calendar fields and all earlier edits when periods change
+  recovery: refuses an unreadable calendar and accepts a retry after access returns

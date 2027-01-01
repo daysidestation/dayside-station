@@ -9,7 +9,7 @@ const consumer = '__app_modules/games/grid/browser/Board.jsx';
 const entry = `${ui}/public.mjs`;
 const declared = `'${entry}': null, '${api}/public.mjs': 'application'`;
 
-function inspect(entries = declared, overrides: Record<string, string> = {}, full = false) {
+function inspect(entries = declared, overrides: Record<string, string> = {}, full = false, changed?: Set<string>) {
   const files: Record<string, string> = {
     [policy]: `export const OWNER_ENTRY_POLICY = Object.freeze({${entries}})`,
     [entry]: "export { Timer } from './Timer.jsx'",
@@ -18,7 +18,7 @@ function inspect(entries = declared, overrides: Record<string, string> = {}, ful
     [consumer]: `import { Timer } from '../../../../${entry}'`,
     ...overrides,
   };
-  return check({root: '/fixture', files: new Set(Object.keys(files)), read: name => files[name], full});
+  return check({root: '/fixture', files: new Set(Object.keys(files)), read: name => files[name], full, changed});
 }
 
 test('public entry and consumer pass, private imports and missing exports fail at the consumer', () => {
@@ -129,4 +129,80 @@ test('frontend code cannot import the root-only frontend alias across its packag
   }
   const fixed = inspect(declared, {[path]:alias.replace('#frontend/','../../'),[consumer]:alias}, true);
   assert.deepEqual(fixed.flatMap(result=>result.findings),[]);
+});
+
+test('literal lazy imports respect the same owner policy as static imports and re-exports', () => {
+  const path = consumer.replace('.jsx', '.tsx');
+  const target = '../../../../' + ui + '/Timer';
+  const requests = [
+    `export const lazy = () => import('${target}.jsx')`,
+    'async function load() { return import(`' + target + '?raw`) }',
+    `export * from '${target}.jsx'`,
+    `export {Timer as Clock} from '${target}.jsx'`,
+    `const clock = require('${target}.jsx')`,
+    `const path = require.resolve('${target}.jsx')`,
+    `type Timer = import('${target}.jsx').Timer`,
+    `const escaped = () => import('${target.replaceAll('/', '\\/')}.jsx')`,
+  ];
+  for (const full of [false, true]) {
+    for (const source of requests) {
+      const [, ui] = inspect(declared, { [path]: source }, full);
+      assert.ok(ui.findings.some(f => f.path === path && f.code === 'private-entry'), source);
+    }
+    const [, valid] = inspect(declared, {
+      [path]: `const load = () => import('../../../../${entry}'); const dynamic = x => import(x)`,
+    }, full);
+    assert.deepEqual(valid.findings, []);
+  }
+});
+
+test('an application can use its own internals but a second app must use an approved entry', () => {
+  const login = '__app_modules/games/quiz/browser/login.ts';
+  const local = '__app_modules/games/quiz/browser/home.ts';
+  const launch = '../../quiz/browser/login.ts';
+  for (const full of [false, true]) {
+    const [service] = inspect(declared, {
+      [login]: 'export const login = 1', [local]: "export { login } from './login.ts'",
+      [consumer]: `const lazy = () => import('${launch}')`,
+    }, full);
+    assert.deepEqual(service.findings.map(f => [f.path, f.code]), [[consumer, 'private-entry']]);
+  }
+});
+
+test('package imports use the nearest snapshot package and prefer exact and specific mappings', () => {
+  const packageFile = JSON.stringify({ imports: {
+    '#timer/*': './' + ui + '/*',
+    '#timer/public': './' + entry,
+    '#timer/internal/*': './' + ui + '/*.jsx',
+    '#grid': './' + consumer,
+  } });
+  const nested = 'frontend/src/view/Other.tsx';
+  for (const full of [false, true]) {
+    const [service, browser] = inspect(declared, {
+      'package.json': packageFile,
+      'frontend/package.json': JSON.stringify({type:'module'}),
+      [consumer]: "export {Timer} from '#timer/public'; const load = () => import('#timer/internal/Timer')",
+      [entry]: "export const Timer = 0; const view = () => import('#grid')",
+      [nested]: "export const load = () => import('#frontend/private.js')",
+    }, full);
+    assert.ok(browser.findings.some(f => f.path === consumer && f.code === 'private-entry' &&
+      f.subject.endsWith('/Timer.jsx')));
+    assert.ok(browser.findings.some(f => f.path === nested && f.code === 'frontend-alias'));
+    assert.ok([...browser.findings, ...service.findings].some(f => f.path === entry && f.code === 'direction'));
+    assert.equal(browser.findings.filter(f => f.path === consumer).length, 1);
+    const valid = inspect(declared, {
+      'package.json': packageFile,
+      'frontend/package.json': JSON.stringify({imports:{'#timer/*':'./src/*'}}),
+      [consumer]: "export {Timer} from '#timer/public'",
+      [nested]: "const local = () => import('#timer/Timer.jsx')",
+    }, full);
+    assert.deepEqual(valid.flatMap(r => r.findings), []);
+  }
+});
+
+test('the focused pass checks changed nested sources for dynamic private imports', () => {
+  const file = '__app_modules/example/demo/server/application/seeded.mjs';
+  const bad = "const read = await import('../../../../../" + ui + "/Timer.jsx');";
+  const result = inspect(declared, {[file]:bad}, false, new Set([file]));
+  assert.ok(result.some(r => r.findings.some(f => f.code === 'private-entry' && f.path === file)));
 });

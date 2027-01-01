@@ -78,3 +78,14 @@ it('requires an explicit editor decision for each household path', () => {
   }
   expect(appConfigRelPath('constructor')).toBeNull();
 });
+
+it('offers Config guidance only for exact writable setup file paths', () => {
+  for (const extension of ['yml', 'yaml']) {
+    expect(registry.canEditSetupFile(`household/school/school.${extension}`)).toBe(true);
+    expect(registry.canEditSetupFile(`household/hardware/omr/readers.${extension}`)).toBe(false);
+  }
+  for (const path of [undefined, 'household/new/app.yml', 'school/school.yml', 'system/config/school.yml',
+    'household/school/school.yml.bak', 'household/../household/school/school.yml']) {
+    expect(registry.canEditSetupFile(path)).toBe(false);
+  }
+});

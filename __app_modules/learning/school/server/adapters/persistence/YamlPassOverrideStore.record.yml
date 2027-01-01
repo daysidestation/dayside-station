@@ -1,0 +1,16 @@
+version: 1
+id: school.pass-overrides
+compatibility: >-
+  Keep school/plans/pass-overrides.yml as a mapping of overrides and edit history.
+  Setting or clearing one unit preserves other unit percentages, prior edits and
+  extra document fields.
+migration: >-
+  Existing overrides without history receive their first recorded edit on save.
+  Percentages are integers from 1 to 100. Clearing removes the unit and records a null percentage in history.
+recovery: >-
+  Updates refuse unreadable or malformed plans, invalid override maps and damaged
+  history. Recover the original map and edits or restore read access before retrying.
+test: __app_modules/learning/school/server/adapters/persistence/planningStores.test.mjs
+cases:
+  compatibility: keeps unrelated pass marks, extra fields and the original edit history
+  recovery: refuses unreadable pass marks and resumes after access returns

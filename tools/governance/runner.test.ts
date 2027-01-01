@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { evaluate, readCatalog, compareCatalogs } from './runner.ts';
-import type { Catalog, Context, Outcome, Exception } from './types.ts';
+import type { Catalog, Context, Outcome, Exception, Finding } from './types.ts';
 
 const policy = { id: 'widget.conformance', kind:'widget', version:1, mode:'block' as const,
   registry:'widgets', checker:'native', owner:'ui', reason:'Provide loading feedback' };
@@ -30,6 +30,22 @@ test('registration does not define discovery coverage', () => {
     assert.equal(report.blocked,true);
     assert.ok(report.results[0].findings[0].remedy);
   }
+});
+
+test('only the event checker can flag a missing cross-owner declaration as inferred', () => {
+  const candidate: Finding = {...defect, code:'missing', advisory:true, inference:'cross-owner-event'};
+  function run(kind:string, checker:string, finding:Finding) {
+    const rule = {...policy, id:kind+'.conformance', kind, checker};
+    const out = {...outcome(),kind,registered:[],findings:[finding]};
+    return evaluate(ctx, {...catalog, policies:[rule]}, {[checker]:()=>[out]});
+  }
+  assert.equal(run('event','topics',candidate).blocked, false);
+  for (const [kind, checker] of [['topic','topics'], ['widget','native'], ['event','native']]) {
+    assert.equal(run(kind,checker,candidate).blocked, true);
+  }
+  assert.equal(run('event','topics',{...defect, code:'missing', advisory:true}).blocked, true);
+  assert.equal(run('event','topics',{...candidate, subject:'another'}).blocked, true);
+  assert.equal(run('event','topics',{...candidate, advisory:false}).blocked, true);
 });
 
 test('missing checkers, crashed readers, incomplete and duplicate results cannot pass', () => {
@@ -79,4 +95,18 @@ test('an empty mandatory inventory cannot erase a whole policy', () => {
   const result=check({...outcome(),discovered:[],registered:[]});
   assert.equal(result.blocked,true);
   assert.equal(result.results[0].status,'incomplete');
+});
+
+test('reviewed setup omissions explain missing templates only for exact configuration paths', () => {
+  const omitted = { ...outcome(), discovered: [], staleAdvisory: true, reviewedAbsent: ['reader'] };
+  const rules = { ...catalog, policies: [{ ...policy, kind: 'configuration', checker: 'configuration' }] };
+  const explain = (reviewedAbsent: string[]) => evaluate(ctx, rules, {
+    configuration: () => [{ ...omitted, kind: 'configuration', reviewedAbsent }],
+  });
+  const reviewed = explain(['reader']);
+  assert.equal(reviewed.results[0].status, 'pass');
+  assert.deepEqual(reviewed.results[0].reviewedAbsent, ['reader']);
+  assert.equal(explain(['other']).blocked, true);
+  assert.equal(check(omitted).blocked, true);
+  assert.equal(explain([]).results[0].status, 'warn');
 });

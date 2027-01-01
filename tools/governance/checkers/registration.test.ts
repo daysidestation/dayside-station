@@ -116,3 +116,74 @@ test('a resident launch with explicit empty waits is immediate, a lazy launch re
   const [lazy] = inspect({[path]: resident.replace('appContainer: false', 'appContainer: true')});
   assert.ok(lazy.findings.some(f => f.subject === 'demo launch' && f.code === 'missing-placeholder' && !f.advisory));
 });
+
+test('embedded chess requires real hosts and only covers the modules they reach', () => {
+  const chess = '__app_modules/games/chess/browser/';
+  const stage = 'frontend/src/composition/stageProviders.js';
+  const inputs = {
+    '__app_modules/learning/piano/manifest.yaml': 'owner: piano\nexperiences: []\nfeatures: []',
+    [stage]: "import {playChess} from '../../../__app_modules/games/chess/browser/stage.mjs'; export const stageProviders = new Map([['games.chess', playChess]])",
+    'frontend/src/composition/tablet/KidPage.jsx': "import {ChessPartner} from '../../../../__app_modules/games/chess/browser/live.mjs'; const view = <ChessPartner />",
+    '__app_modules/learning/piano/browser/PianoChessGame/PianoChessGame.jsx': "import ChessBoard from '../../../../games/chess/browser/ChessBoard.jsx'; const board = <ChessBoard />",
+    [chess + 'stage.mjs']: "export const playChess = () => import('./call/Picker.jsx')",
+    [chess + 'call/Picker.jsx']: 'export default 1',
+    [chess + 'live.mjs']: "export {default as ChessPartner} from './ChessPartner.jsx'",
+    [chess + 'ChessPartner.jsx']: 'export default 1',
+    [chess + 'ChessBoard.jsx']: 'export default 1',
+  };
+  assert.deepEqual(inspect(inputs)[0].findings, []);
+  for (const change of [
+    {[stage]: '// ' + inputs[stage]},
+    {[stage]: inputs[stage].replace('games.chess', 'games.other')},
+    {[stage]: inputs[stage].replace('{playChess}', '{other}')},
+    {[chess + 'standalone.jsx']: 'export default 1'},
+    {[chess + 'widget.jsx']: 'export default 1', [chess + 'ChessBoard.jsx']: "import './widget.jsx'"},
+  ]) assert.ok(inspect({...inputs, ...change})[0].findings.some(f => f.code === 'browser-candidate'));
+});
+
+test('recording assets must feed the separate listener, leaving other entries visible', () => {
+  const recording = '__app_modules/wellness/recording/';
+  const station = recording + 'server/composition-station.mjs';
+  const http = recording + 'server/composition-http.mjs';
+  const inputs = {
+    [recording + 'browser/recording-display.mjs']: 'export const recordingDisplayPage = "", recordingDisplayScript = "", recordingDisplayStyle = ""',
+    [http]: `import { recordingDisplayPage, recordingDisplayScript, recordingDisplayStyle } from '../browser/recording-display.mjs';
+      const display = createRecordingDisplayRouter({assets: {page: recordingDisplayPage, script: recordingDisplayScript, style: recordingDisplayStyle}})`,
+    [station]: `import { createRecordingHttp } from './composition-http.mjs';
+      const http = createRecordingHttp({instanceId}); listenForRecordingDisplay({router: http.display})`,
+  };
+  assert.deepEqual(inspect(inputs)[0].findings, []);
+  for (const change of [
+    {[station]: inputs[station].replace('http.display', 'http.operator')},
+    {[station]: inputs[station].replace('= createRecordingHttp', '= makeOtherRouter')},
+    {[http]: inputs[http].replace('page: recordingDisplayPage', 'page: unrelated')},
+    {[recording + 'browser/kiosk.mjs']: 'export default 1'},
+  ]) assert.ok(inspect({...inputs, ...change})[0].findings.some(f => f.code === 'browser-candidate'));
+});
+
+test('a manual Channels entry needs its loader, shell route, feature page and reviewed SPA renderer', () => {
+  const owner = '__app_modules/media/livestream/';
+  const main = 'frontend/src/main.jsx';
+  const contract = 'frontend/api.contract.yml';
+  const feature = owner + 'manifest.yaml';
+  const inputs = {
+    [owner + 'browser/kiosk.mjs']: 'export default 1',
+    [feature]: 'owner: livestream\nexperiences: []\nfeatures: [{id: livestream, title: Channels, description: Audio, group: Media, order: 18, pages: [/media/channels]}]',
+    'frontend/src/composition/manifest.yaml': 'owner: shell\nexperiences: []\nfeatures: []',
+    'tests/unit/registration/baseline.json': JSON.stringify({screenIds: [], widgets: {keys: []}, features: []}),
+    [main]: `const loadLiveStreamApp = () => import("../../__app_modules/media/livestream/browser/kiosk.mjs");
+      const LiveStreamApp = React.lazy(loadLiveStreamApp);
+      const view = <Route path="/media/channels/*" element={<RouteActivity appId="channels"><LiveStreamApp /></RouteActivity>} />`,
+    [contract]: 'operations: [{channel: spa, operation: "/media/channels/*", browserEntry: {render: SetupCheck>LiveStreamApp}}]',
+  };
+  const candidates = (change: Record<string,string>) => inspect({...inputs, ...change})[0].findings.filter(f => f.code === 'entry-candidate');
+  assert.deepEqual(candidates({}), []);
+  for (const change of [
+    {[main]: inputs[main].replace('kiosk.mjs', 'other.mjs')},
+    {[main]: inputs[main].replace('const loadLiveStreamApp', 'const unrelated')},
+    {[main]: inputs[main].replace('<LiveStreamApp', '<Other')},
+    {[contract]: inputs[contract].replace('LiveStreamApp', 'Other')},
+    {[feature]: inputs[feature].replace('/media/channels', '/other')},
+    {[owner + 'browser/widget.mjs']: 'export default 1'},
+  ] as Record<string, string>[]) assert.equal(candidates(change).length, 1);
+});

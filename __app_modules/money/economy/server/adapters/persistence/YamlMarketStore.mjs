@@ -16,9 +16,11 @@
  */
 import path from 'node:path';
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { loadYaml, saveYamlToPathAtomic, fileExists, fileSignature, dirExists, listEntries, copyDirectoryOnce, copyFileOnce, renameFile } from '#system/utils/FileIO.mjs';
+import { loadYaml, loadYamlForUpdate, saveYamlToPathAtomic, fileExists, fileSignature, dirExists, listEntries, copyDirectoryOnce, copyFileOnce, renameFile } from '#system/utils/FileIO.mjs';
 
 const SHARD = /^\d{4}-\d{2}-\d{2}\.yml$/;
+// YAML timestamps and binary scalars are objects too, but cannot hold a collection.
+const stateMap = value => Object.prototype.toString.call(value) === '[object Object]';
 
 const queues = new Map();
 const held = new AsyncLocalStorage();
@@ -128,15 +130,21 @@ export class YamlMarketStore {
   }
 
   /** A state collection: a map keyed by id. */
-  readState(name) { const v = readYaml(this.#state(name)); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; }
-  writeState(name, value) { return this.withLock(() => writeAtomic(this.#state(name), value)); }
+  readState(name) { const v = readYaml(this.#state(name)); return stateMap(v) ? v : {}; }
+  async writeState(name, value) {
+    if (!stateMap(value)) throw new MarketStoreError('INVALID_STATE', 'Expected a state mapping');
+    await this.updateState(name, () => value);
+  }
   /** Read-modify-write one collection under the lock. */
   updateState(name, fn) {
     return this.withLock(async () => {
-      const cur = this.readState(name);
-      const next = await fn(cur);
-      writeAtomic(this.#state(name), next ?? cur);
-      return next ?? cur;
+      const file = this.#state(name);
+      // The display fallback in readState cannot authorize a replacement.
+      const { value: cur = {} } = loadYamlForUpdate(file, stateMap);
+      const next = (await fn(cur)) ?? cur;
+      if (!stateMap(next)) throw new MarketStoreError('INVALID_STATE', 'Expected a state mapping');
+      writeAtomic(file, next);
+      return next;
     });
   }
 

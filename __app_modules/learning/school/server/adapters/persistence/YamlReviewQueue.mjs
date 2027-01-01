@@ -17,19 +17,20 @@
  * bridge can re-open one: a re-fed card can surface a fresh ambiguous row on
  * a session that was previously fully cleared). `listForSession` and
  * `resolve` both check live first, then settled, so neither cares which name
- * currently holds the data.
+ * currently holds the data. Legacy .yaml files keep their extension.
  */
 import path from 'path';
 import yaml from 'js-yaml';
 import { IReviewQueue } from "../../application/ports/IReviewQueue.mjs";
 import {
-  deleteFile, fileSignature, getStats, readDirectory, readTextFromPath, writeFile,
+  deleteFileStrict, fileSignature, getStats, loadYamlForUpdate, readDirectory, readTextFromPath, writeFileAtomic,
 } from '#system/utils/FileIO.mjs';
 
 const SESSION_ID_RE = /^[a-z0-9][a-z0-9_-]*$/i;
 const YAML_FILE_RE = /\.(yml|yaml)$/;
 const SETTLED_FILE_RE = /\.settled\.(yml|yaml)$/;
 
+const VERDICTS = new Set(['correct', 'incorrect', 'void']);
 const dumpYaml = (value) => yaml.dump(value, { indent: 2, lineWidth: -1, noRefs: true });
 const isSafeSessionId = (id) => typeof id === 'string' && SESSION_ID_RE.test(id);
 
@@ -54,11 +55,17 @@ export class YamlReviewQueue extends IReviewQueue {
 
   #root() { return this.#configService.getHouseholdPath('school/runtime/review'); }
 
-  #liveFile(sessionId) { return path.join(this.#root(), `${sessionId}.yml`); }
+  #base(sessionId, settled) {
+    return path.join(this.#root(), settled ? `${sessionId}.settled` : sessionId);
+  }
 
-  #settledFile(sessionId) { return path.join(this.#root(), `${sessionId}.settled.yml`); }
+  #files(sessionId) {
+    const live = this.#base(sessionId, false);
+    const settled = this.#base(sessionId, true);
+    return [live + '.yml', live + '.yaml', settled + '.yml', settled + '.yaml'];
+  }
 
-  async #readFile(file) {
+  #readFile(file) {
     const signature = fileSignature(file);
     const cached = signature ? this.#parsed.get(file) : null;
     if (cached && cached.signature === signature) return structuredClone(cached.items);
@@ -92,23 +99,30 @@ export class YamlReviewQueue extends IReviewQueue {
 
   /** Live file first, then settled — the caller never needs to know which name currently holds the session. */
   async #read(sessionId) {
-    const live = await this.#readFile(this.#liveFile(sessionId));
-    if (live !== null) return live;
-    const settled = await this.#readFile(this.#settledFile(sessionId));
-    return settled ?? [];
+    for (const file of this.#files(sessionId)) {
+      const items = this.#readFile(file);
+      if (items !== null) return items;
+    }
+    return [];
   }
 
-  /**
-   * Write `items` to whichever name matches their state (any unresolved
-   * item -> live, all resolved -> settled), and remove the other name so a
-   * session's data never lives under both at once.
-   */
-  async #write(sessionId, items) {
+  // The display path can skip damaged rows or use a cached parse. A write
+  // must read the complete, current copy and refuse an ambiguous transition.
+  #readForUpdate(sessionId) {
+    const valid = (items) => Array.isArray(items)
+      && items.every(item => item?.sessionId === sessionId && typeof item.itemId === 'string' && item.itemId
+        && (item.verdict == null || VERDICTS.has(item.verdict)))
+      && new Set(items.map(item => item.itemId)).size === items.length;
+    const copies = this.#files(sessionId).map(file => loadYamlForUpdate(file, valid)).filter(copy => copy.found);
+    if (copies.length > 1) throw new Error('Multiple review queues for this session');
+    return copies[0] ?? { file: null, value: [] };
+  }
+
+  #write(sessionId, items, previous) {
     const settled = items.length > 0 && items.every((i) => i.verdict);
-    const target = settled ? this.#settledFile(sessionId) : this.#liveFile(sessionId);
-    const stale = settled ? this.#liveFile(sessionId) : this.#settledFile(sessionId);
-    writeFile(target, dumpYaml(items));
-    deleteFile(stale); // Nothing under the other name — the common case.
+    const target = this.#base(sessionId, settled) + (previous ? path.extname(previous) : '.yml');
+    writeFileAtomic(target, dumpYaml(items), { preserveMode: true });
+    if (previous && previous !== target) deleteFileStrict(previous);
     return items;
   }
 
@@ -124,13 +138,15 @@ export class YamlReviewQueue extends IReviewQueue {
       (i) => i && typeof i === 'object' && isSafeSessionId(i.sessionId) && typeof i.itemId === 'string' && i.itemId,
     );
     if (!incoming.length) return [];
+    if (incoming.some(item => item.verdict != null && !VERDICTS.has(item.verdict))) {
+      throw new Error('YamlReviewQueue: invalid initial verdict');
+    }
     const sessionId = incoming[0].sessionId;
     if (incoming.some((i) => i.sessionId !== sessionId)) {
       throw new Error('YamlReviewQueue: enqueue takes items from one session at a time');
     }
-    return this.#enqueueWrite(async () => {
-      const existing = await this.#read(sessionId);
-      const merged = [...existing];
+    return this.#enqueueWrite(() => {
+      const { file, value: merged } = this.#readForUpdate(sessionId);
       incoming.forEach((item) => {
         const at = merged.findIndex((e) => e.itemId === item.itemId);
         if (at === -1) {
@@ -143,7 +159,7 @@ export class YamlReviewQueue extends IReviewQueue {
         if (merged[at].verdict) return;
         merged[at] = { ...merged[at], ...item };
       });
-      return this.#write(sessionId, merged);
+      return this.#write(sessionId, merged, file);
     });
   }
 
@@ -163,14 +179,14 @@ export class YamlReviewQueue extends IReviewQueue {
     // files the session as settled once every row has one, and `listPending`
     // stops offering it. What the verdict MEANS — that the question leaves the
     // score's denominator — is the grading use case's business, not storage's.
-    if (verdict !== 'correct' && verdict !== 'incorrect' && verdict !== 'void') {
+    if (!VERDICTS.has(verdict)) {
       throw new Error(`YamlReviewQueue: verdict must be correct|incorrect|void, got: ${verdict}`);
     }
     if (typeof at !== 'string' || Number.isNaN(Date.parse(at))) {
       throw new Error('YamlReviewQueue: resolve requires an ISO-8601 `at`');
     }
-    return this.#enqueueWrite(async () => {
-      const items = await this.#read(sessionId);
+    return this.#enqueueWrite(() => {
+      const { file, value: items } = this.#readForUpdate(sessionId);
       const index = items.findIndex((i) => i.itemId === itemId);
       if (index === -1) return null;
       // A note is what the parent wants the child to read; `internalNote` is
@@ -186,7 +202,7 @@ export class YamlReviewQueue extends IReviewQueue {
         internalNote: writtenInternal ?? items[index].internalNote ?? null,
       };
       items[index] = resolved;
-      await this.#write(sessionId, items);
+      this.#write(sessionId, items, file);
       return resolved;
     });
   }
@@ -222,9 +238,7 @@ export class YamlReviewQueue extends IReviewQueue {
     const cutoffMs = Date.now() - maxAgeDays * 24 * 60 * 60 * 1000;
     const collected = [];
     await Promise.all([...sessionIds].map(async (sessionId) => {
-      const mtimes = [
-        getStats(this.#liveFile(sessionId)), getStats(this.#settledFile(sessionId)),
-      ].filter(Boolean).map((s) => s.mtimeMs);
+      const mtimes = this.#files(sessionId).map(file => getStats(file)).filter(Boolean).map(s => s.mtimeMs);
       // Neither name stat-able (raced with a delete) or genuinely stale:
       // nothing here can contribute a row within the window.
       if (mtimes.length && !mtimes.some((mtime) => mtime >= cutoffMs)) return;
@@ -251,15 +265,14 @@ export class YamlReviewQueue extends IReviewQueue {
     } catch {
       return [];
     }
-    const ids = names
+    const files = names
       // A `.settled.yml` file has zero unresolved items by construction (see
       // `#write`) — skip it without opening it, so a household's backlog of
       // long-cleared sessions never costs a read here.
       .filter((n) => YAML_FILE_RE.test(n) && !SETTLED_FILE_RE.test(n))
-      .map((n) => n.replace(YAML_FILE_RE, ''))
-      .filter(isSafeSessionId)
+      .filter((n) => isSafeSessionId(n.replace(YAML_FILE_RE, '')))
       .sort();
-    const perSession = await Promise.all(ids.map((id) => this.#readFile(this.#liveFile(id))));
+    const perSession = files.map(name => this.#readFile(path.join(this.#root(), name)));
     return perSession.flat().filter((i) => i && !i.verdict);
   }
 }

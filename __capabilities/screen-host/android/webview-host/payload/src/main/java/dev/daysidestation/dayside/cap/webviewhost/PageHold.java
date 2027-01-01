@@ -23,7 +23,4 @@ final class PageHold {
     boolean on(long nowMs) { return nowMs < until; }
 
     int secondsLeft(long nowMs) { return on(nowMs) ? (int) ((until - nowMs + 999) / 1000) : 0; }
-
-    /** The page left the front. A screen that somebody switched off, and a window that was closed, stay so. */
-    boolean comesBack(long nowMs, boolean closedOnPurpose, boolean screenOn) { return on(nowMs) && !closedOnPurpose && screenOn; }
 }

@@ -12,6 +12,9 @@ function files({ refuse = false } = {}) {
   const documents = new Map();
   const user = {
     read: (path, username) => structuredClone(documents.get(`${username}/${path}`) ?? null),
+    readStrictEntry(path, username) {
+      return { found: documents.has(`${username}/${path}`), value: structuredClone(this.read(path, username)) };
+    },
     write: (path, value, username) => { if (refuse) return false; documents.set(`${username}/${path}`, structuredClone(value)); return true; },
   };
   return new YamlJournalEntryRepository({ dataService: { user }, userResolver: { resolveUser: (_platform, id) => `user-${id}` }, logger });

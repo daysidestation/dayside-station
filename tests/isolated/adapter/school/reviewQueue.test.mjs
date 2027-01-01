@@ -1,4 +1,5 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import yaml from 'js-yaml';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
@@ -9,8 +10,10 @@ let tmp, store;
 
 beforeEach(() => {
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'school-review-'));
-  store = new YamlReviewQueue({ configService: { getHouseholdPath: (rel) => path.join(tmp, rel) } });
+  store = new YamlReviewQueue({ logger: { error: vi.fn() }, configService: { getHouseholdPath: (rel) => path.join(tmp, rel) } });
 });
+
+afterEach(() => fs.rmSync(tmp, { force: true, recursive: true }));
 
 const item = (over = {}) => ({
   sessionId: 'ses_1', itemId: 'q1', learnerId: 'kid1', unitId: 'math-fractions.02',
@@ -25,6 +28,80 @@ describe('construction', () => {
 
   it('requires a configService', () => {
     expect(() => new YamlReviewQueue({})).toThrow(/configService/);
+  });
+});
+
+describe('review queue preservation', () => {
+  const dir = () => path.join(tmp, 'school/runtime/review');
+  const file = (suffix) => path.join(dir(), 'ses_1' + suffix);
+  const verdict = { sessionId: 'ses_1', itemId: 'q1', verdict: 'correct', at: '2026-07-27T09:05:00.000Z' };
+
+  it('retains legacy answers and unknown fields through settlement and reopening', async () => {
+    fs.mkdirSync(dir(), { recursive: true });
+    const older = { sessionId: 'ses_1', itemId: 'q1', given: 'original', extra: { ink: 'blue' } };
+    fs.writeFileSync(file('.yaml'), yaml.dump([older]));
+    expect(await store.listPending()).toEqual([older]);
+    await store.resolve({ ...verdict, note: 'Good', internalNote: 'audit' });
+    const marked = { ...older, verdict: 'correct', note: 'Good', internalNote: 'audit' };
+    expect(yaml.load(fs.readFileSync(file('.settled.yaml'), 'utf8'))[0]).toMatchObject(marked);
+    const fresh = item({ itemId: 'q2', extra: { ink: 'red' } });
+    await store.enqueue([item(), fresh]);
+    expect(fs.readdirSync(dir())).toEqual(['ses_1.yaml']);
+    expect(yaml.load(fs.readFileSync(file('.yaml'), 'utf8'))).toMatchObject([marked, fresh]);
+    expect(await store.listPending()).toMatchObject([fresh]);
+    expect(await store.listForSession('ses_1')).toMatchObject([marked, fresh]);
+  });
+
+  it('refuses to replace an unreadable queue even after a successful display read', async () => {
+    await store.enqueue([item()]);
+    expect(await store.listPending()).toMatchObject([item()]);
+    const original = fs.readFileSync(file('.yml'));
+    const read = fs.readFileSync;
+    const spy = vi.spyOn(fs, 'readFileSync').mockImplementation((name, ...args) => {
+      if (name === file('.yml')) throw Object.assign(new Error('read denied'), { code: 'EACCES' });
+      return read(name, ...args);
+    });
+    try {
+      await expect(store.enqueue([item({ itemId: 'q2' })])).rejects.toMatchObject({ code: 'EACCES' });
+      await expect(store.resolve(verdict)).rejects.toMatchObject({ code: 'EACCES' });
+    } finally { spy.mockRestore(); }
+    expect(fs.readFileSync(file('.yml'))).toEqual(original);
+    expect(fs.readdirSync(dir())).toEqual(['ses_1.yml']);
+  });
+
+  it.each([
+    ['.yml', 'answers: [', 'YAML_MALFORMED'],
+    ['.settled.yml', 'answers: []', 'YAML_WRONG_SHAPE'],
+    ['.yaml', '', 'YAML_WRONG_SHAPE'],
+    ['.settled.yaml', '- { sessionId: ses_1, itemId: q1 }\n- null', 'YAML_WRONG_SHAPE'],
+    ['.yml', '- { sessionId: other, itemId: q1 }', 'YAML_WRONG_SHAPE'],
+    ['.yml', '- { sessionId: ses_1 }', 'YAML_WRONG_SHAPE'],
+    ['.yml', '- { sessionId: ses_1, itemId: q1, verdict: {} }', 'YAML_WRONG_SHAPE'],
+    ['.yml', '- { sessionId: ses_1, itemId: q1 }\n- { sessionId: ses_1, itemId: q1 }', 'YAML_WRONG_SHAPE'],
+  ])('refuses updates to %s containing %j without disabling display reads', async (suffix, source, code) => {
+    fs.mkdirSync(dir(), { recursive: true });
+    fs.writeFileSync(file(suffix), source);
+    await expect(store.listForSession('ses_1')).resolves.toBeInstanceOf(Array);
+    await expect(store.enqueue([item({ itemId: 'q2' })])).rejects.toMatchObject({ code });
+    await expect(store.resolve(verdict)).rejects.toMatchObject({ code });
+    expect(fs.readFileSync(file(suffix), 'utf8')).toBe(source);
+    expect(fs.readdirSync(dir())).toEqual(['ses_1' + suffix]);
+  });
+
+  it('does not create a queue that the writer could not read back', async () => {
+    await expect(store.enqueue([item({ verdict: {} })])).rejects.toThrow(/verdict/);
+    expect(fs.existsSync(file('.yml'))).toBe(false);
+  });
+
+  it.each(['.settled.yml', '.yaml'])('refuses conflicting copies of a session including %s', async suffix => {
+    await store.enqueue([item()]);
+    const original = fs.readFileSync(file('.yml'));
+    const conflict = yaml.dump([item({ itemId: 'q2', verdict: 'incorrect' })]);
+    fs.writeFileSync(file(suffix), conflict);
+    await expect(store.resolve(verdict)).rejects.toThrow(/multiple/i);
+    await expect(store.enqueue([item({ itemId: 'q3' })])).rejects.toThrow(/multiple/i);
+    expect(fs.readFileSync(file('.yml'))).toEqual(original);
+    expect(fs.readFileSync(file(suffix), 'utf8')).toBe(conflict);
   });
 });
 
@@ -111,8 +188,6 @@ describe('listForLearner', () => {
 // 2026-11-30 perf: the queue's files are parsed once per change, not per read.
 describe('parse cache', () => {
   it('re-reads nothing unchanged, sees every write, and hands out copies', async () => {
-    const { default: yaml } = await import('js-yaml');
-    const { vi } = await import('vitest');
     await store.enqueue([item({ sessionId: 'ses_c', itemId: 'q1' })]);
     const first = await store.listPending();
     const load = vi.spyOn(yaml, 'load');

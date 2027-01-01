@@ -1,0 +1,16 @@
+version: 1
+id: school.attestations
+compatibility: >-
+  Keep the signed learner and unit, reason, attribution and extra fields on both the
+  file and its entries. Append retractions naming the original ID and retain the original row.
+migration: >-
+  Continue the entries list in school/records/attestations.yml without conversion.
+  Gate checks use active attestations. The grade record remains separate.
+recovery: >-
+  Only an absent file starts an empty log. Display reads return an empty list for
+  unreadable files, malformed YAML or a missing or invalid entries list.
+  Append refuses to overwrite the file. Restore access or recover the signed entries and their retractions from a verified copy before retrying.
+test: __app_modules/learning/school/server/adapters/persistence/schoolLogPreservation.test.mjs
+cases:
+  compatibility: keeps signed attestations and file metadata when retracting a unit
+  recovery: refuses to retract an unreadable attestation

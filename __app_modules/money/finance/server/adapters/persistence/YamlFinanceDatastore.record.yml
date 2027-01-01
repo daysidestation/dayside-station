@@ -4,3 +4,6 @@ compatibility: Preserve existing annotations when changing a memo, transfer pair
 migration: Read the original YAML representation and keep the existing keys. No conversion is needed.
 recovery: Refuse updates to unreadable or malformed annotations. Restore a verified copy and retry.
 test: tests/isolated/adapter/persistence/yaml/YamlFinanceDatastore.test.mjs
+cases:
+  compatibility: preserves unknown memo fields and updates the actual extension in place
+  recovery: refuses bulk annotation replacement on damaged files

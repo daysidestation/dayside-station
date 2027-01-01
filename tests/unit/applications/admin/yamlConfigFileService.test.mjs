@@ -267,6 +267,18 @@ describe('YamlConfigFileService — expected revision', () => {
 // same domain folder (e.g. fitness/log/'s session telemetry) must still be
 // denied.
 describe('YamlConfigFileService — colocated file allowlist (task-13)', () => {
+  it.each(['yml', 'yaml'])('keeps OMR input settings out of the Admin editor (.%s)', ext => {
+    const relative = `household/hardware/omr/readers.${ext}`;
+    write(relative, 'relay_input: false\n');
+    expect(HOUSEHOLD_APP_CONFIGS['omr-readers']).toBe('hardware/omr/readers');
+    expect(service.listFiles().files.map(file => file.path)).not.toContain(relative);
+    expect(() => service.readFile(relative)).toThrow();
+    expect(() => service.writeFile(relative, {
+      raw: 'relay_input: true\n', expectedRevision: diskRevision(relative),
+    })).toThrow();
+    expect(fs.readFileSync(path.join(dataRoot, relative), 'utf8')).toBe('relay_input: false\n');
+  });
+
   const colocated = [
     'household/fitness/config.yml',
     'household/gratitude/config.yml',

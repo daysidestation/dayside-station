@@ -1,0 +1,15 @@
+version: 1
+id: devices.screen-checks
+compatibility: >-
+  Retain schema 1, additional index fields, older run details and the existing extension.
+  The ScreenChecks service selects the retained runs. Pictures only survive for retained builds.
+migration: >-
+  Read either runs.yml or runs.yaml under each device folder. No bulk rewrite.
+recovery: >-
+  On an unreadable index, conflicting extensions, an unknown schema or invalid builds,
+  stop before replacing the index or pruning pictures. Restore a verified index
+  alongside the matching build folders before retrying. Pruning follows the atomic index save.
+test: __backend/src/1_adapters/persistence/yaml/YamlScreenCheckStore.test.mjs
+cases:
+  compatibility: retains earlier screen check metadata and the original file extension
+  recovery: refuses to overwrite an unreadable run index or prune its pictures

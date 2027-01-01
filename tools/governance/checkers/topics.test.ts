@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { check } from './topics.ts';
+import { evaluate } from '../runner.ts';
+import type { Context, Policy } from '../types.ts';
 
 const auth = '__backend/src/3_applications/auth/';
 const live = auth + 'liveTopics.mjs';
@@ -22,7 +24,7 @@ export const LIVE_SOURCES = Object.freeze({reader: service});
 throw Error('must not run');
 `;
 
-function inspect(overrides: Record<string,string> = {}, full = false) {
+function fixture(overrides: Record<string,string> = {}, full = false): Context {
   const files: Record<string,string> = {
     [live]: rules,
     [background]: 'const services = { relay: {live: { sends: ["reader"], hears: ["quiz"] }} };',
@@ -37,7 +39,19 @@ function inspect(overrides: Record<string,string> = {}, full = false) {
     [browser]: "wsService.subscribeTopic(`screen:${id}`, show); wsService.send({topic:'quiz:submit'});",
     ...overrides,
   };
-  return check({root: '/fixture', files: new Set(Object.keys(files)), read: name => files[name], full});
+  return {root: '/fixture', files: new Set(Object.keys(files)), read: name => files[name], full};
+}
+
+function inspect(overrides: Record<string,string> = {}, full = false) {
+  return check(fixture(overrides, full));
+}
+
+function enforce(overrides: Record<string,string>, full = false) {
+  const policies: Policy[] = ['event','topic'].map(kind => ({
+    id:kind+'.conformance', kind, version:1, mode:'block', checker:'topics',
+    owner:'Fixture', reason:'Check declarations', registry:kind==='event' ? events : live,
+  }));
+  return evaluate(fixture(overrides,full), {policies,baseline:[],waivers:[]}, {topics:check});
 }
 
 test('server publish and live subscription evidence are distinct and never execute owner code', () => {
@@ -150,4 +164,132 @@ test('full mode reconciles event patterns carried by a live family with server p
 
 test('a missing separator cannot silently discard the first event declaration', () => {
   assert.throws(() => inspect({[events]: [header.split('\n').slice(0,-1).join('\n'), row, row].join('\n')}), /business-events/);
+});
+
+test('blocking mode retains one advisory per inferred server event without losing inventory', () => {
+  for (const full of [false, true]) {
+    const report = enforce({[producer]: "eventBus.publish('quiz.done', {}); eventBus.publish('quiz.changed', {})"}, full);
+    assert.equal(report.blocked, false);
+    const event = report.results[0];
+    assert.equal(event.status, 'warn');
+    assert.deepEqual([event.discovered, event.registered], [2, 1]);
+    assert.deepEqual(event.findings.map(f => [f.subject,f.path,f.disposition]), [['quiz.changed',producer,'advisory']]);
+  }
+});
+
+test('blocking mode rejects malformed event contracts and missing payloads even for inferred events', () => {
+  const cases: [Record<string,string>, string][] = [
+    [{[events]: [header, row, row].join('\n')}, 'duplicate'],
+    [{[events]: [header, row.replace('Read again', '')].join('\n')}, 'incomplete-event'],
+    [{[producer]: "eventBus.publish('quiz.changed')"}, 'missing-payload'],
+  ];
+  for (const [files, code] of cases) {
+    const report = enforce(files);
+    assert.equal(report.blocked, true);
+    assert.ok(report.results[0].findings.some(f => f.code === code && f.disposition === 'new'));
+  }
+  assert.equal(enforce({[events]:'# Unreadable table'}).blocked, true);
+  assert.equal(enforce({}).blocked, false);
+});
+
+test('live permissions block independently of event inference and dynamic clients', () => {
+  const dynamic = "wsService.subscribeTopic(selected, show); wsService.send(message)";
+  assert.equal(enforce({[browser]:dynamic}).blocked, false);
+  const nested = '__app_modules/learning/quiz/browser/views/Signup.tsx';
+  const files = {
+    [producer]: "eventBus.publish('quiz.changed', {})",
+    [nested]: dynamic + "; wsService.subscribeTopic('undocumented', show); wsService.send({topic:'quiz:new'})",
+  };
+  assert.equal(enforce(files).blocked, false);
+  const report = enforce(files, true);
+  assert.equal(report.blocked, true);
+  assert.equal(report.results[0].status, 'warn');
+  assert.deepEqual(report.results[1].findings.filter(f => f.disposition === 'new')
+    .map(f => f.code).sort(), ['missing','missing-send']);
+  assert.equal(enforce({[background]: 'const services = { relay:{live:{hears:["unknown"]}} }'}).blocked, true);
+});
+
+test('client subscriptions resolve named imports, local aliases, spreads and topic factories', () => {
+  const [, topic] = inspect({
+    [browser]: `
+      import { TOPICS as feeds } from './feeds.js';
+      const roomTopic = room => \`lesson:\${room}\`;
+      function listen(room) {
+        const fallback = room?.topic ?? 'ambient';
+        const list = [fallback, ...feeds, roomTopic(room), ...dynamic];
+        wsService.subscribe(list, render);
+      }
+    `,
+    [browser.replace('Quiz.jsx', 'feeds.js')]: `
+      const first = 'progress';
+      export const TOPICS = [first, ...['inventory', 'screen:desk']];
+      export const Unused = ['never'];
+    `,
+  }, true);
+  assert.deepEqual(topic.discovered, ['ambient', 'inventory', 'lesson', 'progress', 'quiz', 'screen']);
+  assert.ok(topic.limits?.some(line => /[1-9]\d* dynamic broadcasts/.test(line)));
+});
+
+test('only explicit socket subscriptions count, never source names, sends or unsubscribe commands', () => {
+  const [, topic] = inspect({[browser]: `
+    const command = 'bus_command';
+    ws.send(JSON.stringify({type: command, action: 'subscribe', topics: [\`channel:\${id}\`, 'one']}));
+    ws.send(JSON.stringify({type: command, action: 'unsubscribe', topic: 'gone'}));
+    ws.send(JSON.stringify({type: 'message', source: 'reader', topic: 'source-only'}));
+    wsService.send({source: 'reader', topic: 'send-only'});
+    wsService.send({type: 'bus_command', action: 'unsubscribe', topic: 'removed'});
+    queue.send({type: 'bus_command', action: 'subscribe', topic: 'not-a-socket'});
+    wsService.subscribe(msg => msg.topic === 'local', render, {localOnly:true});
+    wsService.subscribeTopic(\`partial\${id}:detail\`, render);
+    wsService.subscribeTopic(unknown('claimed'), render);
+    const values = ['unused'];
+    values.push('stray');
+  `}, true);
+  assert.deepEqual(topic.discovered, ['channel', 'one', 'quiz']);
+  assert.ok(!topic.findings.some(f => f.code === 'missing-send'));
+  assert.ok(topic.limits?.some(line => /[1-9]\d* dynamic broadcasts/.test(line)));
+});
+
+test('only a proven colon prefix is a dynamic family, and a source is not a subscription', () => {
+  const [, topic] = inspect({[browser]: `
+    const prefix = 'room:';
+    const room = id => prefix + id;
+    const invalid = id => 'partial' + id;
+    useWebSocketSubscription([room(id), invalid(id)], render);
+    const source = 'reader';
+    const frame = {source, topic: 'outbound'};
+    wsService.send(frame);
+  `}, true);
+  assert.deepEqual(topic.discovered, ['quiz', 'room']);
+  assert.ok(!topic.findings.some(f => f.code === 'missing-send'));
+});
+
+test('wildcard evidence must reach an explicit subscribe command from the same set', () => {
+  const [, topic] = inspect({[browser]: `
+    function sync() {
+      const topics = new Set();
+      if (needed) topics.add('*');
+      const added = [...topics].filter(t => !seen.has(t)).sort();
+      this.sendEphemeral({type: 'bus_command', action: 'subscribe', topics: added});
+      const other = new Set();
+      other.add('unrelated');
+    }
+  `});
+  assert.deepEqual(topic.discovered, ['*', 'quiz']);
+});
+
+test('shadowed bindings and non-topic filters do not invent subscriptions', () => {
+  const [, topic] = inspect({[browser]: `
+    const TOPIC = 'unrelated';
+    function listen(TOPIC) { wsService.subscribeTopic(TOPIC, handler); }
+    wsService.subscribeTopic(['not-a-string'], handler);
+    wsService.subscribeTopic('*', handler);
+    wsService.subscribe([() => true], handler);
+    const room = id => id;
+    useWebSocketSubscription(room('unproven'), handler);
+    const conditional = 'alpha' + dynamic;
+    wsService.subscribe(conditional, handler);
+    wsService.send({source: 'reader', topic: 'not-a-receiver'});
+  `});
+  assert.deepEqual(topic.discovered, ['quiz']);
 });

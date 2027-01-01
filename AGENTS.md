@@ -11,4 +11,4 @@ Store image assets in the mounted media library under `media/img/`. Use `/api/v1
 ## Where to start
 
 - **Installing Dayside Station** (setting up a server for someone): follow [`__docs/runbooks/installation.md`](./__docs/runbooks/installation.md). It links to the [starter configuration](./__docs/configuration/starter/README.md) and the [integration checklist](./__docs/runbooks/install-integrations.md) at the steps that need them.
-- **Changing the code**: see [CLAUDE.md](./CLAUDE.md) and the guidance it links to.
+- **Changing the code** — Start with the [contributor rules](./__docs/reference/core/governance.md). Follow every row your change touches, run the owner tests and `npm run governance`, and report any remaining warnings or unverified behavior. See [CLAUDE.md](./CLAUDE.md) for project context.

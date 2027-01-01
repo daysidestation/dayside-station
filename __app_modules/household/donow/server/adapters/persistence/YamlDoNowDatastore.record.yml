@@ -1,0 +1,18 @@
+version: 1
+id: donow.dispatch
+compatibility: >-
+  Keep pending requests by ID in donow/pending.yml. Retain extra fields on updates
+  and prune expired requests. Keep dispatches in UTC day order in donow/log/YYYY-MM-DD.yml,
+  including older rows without program or approval IDs.
+migration: >-
+  No conversion. A missing request or dispatch file starts as an empty list.
+  Updates replace one file atomically, including a prune during a pending lookup.
+recovery: >-
+  Appends and pending changes refuse unreadable, malformed, blank or wrongly shaped lists.
+  A dispatch history view may return no rows after a failed read. Repair access or restore
+  a verified copy for that household. Check whether the device has already started before
+  retrying a dispatch whose log append failed.
+test: tests/isolated/adapter/donow/doNowDatastore.test.mjs
+cases:
+  compatibility: keeps older dispatches without program IDs and extra fields on pending requests
+  recovery: refuses damaged dispatch and pending lists before appending or pruning

@@ -121,6 +121,39 @@ it('keeps warnings scoped to one household without granting access to named path
   expect(config.getSafeConfig()).not.toHaveProperty('configWarnings');
 });
 
+it.each(['yml', 'yaml'])('keeps OMR settings out of the file API even for the installation owner (.%s)', async ext => {
+  const omr = `household/hardware/omr/readers.${ext}`;
+  const scales = 'household/hardware/scales.yml';
+  const original = 'relay_input: false\n';
+  put(omr, original);
+  put(scales, original);
+  const { files, config } = boot();
+  expect(readRelayInputConfig(config, null, 'omr-readers')).toMatchObject({ relay_input: false });
+
+  const base = '/api/v1/admin/config/files';
+  const { as, grant } = await backendArea({ paths: [base], count: 5, mount(app) {
+    app.use('/api/v1/admin/config', createAdminConfigRouter({ yamlConfigFileService: files, logger: {} }));
+  } });
+  grant('installation.config.read', 'owner');
+  grant('installation.config.write', 'owner');
+  const owner = as('owner');
+  const listed = await owner.get(base).expect(200);
+  const paths = listed.body.files.map(row => row.path);
+  expect(paths).toContain(scales);
+  expect(paths).not.toContain(omr);
+  const denied = await owner.get(base + '/' + omr).expect(403);
+  expect(denied.text).not.toContain('relay_input');
+
+  // The two files have identical bytes, so this revision is current for both.
+  const { body } = await owner.get(base + '/' + scales).expect(200);
+  expect(body.raw).toBe(original);
+  const edit = { expectedRevision: body.revision, raw: 'relay_input: true\n' };
+  await owner.put(base + '/' + omr).send(edit).expect(403);
+  await owner.put(base + '/' + scales).send(edit).expect(200);
+  expect(readFileSync(join(root, omr), 'utf8')).toBe(original);
+  expect(readFileSync(join(root, scales), 'utf8')).toBe(edit.raw);
+});
+
 it('reports an opt-in typo on the existing protected Admin list contract', async () => {
   put('household/agendas/config.yml', 'enabled: "false"');
   const { files, config } = boot();

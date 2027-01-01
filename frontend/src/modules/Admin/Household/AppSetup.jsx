@@ -1,3 +1,4 @@
+import { canEditSetupFile } from '../../../../../shared/contracts/householdConfig.mjs';
 import { SetupGuide } from './SetupGuide.jsx';
 import React, { useState } from 'react';
 import DemoReset from './DemoReset.jsx';
@@ -67,8 +68,11 @@ function AppForm({ app, people, onSaved }) {
   const [error, setError] = useState(null);
   const [saving, setSaving] = useState(false);
   if (app.state === 'by-hand') return (
-    <Text size="sm">These settings were written or edited outside this page, so it leaves them alone.
-      Change them in <Anchor component={GuardedLink} to="/admin/system/config">Config</Anchor>, under {app.path}.</Text>
+    <Text size="sm">These settings were written or edited outside this page, so it leaves them alone.{' '}
+      {canEditSetupFile(app.path)
+        ? <>Change them in <Anchor component={GuardedLink} to="/admin/system/config">Config</Anchor>, under {app.path}.</>
+        : 'Ask the station operator to edit the existing settings file directly.'}
+    </Text>
   );
   const change = (id, value) => setAnswers(current => ({ ...current, [id]: value }));
   const save = async () => {

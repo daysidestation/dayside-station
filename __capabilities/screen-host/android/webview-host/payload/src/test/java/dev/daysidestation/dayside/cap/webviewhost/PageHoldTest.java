@@ -29,12 +29,4 @@ public class PageHoldTest {
         assertThrows(IllegalArgumentException.class, () -> hold.set(0, 3_601));
         assertThrows(IllegalArgumentException.class, () -> hold.set(0, -1));
     }
-
-    @Test public void thePageComesBackUnlessSomebodyClosedItOrTurnedTheScreenOff() {
-        assertFalse(hold.comesBack(0, false, true));
-        hold.set(0, 60);
-        assertTrue(hold.comesBack(1, false, true));
-        assertFalse(hold.comesBack(1, true, true));
-        assertFalse(hold.comesBack(1, false, false));
-    }
 }

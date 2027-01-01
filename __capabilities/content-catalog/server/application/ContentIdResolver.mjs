@@ -1,3 +1,4 @@
+import { resolveGameReference } from '#shared/contracts/media/itemFormat.mjs';
 // __backend/src/3_applications/content/ContentIdResolver.mjs
 
 /**
@@ -41,7 +42,7 @@ export class ContentIdResolver {
     if (!compoundId) return null;
 
     // Normalize space-after-colon YAML quirk
-    const normalized = compoundId.replace(/^([\w-]+):\s+/, '$1:').trim();
+    const normalized = resolveGameReference(compoundId.replace(/^([\w-]+):\s+/, '$1:').trim());
 
     // Split on first colon
     const colonIdx = normalized.indexOf(':');

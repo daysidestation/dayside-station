@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { afterEach, describe, it, expect, beforeEach, vi } from 'vitest';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
@@ -33,6 +33,7 @@ beforeEach(() => {
     configService: { getHouseholdPath: (rel) => path.join(tmp, 'household', rel) },
   });
 });
+afterEach(() => { vi.restoreAllMocks(); fs.rmSync(tmp, { recursive: true, force: true }); });
 
 describe('construction', () => {
   it('requires a configService with getHouseholdPath', () => {
@@ -203,6 +204,75 @@ describe('dispatch log', () => {
     requestedBy: 'school-scan',
     ref: 'ses_abc',
     ...over,
+  });
+
+  it('keeps older dispatches without program IDs and extra fields on pending requests', async () => {
+    const first = { ...dispatch(), extra: { kind: 'older' } };
+    const dayStamp = '2026-07-27';
+    fs.mkdirSync(path.dirname(logFile(dayStamp)), { recursive: true });
+    fs.writeFileSync(logFile(dayStamp), JSON.stringify([first]));
+    const second = dispatch({ ref: 'new', programId: 'piano' });
+    await ds.appendDispatch(second);
+    expect(await ds.listDispatches({ dayStamp })).toEqual([first, second]);
+    await ds.putPending(pending({ extra: { source: 'older' } }));
+    await ds.putPending(pending({ repended: true }));
+    expect(await ds.listPending()).toEqual([pending({ extra: { source: 'older' }, repended: true })]);
+  });
+
+  it('refuses damaged dispatch and pending lists before appending or pruning', async () => {
+    const dayStamp = '2026-07-27';
+    const log = logFile(dayStamp);
+    fs.mkdirSync(path.dirname(log), { recursive: true });
+    for (const source of ['old: [bad', '{}', '', 'null', 'false', '- null']) {
+      fs.writeFileSync(log, source);
+      fs.writeFileSync(pendingFile(), source);
+      expect(await ds.listDispatches({ dayStamp })).toEqual([]);
+      await expect(ds.appendDispatch(dispatch())).rejects.toThrow();
+      await expect(ds.putPending(pending())).rejects.toThrow();
+      await expect(ds.removePending('req_1')).rejects.toThrow();
+      await expect(ds.prunePending()).rejects.toThrow();
+      expect(fs.readFileSync(log, 'utf8')).toBe(source);
+      expect(fs.readFileSync(pendingFile(), 'utf8')).toBe(source);
+    }
+  });
+
+  it('refuses an unreadable file and leaves the queue ready for retry', async () => {
+    const log = logFile('2026-07-27');
+    fs.mkdirSync(path.dirname(log), { recursive: true });
+    fs.writeFileSync(log, '[]');
+    fs.writeFileSync(pendingFile(), '[]');
+    const read = fs.promises.readFile;
+    const denied = vi.spyOn(fs.promises, 'readFile').mockImplementation(async (file, ...args) => {
+      if (file === log || file === pendingFile()) throw Object.assign(new Error('read failed'), { code: 'EIO' });
+      return read(file, ...args);
+    });
+    await expect(ds.appendDispatch(dispatch())).rejects.toMatchObject({ code: 'EIO' });
+    await expect(ds.putPending(pending())).rejects.toMatchObject({ code: 'EIO' });
+    expect(fs.readFileSync(log, 'utf8')).toBe('[]');
+    expect(fs.readFileSync(pendingFile(), 'utf8')).toBe('[]');
+    denied.mockRestore();
+    await ds.appendDispatch(dispatch());
+    await ds.putPending(pending());
+    expect(await ds.listPending()).toEqual([pending()]);
+    expect(await ds.listDispatches({ dayStamp: '2026-07-27' })).toEqual([dispatch()]);
+  });
+
+  it('keeps both files intact when atomic replacement fails', async () => {
+    const log = logFile('2026-07-27');
+    fs.mkdirSync(path.dirname(log), { recursive: true });
+    fs.writeFileSync(log, '[]');
+    fs.writeFileSync(pendingFile(), '[]');
+    const rename = fs.renameSync;
+    vi.spyOn(fs, 'renameSync').mockImplementation((from, to) => {
+      if (to === log || to === pendingFile()) throw Object.assign(new Error('rename failed'), { code: 'EIO' });
+      return rename(from, to);
+    });
+    await expect(ds.appendDispatch(dispatch())).rejects.toThrow(/rename failed/);
+    await expect(ds.putPending(pending())).rejects.toThrow(/rename failed/);
+    expect(fs.readFileSync(log, 'utf8')).toBe('[]');
+    expect(fs.readFileSync(pendingFile(), 'utf8')).toBe('[]');
+    expect(fs.readdirSync(path.dirname(log))).toEqual([path.basename(log)]);
+    expect(fs.readdirSync(path.dirname(pendingFile())).sort()).toEqual(['log', 'pending.yml']);
   });
 
   it('appends preserve order within one UTC day shard', async () => {

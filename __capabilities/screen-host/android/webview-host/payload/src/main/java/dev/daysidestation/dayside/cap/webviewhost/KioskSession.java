@@ -472,28 +472,14 @@ final class KioskSession implements KioskController, KioskSurface, dev.daysidest
         }
     }
 
-    private final PageHold hold = new PageHold();
-    /** The hold's end, for the screen: what it added to the window goes with it. */
-    private final Runnable holdOver = this::applyWindowFlags;
-    private final Runnable comeBack = () -> {
-        Context c = app;
-        if (!resumed && hold.comesBack(System.currentTimeMillis(), closedOnPurpose, c != null && DeviceFacts.screenOn(c))) {
-            note("held page brought back");
-            bringToFront();
-        }
-    };
+    private final HeldWindow hold = new HeldWindow(ui, this::note, new HeldWindow.Window() {
+        @Override public boolean away() { Context c = app; return !resumed && !closedOnPurpose && c != null && DeviceFacts.screenOn(c); }
+        @Override public void changed() { touched(); applyWindowFlags(); }
+        @Override public void bringBack() { bringToFront(); }
+    });
 
     /** Keeps the page up for that long (PageHold). Any thread. */
-    void hold(int seconds) {
-        hold.set(System.currentTimeMillis(), seconds);
-        note("page hold " + seconds + " s");
-        ui.post(() -> {
-            touched();
-            applyWindowFlags();
-            ui.removeCallbacks(holdOver);
-            if (seconds > 0) ui.postDelayed(holdOver, seconds * 1000L + 50);
-        });
-    }
+    void hold(int seconds) { hold.set(seconds); }
 
     /** When something last happened in the window: a touch, a key, a page load, a page's own activity. Main thread. */
     private long lastActivityAt;
@@ -506,7 +492,7 @@ final class KioskSession implements KioskController, KioskSurface, dev.daysidest
             try { idleSec = (Integer) core.settings().get("webview.closeIdleSec"); } catch (RuntimeException ignored) { }
             if (idleSec <= 0) return;
             final int quietSec = idleSec;
-            if (hold.on(System.currentTimeMillis())) { touched(); scheduleIdleCheck(); return; }
+            if (hold.on()) { touched(); scheduleIdleCheck(); return; }
             boolean sound = soundPlaying();
             if (!IdleClose.due(System.currentTimeMillis(), lastActivityAt, idleSec, sound, IdleClose.Media.NONE, moveSinceAt)) {
                 scheduleIdleCheck();
@@ -537,14 +523,7 @@ final class KioskSession implements KioskController, KioskSurface, dev.daysidest
         ui.postDelayed(idleCheck, IdleClose.CHECK_MS);
     }
 
-    private boolean soundPlaying() {
-        try {
-            android.media.AudioManager am = activity == null ? null : (android.media.AudioManager) activity.getSystemService(Context.AUDIO_SERVICE);
-            return am != null && am.isMusicActive();
-        } catch (RuntimeException ignored) {
-            return false;
-        }
-    }
+    private boolean soundPlaying() { return DeviceFacts.soundPlaying(activity); }
 
     private void touched() { lastActivityAt = System.currentTimeMillis(); }
 
@@ -592,7 +571,7 @@ final class KioskSession implements KioskController, KioskSurface, dev.daysidest
     @Override public void onHostPaused() {
         resumed = false;
         ui.removeCallbacks(idleCheck);
-        if (hold.on(System.currentTimeMillis())) { ui.removeCallbacks(comeBack); ui.postDelayed(comeBack, PageHold.RETURN_MS); }
+        hold.left();
         clearPortalFrames();
         pausedAt = System.currentTimeMillis();
         String to = pausedAt - lastLaunchAt < 3000 ? lastLaunched : null;
@@ -1503,7 +1482,7 @@ final class KioskSession implements KioskController, KioskSurface, dev.daysidest
     @SuppressWarnings("deprecation")
     private void applyWindowFlags() {
         if (activity == null) return;
-        if (keepScreenOn || hold.on(System.currentTimeMillis())) activity.getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        if (keepScreenOn || hold.on()) activity.getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         else activity.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         boolean full = immersive || Boolean.TRUE.equals(core.settings().get("webview.immersive"));
         activity.getWindow().getDecorView().setSystemUiVisibility(full ? IMMERSIVE : View.SYSTEM_UI_FLAG_VISIBLE);
@@ -1991,7 +1970,7 @@ final class KioskSession implements KioskController, KioskSurface, dev.daysidest
                 .put("foreground", front == null ? JSONObject.NULL : front)
                 .put("foregroundActivity", frontActivity == null ? JSONObject.NULL : frontActivity)
                 .put("kioskInForeground", resumed)
-                .put("heldSec", hold.secondsLeft(System.currentTimeMillis()))
+                .put("heldSec", hold.secondsLeft())
                 // Whether a kiosk Activity exists at all, apart from the page in it.
                 .put("kioskActivity", host != null)
                 .put("locked", lc != null && lc.locked())
@@ -2075,7 +2054,7 @@ final class KioskSession implements KioskController, KioskSurface, dev.daysidest
         }, 10_000);
     }
 
-    @Override public boolean held() { return hold.on(System.currentTimeMillis()); }
+    @Override public boolean held() { return hold.on(); }
 
     @Override public void setKeepScreenOn(boolean on) { keepScreenOn = on; ui.post(this::applyWindowFlags); }
 

@@ -17,6 +17,16 @@ import org.json.JSONObject;
 final class DeviceFacts {
     private DeviceFacts() { }
 
+    /** Anything on the device making sound. False without a context. */
+    static boolean soundPlaying(Context c) {
+        try {
+            android.media.AudioManager am = c == null ? null : (android.media.AudioManager) c.getSystemService(Context.AUDIO_SERVICE);
+            return am != null && am.isMusicActive();
+        } catch (RuntimeException ignored) {
+            return false;
+        }
+    }
+
     /**
      * The display's own power state. PowerManager.isInteractive() is not used: on the
      * Portal it stayed true on a dark panel (measured).

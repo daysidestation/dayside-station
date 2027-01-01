@@ -1,4 +1,14 @@
-// __backend/src/3_applications/fitness/fingerprintProfileWriter.mjs
+import { isRecord } from '#system/utils/canonicalJson.mjs';
+
+function copyForUpdate(profile) {
+  if (!isRecord(profile)) throw new Error('Expected a profile mapping');
+  const { identities = {} } = profile;
+  if (!isRecord(identities)) throw new Error('Invalid profile identities');
+  const { fingerprints = [] } = identities;
+  if (!Array.isArray(fingerprints) || !fingerprints.every(isRecord))
+    throw new Error('Invalid profile fingerprints');
+  return { ...profile, identities: { ...identities, fingerprints: [...fingerprints] } };
+}
 
 /**
  * Append a fingerprint under identities.fingerprints, preserving other
@@ -8,10 +18,8 @@
  * @returns {object}
  */
 export function addFingerprintEntry(profile, entry) {
-  const next = { ...profile, identities: { ...(profile?.identities || {}) } };
-  const list = Array.isArray(next.identities.fingerprints) ? [...next.identities.fingerprints] : [];
-  list.push({ id: entry.id, finger: entry.finger, enrolled: entry.enrolled });
-  next.identities.fingerprints = list;
+  const next = copyForUpdate(profile);
+  next.identities.fingerprints.push({ id: entry.id, finger: entry.finger, enrolled: entry.enrolled });
   return next;
 }
 
@@ -22,9 +30,8 @@ export function addFingerprintEntry(profile, entry) {
  * @returns {object}
  */
 export function removeFingerprintEntry(profile, uuid) {
-  const next = { ...profile, identities: { ...(profile?.identities || {}) } };
-  const list = Array.isArray(next.identities.fingerprints) ? next.identities.fingerprints : [];
-  next.identities.fingerprints = list.filter((fp) => fp?.id !== uuid);
+  const next = copyForUpdate(profile);
+  next.identities.fingerprints = next.identities.fingerprints.filter((fp) => fp.id !== uuid);
   return next;
 }
 
@@ -42,14 +49,14 @@ export function removeFingerprintEntry(profile, uuid) {
  */
 export function createFingerprintProfileWriter({ datastore, profileCache }) {
   async function addFingerprint(username, entry) {
-    const profile = datastore.readProfile(username) || {};
-    datastore.writeProfile(username, addFingerprintEntry(profile, entry));
+    const profile = datastore.readProfile(username);
+    datastore.writeProfile(username, addFingerprintEntry(profile === null ? {} : profile, entry));
     profileCache.refresh(username);
   }
 
   async function removeFingerprint(username, uuid) {
-    const profile = datastore.readProfile(username) || {};
-    datastore.writeProfile(username, removeFingerprintEntry(profile, uuid));
+    const profile = datastore.readProfile(username);
+    datastore.writeProfile(username, removeFingerprintEntry(profile === null ? {} : profile, uuid));
     profileCache.refresh(username);
   }
 

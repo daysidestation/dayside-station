@@ -1,5 +1,18 @@
 // __backend/src/1_adapters/persistence/yaml/YamlUserProfileDatastore.mjs
-import { loadYamlFromPath, saveYamlToPath } from '#system/utils/FileIO.mjs';
+import { getLinkStatsIfPresent, readYamlFromPath, saveYamlToPath } from '#system/utils/FileIO.mjs';
+import { isRecord } from '#system/utils/canonicalJson.mjs';
+
+function loadProfile(file) {
+  try {
+    // An unreadable or dangling entry must keep its name and original bytes.
+    if (!getLinkStatsIfPresent(file)) return null;
+    const value = readYamlFromPath(file);
+    if (isRecord(value)) return value;
+  } catch {
+    // YAML errors can contain identifiers and other private profile data.
+  }
+  throw new Error('Cannot update an unreadable or invalid profile');
+}
 
 /**
  * YamlUserProfileDatastore
@@ -19,7 +32,7 @@ export class YamlUserProfileDatastore {
   #save;
   #assertWritable;
 
-  constructor({ configService, load = loadYamlFromPath, save = saveYamlToPath, assertWritable = () => {} }) {
+  constructor({ configService, load = loadProfile, save = saveYamlToPath, assertWritable = () => {} }) {
     if (!configService || typeof configService.getUserDir !== 'function') {
       throw new Error('YamlUserProfileDatastore: configService with getUserDir() is required');
     }
@@ -35,12 +48,22 @@ export class YamlUserProfileDatastore {
 
   /** @returns {object|null} parsed profile, or null when the file is absent */
   readProfile(username) {
-    return this.#load(this.#pathFor(username)) ?? null;
+    return this.#readAt(this.#pathFor(username));
+  }
+
+  #readAt(file) {
+    const profile = this.#load(file);
+    if (profile !== null && !isRecord(profile)) throw new Error('Expected a profile mapping');
+    return profile;
   }
 
   /** Persist the full profile object back to disk. */
   writeProfile(username, profile) {
     this.#assertWritable();
-    this.#save(this.#pathFor(username), profile);
+    if (!isRecord(profile)) throw new Error('Expected a profile mapping');
+    // Direct writes must also refuse a damaged file, even after a prior read.
+    const file = this.#pathFor(username);
+    this.#readAt(file);
+    this.#save(file, profile);
   }
 }

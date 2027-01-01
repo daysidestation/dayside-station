@@ -1,0 +1,9 @@
+version: 1
+id: school.book-log
+compatibility: Preserve unknown fields on readings and entries. Other top-level fields are not kept.
+migration: Read v1 shelves in place. The first write stores v2 and keeps the original bytes in a backup beside it.
+recovery: Refuse to replace an unreadable or malformed shelf. Repair the file or restore the v1 backup and retry.
+test: __app_modules/learning/school/server/adapters/persistence/YamlBookLogStore.test.mjs
+cases:
+  compatibility: "keeps fields it does not know on a v2 reading and its entries"
+  recovery: "refuses a move into a damaged destination rather than half-completing it"
