@@ -41,6 +41,18 @@ it('hands out pages that follow on', async () => {
   expect([...first.items, ...second.items].map((item) => item.id)).toEqual(all.map((item) => item.id));
 });
 
+it('acknowledges a tag edit with an unquoted plain text OK', async () => {
+  const [story] = (await reader.getItems(ALL, 'olive')).items;
+  const response = await fetch(`http://127.0.0.1:${server.address().port}/api/greader.php/reader/api/0/edit-tag`, {
+    method: 'POST',
+    headers: { Authorization: 'GoogleLogin auth=demo-olive' },
+    body: new URLSearchParams({ i: story.id, a: 'user/-/state/com.google/read' }),
+  });
+  expect(response.status).toBe(200);
+  expect(await response.text()).toBe('OK');
+  expect(response.headers.get('content-type')).toBe('text/plain');
+});
+
 it('remembers what one reader read, also after a restart', async () => {
   const [story] = (await reader.getItems(ALL, 'olive')).items;
   await reader.markRead([story.id, 'made-up'], 'olive');

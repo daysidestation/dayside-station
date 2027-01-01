@@ -20,7 +20,9 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { createRecordingGrantFile } from '../../__app_modules/wellness/recording/server/adapters/RecordingGrantFile.mjs';
+import { createRecordingGrantStore } from '../../__app_modules/wellness/recording/server/application/RecordingGrantStore.mjs';
 import { DEMO_MOMENT_FILE as MOMENT, saveDemoStart } from '../../__backend/src/0_system/utils/demoStart.mjs';
+import { demoHouseholdId } from '../../__backend/src/0_system/config/demoHousehold.mjs';
 import { createConfigService } from '../../__backend/src/0_system/config/index.mjs';
 import { createSecretsProvider } from '../../__backend/src/1_adapters/secrets/createSecretsProvider.mjs';
 import { PEOPLE } from './demo/household/people.mjs';
@@ -69,15 +71,17 @@ export async function makeHousehold({ moment, folder, mediaDir, template, now })
 
 /** Runs `change` while no recording can begin. Refuses during one, or when the record of them cannot be read. */
 async function betweenRecordings(demo, change = () => {}) {
-  const [root, ...others] = [...new Set(recordingRoots(demo))].filter((each) => fs.existsSync(path.join(each, 'reservations.json')));
+  const [root, ...others] = [...new Set(recordingRoots(demo))];
   if (!root) return change();
   if (others.length) throw new Refusal('The station names more than one recording folder.');
-  if (fs.realpathSync(root).startsWith(demo.dataDir + path.sep)) throw new Refusal('The recording folder is inside the demo\'s data. Put it elsewhere, so that a retake cannot move it.');
+  // A configured folder may still be provisioning. Never treat a missing ledger as permission.
   try {
-    return await createRecordingGrantFile(root).exclusive(({ ledger }) => {
-      const open = ledger.grants.find(({ state }) => state !== 'ended');
+    if (fs.realpathSync(root).startsWith(demo.dataDir + path.sep)) throw new Refusal('The recording folder is inside the demo\'s data. Put it elsewhere, so that a retake cannot move it.');
+    return await createRecordingGrantFile(root).exclusive(async ({ ledger }) => {
+      const grants = createRecordingGrantStore({ read: () => ledger }).list();
+      const open = grants.find(({ state }) => state !== 'ended');
       if (open) throw new Refusal(`A recording take is ${open.state}. End it and hand the room back first.`);
-      return change();
+      try { return await change(); } catch (error) { throw Object.assign(error, { fromChange: true }); }
     });
   } catch (error) {
     if (error instanceof Refusal || error.fromChange) throw error;
@@ -123,7 +127,7 @@ async function start(id, options, say) {
       note({ step: 'restarting', retake: retake.id, next });
       announce(demo, retake.id);
       // From here on the next start of the server decides, whatever happens to this command.
-      try { await stopProgram(old, options.graceMs); } catch (error) { throw Object.assign(error, { fromChange: true }); }
+      await stopProgram(old, options.graceMs);
     });
 
     const until = Date.now() + options.waitMs;
@@ -141,23 +145,35 @@ async function start(id, options, say) {
 }
 
 /** Brings today's activity up to date, except in a household that has only just moved in, and during a recording take. */
-async function refresh({ dataDir, mediaDir, serverRunning }, say) {
+export async function refresh({ dataDir, mediaDir, serverRunning, now, seed }, say = console.log) {
   const demo = openDemo(dataDir);
   const lock = await holdLock(path.join(demo.room, REFRESH_LOCK));
   if (!lock) return;
   try {
     if (isPending(demo)) return;
+    const expected = process.env.DEMO_EXPECTED_HOUSEHOLD_ID;
+    if (expected !== undefined && demoHouseholdId(demo.dataDir) !== expected) {
+      throw new Refusal('The demo household generation does not match the studio pin.');
+    }
     const file = path.join(demo.dataDir, MOMENT);
     const story = fs.existsSync(file) ? readYaml(file).start : null;
     if (story === 'new-household') return;
     // Nothing may change by itself in front of a camera. The first refresh after the take catches up.
-    try { await betweenRecordings(demo); } catch (error) {
+    try {
+      await betweenRecordings(demo, () => {
+        const { status } = spawnSync(process.execPath, [
+          ...GENERATOR, ...(story ? ['--start', story] : []),
+          '--data-dir', demo.dataDir, '--media-dir', mediaDir,
+          ...(serverRunning ? ['--server-running'] : []),
+          ...(now !== undefined ? ['--now', now] : []),
+          ...(seed !== undefined ? ['--seed', seed] : []),
+        ], { stdio: 'inherit' });
+        if (status !== 0) process.exitCode = 1;
+      });
+    } catch (error) {
       if (!(error instanceof Refusal)) throw error;
       say(`Today's activity is left as it is. ${error.message}`);
-      return;
     }
-    const { status } = spawnSync(process.execPath, [...GENERATOR, ...(story ? ['--start', story] : []), '--data-dir', demo.dataDir, '--media-dir', mediaDir, ...(serverRunning ? ['--server-running'] : [])], { stdio: 'inherit' });
-    if (status !== 0) process.exitCode = 1;
   } finally { await lock.release(); }
 }
 
@@ -166,12 +182,12 @@ export async function main(argv, say = console.log) {
     args: argv, allowPositionals: true, options: {
       'data-dir': { type: 'string', default: 'data' }, 'media-dir': { type: 'string', default: 'media' },
       'run-dir': { type: 'string', default: process.env.DEMO_RUN_DIR ?? '/tmp/demo-run' }, template: { type: 'string', default: 'demo-household' },
-      url: { type: 'string', default: 'http://localhost:3111/' }, now: { type: 'string' },
+      url: { type: 'string', default: 'http://localhost:3111/' }, now: { type: 'string' }, seed: { type: 'string' },
       'grace-seconds': { type: 'string', default: '8' }, 'wait-seconds': { type: 'string', default: '300' }, 'server-running': { type: 'boolean', default: false }, json: { type: 'boolean', default: false },
     },
   });
   const options = {
-    dataDir: values['data-dir'], mediaDir: values['media-dir'], runDir: values['run-dir'], template: values.template, url: values.url, now: values.now,
+    dataDir: values['data-dir'], mediaDir: values['media-dir'], runDir: values['run-dir'], template: values.template, url: values.url, now: values.now, seed: values.seed,
     graceMs: Number(values['grace-seconds']) * 1000, waitMs: Number(values['wait-seconds']) * 1000, serverRunning: values['server-running'],
   };
   if (command === 'list' && values.json) {
