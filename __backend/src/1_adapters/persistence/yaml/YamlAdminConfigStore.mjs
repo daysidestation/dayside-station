@@ -2,6 +2,7 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import yaml from 'js-yaml';
 import { IAdminConfigStore } from '#apps/admin/ports/IAdminConfigStore.mjs';
+import { isRecord } from '#system/utils/canonicalJson.mjs';
 import { appConfigProblem, decodeConfigYaml } from '#system/utils/appConfigValidation.mjs';
 import { HOUSEHOLD_APP_CONFIGS, HOUSEHOLD_APP_CONFIG_ADMIN_ACCESS as access } from '#shared/contracts/householdConfig.mjs';
 import {
@@ -32,6 +33,27 @@ export const APP_CONFIGS = Object.freeze(Object.fromEntries(
 const bothExtensions = rel => [`household/${rel}.yml`, `household/${rel}.yaml`];
 const appByPath = new Map(Object.entries(HOUSEHOLD_APP_CONFIGS)
   .flatMap(([app, rel]) => bothExtensions(rel).map(file => [file, app])));
+const mappingOwners = new Map([
+  ...appByPath,
+  ['household/integrations.yml', 'integrations'],
+  ['system/config/services.yml', 'services'],
+]);
+function documentProblem(configPath, value) {
+  const owner = mappingOwners.get(configPath);
+  return owner && appConfigProblem(owner, value, { raw: true });
+}
+
+function formProblem(configPath, raw) {
+  let value;
+  try { value = decodeConfigYaml(raw); }
+  catch { return { key: '$', remedy: 'Repair this file in the YAML editor before saving a form.' }; }
+  // Adding a sibling to a root reference turns it into an ordinary mapping.
+  if (isRecord(value) && Object.keys(value).length === 1 && Object.hasOwn(value, '$ref')) {
+    return { key: '$ref', remedy: 'Use the YAML editor to change a referenced document.' };
+  }
+  return documentProblem(configPath, value);
+}
+
 const browserFiles = mode => Object.freeze([
   ...Object.values(HOUSEHOLD_APP_CONFIGS)
     .filter(rel => decision(rel) === 'write' || (mode === 'read' && decision(rel) === 'read'))
@@ -104,15 +126,17 @@ export class YamlAdminConfigStore extends IAdminConfigStore {
     if (precondition) {
       const current = this.#readTextRecord(configPath);
       if ((current?.revision ?? null) !== precondition.expectedRevision) return { kind: 'conflict' };
-      // A form could have initialized from an empty projection after a read
+      // Both registered suffixes address one setting. A create must observe
+      // absence of both, including dangling links that still own a name.
+      if (!current && appByPath.has(configPath)) {
+        const sibling = absolutePath.replace(/\.ya?ml$/, configPath.endsWith('.yml') ? '.yaml' : '.yml');
+        if (getLinkStatsIfPresent(sibling)) return { kind: 'conflict' };
+      }
+      // A form may have initialized from an empty projection after a read
       // failure. Allow an explicit raw repair with the matching revision.
-      const app = appByPath.get(configPath);
-      if (app && current && precondition.raw === undefined) {
-        let value;
-        try { value = decodeConfigYaml(current.raw); } catch { /* invalid YAML */ }
-        if (appConfigProblem(app, value, { raw: true })) {
-          return { kind: 'invalid_config', problem: { key: '$', remedy: 'Repair this file in the YAML editor before saving a form.' } };
-        }
+      if (current && precondition.raw === undefined) {
+        const problem = formProblem(configPath, current.raw);
+        if (problem) return { kind: 'invalid_config', problem };
       }
     }
     writeFileAtomic(absolutePath, raw, { preserveMode: true });
@@ -136,8 +160,7 @@ export class YamlAdminConfigStore extends IAdminConfigStore {
     // Validate exactly what would be persisted, without expanding references.
     try { parsed = decodeConfigYaml(raw); }
     catch (error) { return { kind: 'invalid_yaml', error }; }
-    const app = appByPath.get(configPath);
-    const problem = app && appConfigProblem(app, parsed, { raw: true });
+    const problem = documentProblem(configPath, parsed);
     if (problem) return { kind: 'invalid_config', problem };
     return { kind: 'encoded', raw };
   }

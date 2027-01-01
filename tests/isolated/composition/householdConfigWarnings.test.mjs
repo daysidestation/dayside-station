@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
@@ -342,4 +342,61 @@ it.each(['auth.yml', 'auth.yaml', 'secrets.yml', 'secrets.yaml'])('keeps legacy 
   const { config } = boot();
   expect(config.getAppConfig(file.split('.')[0])).toBeNull();
   expect(config.getAppConfig(file)).toBeNull();
+});
+
+it.each(['household/integrations.yml', 'system/config/services.yml', 'system/config/jobs.yml'])(
+  'requires a revision-matched raw repair after a failed decode of %s', path => {
+    const source = 'unreadable: [';
+    put(path, source);
+    const { files } = boot();
+    const { parsed, revision: expectedRevision } = files.readFile(path);
+    expect(parsed).toBeNull();
+    const jobs = path.endsWith('/jobs.yml');
+    expect(() => files.writeFile(path, { parsed: jobs ? [] : {}, expectedRevision })).toThrow(/YAML editor/);
+    const raw = jobs ? '[]' : '{}';
+    expect(() => files.writeFile(path, { raw, expectedRevision: 'stale' })).toThrow(/changed/);
+    expect(readFileSync(join(root, path), 'utf8')).toBe(source);
+    const saved = files.writeFile(path, { raw, expectedRevision });
+    expect(files.writeFile(path, { parsed: jobs ? [] : {}, expectedRevision: saved.revision }).ok).toBe(true);
+  });
+
+it.each(['household/integrations.yml', 'system/config/services.yml'])(
+  'requires a mapping before and after form edits to %s', path => {
+    put(path, '[]');
+    const { files } = boot();
+    const expectedRevision = files.readFile(path).revision;
+    expect(() => files.writeFile(path, { parsed: {}, expectedRevision })).toThrow();
+    expect(readFileSync(join(root, path), 'utf8')).toBe('[]');
+    const { revision } = files.writeFile(path, { raw: 'provider: {}', expectedRevision });
+    expect(() => files.writeFile(path, { parsed: [], expectedRevision: revision })).toThrow(/mapping/);
+    expect(() => files.writeFile(path, { raw: 'null', expectedRevision: revision })).toThrow(/mapping/);
+    expect(readFileSync(join(root, path), 'utf8')).toBe('provider: {}');
+  });
+
+it('prevents either form from deactivating a root reference with a sibling key', () => {
+  const raw = '$ref: policy.yml';
+  put(fitness, raw);
+  put('household/fitness/policy.yml', 'enabled: true');
+  const { files, apps } = boot();
+  const { parsed, revision: expectedRevision } = files.readFile(fitness);
+  const change = { parsed: { ...parsed, enabled: false }, expectedRevision };
+  expect(() => files.writeFile(fitness, change)).toThrow(/YAML editor/);
+  expect(() => apps.writeAppConfig('fitness', change)).toThrow(/YAML editor/);
+  expect(readFileSync(join(root, fitness), 'utf8')).toBe(raw);
+  expect(files.writeFile(fitness, { raw: 'enabled: false', expectedRevision }).ok).toBe(true);
+});
+
+it.each([
+  ['household/fitness/config.yaml', fitness],
+  [fitness, 'household/fitness/config.yaml'],
+])('prevents creation of a second registered suffix beside %s', (existing, missing) => {
+  put(existing, 'keep: true');
+  const { files, apps } = boot();
+  const create = { parsed: { replacement: true }, expectedRevision: null };
+  expect(() => files.writeFile(missing, create)).toThrow(/changed/);
+  if (missing === fitness) expect(() => apps.writeAppConfig('fitness', create)).toThrow(/changed/);
+  expect(existsSync(join(root, missing))).toBe(false);
+  expect(readFileSync(join(root, existing), 'utf8')).toBe('keep: true');
+  const expectedRevision = files.readFile(existing).revision;
+  expect(files.writeFile(existing, { parsed: { keep: false }, expectedRevision }).ok).toBe(true);
 });
