@@ -83,6 +83,8 @@ export const LIVE_TOPICS = Object.freeze({
   midi: family(['piano', 'media']),
   'piano.speaker': family('piano'),
   'chess-live': family(['piano', 'media']),
+  // Says that a gathering changed: its id and a number. The page reads the rest as the visit it has.
+  gathering: family(['piano', 'media']),
   'kiosk.launch': family('piano'),
   'kiosk.launch.result': family('piano'),
   'state-gates': family(['school', 'piano', 'fitness', 'media']),

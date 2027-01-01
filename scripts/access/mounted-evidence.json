@@ -2031,6 +2031,47 @@
       }
     },
     {
+      "id": "gatherings",
+      "dimensions": [
+        [
+          "open.get",
+          "open.head",
+          "by-id.get",
+          "by-id.head",
+          "start.post",
+          "join.post",
+          "seen.post",
+          "end.post",
+          "activities.post",
+          "activities.pause.post",
+          "activities.resume.post",
+          "activities.close.post",
+          "activities.part.post",
+          "activities.act.post"
+        ]
+      ],
+      "file": "__capabilities/gathering/api.contract.test.mjs",
+      "fullName": "asks for the grant on every route",
+      "assembly": "Gathering router over the real service, with a made-up activity and a disposable directory",
+      "verifySelector": true,
+      "cases": {
+        "positive": [
+          200
+        ],
+        "denied": [
+          403
+        ],
+        "invalid-context": [
+          401
+        ]
+      },
+      "descriptions": {
+        "positive": "The authorized account receives the declared HTTP 200 response.",
+        "denied": "A signed-in account without the required grant receives HTTP 403 before the operation runs.",
+        "invalid-context": "A request without a session receives HTTP 401."
+      }
+    },
+    {
       "id": "showrunner",
       "dimensions": [
         [

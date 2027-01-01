@@ -34,6 +34,22 @@ it('lets a TV follow a live chess game, and only follow it', () => {
   expect(sharedScreenArea('GET /api/v1/piano-games/chess/live')).toBe('piano');
 });
 
+it('tells the piano and the big screens that a gathering changed, and takes no word of it from them', () => {
+  for (const area of ['piano', 'media']) expect(liveTopicRefusal('gathering', screen('a', area)), area).toBeNull();
+  expect(liveTopicRefusal('gathering', member('member'))).toBeNull();
+  expect(liveTopicRefusal('gathering', screen('gym', 'fitness'))).toBe('not_open_to_this_screen');
+  expect(liveSendRefusal({ topic: 'gathering' }, screen('a', 'piano'))).toBe('no_permission_for_topic');
+});
+
+it('lets the piano do everything in a gathering that a page does', () => {
+  const opens = (method, path) => sharedScreenMatches({ method, path: '/gatherings' + path, screenId: 'p',
+    grants: sharedScreenGrants('p', [{ id: 'piano', act: true }]) }).length > 0;
+  for (const path of ['/open', '/g1']) expect(opens('GET', path), path).toBe(true);
+  for (const path of ['', '/g1/join', '/g1/seen', '/g1/end', '/g1/activities', ...['pause', 'resume', 'close', 'part', 'act'].map(what => '/g1/activities/a1/' + what)]) {
+    expect(opens('POST', path), path).toBe(true);
+  }
+});
+
 it('gives a paired screen its areas, itself and what every screen hears', () => {
   const gym = screen('gym', 'fitness');
   for (const topic of ['fitness', 'vibration', 'doorbell', 'shutdown.state', 'device-mix:gym', 'screen:gym', 'state-gates']) {

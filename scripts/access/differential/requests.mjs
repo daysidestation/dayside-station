@@ -60,6 +60,7 @@ const services = [
   ['content-catalog', '/admin/content/lists', 'POST', '/list/menu-log', { assetId: 'sample:123' }],
   ['device-dispatch', '/meeting-approvals/screens', 'POST', '/admin/household/nfc', {}],
   ['device-trust', '/device-trust/keys', 'PUT', '/device-trust/devices/sample-phone/lost', { lost: true }],
+  ['gathering', '/gatherings/open', 'POST', '/gatherings', { attendee: { name: 'Sample' }, screen: { id: 'sample' } }],
   ['home-assistant-bridge', '/home-assistant/admin/exposure', 'PUT', '/home-assistant/admin/exposure', { gates: [] }],
   ['household-identity', '/admin/people', 'POST', '/admin/people/guests', { name: 'Guest One' }],
   ['iam', '/admin/access/catalog', 'POST', '/admin/access/preview', {}],

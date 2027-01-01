@@ -1,0 +1,40 @@
+[
+  {
+    "id": "gatherings.read",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.gatherings","channel":"http","operation":"GET /api/v1/gatherings/open","variant":"","operationId":"gatherings.open.get"},
+      {"surfaceId":"http.gatherings","channel":"http","operation":"HEAD /api/v1/gatherings/open","variant":"","operationId":"gatherings.open.head"},
+      {"surfaceId":"http.gatherings","channel":"http","operation":"GET /api/v1/gatherings/:id","variant":"","operationId":"gatherings.by-id.get"},
+      {"surfaceId":"http.gatherings","channel":"http","operation":"HEAD /api/v1/gatherings/:id","variant":"","operationId":"gatherings.by-id.head"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "gatherings",
+    "authority": null
+  },
+  {
+    "id": "gatherings.write",
+    "resourceType": "router",
+    "scope": "household",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"http.gatherings","channel":"http","operation":"POST /api/v1/gatherings","variant":"","operationId":"gatherings.start.post"},
+      {"surfaceId":"http.gatherings","channel":"http","operation":"POST /api/v1/gatherings/:id/join","variant":"","operationId":"gatherings.join.post"},
+      {"surfaceId":"http.gatherings","channel":"http","operation":"POST /api/v1/gatherings/:id/seen","variant":"","operationId":"gatherings.seen.post"},
+      {"surfaceId":"http.gatherings","channel":"http","operation":"POST /api/v1/gatherings/:id/end","variant":"","operationId":"gatherings.end.post"},
+      {"surfaceId":"http.gatherings","channel":"http","operation":"POST /api/v1/gatherings/:id/activities","variant":"","operationId":"gatherings.activities.post"},
+      {"surfaceId":"http.gatherings","channel":"http","operation":"POST /api/v1/gatherings/:id/activities/:activityId/pause","variant":"","operationId":"gatherings.activities.pause.post"},
+      {"surfaceId":"http.gatherings","channel":"http","operation":"POST /api/v1/gatherings/:id/activities/:activityId/resume","variant":"","operationId":"gatherings.activities.resume.post"},
+      {"surfaceId":"http.gatherings","channel":"http","operation":"POST /api/v1/gatherings/:id/activities/:activityId/close","variant":"","operationId":"gatherings.activities.close.post"},
+      {"surfaceId":"http.gatherings","channel":"http","operation":"POST /api/v1/gatherings/:id/activities/:activityId/part","variant":"","operationId":"gatherings.activities.part.post"},
+      {"surfaceId":"http.gatherings","channel":"http","operation":"POST /api/v1/gatherings/:id/activities/:activityId/act","variant":"","operationId":"gatherings.activities.act.post"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
+    "serviceId": "gatherings",
+    "authority": null
+  }
+]

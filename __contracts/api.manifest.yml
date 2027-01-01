@@ -91,6 +91,8 @@ contracts:
     source: __capabilities/device-dispatch/api.contract.yml
   - owner: __capabilities/device-trust
     source: __capabilities/device-trust/api.contract.yml
+  - owner: __capabilities/gathering
+    source: __capabilities/gathering/api.contract.yml
   - owner: __capabilities/home-assistant-bridge
     source: __capabilities/home-assistant-bridge/api.contract.yml
   - owner: __capabilities/household-identity

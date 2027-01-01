@@ -1,0 +1,20 @@
+version: 1
+id: gathering.open
+compatibility: >-
+  One file for each open gathering, household/state/gatherings/<id>.yml. Update
+  the existing .yml or .yaml in place and keep its mode. Keep extra fields on
+  the document and on each attendee, visit and activity that is still there.
+  What an activity saves of itself belongs to that activity.
+migration: >-
+  No conversion. A file is created when a gathering starts and deleted when it
+  ends.
+recovery: >-
+  A damaged, unreadable, linked or doubled file is refused and left as it is.
+  The station starts without that gathering and brings back the others. Restore
+  one verified file and restart, or delete the file to give the gathering up.
+  Delete it when its game was finished after the file was damaged, because a
+  saved game that comes back can be credited again.
+test: __capabilities/gathering/server/adapters/YamlGatheringStore.test.mjs
+cases:
+  compatibility: updates the file that is there and keeps its extra fields and mode
+  recovery: a damaged file is refused and left byte for byte

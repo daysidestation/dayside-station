@@ -40,6 +40,7 @@ WebSocket connection. A topic can appear in both.
 | `state-gates` | State Gates | gate, subject and revision | School, Economy and Home Assistant react to the new state | Read the current state; see [State Gates events](../state-gates/api-and-events.md) |
 | `trigger:<location>:<modality>` | Device Dispatch | trigger, `receipt`, `effect` and a public code; never the person or an error message | Home Assistant bridge forwards a confirmed effect of an exposed trigger | Nothing: the tap is over. See [Trigger events](../trigger/events.md) |
 | `fitness.identity.detected` | Fitness, for the fingerprint reader | person and the time of the scan | Emulator opens that player's 10-minute window, measured from the scan | The player scans again |
+| `gathering` | Gathering | `event` (`changed`), the gathering's id and number, never a person or what is open | The screens in it read it again | They read it every five seconds |
 | `location` | Location | person, batch, point and event counts and newest point time, never coordinates | Nobody in this repository today | The next read of the timeline |
 | `donow` | DoNow | the dispatched job | School follows a job it asked for | The job's own record |
 

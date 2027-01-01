@@ -93,6 +93,7 @@ const piano = {
   view: [
     'GET /piano-games/:gameId/config', 'GET /piano-games/:gameId/ladder', 'GET /piano-games/:gameId/users/:userId/resumable',
     'GET /piano-games/chess/config', 'GET /piano-games/chess/ladder', 'GET /piano-games/chess/live',
+    'GET /gatherings/open', 'GET /gatherings/:id',
     'GET /piano-games/chess/live/:id', 'GET /piano-games/chess/users/:userId/resumable', 'GET /piano-games/day/current',
     'GET /piano/activity/desk', 'GET /piano/activity/desk/:userId', 'GET /piano/activity/recent', 'GET /piano/bank',
     'GET /piano/bank/*splat', 'GET /piano/bank/catalog', 'GET /piano/bank/search', 'GET /piano/compositions/shared',
@@ -125,6 +126,9 @@ const piano = {
     'POST /piano-games/chess/live/:id/move', 'POST /piano-games/chess/live/:id/presence',
     'POST /piano-games/chess/live/:id/resign', 'POST /piano-games/chess/move', 'POST /piano-games/chess/progress',
     'POST /piano-games/chess/quip', 'POST /piano/mash-notify',
+    'POST /gatherings', 'POST /gatherings/:id/join', 'POST /gatherings/:id/seen', 'POST /gatherings/:id/end',
+    'POST /gatherings/:id/activities', 'POST /gatherings/:id/activities/:activityId/pause', 'POST /gatherings/:id/activities/:activityId/resume',
+    'POST /gatherings/:id/activities/:activityId/close', 'POST /gatherings/:id/activities/:activityId/part', 'POST /gatherings/:id/activities/:activityId/act',
     'POST /piano/room-recordings/:id/pieces/:number', 'POST /piano/room-recordings/:id/finish', 'PATCH /piano/room-recordings/:id',
     'POST /piano/producer/crate', 'DELETE /piano/producer/crate/:id',
     'PATCH /piano/producer/crate/:id', 'POST /piano/producer/loops', 'DELETE /piano/producer/loops/:id',

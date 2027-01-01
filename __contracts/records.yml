@@ -84,5 +84,6 @@ records:
   - __capabilities/content-catalog/server/adapters/persistence/YamlListDatastore.record.yml
   - __capabilities/device-dispatch/server/adapters/YamlNfcUsageStore.record.yml
   - __capabilities/device-dispatch/server/adapters/YamlTriggerConfigRepository.record.yml
+  - __capabilities/gathering/server/adapters/YamlGatheringStore.record.yml
   - __capabilities/playback/server/adapters/persistence/YamlMediaProgressMemory.record.yml
   - __capabilities/speech/server/adapters/YamlSpeechSpendLedger.record.yml
