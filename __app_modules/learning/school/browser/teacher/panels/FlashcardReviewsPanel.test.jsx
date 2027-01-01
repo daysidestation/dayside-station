@@ -1,9 +1,13 @@
-import { render, screen, fireEvent } from '@testing-library/react';
+import { act, render, waitFor, screen, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import FlashcardReviewsPanel, { faceLabel } from "./FlashcardReviewsPanel.jsx";
 
 const api = vi.hoisted(() => ({ flashcardTeacherReport: vi.fn() }));
 const profile = vi.hoisted(() => ({ current: { currentTeacher: { id: 'parent' } } }));
+const invalidation = vi.hoisted(() => ({}));
+vi.mock('../../runtime/useSchoolInvalidation.js', () => ({
+  useSchoolInvalidation: ({ refresh }) => { invalidation.refresh = refresh; },
+}));
 vi.mock("../../schoolApi.js", () => ({ schoolApi: api }));
 vi.mock("../TeacherProfileContext.jsx", () => ({ useTeacherProfileOptional: () => profile.current }));
 
@@ -19,9 +23,63 @@ const REPORT = { learnerId: 'kid', decks: [
 
 describe('FlashcardReviewsPanel', () => {
   beforeEach(() => {
-    vi.clearAllMocks();
+    api.flashcardTeacherReport.mockReset();
     profile.current = { currentTeacher: { id: 'parent' } };
     api.flashcardTeacherReport.mockResolvedValue(ok(REPORT));
+  });
+
+  it('holds historical reviews without enrollment and ignores a late response for another learner', async () => {
+    const previous = Promise.withResolvers();
+    const current = Promise.withResolvers();
+    api.flashcardTeacherReport.mockReturnValueOnce(previous.promise).mockReturnValueOnce(current.promise);
+    const { container, rerender } = render(<FlashcardReviewsPanel learnerId="previous" />);
+    const shape = () => container.querySelector('.teacher-panel[data-state="loading"] [aria-hidden="true"] .teacher-flashcard-deck');
+    expect(shape()).toBeTruthy();
+    expect(shape().querySelector('.teacher-panel__subtitle')).toBeTruthy();
+    expect(shape().querySelectorAll('.teacher-ladder-day').length).toBeGreaterThan(0);
+    expect(shape().querySelector('button, a, [tabindex]')).toBeNull();
+    rerender(<FlashcardReviewsPanel learnerId="kid" />);
+    expect(shape()).toBeTruthy();
+    await act(async () => current.resolve(ok(REPORT)));
+    expect(screen.getByText('Cells')).toBeInTheDocument();
+    await act(async () => previous.resolve(ok({ decks: [{ ...REPORT.decks[0], title: 'Previous learner deck' }] })));
+    expect(screen.queryByText('Previous learner deck')).toBeNull();
+    expect(screen.getByText('Cells')).toBeInTheDocument();
+  });
+
+  it('removes known reviews immediately on teacher change and retries a failed report', async () => {
+    const { rerender } = render(<FlashcardReviewsPanel learnerId="kid" />);
+    await screen.findByText('Cells');
+    profile.current = { currentTeacher: { id: 'other' } };
+    api.flashcardTeacherReport.mockResolvedValueOnce({ ok: false, status: 503 });
+    rerender(<FlashcardReviewsPanel learnerId="kid" />);
+    expect(screen.queryByText('Cells')).toBeNull();
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(await screen.findByText('Cells')).toBeInTheDocument();
+    expect(api.flashcardTeacherReport).toHaveBeenLastCalledWith({ learnerId: 'kid', actorId: 'other' });
+  });
+
+  it('keeps known reviews through a failed refresh until the learner changes', async () => {
+    const { rerender } = render(<FlashcardReviewsPanel learnerId="kid" />);
+    await screen.findByText('Cells');
+    const refresh = Promise.withResolvers();
+    api.flashcardTeacherReport.mockReturnValueOnce(refresh.promise);
+    act(() => { invalidation.refresh(); });
+    expect(screen.getByText('Cells')).toBeInTheDocument();
+    await act(async () => refresh.resolve({ ok: false, status: 503 }));
+    expect(screen.getByText('Cells')).toBeInTheDocument();
+    api.flashcardTeacherReport.mockResolvedValueOnce(ok({ decks: [] }));
+    rerender(<FlashcardReviewsPanel learnerId="other" />);
+    expect(screen.queryByText('Cells')).toBeNull();
+    await waitFor(() => expect(screen.queryByText('Flashcard reviews')).toBeNull());
+  });
+
+  it('prompts without requesting a report when no teacher is selected', async () => {
+    profile.current = null;
+    await act(async () => { render(<FlashcardReviewsPanel learnerId="kid" />); });
+    expect(screen.getByText(/Pick a teacher/)).toBeInTheDocument();
+    expect(api.flashcardTeacherReport).not.toHaveBeenCalled();
   });
 
   it('lists reviewed decks by session, and opens a session into each card and its rating', async () => {
@@ -42,9 +100,8 @@ describe('FlashcardReviewsPanel', () => {
     unmount();
     api.flashcardTeacherReport.mockResolvedValue(ok({ decks: [{ id: 'unrelated', sessions: [] }] }));
     const { container } = render(<FlashcardReviewsPanel learnerId="kid" />);
-    await vi.waitFor(() => expect(api.flashcardTeacherReport).toHaveBeenCalledTimes(2));
-    await vi.waitFor(() => expect(container.querySelector('.teacher-panel__skeleton')).toBeNull());
-    expect(container).toBeEmptyDOMElement();
+    await waitFor(() => expect(container).toBeEmptyDOMElement());
+    expect(api.flashcardTeacherReport).toHaveBeenCalledTimes(2);
   });
 
   it('reads a face as its first readable block', () => {
