@@ -105,7 +105,7 @@ it('treats an explicit failure envelope as refusal while allowing ordinary data 
 
 it('removes a refused row when a matching claim overtakes storage load', async () => {
   const load = Promise.withResolvers();
-  const store = { load: () => load.promise, remove: vi.fn(), claimOwner: vi.fn() };
+  const store = { load: () => load.promise, remove: vi.fn(() => true), claimOwner: vi.fn() };
   const scope = registerResourcePersistence({ store, prefixes: ['/private/'] });
   try {
     DaysideAPI.mockRejectedValue({ status: 403 });
@@ -116,4 +116,128 @@ it('removes a refused row when a matching claim overtakes storage load', async (
     expect(store.remove).toHaveBeenCalledExactlyOnceWith(path, 'owner');
     expect(peekApiResource(path)).toBeUndefined();
   } finally { scope.dispose(); }
+});
+
+it.each(['before', 'after'])('keeps refused disk data hidden if a disposed load finishes %s the replacement', async order => {
+  const first = Promise.withResolvers();
+  const stale = { owner: 'one', entries: [{ path, value: 'refused' }, { path: other, value: 'allowed' }] };
+  const rows = new Map(stale.entries.map(({ path, value }) => [path, value]));
+  const store = {
+    load: vi.fn(async () => ({ owner: 'one', entries: [...rows].map(([path, value]) => ({ path, value })) }))
+      .mockReturnValueOnce(first.promise),
+    remove: vi.fn(key => rows.delete(key)),
+    put: vi.fn((key, value) => rows.set(key, value)),
+  };
+  const register = () => registerResourcePersistence({ store, prefixes: ['/private/'], owner: 'one' });
+  const old = register();
+  DaysideAPI.mockRejectedValueOnce({ status: 403 });
+  await expect(readApiResource(path)).rejects.toMatchObject({ status: 403 });
+  old.dispose();
+  if (order === 'before') {
+    first.resolve(stale);
+    await old.ready;
+    expect(rows.has(path)).toBe(false);
+  }
+  const next = register();
+  try {
+    await next.ready;
+    expect(peekApiResource(path)).toBeUndefined();
+    expect(peekApiResource(other)).toBe('allowed');
+    DaysideAPI.mockResolvedValueOnce('fresh');
+    await readApiResource(path);
+    flushApiResourcePersistence();
+    first.resolve(stale);
+    await old.ready;
+    expect(store.remove).toHaveBeenCalledExactlyOnceWith(path, 'one');
+    expect(rows.get(path)).toBe('fresh');
+  } finally { next.dispose(); }
+  const reopened = register();
+  try {
+    await reopened.ready;
+    expect(peekApiResource(path)).toBe('fresh');
+  } finally { reopened.dispose(); }
+});
+
+it('does not carry a denied disk deletion into a different owner', async () => {
+  const first = Promise.withResolvers();
+  const store = {
+    load: vi.fn().mockReturnValueOnce(first.promise)
+      .mockResolvedValueOnce({ owner: 'two', entries: [{ path, value: 'new owner' }] }),
+    remove: vi.fn(),
+  };
+  const register = owner => registerResourcePersistence({ store, prefixes: ['/private/'], owner });
+  const old = register('one');
+  DaysideAPI.mockRejectedValueOnce({ status: 401 });
+  await expect(readApiResource(path)).rejects.toMatchObject({ status: 401 });
+  old.dispose();
+  const next = register('two');
+  try {
+    await next.ready;
+    first.resolve({ owner: 'one', entries: [{ path, value: 'old owner' }] });
+    await old.ready;
+    expect(peekApiResource(path)).toBe('new owner');
+    expect(store.remove).not.toHaveBeenCalledWith(path, 'two');
+  } finally { next.dispose(); }
+});
+
+it('rejects a stale disk snapshot captured before removal and delivered after it', async () => {
+  const first = Promise.withResolvers();
+  const replacement = Promise.withResolvers();
+  const stale = { owner: 'one', entries: [{ path, value: 'refused' }] };
+  const store = {
+    load: vi.fn().mockReturnValueOnce(first.promise).mockReturnValueOnce(replacement.promise),
+    remove: vi.fn(() => true),
+  };
+  const register = () => registerResourcePersistence({ store, prefixes: ['/private/'] });
+  const old = register();
+  DaysideAPI.mockRejectedValueOnce({ status: 403 });
+  await expect(readApiResource(path)).rejects.toMatchObject({ status: 403 });
+  old.dispose();
+  const next = register();
+  try {
+    first.resolve(stale);
+    await old.ready;
+    expect(store.remove).toHaveBeenCalledExactlyOnceWith(path, 'one');
+    replacement.resolve(stale);
+    expect(await next.ready).toBe(0);
+    next.setOwner('one');
+    expect(peekApiResource(path)).toBeUndefined();
+  } finally { next.dispose(); }
+});
+
+it('keeps a failed removal blocked until a confirmed replacement write', async () => {
+  let disk = 'refused';
+  const store = {
+    load: async () => ({ owner: 'one', entries: [{ path, value: disk }] }),
+    remove: vi.fn(async () => false),
+    put: vi.fn(async (key, value) => { disk = value; return true; }),
+  };
+  const register = () => registerResourcePersistence({ store, prefixes: ['/private/'], owner: 'one' });
+  const old = register();
+  await old.ready;
+  DaysideAPI.mockRejectedValueOnce({ status: 403 });
+  await expect(readApiResource(path, { freshMs: 0 })).rejects.toMatchObject({ status: 403 });
+  old.dispose();
+  const next = register();
+  try {
+    await next.ready;
+    expect(peekApiResource(path)).toBeUndefined();
+    DaysideAPI.mockResolvedValueOnce('healthy');
+    await readApiResource(path);
+    flushApiResourcePersistence();
+    await Promise.resolve();
+  } finally { next.dispose(); }
+  const reopened = register();
+  try {
+    await reopened.ready;
+    expect(peekApiResource(path)).toBe('healthy');
+  } finally { reopened.dispose(); }
+});
+
+it('reports unsuccessful removal when IndexedDB is unavailable', async () => {
+  const { createIdbResourceStore } = await import('./persistentResourceStore.js');
+  vi.stubGlobal('indexedDB', undefined);
+  try {
+    await expect(createIdbResourceStore('fixture').remove(path, 'one')).resolves.toBe(false);
+  } finally { vi.unstubAllGlobals(); }
 });

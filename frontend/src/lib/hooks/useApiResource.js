@@ -57,9 +57,9 @@ function revokeSnapshot(path) {
   if (!scope) return;
   scope.restored.delete(path);
   scope.pending.delete(path);
-  // A load already in flight can still return the removed row.
-  if (scope.owner == null) scope.rejectedDuringLoad.add(path);
-  else scope.store.remove(path, scope.owner);
+  const refusal = { owner: scope.owner ?? scope.requestedOwner, source: scope.id };
+  scope.refusals.set(path, refusal);
+  if (scope.owner != null) removeRefusedRow(scope, path, refusal, scope.owner);
 }
 
 function retireCachedRead(path) {
@@ -124,6 +124,21 @@ const PERSIST_MAX_ENTRY_BYTES = 512 * 1024;
 const registrations = new Set();
 const ownerListeners = new Set();
 
+// A store can outlive a registration that is still discovering its owner.
+// Its next registration must not restore a row awaiting removal.
+const storeRefusals = new WeakMap();
+
+async function removeRefusedRow(scope, path, refusal, owner) {
+  if (refusal.removing || owner == null || (refusal.owner != null && refusal.owner !== owner)) return;
+  refusal.owner = owner;
+  refusal.removing = true;
+  try {
+    const removed = await scope.store.remove(path, owner);
+    if (removed === true && scope.refusals.get(path) === refusal) scope.refusals.delete(path);
+  } catch { /* Keep the refusal until a successful retry or replacement. */ }
+  finally { refusal.removing = false; }
+}
+
 onResourceSessionChange(() => {
   // A pending restore and queued writes both belong to the previous owner.
   // Require another explicit store claim before persisting fresh answers.
@@ -183,8 +198,11 @@ export function registerResourcePersistence({ store, prefixes, owner, timeoutMs 
     scope.prefixes.some(existing => existing.startsWith(prefix) || prefix.startsWith(existing))))) {
     throw new Error('Resource persistence registrations overlap');
   }
+  const refusals = storeRefusals.get(store) ?? new Map();
+  storeRefusals.set(store, refusals);
   const scope = {
-    store, prefixes: [...prefixes], pending: new Map(), restored: new Map(), rejectedDuringLoad: new Set(),
+    store, id: Symbol(), requestedOwner: owner, refusals,
+    prefixes: [...prefixes], pending: new Map(), restored: new Map(),
     epoch: 0, owner: undefined, confirmed: false,
     matches: path => typeof path === 'string' && scope.prefixes.some(prefix => path.startsWith(prefix)),
     flush: () => {
@@ -195,7 +213,13 @@ export function registerResourcePersistence({ store, prefixes, owner, timeoutMs 
         let bytes;
         try { bytes = JSON.stringify(value)?.length ?? 0; } catch { continue; }
         if (bytes > PERSIST_MAX_ENTRY_BYTES) store.remove(path, scope.owner);
-        else store.put(path, value, bytes, scope.owner);
+        else {
+          const refusal = refusals.get(path);
+          const write = store.put(path, value, bytes, scope.owner);
+          if (refusal) Promise.resolve(write).then(applied => {
+            if (applied === true && refusals.get(path) === refusal) refusals.delete(path);
+          }, () => { /* Keep the refusal when the replacement fails. */ });
+        }
       }
       scope.pending.clear();
     },
@@ -211,10 +235,11 @@ export function registerResourcePersistence({ store, prefixes, owner, timeoutMs 
     scope.pending.clear();
     return forgetApiResources(scope.matches);
   }
-  function removeRefusedRows() {
-    if (scope.owner == null) return;
-    for (const path of scope.rejectedDuringLoad) store.remove(path, scope.owner);
-    scope.rejectedDuringLoad.clear();
+  function removeRefusedRows(diskOwner, retired = false) {
+    for (const [path, refusal] of refusals) {
+      if (!scope.matches(path) || (retired && refusal.source !== scope.id)) continue;
+      removeRefusedRow(scope, path, refusal, diskOwner);
+    }
   }
   function setOwner(next) {
     if (!registrations.has(scope) || !next) return false;
@@ -235,11 +260,13 @@ export function registerResourcePersistence({ store, prefixes, owner, timeoutMs 
       store.setOwner(next);
     }
     // Confirmation may precede (or outlive the timeout of) the disk read.
-    removeRefusedRows();
+    removeRefusedRows(scope.owner);
     return dropped;
   }
   async function restore() {
     const epoch = scope.epoch;
+    // A remove can finish after load captured its rows but before it resolves.
+    const blockedAtStart = new Map(refusals);
     let timer;
     let loaded;
     try {
@@ -249,18 +276,23 @@ export function registerResourcePersistence({ store, prefixes, owner, timeoutMs 
     } catch { /* use the network when storage fails */ }
     finally { clearTimeout(timer); }
     try {
-      if (!registrations.has(scope) || epoch !== scope.epoch) return 0;
+      if (!registrations.has(scope) || epoch !== scope.epoch) {
+        removeRefusedRows(loaded?.owner, true);
+        return 0;
+      }
       scope.owner = loaded?.owner ?? null;
       // IndexedDB can still hold the last visitor's answers even when the
       // registration itself was created after the new visitor signed in.
       if (scope.owner && Array.isArray(loaded.entries)) {
         for (const { path, value } of [...loaded.entries].reverse()) {
-          if (scope.matches(path) && !scope.rejectedDuringLoad.has(path) && !swrCache.has(path)) {
+          const refusal = refusals.get(path) ?? blockedAtStart.get(path);
+          if (refusal && (refusal.owner == null || refusal.owner === scope.owner)) continue;
+          if (scope.matches(path) && !swrCache.has(path)) {
             scope.restored.set(path, value);
           }
         }
       }
-      removeRefusedRows();
+      removeRefusedRows(scope.owner);
       const count = scope.restored.size;
       if (owner) setOwner(owner);
       return owner && owner !== loaded?.owner ? 0 : count;
