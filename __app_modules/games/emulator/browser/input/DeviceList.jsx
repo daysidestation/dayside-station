@@ -1,5 +1,5 @@
 // DeviceList — the Bluetooth screen's left column: one tall row per paired
-// device below the Search action and pairing guides. Picking a row shows that
+// device below Search, then guides for unpaired devices. Picking a row shows that
 // device's page beside the list.
 import { DataSlot } from '@/lib/ui/DataSlot.jsx';
 import { dataOutcome } from '@/lib/ui/dataOutcome.js';
@@ -21,20 +21,6 @@ export function DeviceList({ timing, failed, onRetry, rows, selected, onSelect, 
       <button type="button" className="bts-device bts-device--search" data-autofocus={selected ? undefined : ''} onClick={onSearch}>
         <span className="bts-device-text"><span className="bts-device-name">Search for devices</span></span>
       </button>
-      {hints.length ? (
-        <ul className="bts-device-list bts-hint-list" aria-label="How to pair">
-          {hints.map((h) => (
-            <li key={h.id}>
-              <button type="button" className="bts-device bts-device--hint" onClick={() => onGuide(h)}>
-                <span className="bts-device-text">
-                  <span className="bts-device-name">How to pair {h.label}</span>
-                  {h.mode ? <span className="bts-device-detail">{h.mode}</span> : null}
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      ) : null}
       <DataSlot name="paired devices" placeholder={PairedShape} timing={timing}
         onRetry={onRetry} outcome={dataOutcome({ data: checking ? null : rows, error: failed })}
         empty={<p className="bts-empty">No Bluetooth devices paired yet.</p>}>
@@ -68,6 +54,21 @@ export function DeviceList({ timing, failed, onRetry, rows, selected, onSelect, 
           })}
         </ul>
       </DataSlot>
+      {/* A guide is eligible only after we know which devices are already paired. */}
+      {!checking && hints.length ? (
+        <ul className="bts-device-list bts-hint-list" aria-label="How to pair">
+          {hints.map((h) => (
+            <li key={h.id}>
+              <button type="button" className="bts-device bts-device--hint" onClick={() => onGuide(h)}>
+                <span className="bts-device-text">
+                  <span className="bts-device-name">How to pair {h.label}</span>
+                  {h.mode ? <span className="bts-device-detail">{h.mode}</span> : null}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
     </nav>
   );
 }

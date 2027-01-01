@@ -492,7 +492,10 @@ it('reserves the inventory through timeout, retry and the first reply', () => {
     const search = screen.getByText('Search for devices');
     expect(view.container.querySelector('.ds-slot--loading .bts-device')).toBeTruthy();
     act(() => vi.advanceTimersByTime(11000));
+    expect(screen.queryAllByText(/How to pair/)).toHaveLength(0);
+    expect(screen.getByRole('button', { name: 'Search for devices' })).toBeEnabled();
     fireEvent.click(screen.getByText('Retry'));
+    expect(screen.queryAllByText(/How to pair/)).toHaveLength(0);
     expect(bt.requestInventory).toHaveBeenCalledTimes(2);
     view.rerender(ui({ ...bt, inventory: [PAD] }));
     expect(row(PAD.address)).toBeTruthy();
@@ -500,13 +503,34 @@ it('reserves the inventory through timeout, retry and the first reply', () => {
   } finally { vi.useRealTimers(); }
 });
 
-it('keeps the pairing guide ahead of the changing inventory', () => {
+it('offers only the unpaired guide after a mixed inventory settles', () => {
   const bt = makeBt({ inventory: null });
-  const view = render(ui(bt));
-  const hint = screen.getByRole('button', { name: /How to pair Garage Pad/ });
-  const slot = view.container.querySelector('.bts-devices .ds-slot');
-  expect(hint.compareDocumentPosition(slot) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  view.rerender(ui({ ...bt, inventory: [RING, REMOTE] }));
-  expect(screen.getByRole('button', { name: /How to pair Garage Pad/ })).toBe(hint);
-  expect(slot.querySelectorAll('.bts-device')).toHaveLength(2);
+  const controllers = [CONTROLLERS[0], {
+    id: 'second', address: '44:11:22:00:00:03', label: 'Other Pad', pairing: { steps: ['Hold the other button.'] },
+  }];
+  const view = render(ui(bt, { controllers }));
+  const search = screen.getByRole('button', { name: 'Search for devices' });
+  expect(screen.queryAllByText(/How to pair/)).toHaveLength(0);
+  view.rerender(ui({ ...bt, inventory: [PAD, RING] }, { controllers }));
+  expect(screen.getByRole('button', { name: 'Search for devices' })).toBe(search);
+  expect(view.container.querySelectorAll('.bts-device[data-address]')).toHaveLength(2);
+  expect(screen.queryByText(/How to pair Garage Pad/)).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: /How to pair Other Pad/ }));
+  expect(screen.getByText('Hold the other button.')).toBeTruthy();
+});
+
+it('keeps Search usable after timeout and shows configured guides on a confirmed empty reply', () => {
+  vi.useFakeTimers();
+  try {
+    const bt = makeBt({ inventory: null });
+    const view = render(ui(bt));
+    act(() => vi.advanceTimersByTime(11000));
+    fireEvent.click(screen.getByRole('button', { name: 'Search for devices' }));
+    expect(bt.startScan).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeTruthy();
+    view.rerender(ui({ ...bt, inventory: [] }));
+    expect(screen.getByText('No Bluetooth devices paired yet.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /How to pair Garage Pad/ })).toBeTruthy();
+  } finally { vi.useRealTimers(); }
 });
