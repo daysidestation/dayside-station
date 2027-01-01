@@ -57,9 +57,20 @@ it('takes the picture that was pointed at with it, from the frame it is in', asy
 it('shows one menu item in each place until the person chooses', () => {
   const menus = menusOf([share, notes])
   const shown = saved => Object.fromEntries(menuItems(menus, saved).map(item => [item.id, item.contexts]))
-  expect(shown()).toEqual({ 'share/send': ['link'], 'notes/page': ['page'], 'notes/text': ['selection'], 'notes/picture': ['image'] })
+  expect(shown()).toEqual({ 'share/send': ['link'], 'share/screen': ['page', 'video', 'audio'], 'notes/page': ['page'], 'notes/text': ['selection'], 'notes/picture': ['image'] })
   expect(shown({ page: ['share/send'], selection: [], link: ['share/send', 'gone/item', 'notes/page'], image: [] }))
-    .toEqual({ 'share/send': ['page', 'link'] })
+    .toEqual({ 'share/send': ['page', 'link'], 'share/screen': ['page', 'video', 'audio'] })
+  expect(shown({ media: [] })).not.toHaveProperty('share/screen')
+})
+
+it('sends a page that can play to a screen, or the player set into another page', async () => {
+  const { run } = share.menus.find(menu => menu.id === 'screen')
+  const context = recorder(), video = 'https://www.youtube.com/watch?v=a', player = 'https://www.youtube.com/embed/a'
+  await run({ url: video, title: 'Song' }, context)
+  await run({ url: 'https://example.org/story', frameUrl: player, title: 'Story' }, context)
+  await run({ url: video, frameUrl: player, title: 'Song' }, context)
+  const page = '/share#url=https%3A%2F%2Fwww.youtube.com%2Fwatch%3Fv%3Da&title=Song'
+  expect(context.opened).toEqual([page, '/share#url=https%3A%2F%2Fwww.youtube.com%2Fembed%2Fa', page])
 })
 
 it('opens the share view for the page when the button is pressed, even with nothing to share', async () => {

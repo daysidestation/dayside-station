@@ -87,6 +87,7 @@ again; until then a station that [enforces sign-in](../iam/access-mode.md) refus
 | Select words, then press the button | It opens with those words, and keeps the page as their source |
 | Type `ds`, a space and some words in the address bar | They are saved as a note at once. Dispatch opens to say so, with a link to Notes |
 | Type `ds`, a space and a link | It opens for that link |
+| Right-click a page or player that can play, such as a YouTube video | **Send to a screen** opens the Screen tab for it. On the page itself it stands beside **Save page as article**, so Chrome puts the two under **Dayside Dispatch**. A page of your own Immich, Komga or Plex has it only when you taught Dispatch that site; the toolbar button works on all of them |
 | Right-click a picture | **Save picture as note** opens it with a title, a comment and the notebook |
 | Right-click a page, a link or selected words | The items you ticked in Settings. Chrome puts two or more in a submenu |
 | Press the arrow in the **Note** tab, **Open Notes** | Your notes open in a new tab. Nothing has to be saved first. **Food** has one to Health |
