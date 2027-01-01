@@ -171,6 +171,13 @@ The test submits each request to the mounted router. It checks that neither
 reader runs for a signed-out or denied caller. It also checks the response when
 the service is unavailable. Each method and path records its own four outcomes.
 
+The [registry](../../scripts/access/mounted-evidence.json) can list additional
+test files under `testFiles`. Each name refers to a nonempty JSON array under
+`scripts/access/mounted-evidence/`. For example, [account selectors](../../scripts/access/mounted-evidence/account-selectors.json)
+lists fixed cases for School, Fitness, Piano and Chess. Keep each case in one
+place. Both current and historical checks read the named files from the same
+revision as the index.
+
 A 403 can also come from an earlier middleware or a missing participant.
 For a shared fixture such as [Fitness](../../__app_modules/wellness/fitness/api.contract.test.mjs),
 the [account refusal helper](../../tests/_lib/api-contract/observeAccountRefusals.mjs)
