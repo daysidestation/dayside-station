@@ -1,9 +1,12 @@
 // __backend/src/1_adapters/secrets/YamlSecretsProvider.mjs
 
 import path from 'path';
+import yaml from 'js-yaml';
 import { commitHouseholdAuthFile } from './commitHouseholdAuth.mjs';
 import { ISecretsProvider } from '#system/secrets/ISecretsProvider.mjs';
-import { fileExists, loadYamlForUpdate, loadYamlFromPath, saveYamlToPath, strictYamlExists } from '#system/utils/FileIO.mjs';
+import {
+  fileExists, getLinkStatsIfPresent, loadYamlForUpdate, loadYamlFromPath, saveYamlToPath, strictYamlExists,
+} from '#system/utils/FileIO.mjs';
 import { loadAuthTree, authFilePath } from './authTree.mjs';
 
 const REFRESH_INTERVAL_MS = 30_000;
@@ -97,10 +100,17 @@ export class YamlSecretsProvider extends ISecretsProvider {
   #writeYaml(relativePath, update) {
     try {
       const { file, value } = this.#readDocument(relativePath);
+      // An atomic rename would replace the link and leave its target unchanged.
+      if (getLinkStatsIfPresent(file)?.isSymbolicLink()) {
+        throw Object.assign(new Error('Cannot replace a YAML link'), { code: 'YAML_LINK' });
+      }
       const next = update(value);
       if (!isMap(next)) throw Object.assign(new Error('Expected a mapping'), { code: 'YAML_WRONG_SHAPE' });
-      const snapshot = structuredClone(next);
-      saveYamlToPath(file, snapshot, { lineWidth: -1 });
+      // Callers can omit optional values with undefined. YAML drops those
+      // keys and stores null in arrays. Prepare the reader's view before
+      // saving so no fallible read is needed after publication.
+      const snapshot = yaml.load(yaml.dump(next, { lineWidth: -1 }));
+      saveYamlToPath(file, snapshot, { lineWidth: -1, newFileMode: 0o600 });
       return snapshot;
     } catch (err) {
       // A parser or serializer error can quote the document, including in its cause.

@@ -8,15 +8,22 @@ import { getLinkStatsIfPresent } from '#system/utils/FileIO.mjs';
 // outside that vocabulary without restoring a target it deliberately removed.
 const owned = new Set(['sex', 'heightIn', 'birthYear', 'targetWeightLbs', 'targetDate', 'targetBodyFatPct',
   'activityBaseline', 'maintenanceKcal', 'budgetFloor', 'weeklyRateLbs', 'maxWeeklyRateLbs', 'macroGoals', 'watchMicros']);
+const watchOwned = new Set(['key', 'limit', 'direction']);
+
+// The editor echoes the full GET response. Stored annotations may have
+// changed since it opened, including those on an individual watched item.
+function withStoredAnnotations(submitted, stored, editable) {
+  const annotations = Object.entries(stored ?? {}).filter(([key]) => !editable.has(key));
+  return { ...submitted, ...Object.fromEntries(annotations) };
+}
 
 function updatedGoals(previous, goals) {
   if (!isRecord(previous) || !isRecord(goals)) throw new Error('Invalid goals document');
-  const extra = Object.entries(previous).filter(([key]) => !owned.has(key));
-  const next = { ...Object.fromEntries(extra), ...goals };
+  const next = withStoredAnnotations(goals, previous, owned);
   if (Array.isArray(goals.watchMicros) && Array.isArray(previous.watchMicros)) {
     const old = new Map(previous.watchMicros.map(item => [item?.key, item]));
     if (old.size !== previous.watchMicros.length) throw new Error('Ambiguous watch targets');
-    next.watchMicros = goals.watchMicros.map(item => ({ ...old.get(item.key), ...item }));
+    next.watchMicros = goals.watchMicros.map(item => withStoredAnnotations(item, old.get(item.key), watchOwned));
   }
   return next;
 }

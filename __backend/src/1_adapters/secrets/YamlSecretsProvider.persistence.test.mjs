@@ -1,10 +1,15 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import yaml from 'js-yaml';
+import { ConfigService } from '#system/config/ConfigService.mjs';
+import { SecretsHandler } from '#system/secrets/SecretsHandler.mjs';
+import { YamlAuthDatastore } from '../harvester/YamlAuthDatastore.mjs';
 import { YamlSecretsProvider } from './YamlSecretsProvider.mjs';
 
 // All four setters share the synchronous FileIO boundary. Model only synthetic
 // YAML documents and directory listings. Nothing can read a real data tree.
 const files = new Map();
+const links = new Set();
+const modes = new Map();
 const faults = {};
 const root = 'memory';
 const globalFile = 'memory/system/secrets.yml';
@@ -15,6 +20,7 @@ const problem = code => Object.assign(new Error('private fixture content'), { co
 const exists = path => files.has(path) || [...files.keys()].some(name => name.startsWith(path + '/'));
 const strict = path => {
   if (faults.probe === path) throw problem('EIO');
+  if (links.has(path) && !files.has(path)) throw problem('YAML_DANGLING_LINK');
   return files.has(path);
 };
 vi.mock('#system/utils/FileIO.mjs', () => ({
@@ -27,6 +33,8 @@ vi.mock('#system/utils/FileIO.mjs', () => ({
     catch { return null; }
   },
   strictYamlExists: path => strict(path),
+  getLinkStatsIfPresent: path => files.has(path) || links.has(path)
+    ? { isSymbolicLink: () => links.has(path) } : null,
   loadYamlForUpdate: (path, valid) => {
     if (!strict(path)) return { found: false, file: null };
     if (faults.read === path) throw problem('EIO');
@@ -36,14 +44,18 @@ vi.mock('#system/utils/FileIO.mjs', () => ({
     if (!valid(value)) throw problem('YAML_WRONG_SHAPE');
     return { found: true, file: path, value };
   },
-  saveYamlToPath: (path, value) => {
+  saveYamlToPath: (path, value, options = {}) => {
     if (faults.write === path) throw problem('ENOSPC');
+    modes.set(path, options.fileMode ?? modes.get(path) ?? options.newFileMode ?? 0o644);
+    links.delete(path);
     files.set(path, yaml.dump(value));
   },
 }));
 
 beforeEach(() => {
   files.clear();
+  links.clear();
+  modes.clear();
   for (const key of Object.keys(faults)) delete faults[key];
 });
 
@@ -196,4 +208,58 @@ it('rejects undefined key updates that would disappear during YAML serialization
   expect(files).toEqual(before);
   expect(provider.getSecret('key')).toBe('existing');
   expect(provider.getSystemAuth('sample', 'key')).toBe('existing');
+});
+
+it('leaves live and dangling file links in place without publishing a replacement', async () => {
+  const long = user.replace('.yml', '.yaml');
+  files.set(long, 'label: original\n');
+  links.add(long);
+  links.add(household);
+  const provider = new YamlSecretsProvider(root);
+  await provider.initialize();
+  expect(await provider.readUserAuthFresh('reader', 'sample')).toEqual({ label: 'original' });
+  expect(() => provider.setUserAuth('reader', 'sample', { label: 'replacement' }))
+    .toThrow(expect.objectContaining({ code: 'YAML_LINK' }));
+  expect(() => provider.setHouseholdAuth('default', 'sample', { label: 'new' }))
+    .toThrow(expect.objectContaining({ code: 'YAML_DANGLING_LINK' }));
+  expect(links).toEqual(new Set([long, household]));
+  expect([...files]).toEqual([[long, 'label: original\n']]);
+  expect(provider.getUserAuth('reader', 'sample')).toEqual({ label: 'original' });
+  expect(provider.getHouseholdAuth('default', 'sample')).toBeNull();
+});
+
+it('requests private new files without overriding the mode of an existing document', async () => {
+  const provider = new YamlSecretsProvider(root);
+  await provider.initialize();
+  provider.setSecret('label', 'sample');
+  provider.setSystemAuth('sample', 'label', 'sample');
+  provider.setUserAuth('reader', 'sample', { label: 'sample' });
+  provider.setHouseholdAuth('default', 'sample', { label: 'sample' });
+  for (const path of [globalFile, system, user, household]) expect(modes.get(path)).toBe(0o600);
+  modes.set(user, 0o640);
+  provider.setUserAuth('reader', 'sample', { label: 'changed' });
+  expect(modes.get(user)).toBe(0o640);
+});
+
+it('publishes the same optional fields and array values that a fresh harvester reader sees', async () => {
+  const provider = new YamlSecretsProvider(root);
+  await provider.initialize();
+  const config = new ConfigService({}, new SecretsHandler(provider));
+  const store = new YamlAuthDatastore({
+    logger: {},
+    io: {
+      userLoadAuth: (name, service) => config.getUserAuthFresh(service, name),
+      userSaveAuth: (name, service, value) => config.setUserAuth(service, value, name),
+    },
+  });
+  const supplied = { label: 'first', expires_at: undefined, nested: { optional: undefined, list: [false, undefined] } };
+  await store.save('reader', 'sample', supplied);
+  const saved = yaml.load(files.get(user));
+  expect(saved).toStrictEqual({ label: 'first', nested: { list: [false, null] } });
+  expect(config.getUserAuth('sample', 'reader')).toStrictEqual(saved);
+  expect(await store.load('reader', 'sample')).toStrictEqual(saved);
+  faults.write = user;
+  await expect(store.save('reader', 'sample', { label: 'second' })).rejects.toMatchObject({ code: 'ENOSPC' });
+  expect(config.getUserAuth('sample', 'reader')).toStrictEqual(saved);
+  expect(yaml.load(files.get(user))).toStrictEqual(saved);
 });

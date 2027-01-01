@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { DataService } from '#adapters/persistence/files/DataService.mjs';
+import { BudgetService } from '../../../application/health/BudgetService.mjs';
 import { YamlHealthGoalsDatastore } from "./YamlHealthGoalsDatastore.mjs";
 
 const GOALS = {
@@ -57,6 +58,35 @@ it('keeps existing goal extensions and clears omitted targets and optional lists
   expect(saved).toEqual({ ...GOALS, note: 'retain', watchMicros: [{ key: 'fiber', limit: 8, display: { color: 'a' } }] });
   await store.save(GOALS, 'person');
   expect(saved).toEqual({ ...GOALS, note: 'retain' });
+});
+
+it('keeps newer annotations when the editor resubmits a stale full goals document', async () => {
+  let saved = { ...GOALS, note: 'old', targetDate: '2030-01-01', maxWeeklyRateLbs: 2,
+    macroGoals: { proteinG: 7 }, watchMicros: [
+      { key: 'fiber', limit: 7, direction: 'floor', display: { color: 'old' } },
+      { key: 'sugar', limit: 3, direction: 'ceiling' },
+    ] };
+  const user = {
+    read: () => structuredClone(saved),
+    readStrictEntry: () => ({ found: true, value: saved }),
+    writeAtomic: (_key, value) => { saved = value; return true; },
+  };
+  const service = new BudgetService({
+    goalsStore: new YamlHealthGoalsDatastore({ dataService: { user } }),
+    healthStore: { getWorkoutsForRange: () => [] }, nutriListStore: {}, clock: Date, logger: {},
+  });
+  const form = await service.getGoals('person');
+  saved.note = 'new';
+  saved.watchMicros[0].display = { color: 'new' };
+  const edits = {
+    ...form, heightIn: 71, targetDate: null, maxWeeklyRateLbs: 3, macroGoals: { fatG: 4 },
+    watchMicros: [{ ...form.watchMicros[0], limit: 8, direction: 'ceiling' }],
+  };
+  await service.setGoals('person', edits);
+  expect(await service.getGoals('person')).toEqual({
+    ...edits, note: 'new',
+    watchMicros: [{ key: 'fiber', limit: 8, direction: 'ceiling', display: { color: 'new' } }],
+  });
 });
 
 it('refuses a damaged goals file and writes only after repair', async () => {

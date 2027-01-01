@@ -221,6 +221,23 @@ it('works a screen as a person would, and refuses what is incomplete before it a
     ['notes', { notes: [{ note: 60, ms: 450 }, { note: 64, ms: 450 }, { note: 72, at: 600, ms: 450 }] }], ['screen-off', undefined], ['page', {}]]);
 });
 
+it('reports hold duration in seconds and checks permission and range before sending', async () => {
+  const fetch = vi.fn(async (_url, { body }) => {
+    const { action, params, interrupt } = JSON.parse(body);
+    expect(action).toBe('hold');
+    if (!interrupt && params.seconds === 60) return Response.json({ ok: false, state: 'in_use' });
+    return Response.json({ ok: true, state: 'done', result: { heldSeconds: params.seconds } });
+  });
+  const hold = (flags = '', allowWrite = true) => run('hold den-tv ' + flags, { allowWrite, fetch });
+  expect((await hold('', false)).err.error).toBe('allow_write_required');
+  for (const minutes of [0, 61]) expect((await hold('--minutes ' + minutes)).err.error).toBe('invalid_number');
+  expect(fetch).not.toHaveBeenCalled();
+  expect((await hold('--minutes 1')).err.error).toBe('in_use');
+  for (const [flags, heldSeconds] of [['', 600], ['--minutes 1 --interrupt', 60], ['--minutes 60', 3600], ['--end', 0]]) {
+    expect(await hold(flags)).toMatchObject({ exitCode: 0, out: { id: 'den-tv', heldSeconds } });
+  }
+});
+
 it('looks at, moves and loads a page, and refuses what is incomplete before it asks', async () => {
   const sent = [], writeFile = vi.fn();
   const results = { page: { text: 'Hi', controls: [], has: ['x'] }, screenshot: { type: 'image/jpeg', data: 'eA==' }, measure: { fps: 60 } };
