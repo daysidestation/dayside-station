@@ -377,8 +377,7 @@ final class KioskSession implements KioskController, KioskSurface, dev.daysidest
         // new one comes back to the page it was on; the old window's own late stop and
         // destroy are not heard (KioskWindowBinding).
         if (was != null && was != h) {
-            // A window the session closed itself (Back, idle close) is not come back to:
-            // the new one opens as any fresh window does.
+            // A window the session closed itself (Back, idle close) is not come back to.
             if (!closedOnPurpose) {
                 String url = restoreUrl();
                 if (url != null && !url.isEmpty()) pendingOpen.setRestore(url, System.currentTimeMillis());
@@ -478,7 +477,6 @@ final class KioskSession implements KioskController, KioskSurface, dev.daysidest
         @Override public void bringBack() { bringToFront(); }
     });
 
-    /** Keeps the page up for that long (PageHold). Any thread. */
     void hold(int seconds) { hold.set(seconds); }
 
     /** When something last happened in the window: a touch, a key, a page load, a page's own activity. Main thread. */
@@ -498,7 +496,7 @@ final class KioskSession implements KioskController, KioskSurface, dev.daysidest
                 scheduleIdleCheck();
                 return;
             }
-            // Quiet by the clock: the page's media is asked before the window closes (never while it is starting).
+            // The page's media is asked before the window closes, never while it is starting.
             if (web == null) { closeWindow("idle " + idleSec + " s"); return; }
             web.evaluateJavascript(IdleClose.PROBE, answer -> {
                 if (!resumed || activity == null) return;
@@ -527,7 +525,7 @@ final class KioskSession implements KioskController, KioskSurface, dev.daysidest
 
     private void touched() { lastActivityAt = System.currentTimeMillis(); }
 
-    /** The page said something happened (BridgeDispatcher "activity"); from the bridge thread. */
+    /** The page's own word (BridgeDispatcher "activity"), from the bridge thread. */
     private void pageActivity(IdleClose.Page kind, boolean on) {
         ui.post(() -> {
             touched();
