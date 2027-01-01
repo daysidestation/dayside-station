@@ -68,6 +68,18 @@ while read -r _local_ref local_sha _remote_ref remote_sha; do
   # tests. Do not let a checker consume the next ref on the hook's stdin.
   case "$_remote_ref" in
     refs/heads/*)
+      if git cat-file -e "$local_sha:__contracts/governance.yml" 2>/dev/null ||
+         git cat-file -e "$remote_sha:__contracts/governance.yml" 2>/dev/null ||
+         git cat-file -e "origin/main:__contracts/governance.yml" 2>/dev/null; then
+        governance_base=$remote_sha
+        if [ "$remote_sha" = "$ZERO" ]; then
+          governance_base=$(git merge-base "$local_sha" origin/main) || exit 1
+        fi
+        if ! nice -n 10 node tools/governance/cli.ts --ref "$local_sha" --base "$governance_base" </dev/null; then
+          printf '\nPUSH BLOCKED — Governance failed for %s. Check the destination and rerun npm run governance.\n' "$_remote_ref" >&2
+          exit 1
+        fi
+      fi
       if git cat-file -e "$local_sha:scripts/access/api-contract-baseline" 2>/dev/null ||
          git cat-file -e "$remote_sha:scripts/access/api-contract-baseline" 2>/dev/null ||
          git ls-tree -r --name-only "$local_sha" | grep -q '/api\.contract\.yml$'; then

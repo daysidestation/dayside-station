@@ -192,6 +192,19 @@ describe('MediaLessonScreen', () => {
   });
 
   // ── the window between `lesson.open` and the first frame ─────────────────
+  it('holds the lesson curtain only while a dispatched session is pending', async () => {
+    const session = Promise.withResolvers();
+    vi.stubGlobal('fetch', stubFetch({ session: session.promise }));
+    const { container } = render(<MediaLessonScreen />);
+    await deliver({ type: 'lesson.open', sessionId: 'sess-1' });
+    const curtain = container.querySelector('.media-lesson__interlude[aria-hidden="true"]');
+    expect(curtain?.querySelector('.media-lesson__heading .ds-skeleton')).toBeInTheDocument();
+    expect(h.shown).toHaveLength(0);
+    await act(async () => session.resolve(SNAPSHOT));
+    expect(screen.getByTestId('media-lesson-curtain')).toHaveTextContent(SNAPSHOT.title);
+    expect(curtain).not.toBeInTheDocument();
+  });
+
   it('names the child and the lesson while the stream loads, and clears the screensaver', async () => {
     render(<MediaLessonScreen />);
     await deliver({ type: 'lesson.open', sessionId: 'sess-1' });

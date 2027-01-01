@@ -471,6 +471,29 @@ describe('useReadingSession — a book on deck is somebody\'s', () => {
 
   const ON_DECK = { event: 'on-deck', location: 'livingroom', contentId: 'plex:2', pickId: 'pk_2', learnerId: 'user_5' };
 
+  it('keeps the sibling’s progress when the advance arrives before the previous read response', async () => {
+    const { result } = await mountAndPick();
+    const next = { contentId: 'plex:2', pickId: 'pk_2', learnerId: 'user_3' };
+    const saved = Promise.withResolvers();
+    const progress = Promise.withResolvers();
+    fetch.mockReturnValueOnce(saved.promise).mockReturnValueOnce(progress.promise);
+    let completion;
+    await act(async () => { completion = result.current.notePlaybackCompleted(); });
+    await act(async () => { h.handler({ event: 'on-deck-advanced', ...next }); });
+    const whilePending = result.current.summary;
+    await act(async () => {
+      progress.resolve({ ok: true, status: 200, json: async () => ({ ...SUMMARY, learnerId: 'user_3', displayName: 'User_3', count: 3 }) });
+    });
+    await act(async () => {
+      saved.resolve({ ok: true, status: 200, json: async () => ({ recorded: true, next }) });
+      await completion;
+    });
+    expect(result.current.view).toBe('playing');
+    expect(result.current.pick.learner.id).toBe('user_3');
+    expect(result.current.summary).toMatchObject({ learnerId: 'user_3', count: 3 });
+    expect(whilePending).toBeNull();
+  });
+
   it('shows the waiting book and whose it is, and a card re-scopes it without touching the story', async () => {
     const { played, result } = await mountAndPick();
     await act(async () => { h.handler(ON_DECK); });

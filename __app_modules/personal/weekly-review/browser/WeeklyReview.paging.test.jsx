@@ -4,7 +4,7 @@
 // here is the pinned recording week: if the uploader ever follows the viewed
 // window, a session's audio silently splits across two folders.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, waitFor, act, cleanup } from '@testing-library/react';
+import { render, screen, waitFor, act, cleanup, fireEvent } from '@testing-library/react';
 import React from 'react';
 import { Presentation } from '../../../../__capabilities/screen-host/browser/runtime.mjs';
 import { createScope } from '../../../../__capabilities/screen-host/portable/runtime/scope.mjs';
@@ -124,6 +124,23 @@ describe('WeeklyReview — multi-week paging', () => {
   // Explicit: every mount registers a document-level keydown listener, so a
   // instance left over from a previous test would eat this one's presses.
   afterEach(() => { cleanup(); vi.useRealTimers(); });
+
+  it('reserves the eight days before bootstrap and allows a failed request to be retried', async () => {
+    const bootstrap = Promise.withResolvers();
+    const normal = api.call.getMockImplementation();
+    api.call.mockImplementation(url => url.endsWith('/bootstrap') ? bootstrap.promise : normal(url));
+    const { container } = renderReview();
+    const grid = container.querySelector('.weekly-review-grid');
+    expect(grid?.querySelectorAll('.day-column .day-photos .ds-skeleton')).toHaveLength(8);
+    expect(grid.closest('[aria-hidden="true"]')).toBeInTheDocument();
+    expect(grid.querySelector('button, [tabindex]')).toBeNull();
+    await act(async () => bootstrap.reject(new Error('offline')));
+    expect(screen.getByRole('alert')).toHaveTextContent(/weekly review/i);
+    api.call.mockImplementation(normal);
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    await expectWindow('Aug 8 – Aug 15');
+    expect(container.querySelectorAll('.day-column[role="button"]')).toHaveLength(8);
+  });
 
   const mount = async () => {
     const utils = renderReview();
@@ -266,6 +283,9 @@ describe('WeeklyReview — multi-week paging', () => {
   });
 
   it('degrades a failed extent probe to an ordinary page back rather than doing nothing', async () => {
+    // The third press must land inside the double-tap window even when a
+    // parallel suite delays this worker between page settlement and keydown.
+    vi.useFakeTimers({ toFake: ['Date'] });
     api.call.mockImplementation(async (url) => {
       if (url.startsWith('/api/v1/weekly-review/extent')) throw new Error('immich down');
       if (url.startsWith('/api/v1/weekly-review/bootstrap')) {

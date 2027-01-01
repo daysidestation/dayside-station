@@ -210,6 +210,8 @@ export function useReadingSession({
   const [view, setView] = useState('idle');
   const [learner, setLearner] = useState(null);      // { id, name }
   const [summary, setSummary] = useState(null);      // count/target/recent
+  const [summaryStatus, setSummaryStatus] = useState(null);
+  const summaryRequest = useRef(0);
   const [pick, setPick] = useState(null);            // { contentId, title, image, learner? }
   const [onDeck, setOnDeck] = useState(null);        // { contentId, title, image, pickId, learnerId, learnerName }
   const [notice, setNotice] = useState(null);        // { tone, title, detail }
@@ -405,12 +407,17 @@ export function useReadingSession({
   /** Today's count, the target, and their recent reads. Never throws. */
   const loadSummary = useCallback(async (learnerId) => {
     if (!learnerId) return null;
+    // A second learner can open the shelf before the first read settles.
+    const request = ++summaryRequest.current;
+    setSummaryStatus('loading');
     const res = await schoolApi.readingSummary(learnerId);
+    if (!mounted.current || request !== summaryRequest.current) return res.ok ? res.data : null;
     if (!res.ok || !res.data) {
+      setSummaryStatus('failed');
       readingLog.warn('summary-failed', { learnerId, status: res.status });
       return null;
     }
-    if (!mounted.current) return res.data;
+    setSummaryStatus(null);
     setSummary(res.data);
     if (res.data.displayName) {
       setLearner((prev) => (prev?.id === learnerId ? { ...prev, name: res.data.displayName } : prev));
@@ -495,6 +502,11 @@ export function useReadingSession({
       studyDay: next.studyDay ?? attributionRef.current?.studyDay ?? null,
       location,
     };
+    if (attribution.learnerId !== attributionRef.current?.learnerId) {
+      summaryRequest.current++;
+      setSummaryStatus(null);
+      setSummary(null);
+    }
     attributionRef.current = attribution;
     endedRef.current = false;
     startedRef.current = false;
@@ -622,6 +634,9 @@ export function useReadingSession({
         : null;
       if (!res.ok && status?.ok && status.data?.recorded) res = { ok: true, status: 200, data: status.data };
     }
+    // A broadcast can advance to a sibling's story before the save returns.
+    // The old read still counts, but its response no longer owns the screen.
+    if (!mounted.current || attributionRef.current?.pickId !== attribution.pickId) return;
     if (!res.ok) {
       // §9: never claim a read that was not recorded. The child heard the
       // story, so this is not their failure — but the screen must not show a
@@ -636,8 +651,6 @@ export function useReadingSession({
       location: attribution.location,
       ...res.data.presentation,
     });
-    const fresh = await loadSummary(attribution.learnerId);
-    if (!mounted.current) return;
     // A BOOK WAS WAITING. The Player has already advanced into it; the read
     // that just landed stays credited to its own child, and the next story
     // is committed to the child it was queued for. No ceremony between them —
@@ -648,6 +661,8 @@ export function useReadingSession({
       commitNext(res.data.next);
       return;
     }
+    const fresh = await loadSummary(attribution.learnerId);
+    if (!mounted.current || attributionRef.current?.pickId !== attribution.pickId) return;
     // BOTH TIERS HANG OFF THE SAME SUCCESSFUL READ, so invariant 1 holds — a
     // read is credited only from Player's semantic natural-end callback, and
     // the ceremony is downstream of that credit, never a second source of it.
@@ -967,6 +982,8 @@ export function useReadingSession({
         learnerRef.current = null;
         pickRef.current = null;
         setLearner(null);
+        summaryRequest.current++;
+        setSummaryStatus(null);
         setSummary(null);
         setPick(null);
         onDeckRef.current = null;
@@ -1189,6 +1206,8 @@ export function useReadingSession({
     view,
     learner,
     summary,
+    summaryStatus,
+    retrySummary: () => loadSummary(learnerRef.current?.id),
     pick,
     onDeck,
     notice,

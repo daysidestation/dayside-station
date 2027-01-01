@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Stack, Text, Group, Paper, Center, Badge, UnstyledButton } from '@mantine/core';
+import { Alert, Stack, Text, Group, Paper, Center, Badge, UnstyledButton } from '@mantine/core';
 import { IconFile, IconLock, IconFolder } from '@tabler/icons-react';
 import { useApiResource } from '../../../lib/hooks/useApiResource.js';
 import { ErrorState, LoadingState, useRetryRegion } from '../../../lib/ui/index.js';
@@ -40,6 +40,18 @@ function ConfigIndex() {
 
       {loading && <LoadingState label="config files" />}
       {!loading && error && <ErrorState error={error} onRetry={retry} label="Config files" />}
+      {!loading && !error && data?.warnings?.length > 0 && (
+        <Alert color="yellow" role="alert" title="Some settings could not be loaded">
+          {data.warnings.map(({ app, path, line, column, key, remedy }, index) => (
+            <Text size="sm" key={`${path}-${index}`}>
+              <strong>{app}</strong> · <code>{path}</code>
+              {line && ` (line ${line}${column ? `, column ${column}` : ''})`}
+              {key !== '$' && <> · <code>{key}</code></>} — {remedy}
+            </Text>
+          ))}
+          <Text size="sm" mt="xs">After repairing the file, reload the settings or restart the station.</Text>
+        </Alert>
+      )}
       {!loading && !error && grouped.map(group => (
         <Stack key={group.directory} gap="xs">
           <Group gap="xs">

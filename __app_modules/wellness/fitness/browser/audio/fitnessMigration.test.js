@@ -47,7 +47,7 @@ const TODAY = [
   ['coin', 0.8, 'coin/gem COIN_SOUND 0.8'],
   ['fire_celebration', 0.8, 'FIRE_TOAST_SFX_VOLUME'],
   ['ui_feedback', 0.5, 'useAudioFeedback default 0.5'],
-  ['rest_timer', 1.0, 'shared cue element, no volume'],
+  ['rest_timer', 0.1585, 'as loud as the cycle game plays the same files'],
   ['menu_music', 0.03, 'menu_music.volume'],
   ['dance_soundboard:airhorn', 1.0, 'new Audio(), no volume'],
   ['plex:123', 0.36, 'default video level 0.6, heard squared (element × amplifier gain)'],
@@ -75,6 +75,12 @@ describe('fitness sounds on the audio mix', () => {
     const el = new FakeAudio();
     bindSource(el, assetId);
     expect(Math.abs(dbFromGain(el.volume) - dbFromGain(today))).toBeLessThanOrEqual(1);
+  });
+
+  it('a rest cue is as loud as the cycle game\'s, also where config names only its channel', () => {
+    getMixStore().setDeclaration(fitnessMixDeclaration({ audio: { mix: { assets: { rest_timer: { channel: 'effects' } } } } }));
+    const [rest, game] = ['rest_timer', 'game:cycle.sfx'].map((id) => { const el = new FakeAudio(); bindSource(el, id); return el.volume; });
+    expect(dbFromGain(rest)).toBeCloseTo(dbFromGain(game), 5);
   });
 
   it('a governance cue with duck_to 0.2 now dips music and games as well as video (decision 4)', () => {

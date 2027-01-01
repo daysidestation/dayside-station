@@ -220,6 +220,11 @@ describe('YamlFinanceDatastore', () => {
       ['an empty array', '[]\n'],
       ['a string scalar', 'just text\n'],
       ['a list value', "'1':\n  - a\n  - b\n"],
+      ['a number scalar', '5\n'],
+      ['a date document', '2026-01-01\n'],
+      ['a binary document', '!!binary aGVsbG8=\n'],
+      ['a date as a memo', "'1': 2026-01-01\n'2': kept\n"],
+      ['a binary memo', "'1': !!binary aGVsbG8=\n'2': kept\n"],
     ];
 
     for (const [label, content] of wrongShapes) {
@@ -227,6 +232,15 @@ describe('YamlFinanceDatastore', () => {
         fs.writeFileSync(memoFile(), content);
         const before = snapshot(memoFile());
         expect(() => store.saveMemo('999', 'new memo')).toThrow(/transaction\.memos/);
+        expectUntouched(memoFile(), before);
+      });
+    }
+
+    for (const [label, entry] of [['a date', '2026-01-01'], ['a binary value', '!!binary aGVsbG8='], ['a list', '[a, b]']]) {
+      it(`refuses to replace a memo that is ${label}`, () => {
+        fs.writeFileSync(memoFile(), `'1': ${entry}\n'2': kept\n`);
+        const before = snapshot(memoFile());
+        expect(() => store.saveMemo('1', 'new memo')).toThrow(expect.objectContaining({ code: 'FINANCE_STORE_INVALID' }));
         expectUntouched(memoFile(), before);
       });
     }
@@ -257,6 +271,49 @@ describe('YamlFinanceDatastore', () => {
       expect(yaml.load(fs.readFileSync(memoFile(), 'utf8'))).toEqual({
         1: 'kept', 2: null, 3: { memo: 'x', effectiveDate: '2026-01-02' }, 4: { effectiveDate: '2026-01-03' }, 5: 'new'
       });
+    });
+
+    it('keeps hand-written memos with unquoted dates and unknown fields', () => {
+      fs.writeFileSync(memoFile(), [
+        "'1': kept", "'2':", "'3': {memo: x, effectiveDate: 2026-01-02, note: kept}", "'4': 12", "'5': {effectiveDate: 2026-01-03}", ''
+      ].join('\n'));
+      store.saveMemo('5', { memo: 'new', effectiveDate: '2026-01-04' });
+      store.saveMemo('6', 'added');
+      expect(yaml.load(fs.readFileSync(memoFile(), 'utf8'))).toEqual({
+        1: 'kept',
+        2: null,
+        3: { memo: 'x', effectiveDate: new Date('2026-01-02'), note: 'kept' },
+        4: 12,
+        5: { memo: 'new', effectiveDate: '2026-01-04' },
+        6: 'added'
+      });
+    });
+
+    it('preserves unknown memo fields and updates the actual extension in place', () => {
+      const source = memoFile().replace(/\.yml$/, '.yaml');
+      fs.writeFileSync(source, '"1": {memo: old, custom: kept, effectiveDate: old}\n');
+      store.saveMemo('1', 'changed');
+      expect(fs.existsSync(memoFile())).toBe(false);
+      expect(yaml.load(fs.readFileSync(source, 'utf8'))).toEqual({1: {memo: 'changed', custom: 'kept'}});
+      store.saveMemo('1', {effectiveDate: '2026-01-12'});
+      expect(yaml.load(fs.readFileSync(source, 'utf8'))).toEqual({1: {custom:'kept',effectiveDate:'2026-01-12'}});
+    });
+
+    it('keeps a .yaml pair list in the original file', () => {
+      const source = pairFile().replace(/\.yml$/, '.yaml');
+      fs.writeFileSync(source, '- {debit: 1, credit: 2}\n');
+      store.addPair({debit:3,credit:4});
+      store.removePair(1,2);
+      expect(fs.existsSync(pairFile())).toBe(false);
+      expect(yaml.load(fs.readFileSync(source, 'utf8'))).toEqual([{debit:3,credit:4}]);
+    });
+
+    it('refuses bulk annotation replacement on damaged files', () => {
+      const settled = path.join(path.dirname(pairFile()), 'categorization.settled.yml');
+      for (const file of [pairFile(), settled]) fs.writeFileSync(file, '[broken');
+      expect(() => store.savePairs([])).toThrow();
+      expect(() => store.saveCategorizationSettled({})).toThrow();
+      for (const file of [pairFile(), settled]) expect(fs.readFileSync(file, 'utf8')).toBe('[broken');
     });
 
     it('keeps both memos when two saves are started together', async () => {

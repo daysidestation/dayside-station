@@ -42,7 +42,7 @@ function exportedNames(source, file) {
   return names;
 }
 
-function entryExports(records, read) {
+function entryExports(records, read, publicEntries) {
   const allowed = new Map();
   for (const {path, manifest} of records) {
     for (const app of manifest.experiences) {
@@ -75,7 +75,7 @@ function entryExports(records, read) {
           if (manifest.owner !== 'fitness' || !app.id.startsWith('fitness:') ||
               (!localLaunch && entry !== app.widget?.entry && entry !== app.widget?.placeholder && entry !== app.launch?.placeholder))
             throw new Error(path + ' unapproved entry for Fitness facade');
-        } else if (!adapter && (!PUBLIC_OWNER_ENTRIES.has(target) || !/\/(browser|portable)\//.test(target))) continue;
+        } else if (!adapter && (!publicEntries.has(target) || !/\/(browser|portable)\//.test(target))) continue;
         if (allowed.has(target)) continue;
         const source = read(target);
         allowed.set(target, adapter && target.endsWith('.svg') ? ['default'] : exportedNames(source, target));
@@ -107,11 +107,17 @@ function reservedRoutes(source) {
   return routes;
 }
 
-// Compile only data supplied by the caller. The push checker supplies Git blobs
-// and never invokes the publisher or imports a candidate entry.
-export function compileRegistrations(records, read, shell, operations) {
+// Snapshot callers supply policy sets from the same revision as their manifests.
+// The native command defaults to the checkout's policy and loading exceptions.
+/**
+ * @param {string} [shell]
+ * @param {unknown[]} [operations]
+ * @param {{publicEntries?: ReadonlySet<string>, placeholderDebt?: ReadonlySet<string>}} [policies]
+ */
+export function compileRegistrations(records, read, shell, operations, policies = {}) {
   const reserved = shell === undefined ? [] : reservedRoutes(shell);
-  const model = resolve(records, {reserved, exports: entryExports(records, read)});
+  const {publicEntries = PUBLIC_OWNER_ENTRIES, placeholderDebt} = policies;
+  const model = resolve(records, {reserved, exports: entryExports(records, read, publicEntries), placeholderDebt});
   return emit(model, operations);
 }
 

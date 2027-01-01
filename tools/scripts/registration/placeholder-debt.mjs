@@ -9,13 +9,8 @@ export const PLACEHOLDER_DEBT = new Set([
   'gratitude launch',
   'lesson launch',
   'party-games launch',
-  'party-games widget',
   'school launch',
-  'school widget',
-  'school-lesson widget',
-  'school-reading widget',
   'screen-view launch',
   'videocall launch',
   'weekly-review launch',
-  'weekly-review widget',
 ]);

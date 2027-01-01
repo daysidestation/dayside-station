@@ -1396,15 +1396,12 @@ const FitnessApp = () => {
         // Always ensure nested fitness object (the context prefers nested if present)
         if (!response.fitness) response.fitness = {};
 
-        // Normalize: move top-level domain keys into response.fitness if not already nested
-        // NOTE: every top-level fitness.yml block consumed by the frontend MUST
-        // be listed here, or FitnessContext (which roots at response.fitness)
-        // will never see it — that's how dance_party silently went missing.
-        // Both spellings: `coin_time_unit_ms` is what the config still says.
-        const unifyKeys = ['ant_devices','equipment','selectors','users','ring_time_unit_ms','coin_time_unit_ms','ring_celebrations','zones','plex','governance','ambient_led','device_colors','devices','home_screen','screens','cycle_game','dance_party','sessions','voice_memo_eligibility','content','content_source','guest_profiles','locks','playback_unlock','presence_gate','emergency','household_label','momentum','refresh_when_idle'];
-        unifyKeys.forEach(k => {
-          if (response[k] !== undefined && response.fitness[k] === undefined) {
-            response.fitness[k] = response[k];
+        // The station sends every config block at the top level; consumers read
+        // response.fitness. Carry them all over, never a list of names: a block
+        // missing from a list was ignored without a word. A nested one wins.
+        Object.entries(response).forEach(([key, value]) => {
+          if (key !== 'fitness' && value !== undefined && response.fitness[key] === undefined) {
+            response.fitness[key] = value;
           }
         });
 

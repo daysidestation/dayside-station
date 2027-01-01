@@ -57,6 +57,9 @@ experiences:
     widget:
       data: self
       key: school
+      placeholder:
+        file: ./browser/kiosk.mjs
+        exported: SchoolRosterShape
       entry:
         file: ./browser/kiosk.mjs
         exported: default
@@ -70,6 +73,9 @@ experiences:
     widget:
       data: self
       key: school-reading
+      placeholder:
+        file: ./browser/reading.mjs
+        exported: ReadingShelfShape
       entry:
         file: ./browser/reading.mjs
         exported: default
@@ -83,6 +89,9 @@ experiences:
     widget:
       data: self
       key: school-lesson
+      placeholder:
+        file: ./browser/lesson.mjs
+        exported: MediaLessonShape
       entry:
         file: ./browser/lesson.mjs
         exported: default

@@ -37,11 +37,10 @@ export class NotificationConfigService {
     for (const [k, v] of Object.entries(cooldowns)) {
       if (!Number.isInteger(v) || v < 0) throw validationError(`cooldown for "${k}" must be a non-negative integer (minutes)`);
     }
-    const next = {
-      quiet_hours: { enabled: !!qh.enabled, start: qh.start, end: qh.end },
-      cooldowns: { default: 60, ...cooldowns },
-    };
-    this.#repository.save(next);
+    // Apply defaults on read. A partial update must leave omitted keys intact.
+    const quiet_hours = { start: qh.start, end: qh.end };
+    if (Object.hasOwn(qh, 'enabled')) quiet_hours.enabled = !!qh.enabled;
+    this.#repository.save({ quiet_hours, cooldowns });
     this.#logger?.info?.('notification.config.updated', {});
     return this.getConfig();
   }

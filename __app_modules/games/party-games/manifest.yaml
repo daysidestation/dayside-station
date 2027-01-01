@@ -28,6 +28,9 @@ experiences:
     widget:
       data: self
       key: party-games
+      placeholder:
+        file: ./browser/widget.mjs
+        exported: PartyGamesShape
       entry:
         file: ./browser/widget.mjs
         exported: default

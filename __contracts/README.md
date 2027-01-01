@@ -1,5 +1,7 @@
 # API contract registry
 
+For other boundaries, see the [governance catalog](governance.yml), the [record registry](records.yml) and the [check and repair guide](../__docs/reference/core/governance.md).
+
 **Edit the API where it lives.** Each owning module declares its operations, permissions and documentation metadata in `api.contract.yml`. [api.manifest.yml](api.manifest.yml) tells the loaders where to find those files and their supporting guides.
 
 If you're adding an operation to an existing owner, follow its `source` path and edit that file. The registry entry stays the same. For example, NFC tag operations belong to [device dispatch](../__capabilities/device-dispatch/api.contract.yml).

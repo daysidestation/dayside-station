@@ -1,1 +1,1 @@
-export { default } from "./WeeklyReview.jsx";
+export { default, WeeklyReviewShape } from "./WeeklyReview.jsx";
