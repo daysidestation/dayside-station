@@ -20,7 +20,8 @@
           "eval",
           "measure",
           "load",
-          "watch"
+          "watch",
+          "checks"
         ]
       ],
       "file": "tests/isolated/api/access/scopedCli.test.mjs",
