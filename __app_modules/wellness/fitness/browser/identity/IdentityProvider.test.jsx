@@ -1,7 +1,7 @@
 import React from 'react';
 import { render, act, waitFor } from '@testing-library/react';
 import { vi, test, expect, beforeEach } from 'vitest';
-import { IdentityProvider, UNLOCK_COOLDOWN_MS, CEREMONY_DEBOUNCE_MS } from "./IdentityProvider.jsx";
+import { IdentityProvider, UNLOCK_COOLDOWN_MS, CEREMONY_DEBOUNCE_MS, GRANTED_BANNER_MS } from "./IdentityProvider.jsx";
 const logSpy = vi.hoisted(() => ({ info: vi.fn() }));
 vi.mock('@/lib/logging/Logger.js', () => {
   const l = { info: logSpy.info, warn: () => {}, debug: () => {}, error: () => {}, child: () => l };
@@ -43,9 +43,7 @@ vi.mock("../context/FitnessContext.jsx", () => {
     shallowEqualSelection: (a, b) => a === b,
   };
 });
-// Chime: resolve immediately so granted verdicts settle in tests. `autoDone`
-// is controllable so a test can HOLD the success screen (chime pending) and
-// exercise the cancel-during-granted race.
+// The chime: `autoDone: false` leaves it playing.
 const chime = vi.hoisted(() => ({ autoDone: true, completions: [] }));
 vi.mock("../player/hooks/useGovernanceAudioDuck.js", () => ({
   __esModule: true, playCueOnce: ({ onDone }) => { chime.completions.push(onDone); if (chime.autoDone) onDone?.(); return true; },
@@ -99,23 +97,23 @@ test('modal open + UNrecognized finger → denied (distinct from unauthorized)',
   emit({ matched: false, userId: null, authz: { admin: false, locks: [] } });
   await waitFor(() => expect(api.unlockState).toBe('denied'));
 });
-test('grant during the success-hold survives a cancel — a decided grant is NOT downgraded to cancelled', async () => {
-  // Hold the success screen open (chime hasn't finished) so the grant verdict is
-  // decided but not yet resolved — the exact window a stray tap on Close hits.
-  chime.autoDone = false;
-  let api; render(<IdentityProvider><Probe onReady={(x) => { api = x; }} /></IdentityProvider>);
-  let verdict; act(() => { api.registerIdentify('emulator-save').then((v) => { verdict = v; }); });
-  // First finger unrecognized → denied (no resolve).
-  emit({ matched: false, userId: null });
-  await waitFor(() => expect(api.unlockState).toBe('denied'));
-  // Retry: recognized → granted, but held (chime pending), so not yet resolved.
-  emit({ matched: true, userId: 'kc' });
-  await waitFor(() => expect(api.unlockState).toBe('granted'));
-  expect(verdict).toBeUndefined();
-  // A tap on Close during the hold cancels — but the grant was already decided,
-  // so the verdict must be the grant, not { matched:false }.
-  act(() => { api.clearUnlock(); });
-  await waitFor(() => expect(verdict).toEqual({ matched: true, userId: 'kc' }));
+test('a grant acts at once, while the chime still plays; the confirmation stays up after the prompt closes', async () => {
+  vi.useFakeTimers();
+  try {
+    chime.autoDone = false;
+    let api; const view = render(<IdentityProvider><Probe onReady={(x) => { api = x; }} /></IdentityProvider>);
+    let verdict; act(() => { api.registerUnlock('dance_party').then((v) => { verdict = v; }); });
+    emit({ matched: true, userId: 'kc', authz: { admin: false, locks: ['dance_party'] } });
+    await act(async () => {});
+    expect(verdict).toEqual({ matched: true, userId: 'kc' });
+    expect(chime.completions).toHaveLength(1);
+    act(() => { api.clearUnlock(); }); // what was asked for has started; its prompt is gone
+    expect(view.container.textContent).toContain('KC — access granted');
+    act(() => { vi.advanceTimersByTime(GRANTED_BANNER_MS); });
+    expect(view.container.textContent).not.toContain('access granted');
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 test('cancel with NO decided grant still resolves cancelled (play-without-saving path intact)', async () => {
@@ -260,35 +258,24 @@ test('server parental stop bypasses any modal and cannot be cancelled by another
   expect(emergency.triggerCeremony).not.toHaveBeenCalled();
 });
 
-// The old success sound may finish after its game has gone away. It must
-// never deliver that game's grant to a newly registered admin request.
-test.each(['chime', 'safety cap'])('an old %s cannot grant a later game after cancellation', async (completion) => {
-  vi.useFakeTimers();
-  try {
-    chime.autoDone = false;
-    let api;
-    render(<IdentityProvider><Probe onReady={(value) => { api = value; }} /></IdentityProvider>);
-    let first, second;
-    act(() => { api.registerAdmin('cycle_game').then((value) => { first = value; }); });
-    emit({ matched: true, userId: 'kc', authz: { admin: true } });
-    const finishFirst = chime.completions.at(-1);
-    act(() => { api.clearUnlock(); });
-    await act(async () => {});
-    expect(first).toEqual({ matched: true, userId: 'kc' });
-    act(() => { api.registerAdmin('skyline_glider').then((value) => { second = value; }); });
-    await act(async () => {
-      if (completion === 'chime') finishFirst();
-      else await vi.advanceTimersByTimeAsync(6000);
-    });
-    expect(second).toBeUndefined();
-    expect(api.unlockState).toBe('scanning');
-    emit({ matched: true, userId: 'another-parent', authz: { admin: true } });
-    await act(async () => { chime.completions.at(-1)(); });
-    expect(second).toEqual({ matched: true, userId: 'another-parent' });
-    act(() => { api.clearUnlock(); });
-  } finally {
-    vi.useRealTimers();
-  }
+// Nothing left over from one grant may answer the next request.
+test('an old chime cannot grant a later game', async () => {
+  chime.autoDone = false;
+  let api;
+  render(<IdentityProvider><Probe onReady={(value) => { api = value; }} /></IdentityProvider>);
+  let first, second;
+  act(() => { api.registerAdmin('cycle_game').then((value) => { first = value; }); });
+  emit({ matched: true, userId: 'kc', authz: { admin: true } });
+  await act(async () => {});
+  expect(first).toEqual({ matched: true, userId: 'kc' });
+  act(() => { api.clearUnlock(); });
+  act(() => { api.registerAdmin('skyline_glider').then((value) => { second = value; }); });
+  await act(async () => { chime.completions.at(-1)?.(); });
+  expect(second).toBeUndefined();
+  expect(api.unlockState).toBe('scanning');
+  emit({ matched: true, userId: 'another-parent', authz: { admin: true } });
+  await act(async () => {});
+  expect(second).toEqual({ matched: true, userId: 'another-parent' });
 });
 
 test('an admin’s first touch grants nothing and asks for a second', async () => {

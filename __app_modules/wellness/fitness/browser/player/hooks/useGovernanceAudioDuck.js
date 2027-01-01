@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import getLogger from '@/lib/logging/Logger.js';
 import { getCueAudioElement, isCueAudioUnlocked } from "./audioCuePlayer.js";
-import { playFitnessCue } from "../../audio/fitnessCues.js";
+import { cueHolding, playFitnessCue } from "../../audio/fitnessCues.js";
 
 let _logger;
 function logger() {
@@ -15,9 +15,12 @@ function logger() {
  * writes a volume. Used for fire-and-forget chimes (the fingerprint-unlock
  * success sound, rest-timer ticks) from anywhere in the fitness UI.
  *
+ * It yields: while a governance cue or the powerdown sound has the element, the
+ * one-shot is dropped. One of those, or a later one-shot, may replace it.
+ *
  * `onDone(reason)` fires exactly once: on the cue's end, when it is stopped
  * or superseded on the shared element, on an autoplay reject, or at once when
- * there is no element, so a caller that holds UI open for the chime never
+ * it yields or there is no element, so a caller that holds UI open for the chime never
  * hangs on a silent device.
  *
  * @param {{ asset: string, sound: string, onDone?: (reason: string) => void }} cue - `sound` is a media-relative path
@@ -27,8 +30,10 @@ export function playCueOnce({ asset, sound, onDone } = {}) {
   if (!sound) return false;
   const element = getCueAudioElement();
   if (!element) { logger().warn('fitness.cue.no_element', { sound }); if (typeof onDone === 'function') onDone('no_element'); return false; }
+  const to = cueHolding(element);
+  if (to) { logger().info('fitness.cue.yielded', { asset, sound, to }); if (typeof onDone === 'function') onDone('yielded'); return false; }
   logger().info('fitness.cue.play', { asset, sound, unlocked: isCueAudioUnlocked() });
-  playFitnessCue(asset, { sound, element, onDone });
+  playFitnessCue(asset, { sound, element, onDone, oneShot: true });
   return true;
 }
 

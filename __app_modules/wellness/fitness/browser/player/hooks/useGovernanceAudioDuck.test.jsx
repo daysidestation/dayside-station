@@ -19,6 +19,8 @@ import { __resetBindingsForTests } from '../../../../../../__capabilities/audio-
 import { __resetCueOwnersForTests } from '../../../../../../__capabilities/audio-mix/browser/runtime/playCue.js';
 import { __setMixLoggerForTests } from '../../../../../../__capabilities/audio-mix/browser/runtime/mixLog.js';
 import { normalizeMixDeclaration } from '../../../../../../shared/contracts/audio-mix/assetMap.mjs';
+import { fitnessMixDeclaration } from '../../audio/fitnessMixDeclaration.js';
+import { playFitnessCue } from '../../audio/fitnessCues.js';
 import { gainFromLevel } from '../../../../../../shared/contracts/audio-mix/levels.mjs';
 
 class FakeAudio {
@@ -141,15 +143,15 @@ describe('useGovernanceAudioDuck', () => {
     expect(sfx.pauseCalls).toBe(1);
   });
 
-  it('suppressing an active governance duck does not pause a superseding success cue on the shared element', async () => {
+  it('suppressing an active governance duck does not pause a superseding powerdown sound on the shared element', async () => {
     const { rerender } = render(descriptor());
     const sfx = FakeAudio.instances[0];
     const onDone = vi.fn();
-    act(() => playCueOnce({ asset: 'unlock', sound: 'success.mp3', onDone }));
+    act(() => { playFitnessCue('emergency.powerdown', { sound: 'powerdown.mp3', element: sfx, onDone }); });
     expect(duck()).toBe(1); // the superseded governance cue's duck lifted with it
     rerender({ audioDuck: null, suppress: true });
     expect(duck()).toBe(1);
-    expect(sfx.src).toBe('/media/success.mp3');
+    expect(sfx.src).toBe('/media/powerdown.mp3');
     expect(sfx.paused).toBe(false);
     expect(sfx.pauseCalls).toBe(0);
     act(() => sfx.fire('ended'));
@@ -258,12 +260,12 @@ describe('useGovernanceAudioDuck', () => {
     expect(duck()).toBe(1);
   });
 
-  it.each(['sensor recovery', 'item change'])('%s cancels its cycle duck while leaving a superseding success cue playing', async (cause) => {
+  it.each(['sensor recovery', 'item change'])('%s cancels its cycle duck while leaving a superseding powerdown sound playing', async (cause) => {
     const first = createCycleAudioEngine().start();
     const { rerender } = render(first.audioDuck, { itemKey: 'video-1' });
     const sfx = FakeAudio.instances[0];
     const onDone = vi.fn();
-    act(() => playCueOnce({ asset: 'unlock', sound: 'success.mp3', onDone }));
+    act(() => { playFitnessCue('emergency.powerdown', { sound: 'powerdown.mp3', element: sfx, onDone }); });
     rerender({ audioDuck: null, itemKey: cause === 'item change' ? 'video-2' : 'video-1',
       suppressCycle: cause === 'sensor recovery' });
     expect(duck()).toBe(1);
@@ -409,5 +411,76 @@ describe('useGovernanceAudioDuck', () => {
     rerender({ audioDuck: null });
     rerender({ audioDuck: descriptor({ token: 'c_warn:9000', cueId: 'governance_warning' }) });
     expect(sfx.playCalls).toBe(2);
+  });
+});
+
+// Governance cues, the powerdown sound and the one-shots share one element.
+describe('a one-shot yields to a cue that matters more', () => {
+  const warning = { cueId: 'challenge_warning', sound: 'demo/warning.mp3', token: 'w1', trigger: 'governance_warning' };
+  const start = (audioDuck = warning) => renderHook((props) => useGovernanceAudioDuck(props), { initialProps: { audioDuck } });
+  const element = () => FakeAudio.instances[0];
+  const ended = () => act(async () => { element().fire('ended'); await Promise.resolve(); await Promise.resolve(); });
+
+  beforeEach(() => {
+    FakeAudio.instances = [];
+    global.Audio = FakeAudio;
+    [__resetCueAudioForTest, __resetMixStoreForTests, __resetDuckManagerForTests, __resetBindingsForTests, __resetCueOwnersForTests].forEach((reset) => reset());
+    __setMixLoggerForTests({ debug() {}, info() {}, warn() {}, error() {} });
+    getMixStore().setDeclaration(fitnessMixDeclaration(null));
+    info.mockClear();
+  });
+
+  it.each([
+    ['rest tick', 'rest_timer', 'demo/tick.wav'], ['rest go', 'rest_timer', 'demo/go.wav'], ['unlock chime', 'unlock', 'demo/chime.mp3'],
+  ])('%s: the warning runs to its end and its duck lifts', async (_name, asset, sound) => {
+    start();
+    const onDone = vi.fn();
+    expect(playCueOnce({ asset, sound, onDone })).toBe(false);
+    expect(onDone.mock.calls).toEqual([['yielded']]); // at once, so nothing waits on it
+    expect(info).toHaveBeenCalledWith('fitness.cue.yielded', { asset, sound, to: 'governance.challenge_warning' });
+    await flush();
+    expect(element()).toMatchObject({ src: '/media/demo/warning.mp3', playCalls: 1, pauseCalls: 0, paused: false });
+    expect(duck()).toBe(0.15);
+    await ended();
+    expect(duck()).toBe(1);
+    expect(info).toHaveBeenCalledWith('fitness.audio_duck.end', { cueId: 'challenge_warning', token: 'w1', reason: 'ended' });
+    expect(onDone).toHaveBeenCalledTimes(1);
+    expect(playCueOnce({ asset, sound })).toBe(true); // free again
+    expect(element().src).toBe(`/media/${sound}`);
+  });
+
+  it('a governance cue still takes the element from a one-shot, and then keeps it', async () => {
+    const onDone = vi.fn();
+    expect(playCueOnce({ asset: 'unlock', sound: 'demo/chime.mp3', onDone })).toBe(true);
+    start();
+    await flush();
+    expect(onDone.mock.calls).toEqual([['stopped']]);
+    expect(element().src).toBe('/media/demo/warning.mp3');
+    expect(duck()).toBe(0.15);
+    expect(playCueOnce({ asset: 'rest_timer', sound: 'demo/tick.wav' })).toBe(false);
+    expect(element().src).toBe('/media/demo/warning.mp3');
+  });
+
+  it('a one-shot replaces another one-shot', async () => {
+    const onDone = vi.fn();
+    playCueOnce({ asset: 'rest_timer', sound: 'demo/tick.wav', onDone });
+    expect(playCueOnce({ asset: 'rest_timer', sound: 'demo/go.wav' })).toBe(true);
+    await flush();
+    expect(onDone.mock.calls).toEqual([['stopped']]);
+    expect(element().src).toBe('/media/demo/go.wav');
+  });
+
+  it('a cancelled governance cue frees the element', async () => {
+    const view = start();
+    view.rerender({ audioDuck: null, suppress: true });
+    await flush();
+    expect(playCueOnce({ asset: 'unlock', sound: 'demo/chime.mp3' })).toBe(true);
+  });
+
+  it('the emergency powerdown sound is not cut off either', async () => {
+    playCueOnce({ asset: 'unlock', sound: 'demo/chime.mp3' });
+    playFitnessCue('emergency.powerdown', { sound: 'demo/down.mp3', element: element() });
+    expect(playCueOnce({ asset: 'unlock', sound: 'demo/chime.mp3' })).toBe(false);
+    expect(element().src).toBe('/media/demo/down.mp3');
   });
 });
