@@ -473,3 +473,38 @@ it.each(['empty', 'failed', 'populated'])('waits for %s decks before declaring f
     else expect(screen.getByText('Known deck')).toBeVisible();
   }
 });
+
+it('keeps the period control mounted and retries failed options alongside zero progress', async () => {
+  reportMock.mockResolvedValueOnce(payload([learner()]));
+  const held = Promise.withResolvers();
+  optionsMock.mockReturnValueOnce(held.promise).mockResolvedValueOnce({ ok: true, data: { periods: [] } });
+  progressMock.mockResolvedValueOnce({ ok: true, data: {
+    summary: { evidenceCount: 0, responseCount: 0, completionCount: 0, pendingCount: 0 },
+    recentScores: [], followUps: [],
+  } });
+  render(<ReportPanel />);
+  const period = screen.getByLabelText('Academic period');
+  await act(async () => held.reject(new Error('offline')));
+  fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+  await waitFor(() => expect(period).toBeEnabled());
+  expect(screen.getByLabelText('Academic period')).toBe(period);
+  expect(screen.getByText('—')).toBeVisible();
+});
+
+it('keeps the same learner’s decks through a failed household recheck', async () => {
+  const held = Promise.withResolvers();
+  const known = { ok: true, data: { decks: [{ id: 'cards', title: 'Known cards' }] } };
+  flashcardReportMock.mockResolvedValueOnce(known).mockResolvedValueOnce(known).mockReturnValueOnce(held.promise);
+  reportMock.mockResolvedValue(payload([learner()]));
+  render(<ReportPanel />);
+  await screen.findByText('Known cards');
+  fireEvent.click(screen.getByRole('button', { name: 'Alpha' }));
+  await screen.findByText('‹ Everyone');
+  await waitFor(() => expect(flashcardReportMock).toHaveBeenCalledTimes(2));
+  fireEvent.click(screen.getByText('‹ Everyone'));
+  await waitFor(() => expect(flashcardReportMock).toHaveBeenCalledTimes(3));
+  expect(screen.getByText('Known cards')).toBeVisible();
+  await act(async () => held.reject(new Error('offline')));
+  expect(screen.getByText('Couldn’t refresh flashcard progress')).toBeVisible();
+  expect(screen.getByText('Known cards')).toBeVisible();
+});

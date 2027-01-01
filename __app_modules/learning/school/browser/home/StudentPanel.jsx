@@ -138,18 +138,21 @@ function LearnerPanel({ currentUser, onOpen, bankTitles }) {
   const wallet = useSchoolResource({
     key: [...scope, 'wallet'], enabled: Boolean(api.wallet), load: () => api.wallet(id),
   });
-  const agenda = useSchoolResource({ key: [...scope, 'agenda'], load: () => api.agendaPreview(id) });
+  const agenda = useSchoolResource({
+    key: [...scope, 'agenda'], enabled: Boolean(api.agendaPreview), load: () => api.agendaPreview(id),
+  });
   const notes = useLearnerFeedback(id);
   const { items: feedback, hasNew, markSeen } = notes;
-  const { courses: standing, status: standingStatus } = useLearnerStanding(id);
+  const { courses: standing, status: standingStatus, retry: retryStanding } = useLearnerStanding(id);
   const feedbackHeading = useRef(null);
   const reports = report.data?.learners?.find(learner => learner.id === id)?.reports;
   const model = useMemo(() => derivePanelModel(reports), [reports]);
   const score = useMemo(() => deriveLatestScore(results.data, bankTitles), [results.data, bankTitles]);
   const coins = wallet.data?.balance;
   const todaySections = agenda.data?.sections;
-  const holdAgenda = standingStatus === 'loading' || standing.length > 0;
-  const holdFeedback = holdAgenda || agenda.state === 'loading' || todaySections?.length > 0;
+  const holdAgenda = standingStatus !== 'empty';
+  const holdFeedback = holdAgenda || (api.agendaPreview &&
+    (agenda.state === 'loading' || agenda.error || todaySections?.length > 0));
   const primarySection = model.primary ? sectionForReport(model.primary) : null;
   const blocked = model.primary?.next?.blocked;
 
@@ -201,11 +204,12 @@ function LearnerPanel({ currentUser, onOpen, bankTitles }) {
       <div className="school-rail__facts" style={{ marginTop: 0 }}>
         <DataSlot componentId="StudentPanel" regionId="results" name="latest score"
           outcome={dataOutcome({ ...results, data: results.state === 'empty' ? [] : results.data, isEmpty: () => !score })}
-          placeholder={ScoreShape} onRetry={results.retry}>
+          placeholder={ScoreShape} onRetry={results.retry} empty="reserve">
           {score && <span>Latest: {score.label} · {score.pct}%</span>}
         </DataSlot>
         {api.wallet && <DataSlot componentId="StudentPanel" regionId="wallet" name="coins"
-          outcome={optionalOutcome(wallet, typeof coins === 'number')} placeholder={CoinsShape}>
+          outcome={optionalOutcome(wallet, typeof coins === 'number')} placeholder={CoinsShape}
+          onRetry={wallet.retry} empty="reserve">
           <span>Coins: {coins}</span>
         </DataSlot>}
         {relativeDay(model.lastActivity) && <span>Last active {relativeDay(model.lastActivity)}</span>}
@@ -247,20 +251,19 @@ function LearnerPanel({ currentUser, onOpen, bankTitles }) {
       </DataSlot>
 
       {/* Today's plan (debt W7a) — the dry-run agenda, so the kid sees their
-          own day, not just the single "up next" pick above. No sections or
-          a failed fetch -> omit quietly, never an error card on the rail. */}
-      <DataSlot componentId="StudentPanel" regionId="agenda" name="plan"
+          own day, not just the single "up next" pick above. Omit a confirmed empty plan quietly. */}
+      {api.agendaPreview && <DataSlot componentId="StudentPanel" regionId="agenda" name="plan"
         style={holdAgenda ? heldRailList : undefined} empty={holdAgenda ? 'reserve' : null}
-        outcome={optionalOutcome(agenda, todaySections?.length)} placeholder={AgendaShape}>
+        outcome={optionalOutcome(agenda, todaySections?.length)} placeholder={AgendaShape} onRetry={agenda.retry}>
         <TodaySections sections={todaySections} />
-      </DataSlot>
+      </DataSlot>}
 
       {/* Kid-visible standing (adequacy SHOULD 9): "Fractions: 87%" per
           course with a graded session, this period. No current period or
           nothing graded yet -> omit quietly, never a "no grades" scold. */}
       <DataSlot componentId="StudentPanel" regionId="standing" name="standing"
-        outcome={dataOutcome({ data: standingStatus === 'loading' ? null : standing })}
-        placeholder={StandingShape}>
+        outcome={dataOutcome({ data: standingStatus === 'empty' || standing.length ? standing : null, error: standingStatus === 'error' })}
+        placeholder={StandingShape} onRetry={retryStanding}>
         <div className="school-rail__standing">
           <h4 className="school-rail__standing-title">Where you stand</h4>
           <ul className="school-rail__standing-list">
@@ -279,7 +282,7 @@ function LearnerPanel({ currentUser, onOpen, bankTitles }) {
 
 // The wallet and agenda are optional on a kiosk without those services.
 function optionalOutcome(resource, present) {
-  return dataOutcome({ data: resource.state === 'loading' ? null : present ? resource.data : [] });
+  return dataOutcome({ data: resource.state === 'empty' ? [] : resource.data, error: resource.error, isEmpty: () => !present });
 }
 
 function NextActivityShape() {

@@ -112,7 +112,7 @@ describe('useLearnerStanding', () => {
     const { result } = renderHook(() => useLearnerStanding('kid1'));
     await waitFor(() => expect(result.current.status).toBe('error'));
     expect(result.current.courses).toEqual([]);
-    expect(standingErrorMock).toHaveBeenCalledWith('fetch-failed', { learnerId: 'kid1', periodId: 'fall-2026' });
+    expect(standingErrorMock).toHaveBeenCalledWith('fetch-failed', {});
   });
 
   // The router answers a 200 with a literal `null` body when `getReportCard`
@@ -126,6 +126,6 @@ describe('useLearnerStanding', () => {
     await waitFor(() => expect(result.current.status).toBe('empty'));
     expect(result.current.courses).toEqual([]);
     expect(standingErrorMock).not.toHaveBeenCalled();
-    expect(standingMock).toHaveBeenCalledWith('not-wired', { learnerId: 'kid1', periodId: 'fall-2026' });
+    expect(standingMock).toHaveBeenCalledWith('not-wired', {});
   });
 });

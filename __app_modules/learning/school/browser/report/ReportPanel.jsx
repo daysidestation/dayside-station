@@ -1,13 +1,14 @@
 import { DataSlot } from '#frontend/lib/ui/DataSlot.jsx';
 import { dataOutcome } from '#frontend/lib/ui/dataOutcome.js';
 import { SkeletonText } from '#frontend/lib/ui/Skeleton.jsx';
+import { createSchoolResourceStore } from '../runtime/schoolResources.js';
 import { useSchoolResource } from '../runtime/useSchoolResource.js';
 import { useSchoolSurface } from '../portal/SchoolSurface.jsx';
 import { SchoolActivityFrame } from '../portal/SchoolActivityFrame.jsx';
 import { useSchoolApi } from '../runtime/useSchoolApi.js';
 import { SchoolSelect } from '../portal/SchoolSelect.jsx';
 import { SchoolButton } from '../portal/SchoolButton.jsx';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 
 import MetricTile from "./MetricTile.jsx";
@@ -163,7 +164,7 @@ function FlashcardProgress({ report }) {
   })}</div></section>;
 }
 
-function ProgressOverview({ progress, optionRead, subjects, periodId, setPeriodId, subjectId, setSubjectId, coreOnly, setCoreOnly, focus, learnerName, kidMode = false }) {
+function ProgressOverview({ setFocus, progress, optionRead, subjects, periodId, setPeriodId, subjectId, setSubjectId, coreOnly, setCoreOnly, focus, learnerName, kidMode = false }) {
   const periodRef = useRef(null);
   const options = optionRead.data;
   const snapshot = progress.data;
@@ -172,17 +173,24 @@ function ProgressOverview({ progress, optionRead, subjects, periodId, setPeriodI
   const subjectIds = [...new Set([...subjects, ...(subjectId ? [subjectId] : [])])];
   return (
     <section className="school-progress" aria-label="Learning progress">
-      <h2 className="school-progress__heading">{focus ? (learnerName ? `${learnerName}’s progress` : 'Learner progress') : 'Household progress'}</h2>
+      <div className="school-progress__title">
+        <h2 className="school-progress__heading">{focus ? (learnerName ? `${learnerName}’s progress` : 'Learner progress') : 'Household progress'}</h2>
+        {focus && !kidMode && (
+          <SchoolButton variant="secondary" density="compact" type="button" className="school-report__all" onClick={() => setFocus(null)}>
+            ‹ Everyone
+          </SchoolButton>
+        )}
+      </div>
       <div className="school-progress__filters">
         <DataSlot componentId="ReportContent" regionId="periods" name="periods"
           outcome={dataOutcome(optionRead)} onRetry={optionRead.retry} placeholder={PeriodShape}
-          style={{ position: 'relative', width: 'min(10rem, 100%)' }}
+          className="school-progress__period"
           header={
             <label>
               Period
               <SchoolSelect ref={periodRef} aria-label="Academic period" disabled={!options}
                 value={periodId} onChange={event => setPeriodId(event.target.value)}>
-                <option value="">{optionRead.state === 'loading' ? '' : 'All time'}</option>
+                <option value="">{options ? 'All time' : ''}</option>
                 {(options?.periods ?? []).map(period => (
                   <option key={period.periodId} value={period.periodId}>{period.label}</option>
                 ))}
@@ -200,24 +208,27 @@ function ProgressOverview({ progress, optionRead, subjects, periodId, setPeriodI
           <input type="checkbox" checked={coreOnly} onChange={(event) => setCoreOnly(event.target.checked)} />
           Hide electives
         </label>
+        {filtered && <SchoolButton className="school-progress__clear" variant="plain" density="compact" onClick={() => {
+          setPeriodId('');
+          setSubjectId('');
+          setCoreOnly(false);
+          periodRef.current?.focus();
+        }}>Clear filters</SchoolButton>}
       </div>
 
-      {filtered && <SchoolButton className="school-progress__clear" variant="plain" density="compact" onClick={() => {
-        setPeriodId('');
-        setSubjectId('');
-        setCoreOnly(false);
-        periodRef.current?.focus();
-      }}>Clear filters</SchoolButton>}
-
       <DataSlot key={JSON.stringify([focus, periodId, subjectId, coreOnly])} componentId="ReportContent" regionId="progress" name="progress"
+        className="school-progress__results"
         outcome={dataOutcome({ ...progress, isEmpty: () => filtered && summary?.evidenceCount === 0 })}
         placeholder={ProgressShape} count={kidMode ? 3 : 4} onRetry={progress.retry}
         refreshing={progress.refreshing} refreshFailed={Boolean(progress.data && progress.error && !progress.refreshing)}
-        empty={<p role="status">No progress matches these filters.</p>}>
+        empty={<div className="school-progress__no-match">
+          <div className="ds-slot__held"><ProgressShape count={kidMode ? 3 : 4} /></div>
+          <p role="status">No progress matches these filters.</p>
+        </div>}>
         {summary && (
           <div className="school-progress__summary">
             <ProgressFigure label="Questions" value={summary.responseCount.toLocaleString()} />
-            <ProgressFigure label={summary.pendingCount > 0 && summary.scorePercent !== null ? 'Provisional accuracy' : 'Accuracy'} value={summary.scorePercent === null ? '—' : `${summary.scorePercent}%`} />
+            <ProgressFigure label={summary.pendingCount > 0 && summary.scorePercent != null ? 'Provisional accuracy' : 'Accuracy'} value={summary.scorePercent == null ? '—' : `${summary.scorePercent}%`} />
             <ProgressFigure label="Activity completions" value={summary.completionCount.toLocaleString()} />
             {/* "Pending sync" is infrastructure gossip on a child's dashboard
                 (design audit) — teachers keep it, kids don't. */}
@@ -232,7 +243,6 @@ function ProgressOverview({ progress, optionRead, subjects, periodId, setPeriodI
 // The summary has a predictable size. Lists and history can grow without
 // moving the learner controls when they follow the program cards.
 function ProgressDetails({ snapshot, options, focus, onFollowUp, kidMode }) {
-  if (!snapshot?.followUps.length && !snapshot?.recentScores.length && !snapshot?.curriculumHistory?.roots?.length) return null;
   const learnerNames = new Map((options?.learners ?? []).map((learner) => [learner.id, learner.name]));
   return (
     <section className="school-progress" aria-label="Progress details">
@@ -324,6 +334,9 @@ function ReportContent({ userId = null, onFollowUp = null, kidMode = false }) {
   const [subjectId, setSubjectId] = useState('');
   const [coreOnly, setCoreOnly] = useState(false);
   const scope = [surfaceId, deviceId, userId, focus];
+  // Switching views remounts the deck slot, but its request is still for
+  // the same learner. Discard the shared snapshots on account changes.
+  const deckStore = useMemo(() => createSchoolResourceStore(), [userId]);
   const today = useTeacherToday();
   const options = useSchoolResource({
     key: [surfaceId, deviceId, 'progress-options'],
@@ -366,19 +379,16 @@ function ReportContent({ userId = null, onFollowUp = null, kidMode = false }) {
   }, [focus, progress.data]);
 
   const filtered = Boolean(periodId || subjectId || coreOnly);
+  const hasDetails = (!filtered || progress.data?.summary?.evidenceCount > 0) &&
+    [progress.data?.followUps, progress.data?.recentScores, progress.data?.curriculumHistory?.roots].some(rows => rows?.length);
   const noActivity = !filtered && report.data && !report.error && !report.refreshing &&
     learners.every(learner => !learner.reports.length) && !progress.error && !progress.refreshing &&
     progress.data?.summary?.evidenceCount === 0;
 
   return (
     <div className="school-report">
-      {focus && !kidMode && (
-        <SchoolButton variant="secondary" density="compact" type="button" className="school-report__all" onClick={() => setFocus(null)}>
-          ‹ Everyone
-        </SchoolButton>
-      )}
-
       <ProgressOverview
+        setFocus={setFocus}
         progress={progress}
         subjects={subjectHistory?.focus === focus ? subjectHistory.ids : []}
         optionRead={options}
@@ -398,8 +408,15 @@ function ReportContent({ userId = null, onFollowUp = null, kidMode = false }) {
         <DataSlot key={JSON.stringify([focus])} componentId="ReportContent" regionId="programs" name="program reports"
           outcome={dataOutcome({ ...report, isEmpty: () => !learners.length })}
           refreshing={report.refreshing} refreshFailed={Boolean(report.data && report.error && !report.refreshing)}
-          placeholder={ProgramsShape} count={!focus && schoolApi.flashcardReport ? 1 : 0} onRetry={report.retry} style={{ gap: '1.5rem' }}>
-          {learners.map((learner, index) => (
+          className="school-report__programs" placeholder={ProgramsShape}
+          count={!focus && schoolApi.flashcardReport ? 1 : 0} onRetry={report.retry}
+          empty={!focus && noActivity ? (
+            <div className="school-report__no-activity">
+              <div className="ds-slot__held"><ProgramsShape count={schoolApi.flashcardReport ? 1 : 0} /></div>
+              <p role="status">Nobody has started anything yet.</p>
+            </div>
+          ) : 'reserve'}>
+          {learners.map(learner => (
             <section key={learner.id} className="school-report__learner">
               <header className="school-report__learner-head">
                 {kidMode
@@ -416,29 +433,28 @@ function ReportContent({ userId = null, onFollowUp = null, kidMode = false }) {
               <div className="school-report__cards">
                 {learner.reports.map((r) => <ProgramCard key={`${r.program}:${r.label}`} report={r} />)}
               </div>
-              <DataSlot componentId="ReportContent" regionId="today" name="today’s activity"
+              <DataSlot componentId="ReportContent" regionId="today" className="school-report__digest" name="today’s activity"
                 outcome={dataOutcome({ ...today, isEmpty: () => false })} placeholder={TodayShape}
                 onRetry={today.retry} refreshing={today.refreshing}
                 refreshFailed={Boolean(today.data && today.error && !today.refreshing)}>
                 <TodayStrip digest={today.byLearner.get(learner.id)} kidMode={kidMode} />
               </DataSlot>
               {/* Only server-returned learners initiate household deck reads. */}
-              {!focus && <LearnerDecks learnerId={learner.id}
-                empty={index < learners.length - 1 ? 'reserve' : null} />}
+              {!focus && <LearnerDecks store={deckStore} learnerId={learner.id} empty="reserve" />}
             </section>
           ))}
         </DataSlot>
-        {focus && <LearnerDecks key={focus} learnerId={focus}
-          empty={noActivity ? <p role="status">No activity yet.</p> : null} />}
+        {focus && <LearnerDecks store={deckStore} key={focus} learnerId={focus}
+          empty={noActivity ? <p role="status">No activity yet.</p> : hasDetails ? 'reserve' : null} />}
       </div>
       {!focus && <DataSlot componentId="ReportContent" regionId="insights" name="instructional insights"
         outcome={dataOutcome({ ...insights, data: insights.state === 'empty' ? {} : insights.data, isEmpty: body => ![body.concepts, body.items, body.pacing].some(rows => rows?.length) })}
+        empty={hasDetails ? 'reserve' : null}
         placeholder={InsightsShape} onRetry={insights.retry} refreshing={insights.refreshing}
         refreshFailed={Boolean(insights.data && insights.error && !insights.refreshing)}>
         <InstructionalInsightsOverview insights={insights.data} />
       </DataSlot>}
-      {!focus && !learners.length && noActivity && <p role="status">Nobody has started anything yet.</p>}
-      {(!filtered || progress.data?.summary?.evidenceCount > 0) && (
+      {hasDetails && (
         <ProgressDetails snapshot={progress.data} options={options.data}
           focus={focus} onFollowUp={onFollowUp} kidMode={kidMode} />
       )}
@@ -446,16 +462,16 @@ function ReportContent({ userId = null, onFollowUp = null, kidMode = false }) {
   );
 }
 
-function LearnerDecks({ learnerId, empty }) {
+function LearnerDecks({ store, learnerId, empty }) {
   const api = useSchoolApi();
   const { surfaceId, deviceId } = useSchoolSurface();
   const decks = useSchoolResource({
-    key: [surfaceId, deviceId, 'flashcards', learnerId], enabled: Boolean(api.flashcardReport),
+    store, key: [surfaceId, deviceId, 'flashcards', learnerId], enabled: Boolean(api.flashcardReport),
     load: () => api.flashcardReport(learnerId),
   });
   if (!api.flashcardReport) return empty === 'reserve' ? null : empty;
   return (
-    <DataSlot componentId="ReportContent" regionId="flashcards" name="flashcard progress"
+    <DataSlot componentId="ReportContent" regionId="flashcards" name="flashcard progress" className="school-report__decks"
       outcome={dataOutcome({ ...decks, data: decks.state === 'empty' ? [] : decks.data, isEmpty: body => !body.decks?.length })}
       placeholder={DecksShape} empty={empty} onRetry={decks.retry} refreshing={decks.refreshing}
       refreshFailed={Boolean(decks.data && decks.error && !decks.refreshing)}>
@@ -465,7 +481,7 @@ function LearnerDecks({ learnerId, empty }) {
 }
 
 function PeriodShape() {
-  return <span aria-hidden="true" style={{ position: 'absolute', insetInlineStart: '0.75em', bottom: '0.75em' }}>
+  return <span aria-hidden="true">
     <SkeletonText width="8ch" />
   </span>;
 }
@@ -493,8 +509,8 @@ function ProgramsShape({ count: deckCount }) {
         </p>
       </article>
     </div>
-    <TodayShape />
-    {deckCount > 0 && <DecksShape />}
+    <div className="school-report__digest"><TodayShape /></div>
+    {deckCount > 0 && <div className="school-report__decks"><DecksShape /></div>}
   </section>;
 }
 

@@ -2,6 +2,10 @@ import { expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import SessionHistory from './SessionHistory.jsx';
 
+const { info } = vi.hoisted(() => ({ info: vi.fn() }));
+vi.mock('#frontend/lib/ui/createAppLogger.js', () => ({
+  createAppLogger: () => ({ info, child: () => ({ info }) }),
+}));
 const api = {
   roster: async () => [{ id: 'a', name: 'Alpha' }, { id: 'b', name: 'Beta' }],
   curriculumUnits: async () => ({ units: [] }),
@@ -36,6 +40,7 @@ it('retains history on a failed refresh and ignores old events after changing le
 });
 
 it('keeps a verified score when that session log fails and retries to a confirmed empty history', async () => {
+  info.mockClear();
   api.learnerSessions.mockResolvedValueOnce(history('Known')).mockResolvedValueOnce(history('Known'))
     .mockResolvedValueOnce({ sessions: [] });
   api.sessionEvents.mockResolvedValueOnce({ events: [{ type: 'graded', percent: 93 }] })
@@ -44,8 +49,25 @@ it('keeps a verified score when that session log fails and retries to a confirme
   await screen.findByText('Score 93%');
   fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
   await screen.findByText('Some session logs would not load');
+  expect(info).toHaveBeenCalledWith('ui.loading.complete', expect.objectContaining({
+    componentId: 'SessionHistory', regionId: 'content', waitType: 'refresh', outcome: 'failed',
+  }));
   expect(screen.getByText('Score 93%')).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
   await screen.findByText('Alpha has not started anything yet.');
   expect(screen.queryByText('Score 93%')).toBeNull();
+});
+
+it('retries unavailable lesson titles without discarding the session', async () => {
+  const held = Promise.withResolvers();
+  vi.spyOn(api, 'curriculumUnits').mockReturnValueOnce(held.promise)
+    .mockResolvedValueOnce({ units: [{ unitId: 'Unit', title: 'Fractions' }] });
+  api.learnerSessions.mockResolvedValueOnce(history('Unit'));
+  render(<SessionHistory />);
+  await screen.findByText('Attempt 1');
+  await act(async () => held.reject(new Error('offline')));
+  expect(screen.getByText('Unit')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+  await screen.findByText('Fractions');
+  expect(screen.getByText('Attempt 1')).toBeVisible();
 });

@@ -203,3 +203,142 @@ for (const width of [360, 1440]) {
     await probe.expectNoShift();
   });
 }
+
+const populated = {
+  ...answers,
+  curriculumUnits: { units: [{ unitId: 'Practice', title: 'Fractions' }] },
+  sessionEvents: { events: [{ type: 'graded', percent: 93 }] },
+  periods: [{ periodId: 'term', startsAt: '2000', endsAt: '2100' }],
+  reportCard: { courses: [{ courseId: 'Science', coursePercent: 91 }] },
+  agendaPreview: { sections: [{ subject: 'Reading', servedToday: true }] },
+  reviewLearner: [{ itemId: 'note', kind: 'note', note: 'Known feedback' }],
+  results: [{ bankId: 'math', quiz: { lastAt: '2026', attempts: 5, correct: 4 } }],
+  teacherToday: [{ learnerId: 'a', attemptsToday: 3, correctToday: 2, pendingReview: 1 }],
+  progressOptions: { periods: [{ periodId: 'term', label: 'Term' }] },
+  instructionalInsights: { concepts: [{
+    target: { kind: 'concept', id: 'fractions' }, signal: 'review_instruction',
+    responseCount: 6, accuracyPercent: 50, affectedLearnerCount: 2,
+  }], items: [], pacing: [] },
+};
+const zero = { summary: { evidenceCount: 0, responseCount: 0, completionCount: 0, pendingCount: 0 }, recentScores: [], followUps: [] };
+const thread = ['.school-admin__heading', '[data-testid=session-thread]', '.school-admin__attempt'];
+const insights = ['.school-progress__filters', '.school-insights__head'];
+const withDecks = [...reportAnchors, '.school-report__flashcards'];
+
+for (const width of [360, 1440]) {
+  for (const [view, method, anchors, empty] of [
+    ['StudentPanel', 'wallet', [...feedbackAnchors, '.school-rail__feedback-title'], {}],
+    ['StudentPanel', 'results', [...feedbackAnchors, '.school-rail__facts > :last-child'], []],
+    ['StudentPanel', 'agendaPreview', ['.school-rail__feedback-title', '.school-rail__standing-title']],
+    ['StudentPanel', 'reportCard', ['.school-rail__today-title', '.school-rail__feedback-title']],
+    ['SessionHistory', 'curriculumUnits', thread],
+    ['SessionHistory', 'sessionEvents', thread],
+    ['ReportPanel', 'report', insights, { learners: [] }],
+    ['ReportPanel', 'progressOptions', reportAnchors],
+    ['ReportPanel', 'progress', reportAnchors, zero],
+    ['ReportPanel', 'teacherToday', withDecks, [{ learnerId: 'a', attemptsToday: 0 }]],
+    ['ReportPanel', 'flashcardReport', [...reportAnchors, '.school-insights__head'], { decks: [] }],
+    ['FocusedReport', 'flashcardReport', reportAnchors],
+    ['ReportPanel', 'instructionalInsights', withDecks],
+  ]) test(`${view} ${method} holds through failure and retry at ${width}px`, async ({ page }) => {
+    await page.route('**/fixture', route => route.fulfill({ contentType: 'text/html', body: html }));
+    const refresh = method === 'sessionEvents';
+    const failed = Promise.withResolvers();
+    const retry = Promise.withResolvers();
+    const reads = refresh ? [populated[method], failed.promise, retry.promise] : [failed.promise, retry.promise];
+    const probe = await openHeld(page, { name: method, width, url: '/fixture#' + view,
+      answer: ({ pathname }) => {
+        const key = pathname.split('/')[2];
+        return key === method ? reads.shift() : populated[key] ?? [];
+      },
+    });
+    const score = page.getByText('Score 93%');
+    const shape = page.locator('.ds-slot--loading > .ds-slot__body');
+    if (refresh) {
+      await expect(score).toBeVisible();
+      await page.getByRole('button', { name: 'Refresh' }).click();
+    } else {
+      await expect(shape).toHaveCount(1);
+      await expect(shape).toBeVisible();
+    }
+    await probe.settle();
+    if (!refresh) await expect(shape.locator('.ds-skeleton').first()).toBeInViewport();
+    for (const selector of anchors) await expect(page.locator(selector).first()).toBeInViewport();
+    const before = await probe.places(anchors);
+    async function check() {
+      await probe.settle();
+      probe.expectStill(before, await probe.places(anchors));
+      if (refresh) await expect(score).toBeVisible();
+    }
+    failed.resolve({ status: 503 });
+    const button = page.getByRole('button', { name: 'Retry' });
+    await expect(button).toBeVisible();
+    await expect(button).toBeInViewport({ ratio: 1 });
+    await check();
+    await button.click();
+    if (!refresh) await expect(shape).toBeVisible();
+    await check();
+    retry.resolve(empty ?? populated[method]);
+    await expect(page.locator('.ds-slot--loading, [role=alert]')).toHaveCount(0);
+    if (method === 'teacherToday') await expect(page.getByText('No attempts or sessions logged today')).toBeInViewport();
+    if (method === 'curriculumUnits') await expect(page.getByText('Fractions')).toBeInViewport();
+    if (method === 'reportCard') await expect(page.getByText('91%')).toBeInViewport();
+    if (method === 'agendaPreview') await expect(page.getByText('Reading')).toBeInViewport();
+    await check();
+    await probe.expectNoShift();
+  });
+}
+
+for (const width of [360, 1440]) {
+  for (const method of ['progress', 'teacherToday', 'report', 'instructionalInsights', 'flashcardReport']) {
+    test(`${method} keeps known results on failed recheck at ${width}px`, async ({ page }) => {
+      await page.route('**/fixture', route => route.fulfill({ contentType: 'text/html', body: html }));
+      const held = Promise.withResolvers();
+      const recheck = Promise.withResolvers();
+      const reads = method === 'progress' ? [populated.progress, held.promise, recheck.promise]
+        : [populated[method], ...(['report', 'flashcardReport'].includes(method) ? [populated[method]] : []), recheck.promise];
+      const probe = await openHeld(page, { name: method, width, url: '/fixture#ReportPanel',
+        answer: ({ pathname }) => {
+          const key = pathname.split('/')[2];
+          return key === method && reads.length ? reads.shift() : populated[key] ?? [];
+        },
+      });
+      await expect(page.getByText('Practice cards')).toBeVisible();
+      await probe.settle();
+      const anchors = [...withDecks, '.school-insights__head'];
+      const before = await probe.places(anchors);
+      async function check() {
+        await probe.settle();
+        probe.expectStill(before, await probe.places(anchors));
+      }
+      if (method === 'progress') {
+        const period = page.getByLabel('Academic period');
+        await period.selectOption('term');
+        await expect(page.locator('.school-progress__results.ds-slot--loading')).toBeVisible();
+        await check();
+        held.resolve(zero);
+        await expect(page.getByText('No progress matches these filters.')).toBeInViewport();
+        await check();
+        await page.getByRole('button', { name: 'Clear filters' }).click();
+      } else if (method === 'teacherToday') {
+        await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+      } else {
+        await page.getByRole('button', { name: 'Alpha' }).click();
+        await expect(page.getByText('Practice cards')).toBeVisible();
+        await page.getByRole('button', { name: '‹ Everyone' }).click();
+      }
+      await expect.poll(() => reads.length).toBe(0);
+      await check();
+      recheck.resolve({ status: 503 });
+      const retry = page.getByRole('button', { name: 'Retry' });
+      await expect(retry).toBeVisible();
+      await expect(page.getByText('Practice cards')).toBeVisible();
+      await expect(page.getByText('100%')).toBeVisible();
+      await expect(page.getByText(/3 attempts today/)).toBeVisible();
+      await expect(page.getByText('Instructional view')).toBeVisible();
+      if (method === 'teacherToday') await expect(retry).toBeInViewport({ ratio: 1 });
+      await check();
+      await probe.expectNoShift();
+    });
+  }
+}

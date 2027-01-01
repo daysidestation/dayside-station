@@ -1,3 +1,4 @@
+import { useLoadingRegion } from '#frontend/lib/ui/useLoadingRegion.js';
 import { DataSlot } from '#frontend/lib/ui/DataSlot.jsx';
 import { dataOutcome } from '#frontend/lib/ui/dataOutcome.js';
 import { SkeletonText } from '#frontend/lib/ui/Skeleton.jsx';
@@ -98,6 +99,10 @@ export default function SessionHistory() {
   });
   const { threads = [], failures = [] } = history.data ?? {};
 
+  const outcome = dataOutcome({ ...history, isEmpty: value => !value.threads.length });
+  const timing = useLoadingRegion('SessionHistory', 'content',
+    !learnerId ? null : failures.length ? 'failed' : outcome, 'api', false, learnerId);
+
   return (
     <SchoolAdminFrame section="sessions" title="Work sessions"
       description="See what a learner did, including earlier attempts and retries."
@@ -117,9 +122,15 @@ export default function SessionHistory() {
         placeholder={SessionHistoryShape} onRetry={reload} empty={<Text>No learners available.</Text>} />
 
       {learnerId && <DataSlot key={learnerId} componentId="SessionHistory" regionId="content" name="sessions"
-        outcome={dataOutcome({ ...history, isEmpty: value => !value.threads.length })}
+        outcome={outcome} timing={timing}
         placeholder={SessionHistoryShape} onRetry={history.retry} refreshing={history.refreshing}
-        refreshFailed={Boolean(history.data && history.error && !history.refreshing)}
+        refreshFailed={Boolean(history.data && (history.error || failures.length) && !history.refreshing)}
+        refused={failures.length && !history.error ? (
+          <Alert color="orange" title="Some session logs would not load">
+            {failures.map(id => <Text size="sm" key={id}><Code>{id}</Code> — details may be incomplete.</Text>)}
+            <SchoolButton density="compact" variant="secondary" onClick={history.retry}>Retry</SchoolButton>
+          </Alert>
+        ) : null}
         empty={
           <Card withBorder padding="lg" className="school-admin__empty">
             <Stack gap={4} align="center">
@@ -130,13 +141,6 @@ export default function SessionHistory() {
             </Stack>
           </Card>
         }>
-        {failures.length > 0 && (
-          <Alert color="orange" title="Some session logs would not load">
-            {failures.map(id => <Text size="sm" key={id}><Code>{id}</Code> — details may be incomplete.</Text>)}
-            {!history.error && <SchoolButton density="compact" variant="secondary"
-              onClick={history.retry} busy={history.refreshing}>Retry</SchoolButton>}
-          </Alert>
-        )}
         <Stack gap="md" aria-label="Session history">
           {threads.map((chain) => {
             const head = chain[0];
@@ -146,7 +150,13 @@ export default function SessionHistory() {
                 <Group justify="space-between" align="flex-start" wrap="wrap">
                   <Group gap="xs" wrap="wrap">
                     <DataSlot componentId="SessionHistory" regionId="title" name="lesson title"
-                      outcome={dataOutcome({ data: curriculum.error ? {} : curriculum.data })}
+                      outcome={dataOutcome({ ...curriculum, isEmpty: () => false })}
+                      style={{ minHeight: '2lh', justifyContent: 'center' }}
+                      refused={<>
+                        <Text fw={600}>{head.unitId || 'Unknown lesson'}</Text>
+                        <span>Title unavailable</span>
+                        <SchoolButton density="compact" variant="secondary" onClick={curriculum.retry}>Retry</SchoolButton>
+                      </>}
                       placeholder={LessonTitleShape}>
                       <Text fw={600}>{curriculum.data?.[head.unitId] ?? (head.unitId || 'Unknown lesson')}</Text>
                     </DataSlot>

@@ -154,11 +154,12 @@ describe('today plan (debt W7a)', () => {
     expect(container.querySelector('.school-rail__today')).toBeNull();
   });
 
-  it('omits the section entirely — never an error card — when the fetch fails', async () => {
+  it('offers retry in place of a plan when the fetch fails', async () => {
     agendaPreviewMock.mockResolvedValue({ ok: false, status: 503, data: null });
     const { container } = render(<StudentPanel onOpen={vi.fn()} />);
     await waitFor(() => expect(container.querySelector('.ds-slot--loading')).toBeNull());
     expect(screen.queryByText('Today')).toBeNull();
-    expect(container.querySelector('.school-rail__today')).toBeNull();
+    expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t load plan');
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeVisible();
   });
 });

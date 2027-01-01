@@ -1,6 +1,6 @@
 import { Profiler } from 'react';
 import { expect, it, vi } from 'vitest';
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import StudentPanel from './StudentPanel.jsx';
 
 const profile = { currentUser: { id: 'a', name: 'Alpha' } };
@@ -15,7 +15,8 @@ const api = {
   results: async () => ok([]),
   wallet: async id => id === 'a' ? pending.promise : ok({ balance: 7 }),
   agendaPreview: async () => ok({ sections: [] }),
-  periods: async () => ok([]),
+  periods: async () => ok([{ periodId: 'term', startsAt: '2000', endsAt: '2100' }]),
+  reportCard: async () => ok({ courses: [] }),
   reviewLearner: async id => ok(id === 'a' ? [{ itemId: 'note', kind: 'note', note: 'Old feedback' }] : []),
 };
 vi.mock('../runtime/useSchoolApi.js', () => ({ useSchoolApi: () => api }));
@@ -41,4 +42,19 @@ it('drops old navigation and feedback in the first new commit and ignores a late
   });
   expect(screen.queryByText('Coins: 42')).toBeNull();
   expect(container.querySelector('.ds-slot--loading')).toBeNull();
+});
+
+it.each(['wallet', 'agendaPreview', 'periods', 'reportCard'])('retries a failed %s read', async method => {
+  profile.currentUser = { id: 'a', name: 'Alpha' };
+  const held = Promise.withResolvers();
+  const read = vi.spyOn(api, method).mockReturnValueOnce(held.promise);
+  if (method === 'wallet') read.mockResolvedValueOnce(ok({ balance: 5 }));
+  render(<StudentPanel onOpen={vi.fn()} />);
+  await screen.findByText('Old feedback');
+  await act(async () => held.resolve({ ok: false, status: 503 }));
+  fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+  await waitFor(() => expect(read).toHaveBeenCalledTimes(2));
+  if (method === 'wallet') await screen.findByText('Coins: 5');
+  expect(screen.queryByRole('alert')).toBeNull();
+  read.mockRestore();
 });
