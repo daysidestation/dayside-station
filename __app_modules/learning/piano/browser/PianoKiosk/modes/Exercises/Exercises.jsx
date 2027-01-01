@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Route, Routes, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { usePianoUser } from '../../PianoUserContext.jsx';
 import { isPersistentUser } from '../../pianoUser.js';
@@ -46,13 +46,40 @@ function PageHeader({ eyebrow = 'Practice room', title, subtitle, onBack, action
   );
 }
 
+// Each keyed button owns one learner/program pair. A response arriving after
+// navigation or a player switch must not refresh the replacement workspace.
+function EnrollmentButton({ userId, programId, active = false, quiet = false, onChanged }) {
+  const [busy, setBusy] = useState(false);
+  const pending = useRef(null);
+  useLayoutEffect(() => () => { pending.current = null; }, []);
+
+  const changeEnrollment = async () => {
+    if (pending.current) return;
+    const change = active ? pianoLearningApi.unenroll : pianoLearningApi.enroll;
+    const request = change(userId, programId);
+    pending.current = request;
+    setBusy(true);
+    const result = await request;
+    if (pending.current !== request) return;
+    pending.current = null;
+    setBusy(false);
+    if (result.ok) onChanged();
+  };
+
+  return (
+    <button type="button" className={quiet ? 'piano-exercises__quiet-action' : undefined}
+      disabled={busy} onClick={changeEnrollment}>
+      {active ? 'Leave program' : busy && !quiet ? 'Starting…' : 'Start program'}
+    </button>
+  );
+}
+
 function ExerciseDashboard() {
   const navigate = useNavigate();
   const base = useExercisesBase();
   const { currentUser, currentProfile } = usePianoUser();
   const { library, practice } = useExerciseWorkspace(currentUser);
   const catalog = library.data;
-  const [busy, setBusy] = useState(null);
   const active = practice.data?.programs ?? [];
   const featured = (practice.data?.available_programs ?? []).filter((program) => program.featured && !program.active);
   const next = practice.data?.next_up;
@@ -81,14 +108,6 @@ function ExerciseDashboard() {
     }
     if (next) navigate(`${base}/program/${encodeURIComponent(next.program_id)}`);
   };
-  const enroll = async (programId) => {
-    if (!isPersistentUser(currentUser)) return;
-    setBusy(programId);
-    const result = await pianoLearningApi.enroll(currentUser, programId);
-    setBusy(null);
-    if (result.ok) { practice.refresh(); library.refresh(); }
-  };
-
   return (
     <section className="piano-exercises piano-exercises--home">
       <PageHeader
@@ -140,7 +159,9 @@ function ExerciseDashboard() {
               <div className="piano-exercises__feature-actions">
                 <button type="button" className="piano-exercises__quiet-action" onClick={() => navigate(`${base}/program/${encodeURIComponent(program.id)}`)}>View program</button>
                 {isPersistentUser(currentUser) ? (
-                  <button type="button" disabled={busy === program.id} onClick={() => enroll(program.id)}>{busy === program.id ? 'Starting…' : 'Start program'}</button>
+                  <EnrollmentButton key={JSON.stringify([currentUser, program.id])}
+                    userId={currentUser} programId={program.id}
+                    onChanged={() => { practice.refresh(); library.refresh(); }} />
                 ) : <span>Choose a learner to save progress</span>}
               </div>
             </section>
@@ -198,27 +219,27 @@ function ExerciseCatalog() {
   const learning = practice.data;
   const [query, setParams] = useSearchParams();
   const storageKey = currentUser && `piano:exercise-filters:${currentUser}`;
-  // Restore once per learner. While the URL catches up, never expose or save
-  // the preceding learner's filter text under this key.
-  const [owner, setOwner] = useState(null);
-  const restoring = storageKey && owner !== storageKey;
-  const params = restoring && (owner || !query.size) ? savedFilters(storageKey) : query;
+  const { state } = useLocation();
+  const entryOwner = state?.exerciseFilterOwner;
+  // Untagged URLs can be intentional deep links. A tagged entry from a
+  // different player must never reach the input, even on the first Back commit.
+  const foreign = entryOwner && entryOwner !== storageKey;
+  const restore = foreign || (!entryOwner && !query.size && storageKey);
+  const params = restore ? (storageKey ? savedFilters(storageKey) : new URLSearchParams()) : query;
   useEffect(() => {
     if (!storageKey) return;
-    if (restoring) {
-      if (params.toString() !== query.toString()) {
-        setParams(params, { replace: true });
-        return;
-      }
-      setOwner(storageKey);
+    if (entryOwner !== storageKey) {
+      setParams(params, { replace: true, state: { ...state, exerciseFilterOwner: storageKey } });
+      return;
     }
     try { localStorage.setItem(storageKey, params.toString()); } catch { /* private mode */ }
-  }, [params, query, restoring, setParams, storageKey]);
+  }, [entryOwner, params, setParams, state, storageKey]);
 
+  const updateFilters = next => setParams(next, { state: { ...state, exerciseFilterOwner: storageKey } });
   const set = (name, value) => {
     const next = new URLSearchParams(params);
     if (value == null || value === '') next.delete(name); else next.set(name, String(value));
-    setParams(next);
+    updateFilters(next);
   };
   const level = LEVEL_BANDS.find((band) => band.id === params.get('level')) ?? LEVEL_BANDS[0];
   const progress = learning?.catalog_progress ?? {};
@@ -260,7 +281,7 @@ function ExerciseCatalog() {
           <SelectFilter label="My progress" value={params.get('progress') ?? ''} onChange={(value) => set('progress', value)} options={[
             { id: '', label: 'All exercises' }, { id: 'ready', label: 'Ready now' }, { id: 'my-programs', label: 'My programs' }, { id: 'assigned', label: 'Assigned' }, { id: 'not-tried', label: 'Not tried' }, { id: 'needs-work', label: 'Needs work' }, { id: 'passed', label: 'Passed' },
           ]} />
-          <button type="button" className="piano-exercises__reset" onClick={() => setParams({})}>Clear filters</button>
+          <button type="button" className="piano-exercises__reset" onClick={() => updateFilters({})}>Clear filters</button>
         </aside>
         <main>
           <DataSlot key={currentUser} componentId="ExerciseCatalog" regionId="results" name="exercise library"
@@ -295,19 +316,11 @@ function ExerciseProgram() {
   const practice = useExerciseRead(pianoLearningApi.learning, currentUser || 'guest');
   const source = useExerciseRead(pianoLearningApi.program, programId);
   const raw = source.data;
-  const [busy, setBusy] = useState(false);
   const active = practice.data?.programs?.find((program) => program.id === programId);
   const program = active ?? (raw && {
     ...raw, passed_steps: 0, total_steps: raw.steps.length, percent: 0,
     steps: raw.steps.map((step, index) => ({ ...step, state: index === 0 ? 'current' : 'upcoming', unlocked: index === 0, passed: false })),
   });
-  const changeEnrollment = async () => {
-    if (!isPersistentUser(currentUser)) return;
-    setBusy(true);
-    const response = active ? await pianoLearningApi.unenroll(currentUser, programId) : await pianoLearningApi.enroll(currentUser, programId);
-    setBusy(false);
-    if (response.ok) practice.refresh();
-  };
   const currentStep = program?.steps.find((step) => step.state === 'current')
     ?? program?.steps.find((step) => step.unlocked && !step.passed)
     ?? program?.steps.at(-1);
@@ -321,9 +334,8 @@ function ExerciseProgram() {
         subtitle={program?.description ?? program?.subtitle ?? '\u00a0'}
         onBack={() => navigate(base)}
         action={raw && practice.data && isPersistentUser(currentUser) && !active?.required ? (
-          <button type="button" className="piano-exercises__quiet-action" disabled={busy} onClick={changeEnrollment}>
-            {active ? 'Leave program' : 'Start program'}
-          </button>
+          <EnrollmentButton key={JSON.stringify([currentUser, programId])}
+            userId={currentUser} programId={programId} active={Boolean(active)} quiet onChanged={practice.refresh} />
         ) : null}
       />
       <DataSlot key={JSON.stringify([currentUser, programId])} componentId="ExerciseProgram" regionId="roadmap"

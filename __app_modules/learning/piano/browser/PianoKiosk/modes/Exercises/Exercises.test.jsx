@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import { MemoryRouter, Route, Routes, Link } from 'react-router-dom';
+import { Profiler } from 'react';
+import { MemoryRouter, Route, Routes, Link, useNavigate } from 'react-router-dom';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { Exercises } from './Exercises.jsx';
 import { pianoLearningApi as api } from './pianoLearningApi.js';
@@ -13,7 +14,7 @@ vi.mock('../../PianoUserContext.jsx', () => ({
 vi.mock('../../../ask/AskSession.jsx', () => ({ default: () => null }));
 vi.mock('./ExerciseNotation.jsx', () => ({ ExercisePreview: () => <div>Preview</div> }));
 vi.mock('./pianoLearningApi.js', () => ({
-  pianoLearningApi: { catalog: vi.fn(), learning: vi.fn(), program: vi.fn(), seed: vi.fn(), instances: vi.fn(), enroll: vi.fn() },
+  pianoLearningApi: { catalog: vi.fn(), learning: vi.fn(), program: vi.fn(), seed: vi.fn(), instances: vi.fn(), enroll: vi.fn(), unenroll: vi.fn() },
 }));
 
 const ok = data => ({ ok: true, data });
@@ -174,4 +175,104 @@ it('offers practice while progress is pending, and removes a challenge on switch
   expect(events('ExerciseDetail')).toEqual([
     ['variants', 'api', 'loaded'], ['challenge', 'api', 'loaded'], ['challenge', 'api', 'failed'],
   ]);
+});
+
+function HistoryBack() {
+  const navigate = useNavigate();
+  return <button onClick={() => navigate(-1)}>History back</button>;
+}
+
+it.each(['history', 'detail'])('rejects another learner’s query on the first %s return commit', async route => {
+  api.seed.mockResolvedValue(ok({ title: 'Detail' }));
+  api.instances.mockResolvedValue(ok({ instances: [] }));
+  localStorage.setItem('piano:exercise-filters:Second', 'q=Stu');
+  const seen = [];
+  const capture = () => {
+    const box = document.querySelector('input[type="search"]');
+    if (player === 'Second' && box) seen.push(box.value);
+  };
+  const tree = () => <Profiler id="filters" onRender={capture}>{view('/browse?q=S', <HistoryBack />)}</Profiler>;
+  const page = render(tree());
+  await screen.findByText('Study');
+  expect(screen.getByRole('searchbox')).toHaveValue('S');
+  await act(async () => fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'St' } }));
+  if (route === 'detail') {
+    fireEvent.click(screen.getByText('Study'));
+    await screen.findByText('Detail');
+  }
+  player = 'Second';
+  await act(async () => page.rerender(tree()));
+  seen.length = 0;
+  await act(async () => fireEvent.click(screen.getByText('History back')));
+  expect(seen.length).toBeGreaterThan(0);
+  expect(new Set(seen)).toEqual(new Set(['Stu']));
+  expect(localStorage.getItem('piano:exercise-filters:Second')).toBe('q=Stu');
+  expect(localStorage.getItem('piano:exercise-filters:First')).toBe('q=St');
+});
+
+it('preserves explicit deep links and same-player history including cleared filters', async () => {
+  localStorage.setItem('piano:exercise-filters:First', 'q=older');
+  render(view('/browse?q=St', <HistoryBack />));
+  await screen.findByText('Study');
+  const box = screen.getByRole('searchbox');
+  expect(box).toHaveValue('St');
+  await act(async () => fireEvent.click(screen.getByText('Clear filters')));
+  expect(box).toHaveValue('');
+  await act(async () => fireEvent.change(box, { target: { value: 'Stu' } }));
+  await act(async () => fireEvent.click(screen.getByText('History back')));
+  expect(box).toHaveValue('');
+  await act(async () => fireEvent.click(screen.getByText('History back')));
+  expect(box).toHaveValue('St');
+});
+
+it.each(['dashboard', 'program', 'route'])('isolates pending enrollment and late success on a %s switch', async mode => {
+  const old = Promise.withResolvers();
+  const current = Promise.withResolvers();
+  api.enroll.mockReturnValueOnce(old.promise).mockReturnValueOnce(current.promise);
+  api.program.mockImplementation(async id => ok({ id, title: id, steps: [] }));
+  const tree = () => view(mode === 'dashboard' ? '' : '/program/demo', <Link to="/exercises/program/other">Other program</Link>);
+  const page = render(tree());
+  fireEvent.click(await screen.findByText('Start program'));
+  if (mode === 'route') {
+    await act(async () => fireEvent.click(screen.getByText('Other program')));
+  } else {
+    player = 'Second';
+    await act(async () => page.rerender(tree()));
+  }
+  const start = await screen.findByText('Start program');
+  expect(start).toBeEnabled();
+  fireEvent.click(start);
+  expect(start).toBeDisabled();
+  api.learning.mockClear();
+  api.catalog.mockClear();
+  await act(async () => old.resolve(ok({})));
+  expect(start).toBeDisabled();
+  expect(api.learning).not.toHaveBeenCalled();
+  expect(api.catalog).not.toHaveBeenCalled();
+  await act(async () => current.resolve(ok({})));
+  expect(start).toBeEnabled();
+  expect(api.learning).toHaveBeenCalledTimes(1);
+});
+
+it('ignores a late leave after switching away and back to the same learner and program', async () => {
+  const first = Promise.withResolvers();
+  const second = Promise.withResolvers();
+  api.unenroll.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+  api.program.mockResolvedValue(ok({ id: 'old', title: 'Track', steps: [] }));
+  const tree = () => view('/program/old');
+  const page = render(tree());
+  fireEvent.click(await screen.findByText('Leave program'));
+  player = 'Second';
+  await act(async () => page.rerender(tree()));
+  player = 'First';
+  await act(async () => page.rerender(tree()));
+  const leave = screen.getByText('Leave program');
+  expect(leave).toBeEnabled();
+  fireEvent.click(leave);
+  api.learning.mockClear();
+  await act(async () => second.resolve(ok({})));
+  expect(leave).toBeEnabled();
+  expect(api.learning).toHaveBeenCalledTimes(1);
+  await act(async () => first.resolve(ok({})));
+  expect(api.learning).toHaveBeenCalledTimes(1);
 });

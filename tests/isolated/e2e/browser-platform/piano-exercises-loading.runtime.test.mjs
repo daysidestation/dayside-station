@@ -25,7 +25,7 @@ const answers = {
 async function open(page, width, path, replies, ...extra) {
   await page.route('**/*', route => new URL(route.request().url()).hostname === '127.0.0.1' ? route.continue() : route.abort());
   const probe = await openHeld(page, {
-    name: 'exercises-' + (path.split('/')[1] || 'home'), width, url: '/piano/sample/exercises' + path,
+    name: 'exercises-' + (path.split(/[/?]/)[1] || 'home'), width, url: '/piano/sample/exercises' + path,
     answer: ({ pathname }) => Object.entries({ ...answers, ...replies }).find(([key]) => pathname.endsWith(key))?.[1],
   });
   const region = page.locator(path.startsWith('/run/') ? '.piano-exercise-run' : '.piano-exercises');
@@ -153,3 +153,94 @@ for (const width of [360, 1440]) test(`late challenge leaves practice available 
   await still();
   await probe.expectNoShift();
 });
+
+async function switchPlayer(page) {
+  await page.locator('.piano-chrome__user').click();
+  await page.getByText('Other', { exact: true }).first().click();
+  await expect(page.locator('.piano-chrome__username')).toHaveText('Other');
+}
+
+for (const width of [360, 1440]) {
+  for (const via of ['history', 'detail']) test(`filter ownership on ${via} return ${width}`, async ({ page }) => {
+    await page.addInitScript(() => {
+      localStorage.setItem('piano:exercise-filters:other', 'q=seed');
+      // Capture even a transient input write before a later effect repairs it.
+      const descriptor = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+      Object.defineProperty(HTMLInputElement.prototype, 'value', {
+        ...descriptor,
+        set(value) {
+          if (window.checkReturn && this.type === 'search' && ['S', 'Sa'].includes(value)) window.filterLeak = true;
+          descriptor.set.call(this, value);
+        },
+      });
+    });
+    const { region, probe, still } = await open(page, width, '/browse?q=S', {}, '.piano-exercises__filter-panel');
+    const box = region.getByRole('searchbox');
+    await expect(box).toHaveValue('S');
+    await box.fill('Sa');
+    await page.goBack();
+    await expect(box).toHaveValue('S');
+    await page.goForward();
+    await expect(box).toHaveValue('Sa');
+    if (via === 'detail') {
+      await region.getByText('Sample seed').click();
+      await expect(region.getByText('Practice free')).toBeVisible();
+    }
+    await switchPlayer(page);
+    if (via === 'history') await expect(box).toHaveValue('seed');
+    await page.evaluate(() => { window.checkReturn = true; });
+    if (via === 'detail') await region.getByText('Back', { exact: true }).click();
+    else await page.goBack();
+    await expect(box).toHaveValue('seed');
+    await expect(region.getByText('Sample seed')).toBeVisible();
+    await still();
+    expect(await page.evaluate(() => ({
+      exposed: Boolean(window.filterLeak),
+      original: localStorage.getItem('piano:exercise-filters:sample') === 'q=Sa',
+      current: localStorage.getItem('piano:exercise-filters:other') === 'q=seed',
+    }))).toEqual({ exposed: false, original: true, current: true });
+    await probe.expectNoShift();
+  });
+
+  for (const path of ['', '/program/demo']) test(`held enrollment switch ${path ? 'program' : 'dashboard'} ${width}`, async ({ page }) => {
+    const first = Promise.withResolvers();
+    const second = Promise.withResolvers();
+    const replies = { '/learning': prior, '/enrollments/demo': first.promise };
+    const { region, probe, still } = await open(page, width, path, replies);
+    const action = region.getByRole('button', { name: 'Start program' });
+    const submit = async () => {
+      const sent = page.waitForRequest(request => request.url().endsWith('/enrollments/demo'));
+      await action.click();
+      await sent;
+    };
+    await submit();
+    await switchPlayer(page);
+    await expect(action).toBeEnabled();
+    replies['/enrollments/demo'] = second.promise;
+    await submit();
+    const reads = [];
+    page.on('request', request => { if (/\/(learning|bank\/catalog)$/.test(request.url())) reads.push(true); });
+    const release = async gate => {
+      const response = page.waitForResponse(reply => reply.url().endsWith('/enrollments/demo'));
+      gate.resolve({});
+      await response;
+      await still();
+    };
+    // Exercise both answer orders. A stale success cannot refresh the current player.
+    if (path) {
+      await release(second);
+      await expect(action).toBeEnabled();
+      expect(reads).toHaveLength(1);
+      await release(first);
+      expect(reads).toHaveLength(1);
+    } else {
+      await release(first);
+      await expect(region.getByText('Starting…')).toBeDisabled();
+      expect(reads).toHaveLength(0);
+      await release(second);
+      await expect(action).toBeEnabled();
+      expect(reads).toHaveLength(2);
+    }
+    await probe.expectNoShift();
+  });
+}
