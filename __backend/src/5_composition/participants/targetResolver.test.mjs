@@ -41,11 +41,11 @@ it('retains only an exact owner-declared content consumer for the selected item 
  const {ContentSourceRegistry}=await import('../../../../__capabilities/content-catalog/server/adapters/ContentSourceRegistry.mjs');
  const {RegistryContentCatalogGateway}=await import('../../../../__capabilities/content-catalog/server/adapters/RegistryContentCatalogGateway.mjs');
  const {ContentIdResolver}=await import('../../../../__capabilities/content-catalog/server/application/ContentIdResolver.mjs');
- const {ParticipantConsumerRegistry}=await import('../../../../__capabilities/content-catalog/server/participant-launch.mjs');
+ const {ItemTypeRegistry}=await import('../../../../__capabilities/content-catalog/server/participant-launch.mjs');
  const {createContentTargetResolver}=await import('./targetResolver.mjs');
  const sources=new ContentSourceRegistry();sources.register({source:'test',prefixes:[],getItem:async id=>({id}),getList:async()=>({items:[]}),getCapabilities:()=>['displayable'],describeParticipantAction:(item,action)=>item.id==='aware' && action==='display'?{participantConsumer:{id:'fake',version:1}}:null});
  const catalog=new RegistryContentCatalogGateway({registry:sources});const resolve=createContentTargetResolver({contentIdResolver:new ContentIdResolver(catalog),contentCatalog:catalog,authorize:async()=>true});
- const consumer={id:'fake',version:1,targets:[{action:'display',kind:'content',source:'test',capability:'displayable'}],describe:()=>({}),prepareSetup:async()=>{},begin:async()=>{}};const registry=new ParticipantConsumerRegistry();registry.register({consumer});
+ const consumer={id:'fake',version:1,targets:[{action:'display',kind:'content',source:'test',capability:'displayable'}],describe:()=>({}),prepareSetup:async()=>{},begin:async()=>{}};const registry=new ItemTypeRegistry();registry.register({consumer});
  const aware=await resolve({target:{kind:'content',id:'test:aware'},action:'display',viewer:{}});
  expect(registry.resolve({target:aware,action:'display'})).toBe(consumer);
  const ordinary=await resolve({target:{kind:'content',id:'test:other',capabilities:{displayable:{participantConsumer:{id:'fake',version:1}}}},action:'display',viewer:{}});

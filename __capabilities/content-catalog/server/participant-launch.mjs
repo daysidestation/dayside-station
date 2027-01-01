@@ -35,8 +35,5 @@ export { isLaunchRepository, isLaunchSource } from './application/participants/L
 export { MemoryLaunchRepository } from './application/participants/launch/MemoryLaunchRepository.mjs';
 export { Launch, LAUNCH_STATES } from './domain/launch/Launch.mjs';
 export { RESERVATION_TTL_MS, HOUR_MS, DEFAULT_LAUNCH_RETENTION_MIN_HOURS } from './domain/launch/launchPolicy.mjs';
-/** Old names, kept one phase (Phase 9): the consumer registry and the launch service. */
-export { ParticipantConsumerRegistry } from './application/participants/ParticipantConsumerRegistry.mjs';
-export { ParticipantLaunchService } from './application/participants/ParticipantLaunchService.mjs';
 
 export { createParticipantLaunchesRouter } from './api/participantLaunches.mjs';

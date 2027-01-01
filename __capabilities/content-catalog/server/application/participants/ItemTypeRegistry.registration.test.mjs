@@ -1,11 +1,11 @@
 import { describe, it, expect } from 'vitest';
-import { ParticipantConsumerRegistry } from './ParticipantConsumerRegistry.mjs';
+import { ItemTypeRegistry } from './ItemTypeRegistry.mjs';
 const matcher = {action:'display',kind:'content',source:'test',capability:'display'};
 const consumer = (overrides = {}) => ({id:'test-display',version:1,targets:[matcher],describe:()=>({participantRequirement:'optional',minParticipants:0,maxParticipants:10,selectorSupport:['all','explicit'],settingsSchema:'display/v1',editorKey:'test'}),prepareSetup:async () => ({}),begin:async () => ({}),remapParticipantKeys:({settings,keyMap})=>({...settings,key:keyMap[settings.key]}),...overrides});
 const target = {kind:'content',source:'test',capabilities:{display:{participantConsumer:{id:'test-display',version:1}}}};
 describe('participant consumer registry', () => {
   it('requires action-specific independently declared capability', () => {
-    const registry = new ParticipantConsumerRegistry(); registry.register({consumer:consumer()});
+    const registry = new ItemTypeRegistry(); registry.register({consumer:consumer()});
     expect(registry.resolve({action:'display',target}).id).toBe('test-display');
     expect(registry.resolve({action:'play',target})).toBeNull();
     expect(registry.resolve({action:'display',target:{...target,capabilities:{}}})).toBeNull();
@@ -15,22 +15,22 @@ describe('participant consumer registry', () => {
     expect(registry.remapActivitySettings({consumer:{id:'test-display',version:1},settings:{key:'a'},participantKeyMap:{a:'b'},itemUidMap:{}})).toEqual({key:'b'});
   });
   it('lists the actions its consumers launch, retained versions included', () => {
-    const registry = new ParticipantConsumerRegistry();
+    const registry = new ItemTypeRegistry();
     expect(registry.actions()).toEqual([]);
     registry.register({consumer:consumer()});
     registry.register({consumer:consumer({id:'opener',targets:[{action:'open',kind:'app',appId:'opener'}]}),retainedOnly:true});
     expect(registry.actions()).toEqual(['display','open']);
   });
   it('rejects overlapping matchers and incomplete resume pairs', () => {
-    const registry = new ParticipantConsumerRegistry(); registry.register({consumer:consumer()});
+    const registry = new ItemTypeRegistry(); registry.register({consumer:consumer()});
     expect(() => registry.register({consumer:consumer({id:'other'})})).toThrow();
     expect(() => registry.register({consumer:consumer({id:'other',targets:[{...matcher,capability:'other'}]})})).toThrow();
-    expect(() => new ParticipantConsumerRegistry().register({consumer:consumer({findResumable:async()=>[]})})).toThrow();
+    expect(() => new ItemTypeRegistry().register({consumer:consumer({findResumable:async()=>[]})})).toThrow();
   });
 });
 
 it('fails closed on explicit unknown or mismatched declarations but leaves sibling actions unbound', () => {
-  const registry = new ParticipantConsumerRegistry();
+  const registry = new ItemTypeRegistry();
   registry.register({consumer:consumer()});
   registry.register({consumer:consumer({id:'app-consumer',targets:[{action:'open',kind:'app',appId:'known'}]})});
   const app = {kind:'app',appId:'known',participantConsumer:{id:'app-consumer',version:1}};
@@ -45,7 +45,7 @@ it('fails closed on explicit unknown or mismatched declarations but leaves sibli
 });
 
 it('retains an older version without registering its matchers for new launches',()=>{
- const registry=new ParticipantConsumerRegistry();
+ const registry=new ItemTypeRegistry();
  const make=version=>({id:'versioned',version,targets:[{action:'open',kind:'app',appId:'versioned'}],describe:()=>({}),prepareSetup:async()=>({}),begin:async()=>({})});
  const old=make(1),current=make(2);
  registry.register({consumer:old,retainedOnly:true}); registry.register({consumer:current});
@@ -54,7 +54,7 @@ it('retains an older version without registering its matchers for new launches',
 });
 
 it('finds a retained direct access factory only for the exact version and matcher',()=>{
- const registry=new ParticipantConsumerRegistry(); const factory=()=>{};
+ const registry=new ItemTypeRegistry(); const factory=()=>{};
  const consumer={id:'old',version:1,targets:[{action:'open',kind:'app',appId:'thing'}],describe:()=>({}),prepareSetup:async()=>({}),begin:async()=>({})};
  registry.register({consumer,authorizeDirectAccess:factory,retainedOnly:true});
  const target={kind:'app',appId:'thing',participantConsumer:{id:'old',version:1}};
@@ -65,6 +65,6 @@ it('finds a retained direct access factory only for the exact version and matche
 
 it('requires a direct store authority for a consumer providing direct defaults',()=>{
  const defaulted=consumer({resolveDefaultContext:async()=>null});
- expect(()=>new ParticipantConsumerRegistry().register({consumer:defaulted})).toThrow();
- expect(()=>new ParticipantConsumerRegistry().register({consumer:defaulted,authorizeDirectAccess:async()=>({store:{},scope_key:'scope'})})).not.toThrow();
+ expect(()=>new ItemTypeRegistry().register({consumer:defaulted})).toThrow();
+ expect(()=>new ItemTypeRegistry().register({consumer:defaulted,authorizeDirectAccess:async()=>({store:{},scope_key:'scope'})})).not.toThrow();
 });

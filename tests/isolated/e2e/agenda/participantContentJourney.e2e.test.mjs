@@ -4,7 +4,7 @@ import request from '../../../_lib/memory-http/request.mjs';
 import {ContentSourceRegistry} from '../../../../__capabilities/content-catalog/server/adapters/ContentSourceRegistry.mjs';
 import {RegistryContentCatalogGateway} from '../../../../__capabilities/content-catalog/server/adapters/RegistryContentCatalogGateway.mjs';
 import {ContentIdResolver} from '../../../../__capabilities/content-catalog/server/application/ContentIdResolver.mjs';
-import {ParticipantLaunchService,ParticipantConsumerRegistry,hashValue} from '../../../../__capabilities/content-catalog/server/participant-launch.mjs';
+import {MemoryLaunchRepository,LaunchContext,ItemTypeRegistry,hashValue} from '../../../../__capabilities/content-catalog/server/participant-launch.mjs';
 import {createParticipantLaunchesRouter} from '../../../../__capabilities/content-catalog/server/api/participantLaunches.mjs';
 import {createContentTargetResolver,createParticipantTargetResolver} from '../../../../__backend/src/5_composition/participants/targetResolver.mjs';
 import {agendaLaunchWiring} from '../../../../__app_modules/household/agenda/server/testing/launchWiring.mjs';
@@ -23,7 +23,7 @@ it('retains isolated participant context for the same content across lists and s
   const ordinary=await resolve({target:{kind:'authored-action',value:{contentId:'neutral:ordinary'}},action:'display',viewer:{householdId:'home'}});
   let previewVersion='v1';
   const consumer={id:'display-test',version:1,targets:[{action:'display',kind:'content',source:'neutral',capability:'displayable'}],describe:()=>({participantRequirement:'required',minParticipants:1,maxParticipants:5,selectorSupport:['all']}),prepareSetup:async({participantContext})=>({schema:'participant-prepared-setup/v1',consumer:{id:'display-test',version:1},setup:{schema:'display-setup/v1',data:{}},preview:{schema:`display-preview/${previewVersion}`,data:{count:participantContext.participants.length}},artifacts:[],confirmation:'required'}),begin:async({snapshot})=>({schema:'participant-launch-result/v1',kind:'ready',launch_id:snapshot.launch_id,consumer:snapshot.consumer,snapshot_hash:snapshot.snapshot_hash,participant_context:snapshot.participant_context,output:{schema:'display-result/v1',data:{id:snapshot.target.id}}}),findResumable:async({receipts})=>receipts.filter(r=>r.result).map(r=>({launch_id:r.launch_id,label:'Saved'})),resume:async({receipt})=>receipt.result};
-  const registry=new ParticipantConsumerRegistry();registry.register({consumer});expect(registry.resolve({target:ordinary,action:'display'})).toBeNull();
+  const registry=new ItemTypeRegistry();registry.register({consumer});expect(registry.resolve({target:ordinary,action:'display'})).toBeNull();
   // Two lists written for the same meeting date in two series: the same content, each list's own people.
   const DATE='2026-11-16';
   const makePlan=(seriesId,person)=>({schema:'agenda-plan/v2',household_id:'home',series_id:seriesId,plan_id:writtenPlanId(DATE,seriesId),meeting_on:DATE,revision:1,status:'open',title:'Week',participants:[{id:'e1',person,display:{name:'Saved',avatar:null}}],list:{sections:[{uid:'s',items:[{uid:'item',display:{contentId:'neutral:aware'}}]}]},activity_settings:{item:{action:'display',participants:{mode:'plan'},consumer:{id:'display-test',version:1},settings:{}}}});
@@ -44,7 +44,7 @@ it('retains isolated participant context for the same content across lists and s
   const projectedPlan={...first,list:{sections:[{uid:'s',items:[...first.list.sections[0].items,{uid:'ordinary',title:'Ordinary',display:{contentId:'neutral:ordinary'}}]}]}};
   const projection=await projector.project({plan:projectedPlan,viewer:{householdId:'home'},participantLaunchVersion:1});
   expect(projection.items[0].participantLaunches.display.provider).toBe('agenda');expect(projection.items[1].participantLaunches.display.provider).toBe('agenda');expect(projection.items[1].actions.display).toBeDefined();
-  const service=new ParticipantLaunchService({registry,providers:[provider],resolveDirectTarget:resolve,logger:{info(){}}});
+  const service=new LaunchContext({repository:new MemoryLaunchRepository(),registry,providers:[provider],resolveDirectTarget:resolve,logger:{info(){}}});
   const app=express();app.use(express.json());app.use((req,_res,next)=>{req.user={sub:'user',roles:['parent']};next();});app.use('/launches',createParticipantLaunchesRouter({householdId:'home',service,logger:{info(){},warn(){},error(){}}}));
   const ref=id=>({schema:'participant-launch-ref/v1',provider:'agenda',ref:codec.encode({householdId:'home',occurrenceId:OccurrenceId.of(id,DATE),itemId:'item',action:'display'})});
   const inspect=id=>request(app).post('/launches/inspect').send({ref:ref(id),action:'display'});

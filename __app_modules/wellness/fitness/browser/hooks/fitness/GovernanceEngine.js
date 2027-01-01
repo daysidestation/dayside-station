@@ -1842,14 +1842,6 @@ export class GovernanceEngine {
   }
 
   /**
-   * @deprecated Governance is now tick-driven via ZoneProfileStore.
-   * This method exists only for backwards compatibility if called directly.
-   */
-  _evaluateFromTreasureBox() {
-    this.evaluate();
-  }
-
-  /**
    * Notify governance of a zone change for immediate evaluation.
    * Debounces rapid changes to prevent thrashing.
    *
