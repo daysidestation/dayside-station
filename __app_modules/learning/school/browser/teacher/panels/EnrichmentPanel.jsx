@@ -44,7 +44,7 @@ export default function EnrichmentPanel({ kids = [] }) {
   }), { onSuccess: () => { setForm(EMPTY_FORM); setOpen(false); entries.retry(); } });
 
   return (
-    <PanelFrame componentId="EnrichmentPanel" regionId="Enrichment-log" title="Enrichment log" state={entries.state} retry={entries.retry} alwaysRender>
+    <PanelFrame componentId="EnrichmentPanel" regionId="Enrichment-log" title="Enrichment log" state={entries.state} resource={entries} alwaysRender>
       {(entries.state === 'ok' || entries.state === 'empty') && (
         <>
           {entries.state === 'empty' ? (

@@ -61,7 +61,7 @@ export default function ProgramDayBypassPanel({ learnerId, learnerName }) {
     <PanelFrame componentId="ProgramDayBypassPanel" regionId="Today-s-piano-lesson"
       title="Today's piano lesson"
       state={log.state}
-      retry={log.retry}
+      resource={log}
       unavailableCopy="Program excusals are not available on this install."
       alwaysRender
     >

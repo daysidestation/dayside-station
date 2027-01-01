@@ -151,7 +151,7 @@ export default function TodayTab({ kids = [], onOpenQueue = null, backlog = null
         state={rosterState}
         placeholder={RosterShape}
         count={kids.length || undefined}
-        retry={today.retry}
+        resource={today}
         emptyCopy="No learners on the roster."
         unavailableCopy="The daily digest isn't available on this install."
         suppressUnavailable={lifecycleDown}

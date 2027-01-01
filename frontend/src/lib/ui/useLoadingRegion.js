@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo } from 'react';
+import { useLayoutEffect, useMemo, useRef } from 'react';
 import { createAppLogger } from './createAppLogger.js';
 
 const log = createAppLogger('ui');
@@ -41,15 +41,16 @@ function timer(componentId, regionId, waitType) {
     log.info('ui.loading.complete', { ...t.fields, outcome,
       elapsedMs: Math.round(end - t.start), visibleMs: Math.round(visible) });
   }
-  return { begin, finish, show, animation(event) {
+  return { begin, finish, show, get appearedNode() { return current?.node; }, animation(event) {
     if (event.target === event.currentTarget && event.animationName === 'ds-slot-appear') show(event.currentTarget);
   } };
 }
 
 // Keep this hook in the owner if the slot itself disappears when data arrives.
 // An explicit timer can also be driven by Suspense fallback and content commits.
-export function useLoadingRegion(componentId, regionId, outcome, waitType = 'api', missing = false) {
-  const clock = useMemo(() => timer(componentId, regionId, waitType), [componentId, regionId, waitType]);
+export function useLoadingRegion(componentId, regionId, outcome, waitType = 'api', missing = false, scope) {
+  // An opaque dependency can change while the region stays in loading. Never log it.
+  const clock = useMemo(() => timer(componentId, regionId, waitType), [componentId, regionId, waitType, scope]);
   useLayoutEffect(() => {
     clock.mounted = true;
     return () => {
@@ -58,9 +59,17 @@ export function useLoadingRegion(componentId, regionId, outcome, waitType = 'api
       queueMicrotask(() => { if (!clock.mounted) clock.finish('cancelled'); });
     };
   }, [clock]);
+  const previous = useRef();
   useLayoutEffect(() => {
-    if (outcome === 'loading') clock.begin(missing);
-    else if (outcome) clock.finish(outcome);
-  }, [clock, outcome, missing]);
+    // React can reuse the visible slot DOM across a change of read identity.
+    // That node will not fire animationstart again for the replacement clock.
+    const prior = previous.current;
+    previous.current = clock;
+    const node = prior !== clock && scope != null ? prior?.appearedNode : null;
+    if (outcome === 'loading') {
+      clock.begin(missing);
+      if (node?.isConnected) clock.show(node);
+    } else if (outcome) clock.finish(outcome);
+  }, [clock, outcome, missing, scope]);
   return clock;
 }

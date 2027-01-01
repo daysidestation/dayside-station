@@ -135,7 +135,7 @@ export default function RecordsTab({ learnerId }) {
           title="Recorded work"
           hideTitle
           state={history.state}
-          retry={history.retry}
+          resource={history}
           emptyCopy="No recorded evidence yet."
         >
           {history.data?.curriculumHistory && <CurriculumHistoryOverview history={history.data.curriculumHistory} resolveTitle={resolveNodeTitle} />}
@@ -145,7 +145,7 @@ export default function RecordsTab({ learnerId }) {
         <PanelFrame componentId="RecordsTab" regionId="Tutor-insights"
           title="Tutor insights"
           state={insights.state}
-          retry={insights.retry}
+          resource={insights}
           emptyCopy="No tutor insights yet."
         >
           <p className="teacher-reports__scope">Across all academic periods</p>

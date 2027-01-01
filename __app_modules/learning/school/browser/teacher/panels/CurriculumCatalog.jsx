@@ -50,7 +50,7 @@ export default function CurriculumCatalog() {
     <PanelFrame componentId="CurriculumCatalog" regionId="Courses"
       title="Courses"
       state={catalog.state}
-      retry={catalog.retry}
+      resource={catalog}
       emptyCopy="No courses have been published yet."
       unavailableCopy="The curriculum catalog isn't available on this install."
     >

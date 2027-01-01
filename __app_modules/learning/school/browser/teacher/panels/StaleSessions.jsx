@@ -96,7 +96,7 @@ export default function StaleSessions({ kids = [] }) {
     <PanelFrame componentId="StaleSessions" regionId="Stuck-sessions"
       title="Stuck sessions"
       state={stale.state}
-      retry={stale.retry}
+      resource={stale}
       emptyCopy={`Nothing has been sitting for more than ${STALE_AFTER_DAYS} days.`}
     >
       <ul className="teacher-stale" data-testid="stale-sessions">

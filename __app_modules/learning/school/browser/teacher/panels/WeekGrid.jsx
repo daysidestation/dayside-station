@@ -127,7 +127,7 @@ export default function WeekGrid({ learnerId, endDay, selectedDay, onSelectDay }
     else if (day.left < bounds.left + labelWidth) viewport.scrollLeft += day.left - bounds.left - labelWidth - 4;
   }, [data, selectedDay]);
   return (
-    <PanelFrame componentId="WeekGrid" regionId="Week" title="This week" placeholder={WeekShape} state={week.state} retry={week.retry} unavailableCopy="The week view is unavailable.">
+    <PanelFrame componentId="WeekGrid" regionId="Week" title="This week" placeholder={WeekShape} state={week.state} resource={week} unavailableCopy="The week view is unavailable.">
       {data && (
         <div ref={scroll} className="teacher-week__scroll">
           <table className="teacher-week">

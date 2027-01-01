@@ -421,13 +421,14 @@ export default function ReadingShelfPanel({
     return response;
   }, [learnerId, actorId, teacherWorkspaceApi]);
 
-  const { state, data, retry } = usePanelFetch(fetcher, {
+  const shelf = usePanelFetch(fetcher, {
     deps: [learnerId, refreshToken, actorId],
     isEmpty: (payload) => isShelf(payload) && payload.items.length === 0,
     notFoundAs: 'unavailable',
     panel: PANEL,
   });
 
+  const { state, data } = shelf;
   const items = isShelf(data) ? data.items : [];
   const counts = useMemo(() => {
     const tally = { reading: 0, finished: 0, 'set-aside': 0 };
@@ -458,7 +459,7 @@ export default function ReadingShelfPanel({
         title="Reading shelf"
         hideTitle
         state={state}
-        retry={retry}
+        resource={shelf}
         emptyCopy="No books yet."
         errorCopy={state === 'error' ? faultRef.current : null}
         unavailableCopy="The reading shelf is not available on this install."

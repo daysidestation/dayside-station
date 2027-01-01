@@ -34,7 +34,7 @@ export default function ReportCardView({ learnerId, periodId, periodLabel, close
     <PanelFrame componentId="ReportCardView" regionId="Report-card"
       title="Report card"
       state={card.state}
-      retry={card.retry}
+      resource={card}
       emptyCopy="Nothing graded this period yet."
       unavailableCopy="The report card isn't available on this install."
     >

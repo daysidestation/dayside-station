@@ -105,7 +105,7 @@ export default function SystemHealthPanel({ kids = [] }) {
       <PanelFrame componentId="SystemHealthPanel" regionId="Quiz-bank-health"
         title="Quiz bank health"
         state={banks.state}
-        retry={banks.retry}
+        resource={banks}
         alwaysRender
         unavailableCopy="Bank health is not available on this install."
       >
@@ -151,7 +151,7 @@ export default function SystemHealthPanel({ kids = [] }) {
         <PanelFrame componentId="SystemHealthPanel" regionId="Superseded-report-card-versions"
           title="Superseded report-card versions"
           state={versions.state}
-          retry={versions.retry}
+          resource={versions}
           alwaysRender
           unavailableCopy="Report-card versions are not available on this install."
         >

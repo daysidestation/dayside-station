@@ -65,7 +65,7 @@ export default function MilestonesPanel({ learnerId, learnerName }) {
   }), { onSuccess: () => { setEditing(false); statuses.retry(); } });
 
   return (
-    <PanelFrame componentId="MilestonesPanel" regionId="Milestones" title="Milestones" state={statuses.state} retry={statuses.retry} alwaysRender>
+    <PanelFrame componentId="MilestonesPanel" regionId="Milestones" title="Milestones" state={statuses.state} resource={statuses} alwaysRender>
       {(statuses.state === 'ok' || statuses.state === 'empty') && (
         <div aria-hidden={editing || undefined}>
           {statuses.state === 'empty' ? (

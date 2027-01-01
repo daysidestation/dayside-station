@@ -200,7 +200,7 @@ export default function LearnerDayView({ learnerId, learnerName, studyDay, onCha
         title={`${learnerName ?? learnerId}’s work`}
         state={state}
         placeholder={DayShape}
-        retry={() => { agenda.retry(); day.retry(); }}
+        resource={[agenda, day]} retry={() => { agenda.retry(); day.retry(); }}
         emptyCopy="Nothing was planned or recorded for this day."
         unavailableCopy="The day record needs the school lifecycle, which isn’t enabled on this install."
       >

@@ -56,7 +56,7 @@ export default function FeedbackNotes({ learnerId, learnerName }) {
     <PanelFrame componentId="FeedbackNotes" regionId="Feedback-delivered"
       title="Feedback delivered"
       state={feedback.state}
-      retry={feedback.retry}
+      resource={feedback}
       emptyCopy={`No feedback delivered to ${learnerName ?? learnerId} yet.`}
     >
       <ul className="teacher-feedback">

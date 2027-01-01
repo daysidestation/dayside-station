@@ -25,7 +25,7 @@ export default function PacingPanel({ learnerId, periodId, periodLabel }) {
     <PanelFrame componentId="PacingPanel" regionId="Progress-pacing"
       title="Progress & pacing"
       state={report.state}
-      retry={report.retry}
+      resource={report}
       emptyCopy="Nothing to pace yet."
       unavailableCopy="Progress reports aren't available on this install."
     >

@@ -430,7 +430,7 @@ export default function ReadingDetailPanel({
       <PanelFrame componentId="ReadingDetailPanel" regionId="Reading-record"
         title="Reading record"
         state={detail.state}
-        retry={detail.retry}
+        resource={detail}
         errorCopy={detail.state === 'error' ? faultRef.current : null}
         unavailableCopy="Reading corrections are not available on this install."
       >

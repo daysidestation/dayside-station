@@ -109,10 +109,9 @@ export default function FlashcardReviewsPanel({ learnerId, learnerName = null, e
   const state = record.state === 'ok' && !decks.length ? 'empty' : record.state;
   if (!actorId) return <p className="teacher-muted">Pick a teacher to read {learnerName ?? learnerId}’s flashcard reviews.</p>;
   // Historical sessions can exist even after the last enrollment ends.
-  if (!enrolled.size && state === 'empty') return null;
   return (
-    <PanelFrame componentId="FlashcardReviewsPanel" regionId="Flashcard-reviews" title="Flashcard reviews" state={state} retry={record.retry}
-      placeholder={FlashcardReviewsShape} count={Math.max(1, enrolled.size)}
+    <PanelFrame componentId="FlashcardReviewsPanel" regionId="Flashcard-reviews" title="Flashcard reviews" state={state} resource={record}
+      suppressEmpty={!enrolled.size} placeholder={FlashcardReviewsShape} count={Math.max(1, enrolled.size)}
       emptyCopy="No flashcard reviews yet."
       unavailableCopy="Flashcards are not available on this install.">
       {decks.map((deck) => (

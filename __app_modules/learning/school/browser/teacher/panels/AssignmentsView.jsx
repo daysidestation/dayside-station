@@ -108,7 +108,7 @@ export default function AssignmentsView({ learnerId, learnerName, refreshKey = 0
   const hasStandalone = standaloneIds.length > 0 || draft.units.length > 0;
 
   return (
-    <PanelFrame componentId="AssignmentsView" regionId="Assignments" title="Assignments" state={record.state} retry={record.retry} alwaysRender>
+    <PanelFrame componentId="AssignmentsView" regionId="Assignments" title="Assignments" state={record.state} resource={record} alwaysRender>
       {(record.state === 'ok' || record.state === 'empty') && (
         <div aria-hidden={editing || undefined}>
           {record.state === 'empty' ? (

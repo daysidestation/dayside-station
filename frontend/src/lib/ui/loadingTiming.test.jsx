@@ -63,3 +63,31 @@ it('times the owner once when a loading-only slot gives way to content', async (
   await Promise.resolve();
   expect(complete()).toMatchObject([{ componentId:'Owner',regionId:'profile', outcome:'loaded' }]);
 });
+
+it('counts a successful replacement once across Strict Mode and hidden time', async () => {
+  let t = 0;
+  vi.spyOn(performance, 'now').mockImplementation(() => t);
+  const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+  function Owner({ outcome }) {
+    const timing = useLoadingRegion('Owner', 'profile', outcome);
+    return outcome === 'loading' ? slot('loading', { timing }) : <b>known</b>;
+  }
+  const view = render(<StrictMode><Owner outcome="loading" /></StrictMode>);
+  t = 140;
+  const start = new Event('animationstart', { bubbles: true });
+  Object.defineProperty(start, 'animationName', { value: 'ds-slot-appear' });
+  fireEvent(view.container.querySelector('.ds-slot__body'), start);
+  t = 200;
+  hidden.mockReturnValue(true);
+  fireEvent(document, new Event('visibilitychange'));
+  t = 450;
+  hidden.mockReturnValue(false);
+  fireEvent(document, new Event('visibilitychange'));
+  t = 500;
+  view.rerender(<StrictMode><Owner outcome="loaded" /></StrictMode>);
+  await Promise.resolve();
+  expect(complete()).toEqual([expect.objectContaining({
+    componentId: 'Owner', regionId: 'profile', waitType: 'api',
+    outcome: 'loaded', elapsedMs: 500, visibleMs: 110, missing: false,
+  })]);
+});
