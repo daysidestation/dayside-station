@@ -1390,7 +1390,7 @@ function SessionRecord({ learnerId, sessionId, kids, onBack, backLabel = 'Back' 
     if (settlementNotice) settlementStatus.current?.focus({ preventScroll: true });
   }, [settlementNotice]);
   const retry = () => {
-    setResult({ state: 'loading', session: null, ownerId: learnerId });
+    if (!result.session) setResult({ state: 'loading', session: null, ownerId: learnerId });
     setAttempt(n => n + 1);
   };
   const settlementFinished = data => {
@@ -1400,31 +1400,44 @@ function SessionRecord({ learnerId, sessionId, kids, onBack, backLabel = 'Back' 
   };
   useEffect(() => {
     let alive = true;
+    setResult(current => current.session ? { ...current, refreshing: true, stale: false } : current);
+    const failure = status => ({
+      state: 'error', session: null, ownerId: learnerId, denied: status === 401 || status === 403,
+    });
     const load = async () => {
       // Reaching the teacher surface is the read boundary for now. History
       // must not be blocked by the future login wrapper or make a user claim
       // just to see an already-issued session.
       const dedicated = await teacherWorkspaceApi.session(sessionId);
       if (dedicated.ok) return { state: 'ok', session: dedicated.data, ownerId: dedicated.data?.state?.learnerId ?? dedicated.data?.learnerId ?? learnerId };
-      if (dedicated.status !== 404) return { state: 'error', session: null, ownerId: learnerId };
+      if (dedicated.status !== 404 || !alive) return failure(dedicated.status);
       const candidates = learnerId ? kids.filter((kid) => kid.id === learnerId) : kids;
       const rows = await Promise.all(candidates.map(async (kid) => ({ kid, response: await schoolApi.learnerSessions(kid.id) })));
+      const denied = rows.find(({ response }) => response.status === 401 || response.status === 403);
+      if (denied) return failure(denied.response.status);
       for (const { kid, response } of rows) {
+        if (!response.ok) continue;
         const session = (response.data?.sessions ?? []).find((item) => sessionIdOf(item) === sessionId);
         if (session) return { state: 'ok', session, ownerId: kid.id };
       }
+      if (rows.some(({ response }) => !response.ok && response.status !== 404)) return failure();
       const unavailable = rows.length && rows.every(({ response }) => response.status === 404);
       return { state: unavailable ? 'unavailable' : 'empty', session: null, ownerId: learnerId };
     };
-    load().then((next) => {
+    load().catch(error => failure(error?.status)).then(next => {
       if (!alive) return;
-      setResult(next);
-    }).catch(() => alive && setResult({ state: 'error', session: null, ownerId: learnerId }));
+      if (next.denied) setSettlementNotice(null);
+      setResult(current => current.session && next.state === 'error' && !next.denied
+        ? { ...current, refreshing: false, stale: true }
+        : next);
+    });
     return () => { alive = false; };
   }, [learnerId, sessionId, kids, attempt, teacherWorkspaceApi, schoolApi]);
 
   const outcome = { loading: 'loading', ok: 'loaded', error: 'failed', empty: 'empty', unavailable: 'empty' }[result.state];
   const timing = useLoadingRegion('SessionInspector', 'Lines', outcome);
+  useLoadingRegion('SessionInspector', 'Lines',
+    result.refreshing ? 'loading' : result.stale ? 'failed' : outcome === 'loading' ? null : outcome, 'refresh');
   const session = result.session;
   const sessionState = session?.schema?.startsWith('school.teacher-session/') ? session.state : session;
   const machineGrade = session?.scores?.machine?.percent ?? sessionState?.machineGrade?.percent ?? sessionState?.gradedPercent ?? sessionState?.percent ?? null;
@@ -1460,7 +1473,7 @@ function SessionRecord({ learnerId, sessionId, kids, onBack, backLabel = 'Back' 
   // No learner, no settle: the reason is delivered TO a child by name, and a
   // form that cannot name one would write a note nobody receives.
   const settleLearnerId = result.ownerId ?? learnerId ?? null;
-  const canSettleByHand = Boolean(settleLearnerId) && (capabilities.manualSettlement
+  const canSettleByHand = !settlementNotice && Boolean(settleLearnerId) && (capabilities.manualSettlement
     ?? (SETTLEABLE_STATES.has(sessionState?.state) && sessionState?.terminal !== true && !presentation.complete));
   const { run, busy, errors } = useTeacherWrite({ panel: 'session-retake' });
   // Who did each lifecycle step: a child by the roster's name, a grown-up by
@@ -1501,6 +1514,9 @@ function SessionRecord({ learnerId, sessionId, kids, onBack, backLabel = 'Back' 
     }>
       {settlementNotice && <p ref={settlementStatus} role="status" tabIndex={-1} className="teacher-action-receipt">{settlementNotice}</p>}
       {result.state === 'loading' && <DataSlot componentId="SessionInspector" regionId="Lines" timing={timing} name="the session" outcome="loading" placeholder={LinesShape} role="status" aria-label="Loading session" />}
+      {result.stale && <p role="alert" className="teacher-panel__error">
+        Couldn’t refresh this session. <SchoolButton variant="plain" type="button" onClick={retry}>Retry</SchoolButton>
+      </p>}
       {result.state === 'error' && <p className="teacher-panel__error">Couldn’t load this session. <SchoolButton variant="plain" type="button" onClick={retry}>Retry</SchoolButton></p>}
       {result.state === 'empty' && <CapabilityNotice>This session is not present in the available learner-history window. A dedicated session read endpoint is required to inspect older records.</CapabilityNotice>}
       {result.state === 'unavailable' && <CapabilityNotice>Session inspection is not enabled on this install.</CapabilityNotice>}

@@ -38,6 +38,18 @@ describe('useBacklog', () => {
     await act(() => result.current.refresh());
     expect(result.current).toMatchObject({ total: 1, quizzes: 0, failed: false });
   });
+  it('keeps only the rejected count and clears it if access is denied', async () => {
+    const { result } = renderHook(() => useBacklog({ pollMs: 0 }));
+    await waitFor(() => expect(result.current.total).toBe(6));
+    schoolApi.quizRequests.mockRejectedValueOnce(new Error('offline'));
+    schoolApi.lifecycleReview.mockResolvedValue(ok({ items: [] }));
+    await act(() => result.current.refresh());
+    expect(result.current).toMatchObject({ total: 4, quizzes: 3, review: 0, failed: true });
+    schoolApi.quizRequests.mockResolvedValueOnce({ ok: false, status: 403 });
+    await act(() => result.current.refresh());
+    expect(result.current).toMatchObject({ total: 1, quizzes: null, review: 0, failed: true });
+  });
+
   it('flags a real failure', async () => {
     schoolApi.printPending.mockResolvedValue({ ok: false, status: 500, data: null });
     const { result } = renderHook(() => useBacklog({ pollMs: 0 }));

@@ -13,6 +13,14 @@ import { teacherLog } from "./teacherLog.js";
 const countOf = (response, pick) => (response.ok ? pick(response.data) : null);
 // A 404 is an install without that feature — absent, not broken.
 const broken = (response) => !response.ok && response.status !== 404;
+const retain = response => broken(response) && response.status !== 401 && response.status !== 403;
+async function readCount(load) {
+  try {
+    return await load();
+  } catch (error) {
+    return { ok: false, status: error?.status ?? 0 };
+  }
+}
 const STALE_AFTER_MS = 2_000;
 
 export function useBacklog({ pollMs = 60_000 } = {}) {
@@ -31,18 +39,11 @@ export function useBacklog({ pollMs = 60_000 } = {}) {
     const mine = ++seq.current;
     startedAt.current = Date.now();
     setCounts(current => current.pending ? current : { ...current, pending: true });
-    let review; let prints; let quizzes;
-    try {
-      [review, prints, quizzes] = await Promise.all([
-        schoolApi.lifecycleReview(), schoolApi.printPending(), schoolApi.quizRequests(),
-      ]);
-    } catch (error) {
-      // A read that throws (offline) flags the strip and keeps the last counts.
-      if (!alive.current || mine !== seq.current) return;
-      teacherLog.fetch('backlog-failed', { error: error?.message ?? String(error) });
-      setCounts((current) => ({ ...current, pending: false, failed: true }));
-      return;
-    }
+    const [review, prints, quizzes] = await Promise.all([
+      readCount(() => schoolApi.lifecycleReview()),
+      readCount(() => schoolApi.printPending()),
+      readCount(() => schoolApi.quizRequests()),
+    ]);
     if (!alive.current || mine !== seq.current) return;
     const next = {
       review: countOf(review, (d) => (d?.items ?? []).length),
@@ -57,9 +58,9 @@ export function useBacklog({ pollMs = 60_000 } = {}) {
       // Each source may fail independently. Keep the last answer for that
       // source while still accepting successful updates (including zero).
       const counts = {
-        review: broken(review) ? current.review : next.review,
-        prints: broken(prints) ? current.prints : next.prints,
-        quizzes: broken(quizzes) ? current.quizzes : next.quizzes,
+        review: retain(review) ? current.review : next.review,
+        prints: retain(prints) ? current.prints : next.prints,
+        quizzes: retain(quizzes) ? current.quizzes : next.quizzes,
       };
       const total = (counts.review ?? 0) + (counts.prints ?? 0) + (counts.quizzes ?? 0);
       return { ...counts, total, failed, pending: false, settled: current.settled || !failed || total > 0 };
