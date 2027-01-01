@@ -19,6 +19,7 @@ import { DeviceEventRouter } from "./DeviceEventRouter.js";
 import { VibrationActivityTracker } from "./VibrationActivityTracker.js";
 import { PressureMatActivityTracker, PRESSURE_MAT_STARTUP_WINDOW_MS, isPressureMatEntry } from "./PressureMatActivityTracker.js";
 import { PunchingBallActivityTracker, isPunchingBallEntry } from "./PunchingBallActivityTracker.js";
+import { RiderChoices } from "./RiderChoices.js";
 import { EndedDeviceHold } from "./EndedDeviceHold.js";
 import { interruptedWorkout, lastWorkoutEndedAt, markWorkoutEnded, markWorkoutLive } from "./liveWorkoutMarker.js";
 import { findUnclosedMedia } from "./closeOpenMedia.js";
@@ -189,11 +190,12 @@ function parseSessionClock(value) {
 export class FitnessSession {
   /**
    * @param {Function} [getTimeoutsFn]
-   * @param {{ zoneTrustStorage?: Storage|null }} [options] zoneTrustStorage: where
+   * @param {{ zoneTrustStorage?: Storage|null, riderChoiceStorage?: Storage|null }} [options] zoneTrustStorage: where
    *   the kiosk keeps each rider's last trusted reading across a page reload
    *   (zoneTrustLocalStore). Null (the default, and every test) turns it off.
+   *   riderChoiceStorage: where touch choices of rider are kept for the day.
    */
-  constructor(getTimeoutsFn = getFitnessTimeouts, { zoneTrustStorage = null } = {}) {
+  constructor(getTimeoutsFn = getFitnessTimeouts, { zoneTrustStorage = null, riderChoiceStorage = null } = {}) {
     this._getTimeouts = getTimeoutsFn;
     this._zoneTrustStorage = zoneTrustStorage;
     this._zoneTrustSavedAt = 0;
@@ -244,6 +246,8 @@ export class FitnessSession {
     // card's touchscreen picker. A step mat cannot sense who is on it, so its
     // rider counts only with a pick made in the CURRENT session.
     this._riderPicks = new Map();
+    this._riderChoices = new RiderChoices({ storage: riderChoiceStorage });
+    this._applyStandingChoices();
     this._equipmentById = new Map(); // equipmentId -> equipment config entry (cycle challenge reverse lookup)
     this._zoneReadingEligible = new Map(); // userId -> current accepted real sample
     this._deviceHrSampleCount = new Map(); // deviceId -> real readings since (re)connect, for startup discard
@@ -1419,7 +1423,10 @@ export class FitnessSession {
         getLogger().info('fitness.stepmat.rider', { action: 'config-default-ignored', equipmentId, userId: rider });
         return;
       }
-      if (this._equipmentRider.has(equipmentId)) return;
+      // Somebody chose for this machine, "nobody" included.
+      if (this._equipmentRider.has(equipmentId) || this._riderChoices.has(equipmentId)) return;
+      // The default rider is already on another machine.
+      if ([...this._equipmentRider.values()].includes(rider)) return;
       this._equipmentRider.set(equipmentId, rider);
       getLogger().info('fitness.rider.seeded_from_config', { equipmentId, userId: rider });
     });
@@ -1703,34 +1710,93 @@ export class FitnessSession {
   }
 
   /**
-   * Record the rider currently claiming a piece of equipment (physical selector
-   * button press). Sticky until reassigned or the session resets. Last write wins.
+   * Put a rider on a piece of equipment, or take them off (falsy userId).
+   * The latest call wins, whoever makes it. `source` says who chose, and how
+   * long it lasts (RiderChoices):
+   *   'touch'       a person, on screen: the rest of the day
+   *   'selector'    a hardware button; 'game'; 'pick' (mat or ball card): the workout
+   *   'auto-clear'  nobody chose: the household's default rider may return
    * @param {string} equipmentId
-   * @param {string} userId
+   * @param {string|null} userId
+   * @param {{ source?: string }} [options]
    */
-  setEquipmentRider(equipmentId, userId) {
-    if (!equipmentId) return;
-    if (!this._equipmentRider) return;
-    const prev = this._equipmentRider.get(String(equipmentId)) || null;
-    // Falsy userId unclaims the bike (on-screen unassign). Don't store the
-    // string "null" — delete the entry so getEquipmentRider returns null.
-    if (!userId) {
-      this._equipmentRider.delete(String(equipmentId));
-      getLogger().info('fitness.rider.unclaimed', { equipmentId: String(equipmentId), previousRider: prev });
-      return;
-    }
-    // Guardrail: a rider can be on at most one piece of equipment. Claiming a
-    // user moves them — drop any other equipment they currently occupy.
-    const uid = String(userId);
+  setEquipmentRider(equipmentId, userId, { source = 'selector' } = {}) {
+    if (!equipmentId || !this._equipmentRider) return;
     const eid = String(equipmentId);
-    this._equipmentRider.forEach((claimedUser, otherEquip) => {
-      if (otherEquip !== eid && String(claimedUser) === uid) {
-        this._equipmentRider.delete(otherEquip);
-        getLogger().info('fitness.rider.moved', { from: otherEquip, to: eid, userId: uid });
-      }
+    const uid = userId ? String(userId) : null;
+    const previous = this._equipmentRider.get(eid) || null;
+    // A rider is on at most one machine: choosing them here takes them off the other.
+    if (uid) {
+      [...this._equipmentRider].forEach(([other, rider]) => {
+        if (other !== eid && String(rider) === uid) this._applyRider(other, null, uid, source, { chosen: true });
+      });
+    }
+    this._applyRider(eid, uid, previous, source, { chosen: Boolean(uid) || source === 'touch' });
+  }
+
+  _applyRider(equipmentId, userId, previousUserId, source, { chosen, released = [], restored = false }) {
+    if (userId) this._equipmentRider.set(equipmentId, userId);
+    else this._equipmentRider.delete(equipmentId);
+    if (chosen) this._riderChoices.set(equipmentId, userId, previousUserId, { source, released });
+    else this._riderChoices.forget(equipmentId);
+    if (userId === previousUserId) return;
+    getLogger().info(userId ? 'fitness.rider.claimed' : 'fitness.rider.unclaimed',
+      { equipmentId, userId, previousRider: previousUserId, source, restored });
+    if (this.sessionId && !restored) {
+      this.logEvent('equipment_rider', { equipmentId, userId, previousUserId, source });
+    }
+  }
+
+  /** True when this person was taken off this machine and nobody replaced them. */
+  isRiderReleased(equipmentId, userId) {
+    return this._riderChoices.isReleased(equipmentId, userId);
+  }
+
+  /** Seat everyone a standing choice names (after a reload, or a workout's end). */
+  _applyStandingChoices() {
+    this._riderChoices.entries().forEach(([equipmentId, { userId }]) => {
+      if (userId) this._equipmentRider?.set(equipmentId, userId);
     });
-    this._equipmentRider.set(eid, uid);
-    getLogger().info('fitness.rider.claimed', { equipmentId: eid, userId: uid, previousRider: prev });
+  }
+
+  /** A workout is starting: keep today's choices, drop another day's, and write them down. */
+  _beginRiderChoices(now) {
+    this._riderChoices.dropOtherDays(now).forEach((equipmentId) => {
+      this._equipmentRider.delete(equipmentId);
+      this._riderPicks.delete(equipmentId);
+    });
+    this._adoptRiderPicks();
+    this.seedConfiguredRiders(this.getEquipmentCatalog());
+    this._logStandingChoices();
+  }
+
+  /** reset() clears picks, so any pick still here belongs to the workout now open. */
+  _adoptRiderPicks() {
+    this._riderPicks.forEach((pick) => { pick.sessionId = this.sessionId; });
+  }
+
+  /** Choices made before the workout had an event list to record them in. */
+  _logStandingChoices() {
+    this._riderChoices.entries().forEach(([equipmentId, { userId, released }]) => {
+      this.logEvent('equipment_rider', { equipmentId, userId, previousUserId: released.at(-1) || null, source: 'before-start' });
+    });
+  }
+
+  /** Put back what the saved workout knew, except where somebody has chosen since. */
+  _restoreRiderChoices(sessionData) {
+    const saved = sessionData?.metadata?.equipment_riders;
+    if (saved?.version !== 1 || !saved.choices) return;
+    const chosenSince = new Set(this._riderChoices.entries().map(([, choice]) => choice.userId).filter(Boolean));
+    Object.entries(saved.choices).forEach(([equipmentId, choice]) => {
+      const userId = choice?.userId || null;
+      if (this._riderChoices.has(equipmentId) || (userId && chosenSince.has(userId))) return;
+      if (userId) {
+        this._equipmentRider.forEach((rider, other) => { if (rider === userId) this._equipmentRider.delete(other); });
+        this._riderPicks.set(equipmentId, { userId, sessionId: this.sessionId });
+      }
+      this._applyRider(equipmentId, userId, null, choice?.source || 'selector',
+        { chosen: true, released: choice?.released || [], restored: true });
+    });
   }
 
   /**
@@ -1747,7 +1813,7 @@ export class FitnessSession {
 
   _isCurrentRiderPick(equipmentId, userId) {
     const pick = this._riderPicks?.get(String(equipmentId));
-    return Boolean(pick && this.sessionId && pick.sessionId === this.sessionId && pick.userId === String(userId));
+    return Boolean(pick && pick.sessionId === (this.sessionId || null) && pick.userId === String(userId));
   }
 
   /** Equipment that cannot sense who uses it: a rider counts only with an in-session card pick. */
@@ -1783,8 +1849,9 @@ export class FitnessSession {
     const eid = String(equipmentId);
     const isMat = this._isPressureMatEquipment(eid);
     const previous = isMat ? this.getEquipmentRider(eid) : null;
-    const result = this.setEquipmentRider(eid, userId);
-    if (userId) this._riderPicks.set(eid, { userId: String(userId), sessionId: this.sessionId });
+    // A mat or ball cannot sense who is on it and credits them: its pick ends with the workout.
+    const result = this.setEquipmentRider(eid, userId, { source: this._isPickOnlyEquipment(eid) ? 'pick' : 'touch' });
+    if (userId) this._riderPicks.set(eid, { userId: String(userId), sessionId: this.sessionId || null });
     else this._riderPicks.delete(eid);
     if (this._punchingBallTrackers?.has(eid) || this.getEquipmentCatalog().some((e) => String(e?.id) === eid && isPunchingBallEntry(e))) {
       getLogger().info('fitness.punching_ball.rider', {
@@ -2319,8 +2386,11 @@ export class FitnessSession {
       };
     }
     this._timelineRecorder?.setTimeline(this.timeline);
+    this._adoptRiderPicks();
+    this._logStandingChoices();
     this._restorePressureMats(sessionData);
     this._restorePunchingBalls(sessionData);
+    this._restoreRiderChoices(sessionData);
 
     // Restore treasureBox
     if (sessionData.treasureBox) {
@@ -2640,6 +2710,7 @@ export class FitnessSession {
     this.startTime = now;
     this.lastActivityTime = now;
     this.endTime = null;
+    this._beginRiderChoices(nowDate.getTime()); // the real clock, not a requested past start
     
     // A session start is lifecycle, not a warning. (Its old raw console.error
     // twin, "🟢 SESSION_START", reached the store only as a stringified args
@@ -3628,6 +3699,11 @@ export class FitnessSession {
     });
     this._riderPicks?.clear();
     this._equipmentRider?.clear();
+    // A touch choice outlives the workout: one ends 90 seconds after the last
+    // strap goes silent, and a short break must not undo it.
+    this._riderChoices.dropOtherDays();
+    this._riderChoices.keepTouchOnly();
+    this._applyStandingChoices();
     // Configured riders are per-session defaults. Seeding used to run only on
     // page load, so after the first session ended the tricycle had no rider and
     // its cadence floor stood down for every later workout (2026-10-20).
@@ -4399,6 +4475,10 @@ export class FitnessSession {
             punching_balls: { version: 1, balls: [...this._punchingBallTrackers.values()]
               .filter(tracker => tracker.sessionPunches > 0 || tracker.linkEvents.length > 0)
               .map(tracker => tracker.checkpoint()) },
+            // A mat that has been stepped on keeps its rider in its own record.
+            equipment_riders: { version: 1, choices: Object.fromEntries(this._riderChoices.entries()
+              .filter(([id]) => !this._pressureMatTrackers.get(id)?.seenThisSession)
+              .map(([id, { released, source }]) => [id, { userId: this.getEquipmentRider(id), released, source }])) },
             zone_trust: this._zoneTrustSnapshot(),
           },
           voiceMemos: this.voiceMemoManager.summary,

@@ -33,6 +33,7 @@ const GO_HOLD_MS = 800;
 
 let rpmByBike;
 let claims;
+let riderCalls = [];
 
 function makeCtx() {
   return {
@@ -49,7 +50,7 @@ function makeCtx() {
     },
     fitnessSessionInstance: {
       getEquipmentRider: (id) => claims[id] || null,
-      setEquipmentRider: (id, userId) => { if (userId) claims[id] = userId; else delete claims[id]; },
+      setEquipmentRider: (id, userId, options) => { riderCalls.push([id, userId, options]); if (userId) claims[id] = userId; else delete claims[id]; },
       getEquipmentCadence: (id) => ({ rpm: rpmByBike[id] ?? 0, connected: true })
     },
     getUserVitals: () => null,
@@ -68,6 +69,7 @@ describe('CycleGameContainer — stale rider claims clear themselves', () => {
 
   beforeEach(() => {
     rpmByBike = {};
+    riderCalls = [];
     claims = { bike_b: 'user_1' };
     mockCtx = makeCtx();
     Object.values(logSpy).forEach((fn) => fn.mockClear());
@@ -98,6 +100,7 @@ describe('CycleGameContainer — stale rider claims clear themselves', () => {
     const view = render(<CycleGameContainer />);
     idleFor(31);
     expect(claims.bike_b).toBeUndefined();
+    expect(riderCalls).toEqual([['bike_b', null, { source: 'auto-clear' }]]);
     expect(cleared()).toEqual([{ equipmentId: 'bike_b', userId: 'user_1', idleMs: expect.any(Number) }]);
     expect(cleared()[0].idleMs).toBeGreaterThan(30 * MIN);
     expect(logsOf('info', 'cycle_game.rider_unassigned')).toEqual([

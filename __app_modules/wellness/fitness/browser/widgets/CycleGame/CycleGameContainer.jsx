@@ -2340,14 +2340,15 @@ export default function CycleGameContainer({ onMount } = {}) {
 
   const onAssign = useCallback((bikeId, userId) => {
     log.info('cycle_game.rider_assigned', { equipmentId: bikeId, userId, control: 'lobby.rider-picker' });
-    session?.setEquipmentRider?.(bikeId, userId);
+    session?.setEquipmentRider?.(bikeId, userId, { source: 'touch' });
     bikeActivityRef.current.set(bikeId, { userId, lastActiveMs: Date.now() });
     setAssignVersion((v) => v + 1);
   }, [session, log]);
 
   const unassignBike = useCallback((bikeId, control) => {
     log.info('cycle_game.rider_unassigned', { equipmentId: bikeId, control });
-    session?.setEquipmentRider?.(bikeId, null);
+    // The idle sweep is not somebody's choice, so the usual rider may come back.
+    session?.setEquipmentRider?.(bikeId, null, { source: control === 'lobby.auto-clear' ? 'auto-clear' : 'touch' });
     bikeActivityRef.current.delete(bikeId);
     setAssignVersion((v) => v + 1);
   }, [session, log]);

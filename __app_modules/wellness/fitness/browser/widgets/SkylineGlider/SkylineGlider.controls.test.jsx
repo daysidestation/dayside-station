@@ -247,7 +247,7 @@ describe('complete bike lifecycle',()=>{
   expect(screen.getByTestId('skyline-glider-school-lock')).toBeVisible();
   await press(4);await press(2,'long');await flush();
   expect(screen.getByTestId('skyline-glider-lobby').dataset.controlPhase).toBe('flights');
-  expect(mockCtx.fitnessSessionInstance.setEquipmentRider).toHaveBeenLastCalledWith('bike','adult');
+  expect(mockCtx.fitnessSessionInstance.setEquipmentRider).toHaveBeenLastCalledWith('bike','adult',{source:'game'});
  });
  it('requests admin approval from the panel and keeps the selected child attribution',async()=>{
   gateMocks.localDev=false;gateMocks.entitlement=skylineEntitlement('denied');
@@ -255,7 +255,7 @@ describe('complete bike lifecycle',()=>{
   await mount();await press(1);await flush();
   expect(gateMocks.registerAdmin).toHaveBeenCalledWith('skyline_glider');
   expect(screen.getByTestId('skyline-glider-lobby').dataset.controlPhase).toBe('flights');
-  expect(mockCtx.fitnessSessionInstance.setEquipmentRider).toHaveBeenCalledExactlyOnceWith('bike','dad');
+  expect(mockCtx.fitnessSessionInstance.setEquipmentRider).toHaveBeenCalledExactlyOnceWith('bike','dad',{source:'game'});
  });
  it('completes a flight once and gates replay behind the saved result',async()=>{
   await mount({duration:2});await launch();await advance(2500);await flush();
@@ -351,7 +351,7 @@ const prior=await apiFetch('/courses');
   await mount();await press(3);await press(4,'long');
   expect(screen.getByTestId('skyline-glider-lobby').dataset.controlPhase).toBe('roster');
   await press(2);await press(4);
-  expect(mockCtx.fitnessSessionInstance.setEquipmentRider).toHaveBeenLastCalledWith('bike','other');
+  expect(mockCtx.fitnessSessionInstance.setEquipmentRider).toHaveBeenLastCalledWith('bike','other',{source:'game'});
  });
  it('never routes another bike into this flight',async()=>{
   await mount();await launch();
@@ -384,7 +384,7 @@ const prior=await apiFetch('/courses');
   expect(screen.getByTestId('skyline-glider-bombs')).toHaveTextContent('5');
   await press(2);await press(3);await press(4);await advance(100);
   expect(screen.getByTestId('skyline-glider-bombs')).toHaveTextContent('4');
-  expect(mockCtx.fitnessSessionInstance.setEquipmentRider).toHaveBeenCalledExactlyOnceWith('bike','dad');
+  expect(mockCtx.fitnessSessionInstance.setEquipmentRider).toHaveBeenCalledExactlyOnceWith('bike','dad',{source:'game'});
   expect(screen.getByTestId('skyline-glider-flight')).toHaveAttribute('data-rider-id','dad');
  });
  it('lets a partner on the step mat drop bombs with a stomp, but not with an ordinary step',async()=>{
