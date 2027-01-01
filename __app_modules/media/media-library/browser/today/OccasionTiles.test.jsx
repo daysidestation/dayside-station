@@ -55,7 +55,7 @@ describe('OccasionTiles', () => {
     expect(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(first.textContent).toContain('Living Room TV');
     expect(first.textContent).toContain("This week's list");
-    expect(second.textContent).toContain('Next: Genesis 12 · 3 items · 22 min');
+    expect(second.textContent).toContain('Next: Genesis 123 items · 22 min');
     expect(second.textContent).toContain('Play onOffice TV');
     expect(document.body.textContent).not.toMatch(/\d:\d\d|\d ?[ap]m/i);
     await waitFor(() => expect(mediaLog.homeOccasionsShown).toHaveBeenCalledWith(expect.objectContaining({ offered: 2, shown: 2 })));
@@ -226,7 +226,7 @@ describe('OccasionTiles', () => {
   it('a list that starts by chance names nothing as next', async () => {
     apiMock.mockResolvedValue({ items: [{ title: 'Genesis 12' }], whole: { count: 3, totalDuration: 1320, thumbnail: null, startsByChance: true } });
     renderTiles([MORNINGS]);
-    await waitFor(() => expect(screen.getByTestId('home-occasion-program:mornings')).toHaveTextContent('3 items · 22 min'));
+    expect(await screen.findByText('3 items · 22 min')).toBeInTheDocument();
     expect(document.body.textContent).not.toContain('Next:');
   });
 
@@ -254,11 +254,11 @@ describe('OccasionTiles', () => {
     expect(await screen.findByText("This week's list")).toBeInTheDocument();
     const waiting = screen.getByTestId('home-occasion-program:mornings');
     const places = () => waiting.querySelectorAll('.occasion-tile-line').length;
-    expect([rows(), places(), waiting.textContent.includes('Next:')]).toEqual([order, 1, false]);
+    expect([rows(), places(), waiting.textContent.includes('Next:')]).toEqual([order, 2, false]);
     expect(waiting).toHaveTextContent('Mornings');
     await act(async () => { slow.resolve(DATA['api/v1/queue/program/mornings?limit=1']); });
     expect(waiting).toHaveTextContent('Next: Genesis 12');
-    expect([rows(), places()]).toEqual([order, 1]);
+    expect([rows(), places()]).toEqual([order, 2]);
   });
 
   it('Play pressed before its list has answered starts once it has; not when it holds nothing', async () => {

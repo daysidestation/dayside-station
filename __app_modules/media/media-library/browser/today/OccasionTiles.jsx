@@ -25,7 +25,6 @@ import { inTime } from "../shared/waits.jsx";
 import { CoverArtSet } from "../shared/CoverArtSet.jsx";
 import { CoverArt, CoverArtShape } from "../shared/CoverArt.jsx";
 import { ArtMosaic } from "../shared/ArtMosaic.jsx";
-import { Facts } from "../shared/Facts.jsx";
 import { artUrlOf } from "../browse/artShape.js";
 import { posterSrc } from "../surround/modules/posterImage.js";
 import { FleetContext } from "../fleet/FleetProvider.jsx";
@@ -214,17 +213,19 @@ function OccasionTile({ offer, cover, position, nameFor, run }) {
     run('open', item, { via: 'occasion' });
   };
   const isStart = occasion.mode === 'start';
-  const said = error ? [unreadWords(error)] : empty ? [preview.notice ?? 'Nothing in it now'] : occasionLines(occasion, preview, isStart ? null : device);
-  const line = said.length ? said.join(' · ') : null;
+  const lines = error ? [unreadWords(error)] : empty ? [preview.notice ?? 'Nothing in it now'] : occasionLines(occasion, preview, isStart ? null : device);
+  // Its lines have their places before the words are known, and each is one line: a row that fills moves nothing.
+  const places = isStart || device ? 2 : 1;
   return (
     <li className="occasion-tile" data-testid={`home-occasion-${occasion.id}`}>
       {reading ? <CoverArtShape /> : isStart ? <CoverArt item={cover} /> : <ArtMosaic item={cover} urls={cover.urls} />}
       <div className="occasion-tile-words" aria-busy={reading || undefined}>
         <Title order={3} className="occasion-tile-name">{name ?? <SkeletonText width="9em" />}</Title>
-        {/* One line of facts, which has its height before the words are known. */}
-        <span className="occasion-tile-line" title={line ?? undefined}>
-          {line ? <Facts line={line} /> : reading ? <SkeletonText width={isStart ? '14em' : '8em'} /> : null}
-        </span>
+        {Array.from({ length: places }, (_, i) => (
+          <span key={i} className="occasion-tile-line" title={lines[i]}>
+            {lines[i] ?? (reading ? <SkeletonText width={i === 0 && isStart ? '14em' : '8em'} /> : null)}
+          </span>
+        ))}
       </div>
       {refusal === 'signed-out' && <SignInButton />}
       {error && !refusal && <Button variant="subtle" density="compact" aria-label={`Retry ${name}`} onClick={retry}>Retry</Button>}
@@ -269,7 +270,8 @@ export function OccasionTiles({ offers, nameFor = null, run }) {
   return (
     <section className="home-row home-row--occasions" data-testid="home-row-occasions" aria-labelledby="home-occasions-title">
       <div className="home-row-head"><Title order={2} className="home-row-title" id="home-occasions-title">Usual for today</Title></div>
-      <CoverArtSet as="ul" className="occasion-line" items={covers}>
+      {/* One frame whatever arrives: a cover of another shape never resizes the rows already drawn. */}
+      <CoverArtSet as="ul" className="occasion-line" items={covers} frame="square">
         {offers.map((offer, position) => (
           <OccasionTile key={offer.occasion.id} offer={offer} cover={covers[position]} position={position} nameFor={nameFor} run={run} />
         ))}

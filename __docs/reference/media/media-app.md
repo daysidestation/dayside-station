@@ -1071,10 +1071,11 @@ muted one. An item with no picture shows the sign for its kind, never a letter. 
    They are habits, so none has a clock time. Each has a cover from its own list, its name, and what it holds. The
    cover of a list to pick from is four of the covers in it in one frame, each whole (`shared/ArtMosaic.jsx`), or the
    first alone when it has fewer than four; with none it is the sign for a list. A
-   programme or a watchlist ends in **▶ Play on <its usual device>** ("Next: Genesis 12 · 3 items · 22 min"): "Next" is
-   where it would start, a series heard partway included, and is left out when chance picks it
+   programme or a watchlist ends in **▶ Play on <its usual device>** and has two lines under its name ("Next: Genesis 12",
+   "3 items · 22 min"): "Next" is where it would start, a series heard partway included, and is left out when chance picks it
    (`whole.startsByChance`); a menu
-   or a weekly list says its device and opens ("Living Room TV · Pick from 17"). A length
+   or a weekly list says its device, then what it holds, and opens ("Living Room TV", "Pick from 17"). Each line is
+   one line, cut at its end. A length
    over three hours reads in hours. The rows stand in their places, with names and buttons, as soon as the occasions
    are known. Each fills when its own list answers, so a slow one holds up no other and nothing moves. A list that
    holds nothing says "Nothing in it now", or the notice its answer carries ("This series is archived."), and one that
@@ -2311,9 +2312,9 @@ Paths are under `B/` unless they start elsewhere.
 - Viewer: signed out, not permitted and failed are drawn apart (`ReadSlot`).
 
 **Today · Usual for today** (`today/OccasionTiles.jsx`)
-- Art shape: an `CoverArtSet`, each cover the first its list has.
+- Art shape: a `CoverArtSet` with a square frame, whatever arrives, each cover the first its list has.
 - Presence: the name falls back to the list's title, then "Occasion"; the device is left out when none is usual; an empty list keeps its row and offers nothing (`useOccasionOffers`).
-- Length: the line wraps between facts, and a line never begins or ends with a separator (`shared/Facts.jsx`).
+- Length: a line is cut at its end and never wraps; the whole of it is its tooltip. A row has its lines' places before its list answers, so nothing moves when it fills.
 - Count, C2: none, no section; every occasion the server sends is drawn, with no cap or See all.
 - Outcome: as Up next, and each row has its own: loading, held, empty, or not read. The section is a failure when none could be offered and one was not read.
 - Kind: `occasion.mode` chooses Play or Pick and its line.
