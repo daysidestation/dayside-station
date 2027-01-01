@@ -31,8 +31,15 @@ export class HarvestMidiRecordings {
       return { count: 0, status: 'error', reason: err.message };
     }
 
-    const fresh = refs.filter((ref) => !this.#archive.hasRecording(ref.recordingId));
-    let saved = 0;
+    let fresh;
+    try {
+      this.#archive.refreshIndex?.();
+      fresh = refs.filter((ref) => !this.#archive.hasRecording(ref.recordingId));
+    } catch {
+      this.#logger.warn?.('jamcorder.index.failed');
+      return { count: 0, status: 'error', reason: 'Cannot read the recorder archive index' };
+    }
+    let saved = 0, archiveFailed = false;
     for (const ref of fresh) {
       try {
         const artifact = await this.#source.fetchRecording(ref);
@@ -40,10 +47,13 @@ export class HarvestMidiRecordings {
         saved += 1;
         this.#logger.info?.('jamcorder.saved', { listPath: ref.recordingId, relPath: archiveId });
       } catch (err) {
+        if (err.code === 'JAMCORDER_ARCHIVE_FAILED') archiveFailed = true;
         this.#logger.warn?.('jamcorder.file.failed', { listPath: ref.recordingId, error: err.message });
+        if (archiveFailed && ['FILE_LOCK_HELD', 'FILE_LOCK_FAILED'].includes(err.cause?.code)) break;
       }
     }
     this.#logger.info?.('jamcorder.harvest.done', { found: refs.length, fresh: fresh.length, saved });
+    if (archiveFailed) return { count: saved, status: 'error', reason: 'Cannot save the recorder archive' };
     return { count: saved, status: 'success' };
   }
 }

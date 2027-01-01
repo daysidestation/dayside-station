@@ -9,10 +9,13 @@ records:
   - __app_modules/learning/piano/server/adapters/JsonLessonExpectationStore.record.yml
   - __app_modules/learning/piano/server/adapters/bridge/plugCycleJournal.record.yml
   - __app_modules/learning/piano/server/adapters/game-platform/DataServicePianoGameRepository.record.yml
+  - __app_modules/learning/piano/server/adapters/jamcorder/FsJamCorderArchive.record.yml
   - __app_modules/learning/piano/server/adapters/persistence/DataServicePianoRungLogStore.record.yml
   - __app_modules/learning/piano/server/adapters/persistence/YamlPianoLearningStore.record.yml
   - __app_modules/learning/piano/server/adapters/persistence/YamlPianoMedallionLogStore.record.yml
   - __app_modules/learning/school/cli/barcode-workflows.record.yml
+  - __app_modules/learning/school/server/adapters/documents/YamlAllocationStore.record.yml
+  - __app_modules/learning/school/server/adapters/documents/YamlHeldCardScanStore.record.yml
   - __app_modules/learning/school/server/adapters/persistence/YamlAcademicPeriodStore.record.yml
   - __app_modules/learning/school/server/adapters/persistence/YamlAttestationLog.record.yml
   - __app_modules/learning/school/server/adapters/persistence/YamlBookLogStore.record.yml
@@ -62,7 +65,10 @@ records:
   - __backend/src/1_adapters/persistence/yaml/YamlUserProfileDatastore.record.yml
   - __backend/src/1_adapters/persistence/yaml/YamlWeatherDatastore.record.yml
   - __capabilities/agent-runtime/server/adapters/AgentTranscriptFileStore.record.yml
+  - __capabilities/agent-runtime/server/adapters/YamlConversationStore.record.yml
+  - __capabilities/approvals/server/adapters/YamlApprovalAuditLog.record.yml
   - __capabilities/connectivity/services/relay/container/fileStore.record.yml
   - __capabilities/content-catalog/server/adapters/persistence/YamlListDatastore.record.yml
   - __capabilities/device-dispatch/server/adapters/YamlTriggerConfigRepository.record.yml
   - __capabilities/playback/server/adapters/persistence/YamlMediaProgressMemory.record.yml
+  - __capabilities/speech/server/adapters/YamlSpeechSpendLedger.record.yml

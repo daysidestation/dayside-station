@@ -1,0 +1,18 @@
+version: 1
+id: agent-runtime.conversations
+compatibility: >-
+  Each agent conversation is an ordered list of messages. Keep existing
+  message fields, including rows without timestamps. Add a timestamp to a
+  new message when none is supplied.
+migration: >-
+  Keep the existing .yaml or .yml extension in the agent's conversations
+  directory. Only a new conversation starts as .yml. An explicit clear
+  deletes a verified conversation.
+recovery: >-
+  Display may show an empty history for malformed YAML. Appending or clearing
+  requires one readable list of mappings or verified absence. Restore the
+  file or reconcile duplicate extensions before retrying.
+test: tests/isolated/agents/conversation-store.test.mjs
+cases:
+  compatibility: keeps older messages and their extra fields across simultaneous appends
+  recovery: keeps damaged conversation bytes when the display falls back to an empty history

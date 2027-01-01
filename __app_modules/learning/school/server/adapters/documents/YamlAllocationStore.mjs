@@ -56,10 +56,13 @@
  * collision (spec §5.4's "regardless of learner" rule).
  */
 import path from 'node:path';
-import { loadYamlFromPath, readDirectory, saveYamlToPathAtomic } from '#system/utils/FileIO.mjs';
+import { isDeepStrictEqual } from 'node:util';
+import { readDirectory, saveYamlToPathAtomic } from '#system/utils/FileIO.mjs';
+import { isRecord } from '#system/utils/canonicalJson.mjs';
+import { answerSheetHistory } from './answerSheetHistory.mjs';
 import { DomainInvariantError, EntityNotFoundError } from '#domains/core/errors/index.mjs';
 import {
-  generateCardId, checkCollision, supersedes, rangesOverlap, ALLOCATION_STATUSES,
+  generateCardId, checkCollision, supersedes, rangesOverlap, ALLOCATION_STATUSES, CARD_ROWS,
 } from "../../domain/documents/allocation.mjs";
 import {
   ANSWER_SHEET_IDENTICON_VERSION, mintDistinctCardId,
@@ -71,7 +74,7 @@ const MAX_CARD_ID_ATTEMPTS = 20;
 const TERMINAL_STATUSES = new Set(['satisfied', 'released', 'superseded']);
 
 export class YamlAllocationStore {
-  #directory; #rng; #now; #io; #timeZone; #logger; #writeChain = Promise.resolve();
+  #directory; #rng; #now; #io; #timeZone; #logger;
 
   constructor({
     directory, rng = Math.random, now = () => new Date().toISOString(), io = {}, timeZone = 'UTC', logger = null,
@@ -85,7 +88,7 @@ export class YamlAllocationStore {
     this.#timeZone = timeZone;
     this.#logger = logger;
     this.#io = {
-      load: io.load ?? loadYamlFromPath,
+      ...answerSheetHistory(path.join(directory, 'cards'), io, 'answer sheet allocations', validAllocations),
       save: io.save ?? saveYamlToPathAtomic,
       list: io.list ?? listAllocationCardIds,
     };
@@ -100,7 +103,7 @@ export class YamlAllocationStore {
   async allocate({ cardId, request } = {}) {
     assertRequest(request);
     if (cardId !== undefined) assertCardId(cardId);
-    return this.#enqueue(async () => {
+    return this.#io.enqueue(() => {
       let resolvedCardId = cardId;
       let existing;
       if (resolvedCardId !== undefined) {
@@ -121,6 +124,7 @@ export class YamlAllocationStore {
       // record" idempotency: return the existing live record unchanged rather than
       // writing a second entry that would collide on recordId.
       if (priorLive && priorLive.recordId === recordId) {
+        assertIdenticalReprint(priorLive, request);
         return structuredClone(priorLive);
       }
       // A recordId collision against an existing record that is NOT the
@@ -137,12 +141,8 @@ export class YamlAllocationStore {
       const idClash = existing.find((record) => record.recordId === recordId);
       if (idClash) {
         if (idClash.status === 'satisfied') {
-          if (isIdenticalReprint(idClash, request)) return structuredClone(idClash);
-          throw new DomainInvariantError(
-            `allocation recordId "${recordId}" exists satisfied on card ${resolvedCardId} but the request `
-              + `is not an identical reprint (${reprintMismatchReason(idClash, request)})`,
-            { code: 'ALLOCATION_RECORD_ID_CONFLICT', details: { cardId: resolvedCardId, recordId } },
-          );
+          assertIdenticalReprint(idClash, request);
+          return structuredClone(idClash);
         }
         throw new DomainInvariantError(
           `allocation recordId "${recordId}" already exists on card ${resolvedCardId} with status `
@@ -253,10 +253,11 @@ export class YamlAllocationStore {
       );
     }
 
-    return this.#enqueue(async () => {
+    return this.#io.enqueue(() => {
       const cardIds = [...this.#io.list(path.join(this.#directory, 'cards'))];
       const cards = cardIds.map((cardId) => ({ cardId, records: this.#load(cardId) }));
       const learnerCards = cards.filter(({ records }) => !cardRetired(records)
+        && !records.some(record => record.learnerId != null && record.learnerId !== learnerId)
         && records.some((record) => (
           record.learnerId === learnerId && record.deliveryState !== 'cancelled'
         )));
@@ -273,7 +274,10 @@ export class YamlAllocationStore {
         && record.seed === request.seed
         && record.variant === (request.variant ?? 0)
       ));
-      if (duplicate) return { record: structuredClone(duplicate), firstUse: false, duplicate: true };
+      if (duplicate) {
+        assertIdenticalReprint(duplicate, shiftRequestRows(request, duplicate.rowRange.start - 1));
+        return { record: structuredClone(duplicate), firstUse: false, duplicate: true };
+      }
 
       const headLearnerRecords = head?.records.filter((record) => (
         record.learnerId === learnerId && record.deliveryState !== 'cancelled'
@@ -318,7 +322,12 @@ export class YamlAllocationStore {
           activeCardIds,
           usedCardIds: cardIds,
         });
-        existing = [];
+        existing = this.#load(cardId);
+        if (existing.length) {
+          throw new DomainInvariantError('The newly selected answer sheet is already in use. Reload and retry.', {
+            code: 'ALLOCATION_CARD_ID_CONFLICT',
+          });
+        }
         startRow = 1;
         generation = (head?.generation ?? 0) + 1;
         firstUse = true;
@@ -349,8 +358,10 @@ export class YamlAllocationStore {
       const rearmIndex = existing.findIndex((entry) => (
         entry.recordId === record.recordId && entry.deliveryState === 'cancelled'
       ));
-      if (rearmIndex >= 0) existing[rearmIndex] = { ...existing[rearmIndex], ...record };
-      else existing.push(record);
+      if (rearmIndex >= 0) {
+        assertIdenticalReprint(existing[rearmIndex], shifted);
+        existing[rearmIndex] = { ...existing[rearmIndex], ...record };
+      } else existing.push(record);
       // Every vacated window under the new rows is now spent: the reclaimed
       // one, or a tail window an ordinary append started inside.
       existing.forEach((entry, index) => {
@@ -388,41 +399,22 @@ export class YamlAllocationStore {
   /** Confirm that a pending reservation really reached physical paper. */
   async markDelivered({ cardId, recordId, at = this.#now() } = {}) {
     assertCardId(cardId);
-    return this.#enqueue(async () => {
+    return this.#io.enqueue(() => {
       const records = this.#load(cardId);
       const record = records.find((entry) => entry.recordId === recordId);
       if (!record) throw new EntityNotFoundError('AllocationRecord', recordId, { details: { cardId } });
-      if (record.deliveryState === 'delivered') return structuredClone(record);
+      if (record.deliveryState === 'delivered') {
+        this.#commitDelivery(records, record);
+        return structuredClone(record);
+      }
       if (record.status !== 'live' || record.deliveryState === 'cancelled') {
         throw new DomainInvariantError(`cannot deliver ${record.status}/${record.deliveryState} allocation ${recordId}`, {
           code: 'ALLOCATION_DELIVERY_ILLEGAL_TRANSITION',
         });
       }
       const delivered = { ...record, deliveryState: 'delivered', deliveredAt: at };
-      this.#save(cardId, records.map((entry) => (entry.recordId === recordId ? delivered : entry)));
-
-      // The predecessor's unused tail becomes permanently unavailable only
-      // once the successor is actually delivered, not while a render or print
-      // job can still roll back.
-      //
-      // ONLY A GENUINE ROLLOVER retires the predecessor's tail. This used to
-      // test `delivered.predecessorCardId`, which every reuse on the card also
-      // carries — so each ordinary delivery re-stamped the predecessor and
-      // re-logged the rollover, forever. It also made card history untrustworthy
-      // after the fact: fields written days later read as contemporaneous.
-      // See `isRolloverDelivery` for the legacy (no-`cardOrigin`) fallback.
+      this.#commitDelivery(records, delivered);
       if (isRolloverDelivery(delivered)) {
-        const predecessor = this.#load(delivered.predecessorCardId);
-        if (predecessor.length) {
-          const occupiedThrough = Math.max(...predecessor.map((entry) => entry.rowRange.end));
-          this.#save(delivered.predecessorCardId, predecessor.map((entry) => ({
-            ...entry,
-            successorCardId: cardId,
-            tailSkipped: occupiedThrough < (delivered.cardCapacity ?? 50)
-              ? { start: occupiedThrough + 1, end: delivered.cardCapacity ?? 50 }
-              : null,
-          })));
-        }
         this.#logger?.info?.('school.answer-sheet.rollover-delivered', {
           learnerId: delivered.learnerId,
           predecessorCardId: delivered.predecessorCardId,
@@ -453,7 +445,7 @@ export class YamlAllocationStore {
     if (typeof confirmedBy !== 'string' || !confirmedBy.trim()) {
       throw new Error('confirmHistoricalDelivery requires confirmedBy');
     }
-    return this.#enqueue(async () => {
+    return this.#io.enqueue(() => {
       const records = this.#load(cardId);
       const record = records.find((entry) => entry.recordId === recordId);
       if (!record) throw new EntityNotFoundError('AllocationRecord', recordId, { details: { cardId } });
@@ -462,7 +454,10 @@ export class YamlAllocationStore {
           code: 'ALLOCATION_DELIVERY_ILLEGAL_TRANSITION',
         });
       }
-      if (record.deliveryState === 'delivered') return structuredClone(record);
+      if (record.deliveryState === 'delivered') {
+        this.#commitDelivery(records, record);
+        return structuredClone(record);
+      }
       const delivered = {
         ...record,
         deliveryState: 'delivered',
@@ -471,35 +466,44 @@ export class YamlAllocationStore {
         deliveryConfirmedBy: confirmedBy.trim(),
         cardCapacity: record.cardCapacity ?? 50,
       };
-      this.#save(cardId, records.map((entry) => (entry.recordId === recordId ? delivered : entry)));
-      // Same guard as `markDelivered`, same reason: a backfilled reuse
-      // delivery also carries a truthy `predecessorCardId` (inherited, not
-      // its own rollover), and without `cardOrigin === 'rollover'` this
-      // recovery path recurs the identical lineage-corruption bug. This path
-      // exists specifically to backfill records that PREDATE delivery
-      // fields -- exactly the records most likely to have no `cardOrigin`
-      // at all -- so `isRolloverDelivery`'s legacy fallback (infer rollover
-      // from a truthy `predecessorCardId` when `cardOrigin` is absent) is
-      // load-bearing here, not incidental.
-      if (isRolloverDelivery(delivered)) {
-        const predecessor = this.#load(delivered.predecessorCardId);
-        if (predecessor.length) {
-          const occupiedThrough = Math.max(...predecessor.map((entry) => entry.rowRange.end));
-          this.#save(delivered.predecessorCardId, predecessor.map((entry) => ({
-            ...entry,
-            successorCardId: cardId,
-            tailSkipped: occupiedThrough < (delivered.cardCapacity ?? 50)
-              ? { start: occupiedThrough + 1, end: delivered.cardCapacity ?? 50 }
-              : null,
-          })));
-        }
-      }
+      this.#commitDelivery(records, delivered);
       this.#logger?.info?.('school.answer-sheet.delivery-backfilled', {
         cardId, recordId, learnerId: delivered.learnerId,
         deliveredAt: delivered.deliveredAt, confirmedBy: delivered.deliveryConfirmedBy,
       });
       return structuredClone(delivered);
     });
+  }
+
+  // Validate both sides before making the first change. A crash between
+  // atomic replacements leaves the delivery as proof of the original time.
+  // Replaying either method can finish its predecessor without restamping it.
+  #commitDelivery(records, delivered) {
+    const { cardId, predecessorCardId, learnerId } = delivered;
+    const predecessor = isRolloverDelivery(delivered) ? this.#load(predecessorCardId) : null;
+    // Historical backfill can start partway through a chain. A confirmed
+    // legacy delivery need not have its grandparent card on file. A broken
+    // or conflicting file still refuses the backfill.
+    const historical = delivered.cardOrigin === undefined && delivered.deliveryBackfilledAt != null;
+    if (predecessor && ((!predecessor.length && !historical) || predecessor.some(entry =>
+      (entry.learnerId ?? null) !== (learnerId ?? null)
+      || (entry.successorCardId != null && entry.successorCardId !== cardId)))) {
+      throw new DomainInvariantError('Cannot confirm the predecessor and its successor. Verify both answer sheets.', {
+        code: 'ALLOCATION_LINEAGE_CONFLICT',
+      });
+    }
+    if (!records.includes(delivered)) {
+      this.#save(cardId, records.map(entry => entry.recordId === delivered.recordId ? delivered : entry));
+    }
+    if (predecessor?.some(entry => !entry.successorCardId)) {
+      const occupiedThrough = Math.max(...predecessor.map(entry => entry.rowRange.end));
+      const capacity = delivered.cardCapacity ?? CARD_ROWS;
+      this.#save(predecessorCardId, predecessor.map(entry => entry.successorCardId ? entry : {
+        ...entry,
+        successorCardId: cardId,
+        tailSkipped: occupiedThrough < capacity ? { start: occupiedThrough + 1, end: capacity } : null,
+      }));
+    }
   }
 
   /** Delivered live records for the identity preflight gate. */
@@ -521,7 +525,7 @@ export class YamlAllocationStore {
     assertCardId(cardId);
     assertRowRange(rows, 'rows');
     if (typeof heldScanId !== 'string' || !heldScanId) throw new Error('quarantineRows requires heldScanId');
-    return this.#enqueue(async () => {
+    return this.#io.enqueue(() => {
       const records = this.#load(cardId);
       if (!records.length) throw new EntityNotFoundError('AnswerCard', cardId);
       const quarantines = records[0].rowQuarantines ?? [];
@@ -542,7 +546,7 @@ export class YamlAllocationStore {
     if (!['verified-erased', 'source-superseded-clean-reprint'].includes(method)) {
       throw new Error('clearQuarantine method must be verified-erased|source-superseded-clean-reprint');
     }
-    return this.#enqueue(async () => {
+    return this.#io.enqueue(() => {
       const records = this.#load(cardId);
       const quarantines = records[0]?.rowQuarantines ?? [];
       const target = quarantines.find((entry) => entry.quarantineId === quarantineId);
@@ -667,7 +671,7 @@ export class YamlAllocationStore {
     assertCardId(replacementCardId);
     if (cardId === replacementCardId) throw new Error('replacementCardId must differ from lost cardId');
     if (typeof reportedBy !== 'string' || !reportedBy.trim()) throw new Error('markCardLost requires reportedBy');
-    return this.#enqueue(async () => {
+    return this.#io.enqueue(() => {
       const records = this.#load(cardId);
       const changed = [];
       const updated = records.map((record) => {
@@ -693,7 +697,7 @@ export class YamlAllocationStore {
     assertCardId(replacementCardId);
     if (cardId === replacementCardId) throw new Error('replacementCardId must differ from lost cardId');
     if (typeof reportedBy !== 'string' || !reportedBy.trim()) throw new Error('markRecordLost requires reportedBy');
-    return this.#enqueue(async () => {
+    return this.#io.enqueue(() => {
       const records = this.#load(cardId);
       const record = records.find((entry) => entry.recordId === recordId);
       if (!record) throw new EntityNotFoundError('AllocationRecord', recordId, { details: { cardId } });
@@ -742,7 +746,7 @@ export class YamlAllocationStore {
     if (!ALLOCATION_STATUSES.includes(status)) {
       throw new Error(`YamlAllocationStore.updateStatus: unknown status "${status}"`);
     }
-    return this.#enqueue(async () => {
+    return this.#io.enqueue(() => {
       const records = this.#load(cardId);
       const record = records.find((entry) => entry.recordId === recordId);
       if (!record) throw new EntityNotFoundError('AllocationRecord', recordId, { details: { cardId } });
@@ -767,7 +771,7 @@ export class YamlAllocationStore {
   async release({ cardId, rows } = {}) {
     assertCardId(cardId);
     if (rows !== undefined) assertRowRange(rows, 'rows');
-    return this.#enqueue(async () => {
+    return this.#io.enqueue(() => {
       const records = this.#load(cardId);
       const releasedIds = new Set();
       const updated = records.map((record) => {
@@ -798,7 +802,7 @@ export class YamlAllocationStore {
   async vacate({ cardId, recordId, unitId = null, reason, at = this.#now() } = {}) {
     assertCardId(cardId);
     if (typeof reason !== 'string' || !reason.trim()) throw new Error('vacate requires reason');
-    return this.#enqueue(async () => {
+    return this.#io.enqueue(() => {
       const records = this.#load(cardId);
       const index = records.findIndex((record) => record.recordId === recordId);
       const record = records[index];
@@ -823,7 +827,7 @@ export class YamlAllocationStore {
   async writeOff({ cardId, recordId, reason, at = this.#now() } = {}) {
     assertCardId(cardId);
     if (typeof reason !== 'string' || !reason.trim()) throw new Error('writeOff requires reason');
-    return this.#enqueue(async () => {
+    return this.#io.enqueue(() => {
       const records = this.#load(cardId);
       const index = records.findIndex((record) => record.recordId === recordId);
       const record = records[index];
@@ -839,7 +843,7 @@ export class YamlAllocationStore {
     assertCardId(cardId);
     if (typeof reason !== 'string' || !reason.trim()) throw new Error('retireCard requires reason');
     if (typeof retiredBy !== 'string' || !retiredBy.trim()) throw new Error('retireCard requires retiredBy');
-    return this.#enqueue(async () => {
+    return this.#io.enqueue(() => {
       const records = this.#load(cardId);
       if (!records.length) throw new EntityNotFoundError('AnswerCard', cardId);
       if (records.some((record) => record.status === 'live')) {
@@ -876,29 +880,28 @@ export class YamlAllocationStore {
     );
   }
 
-  /** Serializes all mutations (allocate/updateStatus/release) through one queue, per card-file write. */
-  #enqueue(task) {
-    const operation = this.#writeChain.then(task);
-    this.#writeChain = operation.catch(() => {});
-    return operation;
+  #path(cardId) {
+    assertCardId(cardId);
+    return path.join(this.#directory, 'cards', `${cardId}.yml`);
   }
 
-  #path(cardId) { return path.join(this.#directory, 'cards', `${cardId}.yml`); }
-
   #load(cardId) {
-    const raw = this.#io.load(this.#path(cardId));
-    return Array.isArray(raw) ? structuredClone(raw) : [];
+    return this.#io.load(this.#path(cardId));
   }
 
   #save(cardId, records) {
-    this.#io.save(this.#path(cardId), records, { noRefs: true });
+    const file = this.#path(cardId);
+    this.#io.beforeSave(file, records);
+    if (this.#io.save(file, records, { noRefs: true, durable: true, preserveMode: true }) === false) {
+      throw new Error('Could not save answer sheet allocations.');
+    }
   }
 }
 
 /** Card ids present in the cards dir; a missing dir is simply "no cards yet". */
 function listAllocationCardIds(dir) {
   try {
-    return readDirectory(dir).filter((name) => name.endsWith('.yml')).map((name) => name.slice(0, -4));
+    return readDirectory(dir).filter((name) => /^\d{7}\.yml$/.test(name)).map((name) => name.slice(0, -4));
   } catch (err) {
     if (err.code === 'ENOENT') return [];
     throw err;
@@ -1085,38 +1088,79 @@ function buildRecordId({ documentId, rev, variant, rowRange }) {
   return `${documentId}@${rev}:v${variant ?? 0}:${rowRange.start}-${rowRange.end}`;
 }
 
-/**
- * Whether a request whose recordId matched a satisfied record really IS that
- * record's render context. recordId already pins documentId/rev/variant/
- * rowRange; the fields it does NOT carry — seed, learner, and the printed
- * row→item mapping — must agree too, or the "reprint" would put different
- * questions (or a different child's identity) under the same card rows.
- * A missing rowItems on either side is a legacy record — accepted, exactly
- * as `ResolveCardScan` trusts re-derivation for those.
- */
-function isIdenticalReprint(record, request) {
-  if (record.seed !== request.seed) return false;
-  if ((record.learnerId ?? null) !== (request.learnerId ?? null)) return false;
-  if (Array.isArray(record.rowItems) && Array.isArray(request.rowItems)) {
-    if (record.rowItems.length !== request.rowItems.length) return false;
-    return record.rowItems.every((entry, index) => {
-      const other = request.rowItems[index];
-      return entry.row === other.row && entry.itemId === other.itemId && entry.itemType === other.itemType;
+// recordId omits the seed, ownership and printed question mapping. Legacy
+// records and old reprint URLs omit some of these optional fields.
+function assertIdenticalReprint(record, request) {
+  const fail = reason => {
+    throw new DomainInvariantError(`allocation is not an identical reprint (${reason})`, {
+      code: 'ALLOCATION_RECORD_ID_CONFLICT', details: { cardId: record.cardId, recordId: record.recordId },
     });
+  };
+  if (record.seed !== request.seed) fail('seed differs');
+  if ((record.learnerId ?? null) !== (request.learnerId ?? null)) fail('learner differs');
+  if (record.rowRange.start !== request.rowRange.start || record.rowRange.end !== request.rowRange.end) {
+    fail('row range differs');
   }
-  return true;
+  for (const key of ['sessionId', 'unitId', 'assessmentItemIds', 'sections']) {
+    if (record[key] != null && request[key] != null && !isDeepStrictEqual(record[key], request[key])) {
+      fail('worksheet ownership differs');
+    }
+  }
+  if (record.rowItems && request.rowItems && (record.rowItems.length !== request.rowItems.length
+      || record.rowItems.some((entry, i) => {
+        const other = request.rowItems[i];
+        return entry.row !== other.row || entry.itemId !== other.itemId || entry.itemType !== other.itemType;
+      }))) fail('row mapping differs');
 }
 
-/**
- * The first `isIdenticalReprint` check that failed, in the SAME order —
- * for the `ALLOCATION_RECORD_ID_CONFLICT` message, so a teacher (or the
- * dev debugging their bug report) sees WHICH field actually differs
- * instead of a bare "not an identical reprint".
- */
-function reprintMismatchReason(record, request) {
-  if (record.seed !== request.seed) return 'seed differs';
-  if ((record.learnerId ?? null) !== (request.learnerId ?? null)) return 'learner differs';
-  return 'row mapping differs';
+function validAllocations(records, file, { writing = false } = {}) {
+  if (!Array.isArray(records)) return false;
+  const cardId = path.basename(file, '.yml');
+  const ids = new Set();
+  for (const row of records) {
+    if (!isRecord(row) || row.cardId !== cardId || ids.has(row.recordId)) return false;
+    try {
+      assertRequest(row);
+    } catch { return false; }
+    // The read-only school-docs audit diagnoses drifted IDs and overlapping
+    // windows. Do not silently persist those IDs on a later mutation.
+    if (typeof row.recordId !== 'string' || !row.recordId.trim() || (writing && row.recordId !== buildRecordId(row))
+        || row.rowRange.start < 1 || row.rowRange.end > CARD_ROWS
+        || (row.cardCapacity != null && (!Number.isInteger(row.cardCapacity)
+          || row.cardCapacity < row.rowRange.end || row.cardCapacity > CARD_ROWS))
+        || (row.generation != null && (!Number.isInteger(row.generation) || row.generation < 1))
+        || !ALLOCATION_STATUSES.includes(row.status)
+        || (row.learnerId != null && (typeof row.learnerId !== 'string' || !row.learnerId.trim()))
+        || (row.deliveryState != null && !['pending', 'delivered', 'cancelled'].includes(row.deliveryState))
+        || (row.deliveryState === 'cancelled' && (row.status === 'live' || row.deliveredAt != null))
+        || (row.cardOrigin != null && !['first', 'rollover', 'reuse'].includes(row.cardOrigin))
+        || (row.cardOrigin === 'rollover' && !row.predecessorCardId)) return false;
+    ids.add(row.recordId);
+    if (row.rowItems) {
+      const mapped = new Set();
+      for (const item of row.rowItems) {
+        if (mapped.has(item.row) || item.row < row.rowRange.start || item.row > row.rowRange.end) return false;
+        mapped.add(item.row);
+      }
+    }
+    for (const id of [row.predecessorCardId, row.successorCardId]) {
+      if (id != null && (typeof id !== 'string' || !CARD_ID_RE.test(id) || id === cardId)) return false;
+    }
+    if (row.rowQuarantines != null) {
+      if (!Array.isArray(row.rowQuarantines)) return false;
+      const seen = new Set();
+      for (const entry of row.rowQuarantines) {
+        if (!isRecord(entry) || !entry.quarantineId || seen.has(entry.quarantineId)
+            || !Number.isInteger(entry.rows?.start) || !Number.isInteger(entry.rows?.end)
+            || entry.rows.start < 1 || entry.rows.end > CARD_ROWS || entry.rows.end < entry.rows.start
+            || (entry.clearances != null && (!Array.isArray(entry.clearances)
+              || !entry.clearances.every(clearance => isRecord(clearance)
+                && ['verified-erased', 'source-superseded-clean-reprint'].includes(clearance.method))))) return false;
+        seen.add(entry.quarantineId);
+      }
+    }
+  }
+  return true;
 }
 
 /** Adapts persisted `rowRange:{start,end}` records to the domain's flat `startRow`/`endRow` shape. */
@@ -1127,7 +1171,7 @@ function toFlatRecords(records) {
 }
 
 function assertCardId(cardId) {
-  if (!CARD_ID_RE.test(cardId || '')) {
+  if (typeof cardId !== 'string' || !CARD_ID_RE.test(cardId)) {
     throw new Error(`YamlAllocationStore: cardId must be a 7-digit string, got ${JSON.stringify(cardId)}`);
   }
 }
