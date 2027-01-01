@@ -106,16 +106,17 @@ export function StoppedPartway({ carryOn, deviceFor, now, screens, room, playing
   // On tablets the device list follows this row. Keep its position if the row
   // was already on screen before an empty response arrived.
   const stacked = useMediaQuery(tablet, false, { getInitialValueInEffect: false });
+  const reserve = outcome !== 'empty' || carryOn.revalidating;
   const [held, setHeld] = useState(false);
   useEffect(() => {
     if (!stacked || room < 1) setHeld(false);
-    else if (outcome !== 'empty') setHeld(true);
-  }, [stacked, room, outcome]);
+    else if (reserve) setHeld(true);
+  }, [stacked, room, reserve]);
   if (room < 1) return null;
   return (
     <ReadSlot componentId="StoppedPartway" regionId="Partway" name="what was stopped partway" error={carryOn.error} className="fleet-partway" data-testid="fleet-partway" outcome={outcome}
       style={{ '--fleet-partway-columns': Math.min(room, PARTWAY_LIMIT) }}
-      empty={held && stacked ? 'reserve' : null}
+      empty={stacked && (reserve || held) ? 'reserve' : null}
       placeholder={PartwayShape} count={Math.max(1, Math.min(room, expected || 1))} onRetry={retry}>
       <PartwayCards found={shown} playing={playing} />
     </ReadSlot>

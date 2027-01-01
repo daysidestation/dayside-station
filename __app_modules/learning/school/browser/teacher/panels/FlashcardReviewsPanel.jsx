@@ -99,19 +99,19 @@ export default function FlashcardReviewsPanel({ learnerId, learnerName = null, e
   const profile = useTeacherProfileOptional();
   const actorId = profile?.currentTeacher?.id ?? null;
   const enrolled = new Set(enrolledDeckIds);
-  const shown = (data) => (data?.decks ?? []).filter((deck) => enrolled.has(deck.id) || (deck.sessions ?? []).length);
   const record = usePanelFetch(() => (actorId
     ? schoolApi.flashcardTeacherReport({ learnerId, actorId })
     : Promise.resolve({ ok: true, status: 200, data: null })), {
-    learnerId, deps: [actorId, enrolledDeckIds], panel: PANEL, notFoundAs: 'unavailable',
-    isEmpty: (d) => !shown(d).length,
+    learnerId, deps: [actorId], panel: PANEL, notFoundAs: 'unavailable',
   });
-  const decks = shown(record.data);
+  // Enrollment filters the report locally. Changes must not invalidate a known history.
+  const decks = (record.data?.decks ?? []).filter(deck => enrolled.has(deck.id) || deck.sessions?.length);
+  const state = record.state === 'ok' && !decks.length ? 'empty' : record.state;
   if (!actorId) return <p className="teacher-muted">Pick a teacher to read {learnerName ?? learnerId}’s flashcard reviews.</p>;
   // Historical sessions can exist even after the last enrollment ends.
-  if (!enrolled.size && record.state === 'empty') return null;
+  if (!enrolled.size && state === 'empty') return null;
   return (
-    <PanelFrame componentId="FlashcardReviewsPanel" regionId="Flashcard-reviews" title="Flashcard reviews" state={record.state} retry={record.retry}
+    <PanelFrame componentId="FlashcardReviewsPanel" regionId="Flashcard-reviews" title="Flashcard reviews" state={state} retry={record.retry}
       placeholder={FlashcardReviewsShape} count={Math.max(1, enrolled.size)}
       emptyCopy="No flashcard reviews yet."
       unavailableCopy="Flashcards are not available on this install.">

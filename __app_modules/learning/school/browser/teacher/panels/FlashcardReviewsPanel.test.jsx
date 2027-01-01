@@ -66,8 +66,16 @@ describe('FlashcardReviewsPanel', () => {
     const refresh = Promise.withResolvers();
     api.flashcardTeacherReport.mockReturnValueOnce(refresh.promise);
     act(() => { invalidation.refresh(); });
+    rerender(<FlashcardReviewsPanel learnerId="kid" enrolledDeckIds={['unrelated', 'science/cells']} />);
+    expect(screen.getByText('Never touched')).toBeInTheDocument();
+    rerender(<FlashcardReviewsPanel learnerId="kid" enrolledDeckIds={['science/cells', 'unrelated']} />);
+    expect(api.flashcardTeacherReport).toHaveBeenCalledTimes(2);
     expect(screen.getByText('Cells')).toBeInTheDocument();
     await act(async () => refresh.resolve({ ok: false, status: 503 }));
+    expect(screen.getByText('Cells')).toBeInTheDocument();
+    expect(screen.getByText('Never touched')).toBeInTheDocument();
+    rerender(<FlashcardReviewsPanel learnerId="kid" />);
+    expect(screen.queryByText('Never touched')).toBeNull();
     expect(screen.getByText('Cells')).toBeInTheDocument();
     api.flashcardTeacherReport.mockResolvedValueOnce(ok({ decks: [] }));
     rerender(<FlashcardReviewsPanel learnerId="other" />);
@@ -99,8 +107,12 @@ describe('FlashcardReviewsPanel', () => {
     expect(screen.getByText('No reviews yet.')).toBeInTheDocument();
     unmount();
     api.flashcardTeacherReport.mockResolvedValue(ok({ decks: [{ id: 'unrelated', sessions: [] }] }));
-    const { container } = render(<FlashcardReviewsPanel learnerId="kid" />);
+    const { container, rerender } = render(<FlashcardReviewsPanel learnerId="kid" />);
     await waitFor(() => expect(container).toBeEmptyDOMElement());
+    rerender(<FlashcardReviewsPanel learnerId="kid" enrolledDeckIds={['unrelated']} />);
+    expect(screen.getByText('unrelated')).toBeInTheDocument();
+    rerender(<FlashcardReviewsPanel learnerId="kid" />);
+    expect(container).toBeEmptyDOMElement();
     expect(api.flashcardTeacherReport).toHaveBeenCalledTimes(2);
   });
 

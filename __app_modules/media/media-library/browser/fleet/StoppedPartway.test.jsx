@@ -74,3 +74,16 @@ it('keeps the tablet row after a delayed empty answer but skips it for a known e
   render(shelf(empty, 3), { wrapper: MantineProvider });
   expect(cards()).toHaveLength(0);
 });
+
+it.each(['positive', 'empty'])('holds a cached empty tablet row when revalidation returns %s', result => {
+  setTablet(true);
+  localStorage.setItem(preference, '0');
+  const cached = { data: { items: [] }, loading: false };
+  const { rerender } = render(shelf({ ...cached, revalidating: true }), { wrapper: MantineProvider });
+  const held = () => screen.getByTestId('fleet-partway').querySelector('.ds-slot__held[aria-hidden="true"] .fleet-card');
+  expect(held()).toBeTruthy();
+  expect(screen.queryByRole('button')).toBeNull();
+  rerender(shelf({ data: result === 'empty' ? cached.data : data, revalidating: false }));
+  if (result === 'empty') expect(held()).toBeTruthy();
+  else expect(screen.getAllByTestId(/^fleet-partway-plex:/)).toHaveLength(2);
+});
