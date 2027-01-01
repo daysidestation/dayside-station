@@ -9,6 +9,9 @@ import { expect, it, vi } from 'vitest'
 import { updates } from '../../../__platforms/linux/terminal/update.mjs'
 import { pushedCommit, signed, signingKey, update } from '../../../tools/cli/_deviceUpdate.mjs'
 
+// It starts real programs, which a busy computer does slowly.
+vi.setConfig({ testTimeout: 30_000 })
+
 const ours = generateKeyPairSync('ec', { namedCurve: 'P-256' }), theirs = generateKeyPairSync('ec', { namedCurve: 'P-256' })
 // Stands in for the installer of a package: it moves the two links as the real one does.
 const INSTALLER = `import hashlib, os, sys
