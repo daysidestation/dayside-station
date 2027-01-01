@@ -15,11 +15,28 @@ function themeVars(theme) {
   );
 }
 
+// When siblings share the available space, a changing intrinsic size must
+// not change their proportions. A single growing child keeps its natural basis.
+function renderChildren(node, depth, host, sole) {
+  const children = node.children ?? [];
+  const shared = children.filter(child => child.grow > 0).length > 1;
+  return children.map(child => (
+    <PanelRenderer
+      key={placementKey(child)}
+      node={shared && child.grow > 0 && child.basis == null ? { ...child, basis: 0 } : child}
+      depth={depth + 1}
+      host={host} sole={sole && children.length === 1}
+      parentChildCount={children.length}
+      parentAllowsFullPanel={node.fullPanel !== false}
+    />
+  ));
+}
+
 function flexItemStyle(node) {
   return {
     flexGrow: node.grow ?? 0,
     flexShrink: node.shrink ?? 1,
-    flexBasis: node.basis || 'auto',
+    flexBasis: node.basis ?? 'auto',
     overflow: node.overflow || undefined,
   };
 }
@@ -81,12 +98,6 @@ function ContainerNode({ node, depth, nodeType, host, sole }) {
   // Only panels get theme-var chrome; areas are pure layout regions.
   const chromeStyle = nodeType === 'panel' ? theme : {};
 
-  const childCount = node.children ? node.children.length : 0;
-
-  // Determine whether a sole widget child should be treated as full-panel.
-  // The parent can opt out with `fullPanel: false`.
-  const allowFullPanel = node.fullPanel !== false;
-
   // Slot registration: if this container declares an `id`, register its DOM
   // node with PipManager so panel-mode takeovers can portal into it.
   const containerRef = useRef(null);
@@ -113,16 +124,7 @@ function ContainerNode({ node, depth, nodeType, host, sole }) {
         ...chromeStyle,
       }}
     >
-      {(node.children || []).map(child => (
-        <PanelRenderer
-          key={placementKey(child)}
-          node={child}
-          depth={depth + 1}
-          host={host} sole={sole && childCount === 1}
-          parentChildCount={childCount}
-          parentAllowsFullPanel={allowFullPanel}
-        />
-      ))}
+      {renderChildren(node, depth, host, sole)}
     </div>
   );
 }
@@ -180,16 +182,7 @@ export function PanelRenderer({
           ...theme,
         }}
       >
-        {(node.children || []).map(child => (
-          <PanelRenderer
-            key={placementKey(child)}
-            node={child}
-            depth={1}
-            host={host} sole={sole && node.children.length === 1}
-            parentChildCount={(node.children || []).length}
-            parentAllowsFullPanel={node.fullPanel !== false}
-          />
-        ))}
+        {renderChildren(node, depth, host, sole)}
       </div>
     );
   }

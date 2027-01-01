@@ -32,6 +32,9 @@ export async function openHeld(page, { name, url, width, answer, slowCode = 0, f
   await page.route('**/api/**', async (route) => {
     const asked = new URL(route.request().url());
     const reply = await answer(asked);
+    if (reply instanceof Response) {
+      return route.fulfill({ status: reply.status, headers: Object.fromEntries(reply.headers), body: await reply.text() }).catch(() => {});
+    }
     if (reply?.status) return route.fulfill({ status: reply.status, json: {} }).catch(() => {});
     return route.fulfill({ json: reply ?? shellAnswer(asked.pathname) }).catch(() => {});
   });
