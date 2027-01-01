@@ -118,6 +118,10 @@ export default function StudentPanel({ onOpen, bankTitles }) {
     currentUser={currentUser} onOpen={onOpen} bankTitles={bankTitles} />;
 }
 
+// Hold a heading and three rows, including the rail's padding and gaps.
+// Only a list with another section below it needs its own scrolling area.
+const heldRailList = { blockSize: 'calc(4lh + 2.6rem)', flexShrink: 0, overflowY: 'auto' };
+
 function LearnerPanel({ currentUser, onOpen, bankTitles }) {
   const api = useSchoolApi();
   const { surfaceId, deviceId } = useSchoolSurface();
@@ -144,6 +148,8 @@ function LearnerPanel({ currentUser, onOpen, bankTitles }) {
   const score = useMemo(() => deriveLatestScore(results.data, bankTitles), [results.data, bankTitles]);
   const coins = wallet.data?.balance;
   const todaySections = agenda.data?.sections;
+  const holdAgenda = standingStatus === 'loading' || standing.length > 0;
+  const holdFeedback = holdAgenda || agenda.state === 'loading' || todaySections?.length > 0;
   const primarySection = model.primary ? sectionForReport(model.primary) : null;
   const blocked = model.primary?.next?.blocked;
 
@@ -209,6 +215,7 @@ function LearnerPanel({ currentUser, onOpen, bankTitles }) {
           child can actually see them. No resolved items -> omit quietly, a
           kid needs no empty scold. */}
       <DataSlot componentId="StudentPanel" regionId="feedback" name="feedback"
+        style={holdFeedback ? heldRailList : undefined} empty={holdFeedback ? 'reserve' : null}
         outcome={dataOutcome(notes)} placeholder={FeedbackShape} onRetry={notes.retry}
         refreshing={notes.refreshing} refreshFailed={Boolean(notes.data && notes.error && !notes.refreshing)}>
         <div className="school-rail__feedback">
@@ -243,6 +250,7 @@ function LearnerPanel({ currentUser, onOpen, bankTitles }) {
           own day, not just the single "up next" pick above. No sections or
           a failed fetch -> omit quietly, never an error card on the rail. */}
       <DataSlot componentId="StudentPanel" regionId="agenda" name="plan"
+        style={holdAgenda ? heldRailList : undefined} empty={holdAgenda ? 'reserve' : null}
         outcome={optionalOutcome(agenda, todaySections?.length)} placeholder={AgendaShape}>
         <TodaySections sections={todaySections} />
       </DataSlot>
@@ -318,6 +326,10 @@ function StandingShape() {
 function FeedbackShape() {
   return <div className="school-rail__feedback" aria-hidden="true">
     <h2 className="school-rail__feedback-title"><SkeletonText width="10ch" /></h2>
-    <div className="school-rail__feedback-item"><SkeletonText width="80%" /></div>
+    <ul className="school-rail__feedback-list">
+      {[0, 1, 2].map(i => <li key={i} className="school-rail__feedback-item">
+        <SkeletonText width="80%" />
+      </li>)}
+    </ul>
   </div>;
 }

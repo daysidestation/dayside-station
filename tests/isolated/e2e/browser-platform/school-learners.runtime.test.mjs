@@ -119,6 +119,7 @@ for (const width of [360, 1440]) {
   });
 }
 
+const feedbackAnchors = ['.school-rail__identity', '.school-rail__today-title', '.school-rail__standing-title'];
 const progressWithHistory = {
   ...answers.progress,
   followUps: [{ actionId: 'a1', learnerId: 'a', label: 'Review practice', availability: 'ready' }],
@@ -134,6 +135,10 @@ for (const width of [360, 1440]) {
     ['empty activity', 'StudentPanel', ['report'], ['.school-rail__identity', '.school-rail__facts', '.school-rail__facts .ds-slot--loaded']],
     ['empty first deck', 'ReportPanel', ['flashcardReport/a'], [...reportAnchors, '.school-report__learner:nth-child(2) .school-report__learner-head']],
     ['late progress', 'FocusedReport', ['progress'], reportAnchors],
+    ['empty feedback', 'StudentPanel', ['reviewLearner'], feedbackAnchors],
+    ['populated feedback', 'StudentPanel', ['reviewLearner'], feedbackAnchors],
+    ['empty agenda after standing', 'StudentPanel', ['agendaPreview'], ['.school-rail__standing-title', '.school-rail__feedback-title']],
+    ['agenda after standing', 'StudentPanel', ['agendaPreview'], ['.school-rail__standing-title', '.school-rail__feedback-title']],
     ['late agenda and standing', 'StudentPanel', ['agendaPreview', 'reportCard'], ['.school-rail__identity', '.school-rail__facts', '.school-rail__feedback-title']],
   ]) test(`${scenario} preserves known siblings at ${width}px`, async ({ page }) => {
     await page.route('**/fixture', route => route.fulfill({ contentType: 'text/html', body: html }));
@@ -145,8 +150,11 @@ for (const width of [360, 1440]) {
       'flashcardReport/a': { decks: [] }, 'flashcardReport/b': answers.flashcardReport,
       periods: [{ periodId: 'term', startsAt: '2000', endsAt: '2100' }],
       reportCard: { courses: ['Science', 'Art', 'Reading'].map(courseId => ({ courseId, coursePercent: 91 })) },
-      agendaPreview: { sections: [{ subject: 'Science', servedToday: true }] },
-      reviewLearner: [{ itemId: 'note', kind: 'note', note: 'Known feedback' }],
+      agendaPreview: { sections: scenario === 'empty agenda after standing' ? [] : [{ subject: 'Science', servedToday: true }] },
+      reviewLearner: scenario === 'empty feedback' ? [] : [
+        { itemId: 'note', kind: 'note', note: 'Known feedback' },
+        ...(scenario === 'populated feedback' ? [{ itemId: 'note2', kind: 'note', note: 'Another note' }] : []),
+      ],
     };
     const probe = await openHeld(page, { name: scenario, width, url: '/fixture#' + view,
       answer: ({ pathname }) => {
@@ -158,6 +166,10 @@ for (const width of [360, 1440]) {
     await probe.settle();
     if (view === 'StudentPanel') await expect(page.getByText('Coins: 3')).toBeVisible();
     if (scenario === 'late agenda and standing') await expect(page.getByText('Known feedback')).toBeVisible();
+    if (pending.has('reviewLearner') || scenario.endsWith('agenda after standing')) {
+      await expect(page.getByText('Where you stand')).toBeInViewport();
+      if (pending.has('reviewLearner')) await expect(page.getByText('Today', { exact: true })).toBeInViewport();
+    }
     if (scenario === 'empty first deck') {
       const sibling = page.getByRole('button', { name: 'Beta' });
       await sibling.scrollIntoViewIfNeeded();
@@ -175,6 +187,10 @@ for (const width of [360, 1440]) {
       console.log(`${scenario} ${width} ${key}: maximum movement ${movement}px`);
       probe.expectStill(before, after);
     }
+    if (scenario === 'empty feedback') await expect(page.getByRole('heading', { name: 'Feedback' })).toHaveCount(0);
+    if (scenario === 'populated feedback') await expect(page.getByText('Another note')).toBeVisible();
+    if (scenario === 'empty agenda after standing') await expect(page.getByRole('heading', { name: 'Today' })).toHaveCount(0);
+    if (scenario === 'agenda after standing') await expect(page.getByText('Today', { exact: true })).toBeVisible();
     if (scenario === 'late progress') {
       await expect(page.getByText('Review practice')).toBeVisible();
       await expect(page.getByText('Learning history')).toBeVisible();
