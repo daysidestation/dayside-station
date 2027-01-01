@@ -13,6 +13,9 @@ in-memory call lease, device wake/recovery, signaling authorization, and safe
 restoration. No STUN or other outside server is asked anything. There is no TURN service, group calling, recording, or durable
 call-history store.
 
+A call is two ends talking. Several people on several screens, sharing activities with or without a call, are a
+[gathering](../gathering/README.md).
+
 ## Call authority
 
 `CallLeaseService` permits one non-ended lease per TV. `POST
