@@ -66,7 +66,7 @@ export function deviceStatus(device, { name, state, now = null, entry = null, ac
     // The house says who is online as of its last answer here. Its own clock has no part in it.
     : registered?.online === true);
   const needsApp = deviceKind(device) === 'phone' && !device.isLocal && !now?.sure && statesKnown !== false
-    && (!entry || entry.offline === true || entry.isStale === true);
+    && (!entry || entry.offline === true || state === 'uncertain');
   // Never heard is "Not reporting"; heard once, and no longer, says how long ago.
   const known = off || needsApp || (state !== 'uncertain' && now?.sure !== false && !(state === 'unknown' && !answers && !now && statesKnown && heardAt != null && !device.isLocal));
   const open = !offline && !activity?.stale && activity?.status?.reachable !== false

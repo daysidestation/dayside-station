@@ -1640,7 +1640,10 @@ Pause / Open (item 5, status rather than an action), row 1 is exactly
   ellipsis. The saved time is whole; on a phone it is read out and not drawn, since the time left stands right above.
   A chosen device that does not report has **Not reporting** in a small line under the words, drawn in the height
   the button already has: the device's answer comes after the button is drawn, and nothing under it moves. It can
-  still be played on. The button holds two lines at most. Its **▾** (a 44 px part joined to it, "Choose where to
+  still be played on. A device is said not to report after two minutes without a report, or when it was never heard;
+  one that is only a report or two late is not, and a read of what it is used for that was lost or refused changes
+  nothing (`fleet/fleetStatus.js` `notReporting`). A phone is not said to have its app closed for a late report.
+  The button holds two lines at most. Its **▾** (a 44 px part joined to it, "Choose where to
   play <title>"; ↓ opens it too) opens the destination list for this one play,
   with This device and Choose several screens… in it. There are no separate
   Play here and Play on… buttons;
