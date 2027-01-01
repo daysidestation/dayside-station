@@ -43,6 +43,7 @@ export async function openHeld(page, { name, url, width, answer, slowCode = 0, f
   return {
     /** What a device reports about itself, over the page's link. */
     connected: () => expect.poll(() => Boolean(socket)).toBe(true),
+    send: message => socket.send(JSON.stringify(message)),
     report: (id, snapshot) => socket.send(JSON.stringify({ topic: `device-state:${id}`, deviceId: id, ts: new Date().toISOString(), snapshot })),
     /** Lets the shape fade in, so a picture shows it. */
     settle: async () => { await page.evaluate(() => document.fonts.ready); await page.waitForTimeout(400); },
