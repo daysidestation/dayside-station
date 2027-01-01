@@ -1,4 +1,6 @@
 import express from 'express';
+import { observeAccountRefusals, ungranted } from '../../../tests/_lib/api-contract/observeAccountRefusals.mjs';
+import { observeOutcome } from '../../../tests/_lib/api-contract/observeOutcome.mjs';
 import request from 'supertest';
 import { expect, it, onTestFinished } from 'vitest';
 import { DatabaseSync } from 'node:sqlite';
@@ -43,7 +45,7 @@ const logger = { info() {}, warn() {}, error() {} };
 it('reconciles every installed Fitness HTTP selector and preserves participant, administrator and provider boundaries', async () => {
   const catalog = new ActionCatalog([{ id: 'fitness.webhook', scope: 'household', surfaces: ['service'], callerKinds: ['service'], proof: ['service'] }]);
   const member = { householdId: 'home', personId: 'p', storageKey: 'player', accountId: 'a', ageClass: 'adult', roles: ['member'], active: true };
-  const directory = new MembershipDirectory({ memberships: { read: () => ({ members: [member] }) } });
+  const directory = new MembershipDirectory({ memberships: { read: () => ({ members: [member, ungranted] }) } });
   const grants = ['fitness.participant.read', 'fitness.participant.write', 'fitness.receipt.print.write',
     'fitness.shared.lock.write', 'fitness.shared.lock.read', 'fitness.shared.unlock.write',
     'fitness.shared.memo-review.write', 'fitness.shared.budgets.read', 'fitness.shared.observe.write', 'fitness.unlock.skyline-glider.write',
@@ -212,6 +214,19 @@ it('reconciles every installed Fitness HTTP selector and preserves participant, 
   expect(compiled.openApi.paths[prefix + '/provider/webhook'].get.parameters.find(p => p.name === 'hub.verify_token').example).toBe('[redacted]');
   expect(compiled.permissions.every(p => p.defaultRoles.length === 0)).toBe(true);
   const app = request(capture.result);
+  // Send real subject selectors so missing targets cannot stand in for a
+  // policy refusal. Station and provider requests use different proofs below.
+  await observeAccountRefusals({ app: capture.result, runtime,
+    operations: compiled.operations.filter(row => !['fitness.station-activity.write', 'fitness.provider.read', 'fitness.webhook'].includes(row.action)),
+    prepare(call, { action }) {
+      const id = ungranted.storageKey;
+      if (action === 'fitness.participant.read') call.query({ userId: id });
+      if (action === 'fitness.participant.write') call.send({ record: { rider: { user_id: id } }, learnerId: id, riderId: id });
+      if (action === 'fitness.shared.race.write') call.send({ record: { race: { id: 'race' }, participants: { [id]: {} } } });
+      if (action === 'fitness.shared.save.write') call.send({ sessionData: { sessionId: 'session', participants: { [id]: {} } } });
+      if (action === 'fitness.shared.observe.write') call.send({ participantIds: [id] });
+    },
+  });
   const account = req => req.set('Authorization', 'Bearer account-fixture');
   const exercisePath = prefix + '/exercises/back-squat';
   const missingIndex = await account(app.get(exercisePath)).expect(404, {
@@ -241,7 +256,10 @@ it('reconciles every installed Fitness HTTP selector and preserves participant, 
   menuLibraries = new Set(['14']);
   const listed = await account(app.get(prefix + '/menu/77')).expect(200, { id: '77', items: [] });
   expect(validateApiPayload(menuResponse('200'), listed.body, compiled.openApi)).toEqual([]);
-  await account(app.head(prefix + '/menu/77')).expect(200);
+  observeOutcome('fitness.menu.id.get', 'positive', listed);
+  const menuHead = await account(app.head(prefix + '/menu/77')).expect(200);
+  expect(menuHead.text).toBeUndefined();
+  observeOutcome('fitness.menu.id.head', 'positive', menuHead);
   // A review can delete a recording: it needs its own grant and stays inside the household.
   const memoReview = prefix + '/voice_memo/review';
   const memoOperation = compiled.openApi.paths[memoReview].post;
@@ -264,19 +282,22 @@ it('reconciles every installed Fitness HTTP selector and preserves participant, 
   expect(memoArtifacts.get('vm_mine')).toMatchObject({ discarded: true, transcript: null });
   expect(validateApiPayload(memoOperation.requestBody.content['application/json'].schema, discard, compiled.openApi)).toEqual([]);
   expect(validateApiPayload(memoOperation.responses['200'].content['application/json'].schema, reviewed.body, compiled.openApi)).toEqual([]);
+  observeOutcome(memoOperation.operationId, 'positive', reviewed);
   const schoolPath = prefix + '/school-attempts/{workSessionId}';
   const schoolUrl = prefix + '/school-attempts/work-1';
   const schoolResponse = (operation, method = 'post') => compiled.openApi.paths[schoolPath + '/' + operation][method].responses['200'].content['application/json'];
-  const assertSchool = (operation, expected) => {
+  const assertSchool = (operation, response) => {
+    const expected = response.body;
     const method = operation === 'plan' ? 'get' : 'post';
     const { schema } = schoolResponse(operation, method);
     const source = expandContractManifest(manifest).declaration.operations.find(row => row.operation === method.toUpperCase() + ' ' + prefix + '/school-attempts/:workSessionId/' + operation);
     const { examples } = source.http.responses['200'].content['application/json'];
     expect(validateApiPayload(schema, expected, compiled.openApi)).toEqual([]);
     expect(examples.sample.value).toEqual(expected);
+    observeOutcome(source.operationId, 'positive', response);
   };
   const initial = await account(app.get(schoolUrl + '/plan')).expect(200);
-  assertSchool('plan', initial.body);
+  assertSchool('plan', initial);
   const beforeSchool = structuredClone(attempts);
   await account(app.get(prefix + '/school-attempts/work-2/plan')).expect(404);
   await account(app.post(schoolUrl + '/accept')).send({ learnerId: 'other' }).expect(403);
@@ -284,17 +305,17 @@ it('reconciles every installed Fitness HTTP selector and preserves participant, 
   expect(schoolPublications).toEqual([]);
   schoolTime += 1000;
   const declined = await account(app.post(schoolUrl + '/decline')).send({ learnerId: 'player' }).expect(200);
-  assertSchool('decline', declined.body);
+  assertSchool('decline', declined);
   schoolTime += 1000;
   const accepted = await account(app.post(schoolUrl + '/accept')).send({ learnerId: 'player' }).expect(200);
-  assertSchool('accept', accepted.body);
+  assertSchool('accept', accepted);
   const impossible = { ...accepted.body, status: 'prepared', acceptedAt: null, declinedAt: null };
   expect(validateApiPayload(schoolResponse('accept').schema, impossible, compiled.openApi)).not.toEqual([]);
   schoolTime += 1000;
   const assessed = await account(app.post(schoolUrl + '/assess')).send({
     learnerId: 'player', observations: { media: { completion_ratio: 0.9, elapsed_seconds: 90 } },
   }).expect(200);
-  assertSchool('assess', assessed.body);
+  assertSchool('assess', assessed);
   for (const operation of ['accept', 'decline', 'assess']) {
     await account(app.post(schoolUrl + '/' + operation)).send({ learnerId: 'player' }).expect(200, assessed.body);
     expect(validateApiPayload(schoolResponse(operation).schema, assessed.body, compiled.openApi)).toEqual([]);
@@ -306,6 +327,7 @@ it('reconciles every installed Fitness HTTP selector and preserves participant, 
   const created = await account(app.post(url)).send({ record: run }).expect(201);
   const read = await account(app.get(url + '/run-1')).expect(200);
   expect(read.body.record).toEqual(run);
+  observeOutcome('fitness.skyline-glider.runs.runId.get', 'positive', read);
   await account(app.post(url)).send({ record: run }).expect(200);
   await account(app.post(url)).send({ record: { ...run, run: { ...run.run, id: 'foreign' }, rider: { user_id: 'other' } } }).expect(403);
   await app.post(url).send({ record: run }).expect(401);
@@ -317,7 +339,8 @@ it('reconciles every installed Fitness HTTP selector and preserves participant, 
   expect(printPath.get.operationId).not.toBe(locatedPrintPath.get.operationId);
   expect(printPath.get['x-dayside-iam'].registeredOperationId).toBe(locatedPrintPath.get.operationId);
   expect(validateApiPayload(printPath.get.responses['200'].content['application/json'].schema, printed.body, compiled.openApi)).toEqual([]);
-  await account(app.head(print + '/fixture')).expect(200);
+  observeOutcome(locatedPrintPath.get.operationId, 'positive', printed);
+  observeOutcome(locatedPrintPath.head.operationId, 'positive', await account(app.head(print + '/fixture')).expect(200));
   await account(app.get(prefix + '/receipt/other/print')).expect(404);
   await app.head(print).expect(401);
   expect(prints).toEqual([['default', 'player'], ['fixture', 'player']]);
@@ -330,10 +353,11 @@ it('reconciles every installed Fitness HTTP selector and preserves participant, 
   const lockOp = compiled.openApi.paths[lock].post;
   expect(validateApiPayload(lockOp.requestBody.content['application/json'].schema, body, compiled.openApi)).toEqual([]);
   expect(validateApiPayload(lockOp.responses['200'].content['application/json'].schema, acquired.body, compiled.openApi)).toEqual([]);
+  observeOutcome(lockOp.operationId, 'positive', acquired);
   await account(app.delete(lock)).send({ ...body, clientId: 'foreign' }).expect(200, { released: false });
   await app.delete(lock).send(body).expect(401);
   expect(sessionLockService.check('player').leader).toBe('client');
-  await account(app.delete(lock)).send(body).expect(200, { released: true });
+  observeOutcome('fitness.session_lock.delete', 'positive', await account(app.delete(lock)).send(body).expect(200, { released: true }));
   for (const [game, store, selector, target] of [
     ['skyline-glider', gliderStore, 'actId', 'mountain-pass'],
     ['skyline-invaders', invadersStore, 'levelId', 'invaders-1-1'],
@@ -346,6 +370,7 @@ it('reconciles every installed Fitness HTTP selector and preserves participant, 
     const unlocked = await account(app.post(path)).send({ [selector]: target, unlockedBy: 'player' }).expect(200);
     const schema = compiled.openApi.paths[prefix + '/' + game + '/progress/{riderId}/unlock'].post.responses['200'].content['application/json'].schema;
     expect(unlocked.body.progress.unlocked).toEqual([target]);
+    observeOutcome('fitness.' + game + '.progress.riderId.unlock.post', 'positive', unlocked);
     expect(validateApiPayload(schema, unlocked.body, compiled.openApi)).toEqual([]);
     expect(validateApiPayload(schema, { progress: { ...unlocked.body.progress, unlocked: [] } }, compiled.openApi)).not.toEqual([]);
     const stored = structuredClone(store.records);
@@ -356,6 +381,7 @@ it('reconciles every installed Fitness HTTP selector and preserves participant, 
   const controls = await account(app.post(controlsPath)).send({ gesture: 'twist' }).expect(200);
   const controlSchema = compiled.openApi.paths[prefix + '/skyline-invaders/progress/{riderId}/controls'].post.responses['200'].content['application/json'].schema;
   expect(validateApiPayload(controlSchema, controls.body, compiled.openApi)).toEqual([]);
+  observeOutcome('fitness.skyline-invaders.progress.riderId.controls.post', 'positive', controls);
   expect(validateApiPayload(controlSchema, { controls: { gesture: 'fixture' } }, compiled.openApi)).not.toEqual([]);
   const controlsAfter = structuredClone(invadersStore.records);
   await account(app.post(controlsPath)).send({ gesture: 'unknown' }).expect(400);
@@ -371,6 +397,8 @@ it('reconciles every installed Fitness HTTP selector and preserves participant, 
   expect(validateApiPayload(claimSchema.schema, { claim: { ...claimed.body.claim, completedAt: rewardTime } }, compiled.openApi)).not.toEqual([]);
   const resumed = await account(app.post(rewardUrl + '/resume')).send({ intentId: 'resume-player' }).expect(200);
   expect(resumed.body).toEqual(claimed.body);
+  observeOutcome('fitness.reward-episodes.childId.claim.post', 'positive', claimed);
+  observeOutcome('fitness.reward-episodes.childId.resume.post', 'positive', resumed);
   const rewardSnapshot = structuredClone(rewardDay);
   await account(app.post(rewardUrl + '/claim')).send(claimRequest).expect(403);
   expect(rewardDay).toEqual(rewardSnapshot);
@@ -393,6 +421,8 @@ it('reconciles every installed Fitness HTTP selector and preserves participant, 
   const budgetOp = compiled.openApi.paths[budgetUrl + '/observe'].post;
   expect(validateApiPayload(budgetOp.requestBody.content['application/json'].schema, observation, compiled.openApi)).toEqual([]);
   expect(validateApiPayload(budgetOp.responses['200'].content['application/json'].schema, budget.body, compiled.openApi)).toEqual([]);
+  observeOutcome(budgetOp.operationId, 'positive', budget);
+  observeOutcome('fitness.playback-budgets.get', 'positive', status);
   const remote = prefix + '/remote-buttons/AA:BB:CC:00:00:01';
   const mapping = { buttons: { MediaPlayPause: 'up' }, label: 'Example remote' };
   await app.put(remote).send(mapping).expect(401);
@@ -405,21 +435,23 @@ it('reconciles every installed Fitness HTTP selector and preserves participant, 
   const remoteOp = compiled.openApi.paths[prefix + '/remote-buttons/{address}'].put;
   expect(validateApiPayload(remoteOp.requestBody.content['application/json'].schema, mapping, compiled.openApi)).toEqual([]);
   expect(validateApiPayload(remoteOp.responses['200'].content['application/json'].schema, mapped.body, compiled.openApi)).toEqual([]);
+  observeOutcome(remoteOp.operationId, 'positive', mapped);
   const hardware = prefix + '/garage-human-activity';
   const report = { deviceId: 'garage-tv', emulationOpen: true, hrSessionActive: false };
   await app.post(hardware).send(report).expect(401);
   expect(hardwareCalls).toEqual([]);
-  await account(app.post(hardware)).send(report).expect(200, { ok: true, active: true });
+  observeOutcome('fitness.garage-human-activity.post', 'positive',
+    await account(app.post(hardware)).send(report).expect(200, { ok: true, active: true }));
   await account(app.post(hardware)).send({ ...report, emulationOpen: false, householdId: 'other' }).expect(403);
   expect(hardwareCalls).toHaveLength(1);
   const seatId = seats.issue({ hostId: 'home', stationId: 'den', activityId: 'fitness', eventId: 'event', expiresAt: 100 });
   const record = () => app.post(prefix + '/activity').set({ Host: 'station.example', Origin: origin,
     'X-Forwarded-Proto': 'https', Cookie: '__Host-dayside_station=station-fixture' }).send({ seatId, eventId: 'event' });
   const actionGrant = station.grants.pop();
-  await record().expect(403);
+  observeOutcome('fitness.activity.post', 'denied', await record().expect(403));
   expect(db.prepare('SELECT * FROM activity_group').all()).toHaveLength(0);
   station.grants.push(actionGrant);
-  await record().unset('Origin').expect(403);
+  observeOutcome('fitness.activity.post', 'invalid-context', await record().unset('Origin').expect(403));
   expect(db.prepare('SELECT * FROM activity_group').all()).toHaveLength(0);
   const receipt = await record().expect(200);
   await record().expect(200, receipt.body);
@@ -428,19 +460,27 @@ it('reconciles every installed Fitness HTTP selector and preserves participant, 
   await record().expect(403);
   expect(db.prepare('SELECT * FROM activity_group').all()).toHaveLength(1);
   expect(validateApiPayload(compiled.openApi.paths[prefix + '/activity'].post.responses['200'].content['application/json'].schema, receipt.body, compiled.openApi)).toEqual([]);
+  observeOutcome('fitness.activity.post', 'positive', receipt);
   const webhook = prefix + '/provider/webhook';
   const challenge = { 'hub.mode': 'subscribe', 'hub.challenge': 'echo' };
-  await app.get(webhook).query(challenge).expect(403);
-  await app.get(webhook).query({ ...challenge, 'hub.verify_token': 'fixture-challenge' }).expect(200, { 'hub.challenge': 'echo' });
-  await app.head(webhook).query({ ...challenge, 'hub.verify_token': 'fixture-challenge' }).expect(200);
+  for (const method of ['get', 'head']) {
+    const id = 'fitness.provider.webhook.' + method;
+    observeOutcome(id, 'invalid-context', await app[method](webhook).query(challenge).expect(403));
+    const response = await app[method](webhook).query({ ...challenge, 'hub.verify_token': 'fixture-challenge' }).expect(200);
+    if (method === 'get') expect(response.body).toEqual({ 'hub.challenge': 'echo' });
+    else expect(response.text).toBeUndefined();
+    observeOutcome(id, 'positive', response);
+  }
   const event = { object_type: 'activity', object_id: 1, aspect_type: 'create', owner_id: 7, subscription_id: 8, event_time: 1 };
-  await app.post(webhook).send(event).expect(403);
+  observeOutcome('fitness.provider.webhook.post', 'invalid-context', await app.post(webhook).send(event).expect(403));
   await app.post(webhook).set('Authorization', 'Bearer provider-fixture').send({ ...event, owner_id: 9 }).expect(403);
   expect(providerEvents).toEqual([]);
-  await app.post(webhook).set('Authorization', 'Bearer provider-fixture').send(event).expect(200, { ok: true });
+  observeOutcome('fitness.provider.webhook.post', 'positive',
+    await app.post(webhook).set('Authorization', 'Bearer provider-fixture').send(event).expect(200, { ok: true }));
   await app.post(webhook).set('Authorization', 'Bearer provider-fixture').send(event).expect(200, { ok: true });
   enrolled.enabled = false;
-  await app.post(webhook).set('Authorization', 'Bearer provider-fixture').send(event).expect(403);
+  observeOutcome('fitness.provider.webhook.post', 'denied',
+    await app.post(webhook).set('Authorization', 'Bearer provider-fixture').send(event).expect(403));
   expect(providerEvents).toHaveLength(1);
   for (const [path, method, payload] of [
     ['/save_session', 'post', { sessionData: { sessionId: '20260101000000', participants: { player: {} }, startTime: 1, endTime: 2 } }],
@@ -463,7 +503,8 @@ it('reconciles every installed Fitness HTTP selector and preserves participant, 
   const operation = compiled.openApi.paths[url].post;
   expect(validateApiPayload(operation.requestBody.content['application/json'].schema, { record: run }, compiled.openApi)).toEqual([]);
   expect(validateApiPayload(operation.responses['201'].content['application/json'].schema, created.body, compiled.openApi)).toEqual([]);
-});
+  observeOutcome(operation.operationId, 'positive', created);
+}, 60_000);
 
 it('shows a request example, valid against its own schema, for every Fitness body', () => {
   const [manifest] = loadContractManifests([owner]);

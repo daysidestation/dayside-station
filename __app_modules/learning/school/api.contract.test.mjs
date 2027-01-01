@@ -1,4 +1,6 @@
 import express from 'express';
+import { observeAccountRefusals, ungranted } from '../../../tests/_lib/api-contract/observeAccountRefusals.mjs';
+import { observeOutcome } from '../../../tests/_lib/api-contract/observeOutcome.mjs';
 import request from 'supertest';
 import { expect, it } from 'vitest';
 import { ActionCatalog } from '#apps/auth/ActionCatalog.mjs';
@@ -77,7 +79,7 @@ it('reconciles mounted School handlers and preserves registered subject and teac
     grants: ['room.view', 'activity.record'].map(action => ({ action, scope: 'resource', resource: { type: 'app', id: 'school' } })) };
   const origin = 'https://station.example';
   const member = { householdId: 'home', personId: 'p', storageKey: 'learner', accountId: 'a', roles: ['member'], ageClass: 'adult', active: true };
-  const directory = new MembershipDirectory({ memberships: { read: () => ({ members: [member] }) } });
+  const directory = new MembershipDirectory({ memberships: { read: () => ({ members: [member, ungranted] }) } });
   const grants = ['school.participant.read', 'school.participant.write', 'school.teacher.write', 'school.teacher.read', 'school.read', 'measures.roster.read']
     .map(action => ({ id: action, action, scope: action.includes('participant') ? 'self' : 'household', effect: 'allow', grantee: { kind: 'account', id: 'a' } }));
   const runtime = { catalog, directory, routes: { enabledFor: () => true, isCurrent: () => true }, sessionStore: { resolve: () => true },
@@ -132,6 +134,18 @@ it('reconciles mounted School handlers and preserves registered subject and teac
   expect(catalog.action('school.participant.write').relationship).toBe('subject');
   expect(catalog.action('school.station-activity.write').callerKinds).toEqual(['device']);
   const app = request(capture.result);
+  // Quiz answers need a live sitting and activity needs a station.
+  // Exercise those two separately below.
+  await observeAccountRefusals({ app: capture.result, runtime,
+    operations: compiled.operations.filter(row => row.action !== 'school.station-activity.write'
+      && row.operationId !== 'school.sessions.sessionId.answer.post'),
+    prepare(call, { action, method }) {
+      if (!action.startsWith('school.participant.')) return;
+      const subject = { userId: ungranted.storageKey, learnerId: ungranted.storageKey };
+      call.query({ ...subject, audience: 'learner', scopeType: 'learner', scopeId: ungranted.storageKey });
+      if (!['get', 'head'].includes(method)) call.send(subject);
+    },
+  });
   const auth = call => call.set('Authorization', 'Bearer verified');
   const document = compiled.openApi;
   const jsonSchema = path => document.paths[prefix + path].post;
@@ -141,6 +155,7 @@ it('reconciles mounted School handlers and preserves registered subject and teac
     expect(validateRequest(path, body), concretePath).toEqual([]);
     const response = await auth(app.post(prefix + concretePath)).send(body).expect(200);
     expect(validateResponse(path, response.body), concretePath).toEqual([]);
+    observeOutcome(jsonSchema(path).operationId, 'positive', response);
     return response.body;
   }
   const open = async mode => (await post('/sessions', '/sessions', { userId: 'learner', bankId: bank.id, mode })).sessionId;
@@ -168,8 +183,10 @@ it('reconciles mounted School handlers and preserves registered subject and teac
   expect(validateRequest(answer, { itemId: 'number', given: '4', selfGrade: 'correct' }).length).toBeGreaterThan(0);
   expect(validateRequest(answer, { itemId: 'number' }).length).toBeGreaterThan(0);
   const before = structuredClone(attempts);
-  await auth(app.post(prefix + '/sessions/' + foreign + '/answer')).send(input[0]).expect(403);
-  await app.post(prefix + '/sessions/' + quiz + '/answer').send(input[0]).expect(401);
+  observeOutcome(jsonSchema(answer).operationId, 'denied',
+    await auth(app.post(prefix + '/sessions/' + foreign + '/answer')).send(input[0]).expect(403));
+  observeOutcome(jsonSchema(answer).operationId, 'invalid-context',
+    await app.post(prefix + '/sessions/' + quiz + '/answer').send(input[0]).expect(401));
   await auth(app.post(prefix + '/sessions/' + flash + '/answer')).send({ ...self, given: '4' }).expect(400);
   expect(attempts).toEqual(before);
 
@@ -189,6 +206,7 @@ it('reconciles mounted School handlers and preserves registered subject and teac
   for (const query of [{}, { bankId: bank.id }]) {
     const response = await auth(app.get(prefix + '/users/learner/results')).query(query).expect(200);
     expect(validateApiPayload(results, response.body, document)).toEqual([]);
+    observeOutcome('school.users.userId.results.get', 'positive', response);
   }
 
   const opened = await post('/flashcards/open', '/flashcards/open', { userId: 'learner', deckId: deck.id, learning });
@@ -212,7 +230,8 @@ it('reconciles mounted School handlers and preserves registered subject and teac
   expect(document.components.parameters.SchoolQueryGrant.required).toBe(true);
   await auth(app.get(prefix + '/language-reels/media/reel-1')).expect(403);
   expect(reelReads).toEqual([]);
-  await auth(app.get(prefix + '/language-reels/media/reel-1')).query({ grant: 'reel-grant' }).expect(200);
+  observeOutcome('school.language-reels.media.reelId.get', 'positive',
+    await auth(app.get(prefix + '/language-reels/media/reel-1')).query({ grant: 'reel-grant' }).expect(200));
   expect(reelReads).toEqual(['reel-1']);
   const note = { learnerId: 'learner', note: 'Read chapter 1', from: 'learner' };
   await auth(app.post(prefix + '/teacher-notes')).send(note).expect(403);
@@ -224,20 +243,24 @@ it('reconciles mounted School handlers and preserves registered subject and teac
   expect(validateApiPayload(noteSchema.requestBody.content['application/json'].schema, note, compiled.openApi)).toEqual([]);
   expect(validateApiPayload(noteSchema.requestBody.content['application/json'].schema, { note: 10 }, compiled.openApi).length).toBeGreaterThan(0);
   expect(validateApiPayload(noteSchema.responses['201'].content['application/json'].schema, written.body, compiled.openApi)).toEqual([]);
+  observeOutcome(noteSchema.operationId, 'positive', written);
   member.roles = ['member'];
   await auth(app.post(prefix + '/teacher-notes')).send(note).expect(403);
   expect(notes).toEqual([written.body.entry]);
   expect(attempts).toEqual(before);
   for (const alias of ['card-ladder', 'word-ladder']) {
-    await auth(app.get(prefix + '/' + alias + '/sittings/s1')).query({ userId: 'learner' }).expect(200);
+    observeOutcome('school.' + alias + '.sittings.sittingId.get', 'positive',
+      await auth(app.get(prefix + '/' + alias + '/sittings/s1')).query({ userId: 'learner' }).expect(200, { userId: 'learner', sittingId: 's1' }));
     await auth(app.get(prefix + '/' + alias + '/sittings/s1')).query({ userId: 'other' }).expect(403);
   }
   await auth(app.post(prefix + '/activity')).send({ seatId: 'seat', eventId: 'event' }).expect(403);
   expect(attempts).toEqual(before);
   const postStation = () => app.post(prefix + '/activity').set({ Host: 'station.example', Origin: origin,
     'X-Forwarded-Proto': 'https', Cookie: '__Host-dayside_station=verified' }).send({ seatId: 'seat', eventId: 'event' });
-  await postStation().expect(200, { groupReceipt: 'receipt-1' });
+  observeOutcome('school.activity.post', 'invalid-context', await postStation().unset('Origin').expect(403));
+  expect(stationEffects).toEqual([]);
+  observeOutcome('school.activity.post', 'positive', await postStation().expect(200, { groupReceipt: 'receipt-1' }));
   station.grants.pop();
-  await postStation().expect(403);
+  observeOutcome('school.activity.post', 'denied', await postStation().expect(403));
   expect(stationEffects).toEqual(['event']);
 }, 60000);
