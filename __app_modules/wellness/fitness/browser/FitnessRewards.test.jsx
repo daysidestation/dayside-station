@@ -15,7 +15,7 @@ vi.mock('@/lib/economy/coinCeremonyAudio.js', () => ({ playCoinCue: vi.fn() }));
 vi.mock('@/services/WebSocketService.js', () => ({ wsService: {
   subscribeTopic: vi.fn(), onStatusChange: vi.fn(),
 } }));
-vi.mock('../../../../__capabilities/screen-host/browser/data.mjs', () => ({ useScreenData: () => [] }));
+vi.mock('../../../../__capabilities/screen-host/browser/data.mjs', () => ({ useScreenDataState: () => ({ data: [] }), useScreenDataRefetch: () => vi.fn() }));
 vi.mock('./useFitnessScreen.js', () => ({ useFitnessScreen: () => ({
   roster: [{ id: 'one', name: 'One' }, { id: 'two', name: 'Two' }],
 }) }));

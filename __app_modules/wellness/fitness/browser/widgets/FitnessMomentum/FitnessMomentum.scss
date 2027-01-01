@@ -9,7 +9,13 @@
 // the week counts and dates, the coin and the gems keep their floor.
 // The screen host paints this panel's chrome (`.screen-surface` gives ours up)
 // with the theme's padding; this card is dense by design and takes 10–12px.
-.screen-widget:has(> .fitness-momentum) { padding: 10px 12px; }
+.fitness-momentum-slot {
+  width: 100%;
+  height: 100%;
+  position: relative;
+  > .ds-slot__stale { position: absolute; inset: auto 0 0; }
+}
+.screen-widget:has(> .fitness-momentum-slot), .screen-widget:has(> .fitness-momentum) { padding: 10px 12px; }
 
 .fitness-momentum {
   display: flex;
@@ -147,7 +153,12 @@
     font-variant-numeric: tabular-nums;
     color: #67e8f9;
     white-space: nowrap;
-    &--skel { width: 60%; height: 1em; border-radius: 6px; background: #2a2f38; }
+    width: 100%;
+    justify-content: center;
+    &--skel {
+      height: 1em;
+      &::before { content: ''; width: min(60%, 4em); height: 100%; border-radius: 6px; background: #2a2f38; }
+    }
   }
 
   // Four Monday weeks, oldest → newest, same scale. Each is a column: its ring
@@ -198,12 +209,17 @@
     flex-direction: column; // fire (top) → active (bottom)
     border-radius: 4px 4px 0 0;
     overflow: hidden; // rounds the band stack's top corners; nothing to crop
-    min-height: 2px;
+    height: 100%;
+    justify-content: flex-end;
+    box-sizing: border-box;
     filter: brightness(0.62); // past weeks: the same zone hues, darker and fully solid (static, never animated)
   }
   &__weekcol.is-current &__weekfill { filter: none; }
   // Before the first read: a solid slot, no shimmer, nothing see-through.
-  &__weekfill.is-placeholder { background: #2a2f38; filter: none; }
+  &__weekfill.is-placeholder {
+    filter: none;
+    &::after { content: ''; height: var(--fill); background: #2a2f38; }
+  }
   &__rail.is-placeholder { cursor: default; }
   &__weekseg { width: 100%; display: block; }
 
@@ -265,4 +281,13 @@
   overflow: auto;
   background: #0e141a;
   overscroll-behavior: contain;
+}
+
+// Preserve the host's direct-child surface reset through the waiting slot.
+.screen-widget > .fitness-momentum-slot .screen-surface {
+  padding: 0;
+  background: none;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
 }
