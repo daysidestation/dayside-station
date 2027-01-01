@@ -43,7 +43,11 @@ export function liveSessionFrom(game) {
  * no takebacks and no reset: a new game is a new offer.
  */
 export function useLiveChessBoard({ game, sendMove }) {
-  const session = useMemo(() => liveSessionFrom(game), [game]);
+  // The screen lays its board out again for every new session, which puts a piece in the player's hand back. So the same
+  // board read again, every few seconds, and a partner who only steps away must stay the same session.
+  const board = game?.id ? JSON.stringify([game.id, game.state, (game.moves ?? []).map((m) => [m.from, m.to, m.promotion ?? null])]) : null;
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- `board` says everything of `game` that a board is laid out from
+  const session = useMemo(() => liveSessionFrom(game), [board]);
   const sessionRef = useRef(session);
   sessionRef.current = session;
   const sendRef = useRef(sendMove);

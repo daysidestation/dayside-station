@@ -101,6 +101,23 @@ describe('chess with a friend on the tablet', () => {
     expect(Object.keys(localStorage).filter((k) => k.startsWith('gaming:piano-chess:active'))).toEqual([]);
   });
 
+  it('leaves the piece in the hand when the same board is read again', async () => {
+    let live = liveWith(snapshot());
+    const { play, rerender } = harness(() => <PianoChessGame live={live} currentUser="kid-a" gameConfig={{ addressing: { shuffle: 'never' } }} />);
+    await act(async () => {});
+    await play(notesFor('e2'));
+    await play(notesFor('e2'));
+    // Every few seconds the games are read again, and a partner who steps away changes the game but not its board.
+    for (const again of [snapshot(), snapshot({ revision: 3, guest: { id: 'kid-b', name: 'Kid B', color: 'b', away: true } })]) {
+      live = { ...live, game: again };
+      rerender(<PianoChessGame live={live} currentUser="kid-a" gameConfig={{ addressing: { shuffle: 'never' } }} />);
+      await act(async () => {});
+      expect(screen.getByText('from e2')).toBeTruthy();
+    }
+    await play(notesFor('e4'));
+    expect(live.sendMove).toHaveBeenCalledWith(expect.objectContaining({ ply: 0, from: 'e2', to: 'e4' }));
+  });
+
   it('shows the partner instead of a computer, with no best move or takeback to ask for', async () => {
     const live = liveWith(snapshot());
     render(<PianoChessGame live={live} currentUser="kid-a" gameConfig={{ addressing: { shuffle: 'never' } }} />);
