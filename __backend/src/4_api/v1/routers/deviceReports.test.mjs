@@ -1,5 +1,6 @@
 // @vitest-environment node
 import express from 'express';
+import { Readable } from 'node:stream';
 import request from 'supertest';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { NodeApplicationScheduler } from '#adapters/scheduling/NodeApplicationScheduler.mjs';
@@ -11,10 +12,11 @@ import { stationRouter } from './device.mjs';
 import { createFleetRouter } from './fleet.mjs';
 
 const report = { protocol: 'device-report.v1', build: { id: 'b1' } };
-let app, reports, deviceCommands, pair, manifests, logger;
+let app, packages, reports, deviceCommands, pair, manifests, logger;
 
 beforeEach(() => {
   pair = null;
+  packages = { open: vi.fn((id, digest) => (id === 'den-tv' && digest === 'd1' ? { size: 3, stream: Readable.from([Buffer.from('abc')]) } : null)) };
   logger = { info: vi.fn(), warn: vi.fn() };
   reports = new DeviceReportService({ scheduler: new NodeApplicationScheduler() });
   deviceCommands = { run: vi.fn(async () => ({ state: 'done', result: 1 })) };
@@ -28,7 +30,7 @@ beforeEach(() => {
     read: () => { const heard = reports.latest('den-tv'); return heard && { ...heard.report, state: 'online', detail: JSON.stringify(heard.report) }; } }] });
   app = express();
   app.use(express.json(), (req, _res, next) => { req.householdId = 'home'; next(); });
-  app.use('/api/v1/device/station', stationRouter(registry, createStationOptions({ reports, manifests, logger, pairs: { answer: () => pair }, screens: { deviceOf: id => (id === 'den-desk' ? 'den-tv' : id) } })));
+  app.use('/api/v1/device/station', stationRouter(registry, createStationOptions({ reports, packages, manifests, logger, pairs: { answer: () => pair }, screens: { deviceOf: id => (id === 'den-desk' ? 'den-tv' : id) } })));
   app.use('/api/v1/fleet', createFleetRouter({ deviceRegistry, hardwareChecks: {}, deviceCommands, hardwareManifests: manifests,
     operatorOf: createOperatorCheck({ registry, householdId: 'home', identify: req => (req.get('test-admin') ? { actor: { id: 'a1' } } : null) }) }));
 });
@@ -138,4 +140,14 @@ it('tells a screen of a pair whether it is in charge, at once when that is news'
   await vi.waitFor(() => { pair = lead(false, 'off'); reports.nudge('den-tv'); return new Promise(done => setTimeout(done, 100)); });
   const [changed, waited] = await held;
   expect([changed.lead, changed.commands, waited < 5000]).toEqual([false, [], true]);
+});
+
+it('gives a paired screen the package that was sent for it, and nobody else', async () => {
+  const fetchPackage = (credential, digest = 'd1') => request(app).post('/api/v1/device/station/package').set('Authorization', `Bearer ${credential}`).send({ digest });
+  const got = await fetchPackage('dss1~den').expect(200).expect('Content-Type', /octet-stream/).buffer(true);
+  expect(got.body.toString()).toBe('abc');
+  await fetchPackage('dss1~desk').expect(404);
+  await fetchPackage('dss1~den', 'other').expect(404);
+  await fetchPackage('dss1~nobody').expect(401);
+  await request(app).post('/api/v1/device/station/package').set('Cookie', '__Host-dayside_station=dss1~den').send({ digest: 'd1' }).expect(401);
 });

@@ -79,9 +79,9 @@ function reportRead(deviceId, readReport, readDisplays) {
   return () => {
     const heard = readReport(deviceId);
     if (!heard) return { state: 'unknown' };
-    const { build, bootedAt, startedAt, vitals, health = [], attached = [] } = heard.report;
+    const { build, bootedAt, startedAt, vitals, health = [], attached = [], update } = heard.report;
     const wrong = health.filter(({ state }) => state !== 'ok').map(({ id, detail }) => (detail ? `${id}: ${detail}` : id));
-    return { state: heard.online ? 'online' : 'offline', lastSeenAt: heard.at, build, bootedAt, startedAt, vitals, health, attached,
+    return { state: heard.online ? 'online' : 'offline', lastSeenAt: heard.at, build, bootedAt, startedAt, vitals, health, attached, update,
       ...(readDisplays(deviceId).length && { displays: readDisplays(deviceId) }),
       detail: heard.online ? wrong.join(' · ') : 'Stopped reporting' };
   };

@@ -113,6 +113,7 @@ import cors from 'cors';
 import axios from 'axios';
 import crypto from 'node:crypto';
 import path, { join } from 'path';
+import { tmpdir } from 'node:os';
 
 
 import { PianoConfigProjection } from "../../__app_modules/learning/piano/server/adapters/PianoConfigProjection.mjs";
@@ -490,7 +491,7 @@ import { createApiRouter } from "./4_api/v1/routers/api.mjs";
 import { createFleetRouter } from "./4_api/v1/routers/fleet.mjs";
 import { createHouseholdRouter } from "./4_api/v1/routers/household.mjs";
 import { controlsOn, createDeviceRegistry, heldOn, nowOn, peopleOn } from '#composition/modules/deviceRegistry.mjs';
-import { createDeviceCommands, createHardwareManifests, createHardwareNames, createOperatorCheck, createStationOptions } from '#composition/modules/deviceCommands.mjs';
+import { createDeviceCommands, createDevicePackages, createHardwareManifests, createHardwareNames, createOperatorCheck, createStationOptions } from '#composition/modules/deviceCommands.mjs';
 import { ScreenGrantService } from '#apps/devices/services/ScreenGrantService.mjs';
 import { DeviceScreens } from '#apps/devices/services/DeviceScreens.mjs';
 import { createScreenPairs } from '#composition/modules/screenPair.mjs';
@@ -980,7 +981,8 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   });
   const hardwareNames = createHardwareNames({ reports: deviceReports, dataService, logger: rootLogger.child({ module: 'hardware-names' }) });
   const hardwareManifests = createHardwareManifests({ names: hardwareNames, dataService, logger: rootLogger.child({ module: 'hardware-manifests' }) });
-  const stationOptions = createStationOptions({ reports: deviceReports, names: hardwareNames, manifests: hardwareManifests, pairs: screenPairs, screens: deviceScreens,
+  const devicePackages = createDevicePackages({ folder: path.join(tmpdir(), 'dayside-device-packages') });
+  const stationOptions = createStationOptions({ reports: deviceReports, packages: devicePackages, names: hardwareNames, manifests: hardwareManifests, pairs: screenPairs, screens: deviceScreens,
     recoveryRoles: authConfig?.hardwareRecoveryRoles, logger: rootLogger.child({ module: 'station-hardware' }) });
   if (workloads) {
     app.post('/api/v1/device/:deviceId/offline-binding', phoneOfflineBinding(workloads, {
@@ -5463,7 +5465,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
     readAndroidStatus: (deviceId) => deviceRemoteAdministrationService.getStatus(deviceId),
     readLock: (deviceId) => kioskLockWatch.describe(deviceId),
   });
-  v1Routers.fleet = createFleetRouter({ deviceRegistry, deviceCommands, hardwareManifests, screenChecks: () => screenChecks,
+  v1Routers.fleet = createFleetRouter({ deviceRegistry, deviceCommands, hardwareManifests, packages: () => devicePackages, screenChecks: () => screenChecks,
     operatorOf: createOperatorCheck({ registry: pairAhead?.registry ?? workloads, householdId: configService.getDefaultHouseholdId(),
       enforced: rollout.required, scopedAuth: scopedAuthRuntime, identify: pairAhead?.identify }),
     hardwareChecks: createHardwareChecks({ eventBus, logDispatcher: getDispatcher(), dataService, logger: rootLogger.child?.({ module: 'hardware-checks' }) ?? rootLogger }) });

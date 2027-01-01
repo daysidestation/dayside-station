@@ -88,6 +88,32 @@ python3 dayside-device.py rollback
 
 The first install replaces whatever ran these jobs before. Stop the old container and disable the old services first: two programs cannot share the ANT+ sticks or the fingerprint reader.
 
+### Updates without SSH
+
+After one visit, `dscli device update ID --allow-write` builds the package from pushed code, signs it, sends it through
+the station and installs it. `--back` returns to the release before. On that visit, as root:
+
+```sh
+python3 dayside-update.py setup update-key.pem   # the public key
+```
+
+This starts `dayside-update.service`. It runs as root, answers only on a local socket of the device account, and takes
+three actions: check, install and go back. It installs only a package that
+
+- is signed with the key that belongs to `update-key.pem`,
+- was built for this machine, and is not older than the one that runs,
+- has everything it needs here. It names what is missing and changes nothing. Ubuntu packages are installed by hand.
+
+The new page must come up and reach the station within five minutes, or the machine goes back by itself.
+
+The private key is `DAYSIDE_LINUX_SIGNING_KEY` in an Infisical project that the station's own identity cannot read. Name
+that project in `DAYSIDE_SIGNING_PROJECT_ID`. Make a pair with:
+
+```sh
+openssl ecparam -name prime256v1 -genkey -noout | openssl pkcs8 -topk8 -nocrypt -out update-private.pem
+openssl pkey -in update-private.pem -pubout -out update-key.pem
+```
+
 ### On a Sway desktop
 
 Sway's own settings hold each output's mode, position and scale. Leave the kiosk's `scale` unset, or both apply. Add this line, so the window opens on its own screen and gets the keys:

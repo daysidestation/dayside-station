@@ -5,7 +5,9 @@ import { createServer } from 'node:http'
 import { createConnection } from 'node:net'
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
+import { updates } from '../../../__platforms/linux/terminal/update.mjs'
+import { pushedCommit, signed, signingKey, update } from '../../../tools/cli/_deviceUpdate.mjs'
 
 const ours = generateKeyPairSync('ec', { namedCurve: 'P-256' }), theirs = generateKeyPairSync('ec', { namedCurve: 'P-256' })
 // Stands in for the installer of a package: it moves the two links as the real one does.
@@ -55,7 +57,7 @@ async function machine(ctx, { wait = 1, station = true } = {}) {
     throw new Error('it did not end')
   }
   await begin()
-  return { at, page, call, settled, begin, stop, current: () => readlinkSync(at('opt/dayside/current')), left: () => readdirSync(at('opt/dayside')).filter(name => name.startsWith('.update-')) }
+  return { at, page, socket, call, settled, begin, stop, current: () => readlinkSync(at('opt/dayside/current')), left: () => readdirSync(at('opt/dayside')).filter(name => name.startsWith('.update-')) }
 }
 
 function packed(ctx, { key = ours, target = 'den', builtAt = 100, ready = true, text = 'a' } = {}) {
@@ -130,4 +132,54 @@ it('takes one update at a time, and a restart in the middle does not leave a bro
 it('does nothing else as root', async ctx => {
   const den = await machine(ctx)
   for (const action of ['setup', 'run', null]) expect(await den.call({ action })).toEqual({ ok: false, error: 'unknown action' })
+})
+
+/** From the operator's command to the helper, with the station between them played here. */
+function carried(ctx, den, { key = ours, text } = {}) {
+  const { body } = packed(ctx, { text }), kept = []
+  const device = updates({ socket: den.socket, fetch: async () => new Response(Buffer.concat(kept)) })
+  return update({ id: 'den-tv', pause: () => sleep(20), last: () => device.last(),
+    prepare: async () => ({ bytes: body, ...signed({ bytes: body, target: 'den', key: key.privateKey }) }),
+    put: vi.fn(async (_digest, at, part) => { kept.push(part); return { ok: true, size: at + part.length } }),
+    send: (_action, params) => device.update(params).then(result => ({ state: 'done', result }), error => ({ state: 'failed', error: error.message })) })
+}
+
+it('carries a package from the command to the machine and says how it went', async ctx => {
+  const den = await machine(ctx)
+  const done = await carried(ctx, den)
+  expect(done).toMatchObject({ id: 'den-tv', ok: true, state: 'running' })
+  expect(den.current()).toBe('releases/' + done.release)
+  expect(await carried(ctx, den, { key: theirs, text: 'b' })).toMatchObject({ ok: false, state: 'failed', error: expect.stringMatching(/not signed/) })
+  den.page.healthy = false
+  expect(await carried(ctx, den, { text: 'c' })).toMatchObject({ ok: false, state: 'refused', error: expect.stringMatching(/Went back/) })
+  expect(den.current()).toBe('releases/' + done.release)
+})
+
+it('hears a refusal although the package is still coming', async ctx => {
+  const den = await machine(ctx)
+  async function* endless() { for (let i = 0; i < 200; i++) yield Buffer.alloc(1 << 20) }
+  const device = updates({ socket: den.socket, fetch: async () => ({ ok: true, body: endless() }) })
+  await expect(device.update({ statement: JSON.stringify({ digest: 'x' }), signature: 'AAAA' })).rejects.toThrow(/not signed/)
+  expect(updates({ socket: den.at('none'), fetch: null }).ready).toBe(false)
+  expect(await updates({ socket: den.at('none'), fetch: null }).last()).toBe(undefined)
+})
+
+it('goes on where the station stopped, and gives up when it takes nothing', async () => {
+  const bytes = Buffer.from('abcdef'), last = vi.fn().mockResolvedValueOnce(undefined).mockResolvedValue({ state: 'running', release: 'r', at: 1 })
+  const put = vi.fn().mockResolvedValueOnce({ ok: false, error: 'not_next', size: 3 }).mockResolvedValue({ ok: true, size: 6 })
+  const options = { id: 'a', prepare: async () => ({ bytes, statement: '{"digest":"d"}', signature: 's' }), pause: async () => {}, send: async () => ({ state: 'no_answer' }), last }
+  expect(await update({ ...options, put })).toMatchObject({ ok: true })
+  expect(put.mock.calls.map(([, at]) => at)).toEqual([0, 3])
+  await expect(update({ ...options, put: async () => ({ ok: false, error: 'operator_required' }) })).rejects.toThrow(/operator_required/)
+})
+
+it('builds only what is pushed, and signs only with the right kind of key', () => {
+  const git = (answers, fails = null) => (...args) => { if (args[0] === fails) throw new Error(); return answers[args[0]] ?? '' }
+  expect(pushedCommit('.', git({ 'rev-parse': 'c1' }))).toBe('c1')
+  expect(() => pushedCommit('.', git({ status: ' M a' }))).toThrow(/not committed/)
+  expect(() => pushedCommit('.', git({ 'rev-parse': 'c1' }, 'merge-base'))).toThrow(/not pushed/)
+  const pem = key => () => key.privateKey.export({ type: 'pkcs8', format: 'pem' })
+  expect(signingKey({ DAYSIDE_SIGNING_PROJECT_ID: 'p' }, pem(ours)).type).toBe('private')
+  expect(() => signingKey({ DAYSIDE_SIGNING_PROJECT_ID: 'p' }, pem(generateKeyPairSync('ed25519')))).toThrow(/P-256/)
+  expect(() => signingKey({}, pem(ours))).toThrow(/DAYSIDE_SIGNING_PROJECT_ID/)
 })

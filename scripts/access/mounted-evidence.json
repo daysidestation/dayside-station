@@ -1,6 +1,37 @@
 {
   "tests": [
     {
+      "id": "fleet.package",
+      "dimensions": [
+        [
+          "put"
+        ]
+      ],
+      "file": "tests/isolated/composition/backendContract.hardware.test.mjs",
+      "fullName": "shows fleet and shutdown state only to an installation owner",
+      "assembly": "Fleet router with the installation access policy and a synthetic package store",
+      "cases": {
+        "positive": [
+          200
+        ],
+        "denied": [
+          403
+        ],
+        "invalid-context": [
+          401
+        ],
+        "unavailable": [
+          503
+        ]
+      },
+      "descriptions": {
+        "positive": "Installation owner sends the first part of a package with the fleet write grant.",
+        "denied": "A member cannot send a package. Nothing is kept.",
+        "invalid-context": "No session. Nothing is kept.",
+        "unavailable": "Packages are unavailable to an authorized owner."
+      }
+    },
+    {
       "id": "fleet.screen-checks",
       "dimensions": [
         [
@@ -56,7 +87,8 @@
           "measure",
           "load",
           "watch",
-          "checks"
+          "checks",
+          "update"
         ]
       ],
       "file": "tests/isolated/api/access/scopedCli.test.mjs",

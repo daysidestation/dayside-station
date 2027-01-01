@@ -5778,6 +5778,28 @@ operations:
       "401": {"description": "No station session, or one that is expired, revoked or for another household.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}, "headers": {"Cache-Control": {"schema": {"const": "no-store"}, "description": "Responses to a screen are never cached."}}}
       "403": {"description": "HTTPS, station host or supplied Origin refused, or scoped dispatch disabled.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}}}
       "503": {"description": "Reports are not set up on this station.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Service Unavailable"}}}}, "headers": {"Cache-Control": {"schema": {"const": "no-store"}, "description": "Responses to a screen are never cached."}}}
+- surfaceId: http.device
+  channel: http
+  operation: POST /api/v1/device/station/package
+  variant: ""
+  operationId: device.station.package
+  action: device.enrollment.write
+  access: protected
+  registeredDispatch: {"owner": "device","kind": "command","effectTarget": "device.enrollment.write","conditionalPolicy": "station-report-session"}
+  documentation: {"resource":"screen-pairing","group":"Screens","title":"Fetch an update sent for this screen","summary":"A paired screen fetches the package an operator sent for it, sending its session as a bearer token. It gets only its own."}
+  publication: {"visibility":"withheld","reason":"Screen pairing and sign-in need review and a tested recovery path before release."}
+  stability: "experimental"
+  sandbox: {"support":"unavailable","reason":"Needs a screen with its own key and a current pairing."}
+  http:
+    description: "A paired screen fetches the package that an operator sent for it. The session decides which screen it is. The screen checks who signed the package before it installs anything. A cookie is not accepted. Requires HTTPS on the station's origin."
+    security: [{}]
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"digest": {"type": "string", "pattern": "^[0-9a-f]{64}$", "description": "The package's SHA-256."}}, "required": ["digest"]}, "examples": {"sample": {"value": {"digest": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"}}}}}}
+    responses:
+      "200": {"description": "The package.", "content": {"application/octet-stream": {"schema": {"type": "string", "format": "binary"}}}, "headers": {"Cache-Control": {"schema": {"const": "no-store"}, "description": "Responses to a screen are never cached."}}}
+      "401": {"description": "No station session, or one that is expired, revoked or for another household.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Unauthorized"}}}}, "headers": {"Cache-Control": {"schema": {"const": "no-store"}, "description": "Responses to a screen are never cached."}}}
+      "403": {"description": "HTTPS, station host or supplied Origin refused, or scoped dispatch disabled.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Forbidden"}}}}}
+      "404": {"description": "There is no such package for this screen, or it was sent too long ago.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Not Found"}}}}, "headers": {"Cache-Control": {"schema": {"const": "no-store"}, "description": "Responses to a screen are never cached."}}}
+      "503": {"description": "Updates are not set up on this station.", "content": {"text/plain": {"schema": {"type": "string"}, "examples": {"sample": {"value": "Service Unavailable"}}}}, "headers": {"Cache-Control": {"schema": {"const": "no-store"}, "description": "Responses to a screen are never cached."}}}
 - surfaceId: http.printer
   channel: http
   operation: "GET /api/v1/printer"
@@ -7896,6 +7918,24 @@ operations:
     responses: {"200": {"description": "The device did it.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": true}, "state": {"const": "done"}, "result": {}}, "required": ["ok", "state"]}, "examples": {"sample": {"value": {"ok": true, "state": "done", "result": {"healthy": true}}}}}}}, "400": {"description": "No action was named.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"const": "action_required"}}, "required": ["ok", "error"]}, "examples": {"sample": {"value": {"ok": false, "error": "action_required"}}}}}}, "401": {"description": "Neither an administrator nor the device-operator key.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"const": "operator_required"}}}, "examples": {"sample": {"value": {"ok": false, "error": "operator_required"}}}}}}, "403": {"description": "Installation access refused: the caller is not the installation owner or lacks the grant."}, "409": {"description": "Somebody is using the screen, or it is not in touch.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "state": {"enum": ["in_use", "offline"]}, "reason": {"type": "string"}, "lastSeenAt": {"type": "string"}}, "required": ["ok", "state"]}, "examples": {"sample": {"value": {"ok": false, "state": "in_use", "reason": "It is playing a film"}}}}}}, "422": {"description": "This device does not take that command.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "state": {"const": "unsupported"}, "commands": {"type": "array", "items": {"type": "string"}}}, "required": ["ok", "state"]}, "examples": {"sample": {"value": {"ok": false, "state": "unsupported", "commands": ["reload"]}}}}}}, "424": {"description": "The device could not do it and says why, or gave no answer.", "content": {"application/json": {"schema": {"oneOf": [{"type": "object", "properties": {"ok": {"const": false}, "state": {"const": "failed"}, "error": {"type": "string"}}, "required": ["ok", "state"]}, {"type": "object", "properties": {"ok": {"const": false}, "state": {"const": "no_answer"}, "fetched": {"type": "boolean", "description": "Whether the device took the command."}}, "required": ["ok", "state"]}]}, "examples": {"failed": {"value": {"ok": false, "state": "failed", "error": "the page did not become ready"}}, "no_answer": {"value": {"ok": false, "state": "no_answer", "fetched": true}}}}}}, "503": {"description": "Commands are not set up on this station.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"const": "not_set_up"}}, "required": ["ok", "error"]}, "examples": {"sample": {"value": {"ok": false, "error": "not_set_up"}}}}}}}
 - surfaceId: http.fleet
   channel: http
+  operation: "PUT /api/v1/fleet/:id/package/:digest"
+  variant: ""
+  operationId: fleet.package.put
+  action: installation.fleet.write
+  access: protected
+  registeredDispatch: {"owner": "fleet", "kind": "command", "effectTarget": "installation.fleet.write"}
+  documentation: {"resource": "fleet", "group": "Fleet", "title": "Send a device its next package", "summary": "Send the next part of a signed package for one device. Requires the installation.fleet.write grant."}
+  publication: {"visibility":"withheld","reason":"It is half of an update. The device must have its helper set up first."}
+  stability: "experimental"
+  sandbox: {"support": "unavailable", "reason": "Needs a signed package and a device that takes it."}
+  http:
+    description: "Add the next part of a package for one device. A part that does not follow on is refused with the size there is. The station keeps the package for an hour. The device checks who signed it, not the station. Also open to the device-operator service key."
+    security: [{"session": []}, {"sessionCookie": []}]
+    parameters: [{"name": "id", "in": "path", "required": true, "description": "Device ID.", "schema": {"type": "string"}, "example": "sample-terminal"}, {"name": "digest", "in": "path", "required": true, "description": "The whole package's SHA-256.", "schema": {"type": "string"}, "example": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"}, {"name": "at", "in": "query", "required": false, "description": "How many bytes were sent before this part. 0 starts again.", "schema": {"type": "integer", "minimum": 0, "default": 0}, "example": 0}]
+    requestBody: {"required": true, "content": {"application/octet-stream": {"schema": {"type": "string", "format": "binary"}}}}
+    responses: {"200": {"description": "The station has this much now.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": true}, "size": {"type": "integer"}}, "required": ["ok", "size"]}, "examples": {"sample": {"value": {"ok": true, "size": 33554432}}}}}}, "400": {"description": "The device, digest or offset makes no sense.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"enum": ["invalid"]}, "size": {"type": "integer"}}, "required": ["ok", "error"]}, "examples": {"refused": {"value": {"ok": false, "error": "invalid"}}}}}}, "401": {"description": "Sign in again: a current session is required."}, "403": {"description": "Installation access refused: the caller is not the installation owner or lacks the grant."}, "409": {"description": "This part does not follow on, or another is still arriving.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"enum": ["not_next", "busy"]}, "size": {"type": "integer"}}, "required": ["ok", "error"]}, "examples": {"refused": {"value": {"ok": false, "error": "not_next"}}}}}}, "503": {"description": "Updates are not set up.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"enum": ["not_set_up"]}, "size": {"type": "integer"}}, "required": ["ok", "error"]}, "examples": {"refused": {"value": {"ok": false, "error": "not_set_up"}}}}}}}
+- surfaceId: http.fleet
+  channel: http
   operation: "GET /api/v1/fleet/:id/screen-checks"
   variant: ""
   operationId: fleet.screen-checks.get
@@ -7924,7 +7964,7 @@ operations:
   stability: "experimental"
   sandbox: {"support": "unavailable", "reason": "A status check returns no body to illustrate."}
   http:
-    description: "List what the checks after each deploy saw on one screen, newest first. Also open to the device-operator service key."
+    description: "List what the checks after each deploy saw on one screen, newest first."
     security: [{"session": []}, {"sessionCookie": []}]
     parameters: [{"name": "id", "in": "path", "required": true, "description": "Device ID.", "schema": {"type": "string"}, "example": "sample-terminal"}]
     responses: {"200": {"description": "The checks."}, "401": {"description": "Sign in again: a current session is required."}, "403": {"description": "Installation access refused: the caller is not the installation owner or lacks the grant."}, "404": {"description": "There is no such device or picture."}, "503": {"description": "Screen checks are not set up."}}
@@ -7958,7 +7998,7 @@ operations:
   stability: "experimental"
   sandbox: {"support": "unavailable", "reason": "A status check returns no body to illustrate."}
   http:
-    description: "Return the picture a check after a deploy took of one page. Also open to the device-operator service key."
+    description: "Return the picture a check after a deploy took of one page."
     security: [{"session": []}, {"sessionCookie": []}]
     parameters: [{"name": "id", "in": "path", "required": true, "description": "Device ID.", "schema": {"type": "string"}, "example": "sample-terminal"}, {"name": "build", "in": "path", "required": true, "description": "The commit that was live.", "schema": {"type": "string"}, "example": "0123456789abcdef0123456789abcdef01234567"}, {"name": "page", "in": "path", "required": true, "description": "The page that was checked.", "schema": {"type": "string"}, "example": "home"}]
     responses: {"200": {"description": "The picture."}, "401": {"description": "Sign in again: a current session is required."}, "403": {"description": "Installation access refused: the caller is not the installation owner or lacks the grant."}, "404": {"description": "There is no such device or picture."}, "503": {"description": "Screen checks are not set up."}}

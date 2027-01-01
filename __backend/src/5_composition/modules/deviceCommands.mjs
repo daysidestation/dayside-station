@@ -11,6 +11,7 @@ import { HardwareManifests } from '#apps/devices/services/HardwareManifests.mjs'
 import { HardwareNames } from '#apps/devices/services/HardwareNames.mjs';
 import { StationHardwareService } from '#apps/devices/services/StationHardwareService.mjs';
 import { DeviceCommandService } from '#apps/devices/services/DeviceCommandService.mjs';
+import { DevicePackages } from '#adapters/devices/DevicePackages.mjs';
 import { TerminalHands } from '#adapters/devices/TerminalHands.mjs';
 import * as backgroundService from '#apps/auth/backgroundService.mjs';
 import { readService } from '#api/middleware/serviceAccess.mjs';
@@ -28,8 +29,11 @@ export function createHardwareManifests({ names, dataService, logger }) {
   return new HardwareManifests({ store, names, logger });
 }
 
-export function createStationOptions({ reports, names, manifests, pairs, screens, recoveryRoles, logger }) {
-  return { reports, manifests, pairs, screens, recoveryRoles, logger,
+/** Packages sent for a device, on this server's own disk and never in the household's data. */
+export const createDevicePackages = ({ folder }) => new DevicePackages({ folder });
+
+export function createStationOptions({ reports, packages = null, names, manifests, pairs, screens, recoveryRoles, logger }) {
+  return { reports, packages, manifests, pairs, screens, recoveryRoles, logger,
     hardware: new StationHardwareService({ reports, names, logger }) };
 }
 
