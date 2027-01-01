@@ -196,10 +196,25 @@ function baseMime(stream, fallback) {
   return mime || fallback;
 }
 
+/** VP9 levels up to the ladder's top: [level, most luma samples a frame, most a second]. */
+const VP9_LEVELS = [['31', 983040, 36864000], ['40', 2228224, 83558400], ['41', 2228224, 160432128]];
+
+/**
+ * The codec name a browser can judge. Both sources call 8-bit VP9 just "vp9", which a browser's
+ * `decodingInfo` refuses as ambiguous: the player then drops the picture and plays the sound alone.
+ */
+function fullCodec(stream) {
+  if (!/^vp0?9$/i.test(stream.codec)) return stream.codec;
+  const samples = (num(stream.width) || 1920) * (num(stream.height) || 1080);
+  const rate = samples * (num(stream.fps) || 60);
+  const level = VP9_LEVELS.find(([, frame, second]) => samples <= frame && rate <= second) ?? VP9_LEVELS.at(-1);
+  return `vp09.00.${level[0]}.08`;
+}
+
 function representation(stream, { id, proxyUrl, video }) {
   const attrs = [
     `id="${xml(id)}"`,
-    stream.codec ? `codecs="${xml(stream.codec)}"` : null,
+    stream.codec ? `codecs="${xml(fullCodec(stream))}"` : null,
     `bandwidth="${Math.max(1, Math.round(num(stream.bitrate) ?? 1))}"`,
     video && num(stream.width) ? `width="${num(stream.width)}"` : null,
     video && num(stream.height) ? `height="${num(stream.height)}"` : null,
