@@ -20,6 +20,19 @@ describe('createLiveChessRuntime', () => {
     clear.mockRestore();
   });
 
+  it('brings chess to a gathering, and tells it of a move made at the piano', async () => {
+    const { service, activity } = createLiveChessRuntime({ eventBus: null, rootLogger, idFactory: () => 'r3' });
+    const heard = vi.fn();
+    activity.onChange(heard);
+    const ref = await activity.open({ activityId: 'a', setup: null, holders: [], saved: null });
+    for (const [part, id] of [['host', 'kid-a'], ['guest', 'kid-b']]) {
+      await activity.assign({ ref, part, attendee: { id: part, person: id, name: id, visitor: false }, credit: null });
+    }
+    heard.mockClear();
+    await service.move('live-r3', { by: 'kid-a', ply: 0, from: 'e2', to: 'e4' });
+    expect(heard).toHaveBeenCalledWith({ ref, input: true });
+  });
+
   it('runs with no event bus (screens then read by polling)', async () => {
     const { service } = createLiveChessRuntime({ eventBus: null, rootLogger, idFactory: () => 'r2' });
     expect((await service.offer({ host: { id: 'kid-a' } })).state).toBe('open');

@@ -8,6 +8,7 @@ import { createSpeechModule } from '../../__capabilities/speech/server/public.mj
 import { createAudioMixModule } from '../../__capabilities/audio-mix/server/public.mjs';
 import { createDeviceTrustModule } from '../../__capabilities/device-trust/server/public.mjs';
 import { isFreshDevice } from '#domains/notification/services/PushRoute.mjs';
+import { createGatheringsModule } from '../../__capabilities/gathering/server/composition.mjs';
 import { createApprovalsModule } from '../../__capabilities/approvals/server/public.mjs';
 // The approvals request type an admin's phone confirms their presence at a kiosk with.
 const PARENT_PRESENCE_APPROVAL_TYPE = 'parent.presence';
@@ -2757,6 +2758,20 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   });
   server?.once?.('close', () => pianoGamesModule.container.dispose());
   v1Routers['piano-games'] = pianoGamesModule.router;
+
+  // People on several screens who stay together while activities change. The apps bring the activities.
+  // Saved in household/state/gatherings/, one file for each. __docs/reference/gathering/README.md
+  const gatherings = createGatheringsModule({
+    activities: chessRuntime.gatheringActivities(),
+    directory: () => configService.getHouseholdPath('state/gatherings', householdId),
+    publish: message => eventBus.broadcast('gathering', message),
+    scheduleEvery: (ms, task) => installationClock.every(ms, task),
+    fromHome, now: installationClock.epoch, newId: () => crypto.randomUUID().slice(0, 12),
+    logger: rootLogger.child({ module: 'gathering' }),
+  });
+  await gatherings.start();
+  server?.once?.('close', () => gatherings.stop());
+  v1Routers.gatherings = gatherings.router;
 
   // School router (banks/sessions + materials framework) is constructed below
   // after the shared content adapters have been registered.

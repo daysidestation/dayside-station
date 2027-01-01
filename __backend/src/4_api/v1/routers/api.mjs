@@ -183,6 +183,7 @@ export function createApiRouter(config) {
     '/content-filter': 'content-filter',
     '/provenance': 'provenance',
     '/share': 'share',  // Share router: the phone's share sheet — see __docs/reference/core/share.md
+    '/gatherings': 'gatherings',  // People on several screens who stay together while activities change
     '/showrunner': 'showrunner',  // A live family event run from an admin's phone
     '/wikipedia': 'wikipedia',
     '/shutdown': 'shutdown',

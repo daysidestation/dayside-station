@@ -20,8 +20,9 @@ holds the game, and every screen follows it.
 
 ### A game can wait
 
-The station can pause a game that is being played and bring it back. No page and no route can: `pause`, `resume` and
-`exportGame` are called inside the station, and nothing there calls them yet.
+The station can pause a game that is being played and bring it back. It does so for a
+[gathering](../gathering/README.md) that opens something else. Chess's own pages and routes cannot: `pause`, `resume` and
+`exportGame` are called inside the station, by `ChessActivity.mjs`.
 
 - **While it is paused** nobody can move, resign or end it, and nobody counts as away. It waits until it is resumed,
   however long that is. Nothing is recorded for the pause, and no game time runs.

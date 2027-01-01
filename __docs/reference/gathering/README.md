@@ -144,13 +144,33 @@ The test for the design: a made-up activity plugs in, and no line of the gatheri
 
 ## Where it lives
 
-No code holds a gathering as a whole. Each activity keeps its own people, seats and screens, by its own rules. In chess,
-the player at the piano offers the game and whoever joins takes the other seat; a game whose player stays away ends; and
-after a restart the piano hands the game back.
+The station holds a gathering: its people, screens, seats, and the activities that are open or wait. Chess is its first
+activity. No page uses it yet: `/chess/friends`, lessons and calls keep their own people and screens.
 
 | Piece | Entry point |
 |---|---|
+| The gathering, its routes and its saved file | [`__capabilities/gathering/`](../../../__capabilities/gathering/) |
+| What an activity must supply | [`ports/GatheringActivity.mjs`](../../../__capabilities/gathering/server/application/ports/GatheringActivity.mjs) |
+| Chess as an activity | [`ChessActivity.mjs`](../../../__app_modules/games/chess/server/application/ChessActivity.mjs) |
 | Calls, and what is open during one | [`__capabilities/calling/`](../../../__capabilities/calling/) |
 | Chess: play, watch, show on a screen | [`__app_modules/games/chess/`](../../../__app_modules/games/chess/), page `/chess/friends`, [Live chess](../gaming/live-chess.md) |
 | Lessons and visits | [`__app_modules/learning/instruct/`](../../../__app_modules/learning/instruct/), [Instruct](../learning/instruct.md) |
 | Programs | [Agenda](../household/agenda.md), [Showrunner](../household/showrunner.md) |
+
+### How a page follows one
+
+- It starts a gathering or joins one, and keeps the `visit` it gets. A visit is one screen. It is a handle, not a secret.
+- It reads `GET /api/v1/gatherings/:id?visit=` when the live topic `gathering` says `changed`, and every five seconds. The
+  topic carries the id and a number. The answer is the whole snapshot, as that screen may see it.
+- `screen` in the answer tells it what to open. Its number changes only when that activity comes to the screen, so a page
+  obeys each number once.
+- It reports use and readiness with `POST /:id/seen`.
+- A refusal is a 400, 404 or 409. The routes are in
+  [`api.contract.yml`](../../../__capabilities/gathering/api.contract.yml).
+
+A gathering ends four hours after the last input or move. An open page alone does not keep it. Each one is saved in
+`household/state/gatherings/<id>.yml`, and the file is deleted at the end. A damaged file is left as it is, and the other
+gatherings still come back. Chess keeps no copy of a finished game, so a game cannot be counted twice.
+
+An attendee is from home or from outside by the way the request came in. `mayChange` is the one place that says who may
+change what: everybody at home, and nobody outside yet.

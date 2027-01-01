@@ -63,7 +63,7 @@ export function chessStation({ people = [] } = {}) {
         if (method === 'GET') await station.slowScreens;
         return screens;
       }
-      if (!id && method === 'POST') return answer(200, { game: await station.chess.offer(JSON.parse(body)) });
+      if (!id && method === 'POST') return answer(200, { game: await station.chess.offer(JSON.parse(body), { fromRequest: true }) });
       if (!id) return answer(200, { games: station.chess.list() });
       return answer(200, { game: await (action ? station.chess[action](id, JSON.parse(body)) : station.chess.get(id)) });
     } catch (error) {
