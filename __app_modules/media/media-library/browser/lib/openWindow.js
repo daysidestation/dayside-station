@@ -11,7 +11,7 @@ const NARROWEST = 640;
 export { windowAddress };
 
 /** The same title comes back to its own window. */
-const nameOf = (contentId) => `dayside-window-${String(contentId).replace(/[^A-Za-z0-9]/g, '_')}`;
+const nameOf = (contentId) => `dayside-window-${encodeURIComponent(windowAddress(contentId))}`;
 
 /** A 16:9 window that fits this display, in the middle of it. */
 export function windowBox({ availWidth = 1280, availHeight = 800, availLeft = 0, availTop = 0 } = {}) {

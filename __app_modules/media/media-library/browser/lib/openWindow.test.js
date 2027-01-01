@@ -21,9 +21,13 @@ describe('a title in a window of its own', () => {
     expect(windowAddress('plex:662277')).toBe('/content/plex:662277');
     expect(windowAddress('retroarch:snes')).toBe('/content/games/snes');
     expect(windowAddress('retroarch:snes/game')).toBe('/content/games/snes/game');
-    for (const key of [id, 'plex:42', 'files:music/50%/a:b.flac', 'retroarch:snes', 'retroarch:snes/game']) {
+    for (const key of [id, 'plex:42', 'files:music/50%/a:b.flac', 'console:snes', 'game:snes/game']) {
       expect(windowContentId(new URL(windowAddress(key), 'http://x'))).toBe(key);
     }
+    expect(windowAddress('game:snes/game')).toBe(windowAddress('retroarch:snes/game'));
+    expect(windowAddress('arcade:snes/game')).toBe(windowAddress('game:snes/game'));
+    expect(windowAddress('console:snes')).toBe('/content/games/snes');
+    expect(windowContentId(new URL('http://x/content/games/snes/one/two'))).toBeNull();
     expect(windowContentId(new URL('http://x/screen/window?item=plex%3A42'))).toBe('plex:42');
   });
 

@@ -48,8 +48,8 @@ Provider names belong only inside opaque data references such as `plex:662277`. 
 | Catalog ID | Window address |
 |---|---|
 | `plex:662277` | `/content/plex:662277` |
-| `retroarch:snes` | `/content/games/snes` (console list) |
-| `retroarch:snes/goof-troop` | `/content/games/snes/goof-troop` |
+| `console:snes` | `/content/games/snes` (console list) |
+| `game:snes/goof-troop` | `/content/games/snes/goof-troop` |
 | `files:music/Side A/Track #1.mp3` | `/content/files:music/Side%20A/Track%20%231.mp3` |
 
 A content ID can identify a container or a leaf. A console opens its Library list. A game is a leaf even if this device cannot run it. The window reads its current record, so the same scheme works for an album, a movie and a workout. The older `/screen/window?item=plex%3A662277` and `/games/play/snes/goof-troop` links still work. The desktop action requires a fine pointer with hover and browser permission to open windows. It is hidden in the phone app.

@@ -1,6 +1,7 @@
 import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import { DaysideAPI } from '../../../lib/api.mjs';
-import { encodeContentId, titlePath, windowContentId } from '../../../lib/contentIdPath.js';
+import { encodeContentId, windowContentId } from '../../../lib/contentIdPath.js';
+import { catalogReference, gameReference } from '../../../../../shared/contracts/media/itemFormat.mjs';
 import useDocumentTitle from '../../../hooks/useDocumentTitle.js';
 import getLogger from '../../../lib/logging/Logger.js';
 import { getActionBus } from '../../../../../__capabilities/screen-host/browser/input.mjs';
@@ -60,8 +61,8 @@ export default function TitleWindow({
     setFailed(false);
     (async () => {
       // Consoles have a list endpoint and no playable item record.
-      const record = /^games\/[^/]+$/.test(titlePath(item)) ? { id: item, type: 'console' }
-        : { ...await DaysideAPI(`api/v1/info/${encodeContentId(item)}`), id: item };
+      const record = gameReference(item)?.startsWith('console:') ? { id: item, type: 'console' }
+        : { ...await DaysideAPI(`api/v1/info/${encodeContentId(catalogReference(item))}`), id: item };
       // Fitness not answering is no reason to refuse the video: it plays.
       const fitness = await readFitnessPage(record).catch((error) => { logger().warn('title-window.fitness-unknown', { item, error: error.message }); return null; });
       if (!live) return;
