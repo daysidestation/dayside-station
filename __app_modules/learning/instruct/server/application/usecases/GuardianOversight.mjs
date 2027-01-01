@@ -54,7 +54,7 @@ export class GuardianOversight {
       const startsAt = row.window?.startsAt ?? row.startsAt;
       const expiresAt = row.window?.expiresAt ?? row.expiresAt;
       const candidates = sessions.filter(item => matches(row, item));
-      const inCall = canObserve && effect === 'allow' && actions.includes('call')
+      const inCall = canObserve && effect === 'allow' && (actions.includes('call') || actions.includes('dropIn'))
         && candidates.find(item => this.sessions.calls?.present(row, item.sessionId));
       const session = inCall || candidates[0];
       const member = this.iam.members?.(this.householdId)?.find(item => item.active && item.personId === personId

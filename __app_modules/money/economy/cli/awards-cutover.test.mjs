@@ -51,3 +51,19 @@ it('adds Tetris to an existing household only from the Monday selected by the pa
   expect(tetris(date).rule.reward.gems).toBe(1);
   expect(tetris('2027-01-11').enabled).toBe(true);
 });
+
+it('preserves signed and unsigned parent choices across a gap with no active rule', () => {
+  const ended = structuredClone(doc);
+  const selected = ['reflex-streak', 'tetris-score'];
+  for (const rule of ended.rules.filter(r => selected.includes(r.match?.activity))) {
+    rule.effective.to = '2027-01-03';
+    if (rule.match.activity === 'tetris-score') rule.requiresApproval = true;
+    else delete rule.requiresApproval;
+  }
+  const prior = validateRuleset(ended);
+  const week = '2027-01-11';
+  const patch = scheduleGems(prior, week, { 'tetris-score': true, 'reflex-streak': true });
+  const rows = gemRegistry(validateRuleset({ ...prior, ...patch }), week);
+  expect(rows.find(r => r.key === 'tetris-score').rule.requiresApproval).toBe(true);
+  expect(rows.find(r => r.key === 'reflex-streak').rule.requiresApproval).toBeUndefined();
+});

@@ -204,7 +204,8 @@ export class InstructionCalls {
   present(grant, sessionId) {
     return [...this.tickets.values()].some(ticket => ticket.sessionId === sessionId
       && ticket.ctx.identity.actor.id === grant.accountId && ticket.ctx.identity.membership.personId === grant.personId
-      && ticket.endpoint?.call && this.bound(ticket.endpoint));
+      && ticket.endpoint?.call && this.bound(ticket.endpoint)
+      && (grant.actions.includes('call') || ticket.endpoint.call.dropIn));
   }
 
   stop(grant) {

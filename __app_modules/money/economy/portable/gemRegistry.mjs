@@ -90,11 +90,12 @@ export function scheduleGems(doc, date, changes, policy) {
     // A disabled prize cannot carry approval. Restore the parent's last
     // enabled rule, including an explicit choice to allow unsigned scores.
     if (!changes[key]) delete next.requiresApproval;
-    else if (rule) {
-      const prior = doc.rules.filter(r => r.kind === rule.kind && source(r) === key
+    else {
+      const prior = doc.rules.filter(r => r.kind === template.kind && source(r) === key
         && r.reward.gems && r.effective?.to < date)
         .sort((a, b) => b.effective.to.localeCompare(a.effective.to))[0];
       if ((prior ?? template).requiresApproval) next.requiresApproval = true;
+      else delete next.requiresApproval;
     }
     const index = rules.indexOf(rule);
     if (rule) {

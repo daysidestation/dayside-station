@@ -1083,6 +1083,8 @@ it('connects a designated lesson on explicit drop-in and disconnects both peers 
   const { callId } = await ask(tutor, { type: 'invite' });
   await vi.waitFor(() => expect(received.map(frame => frame.type)).toEqual(['incoming', 'accepted']));
   expect(received[0]).toMatchObject({ callId, name: 'person' });
+  const oversight = await request(app).get(endpoint + '?participantId=a').set(parent).expect(200);
+  expect(oversight.body.relationships.find(row => row.id === 'drop')).toMatchObject({ effective: ['dropIn'], calling: true });
   const closed = [once(member, 'close'), once(tutor, 'close')];
   await request(app).post(endpoint + '/revoke').set(parent).send({ grantId: 'drop' }).expect(200);
   for (const event of closed) expect((await event)[0]).toBe(1008);
