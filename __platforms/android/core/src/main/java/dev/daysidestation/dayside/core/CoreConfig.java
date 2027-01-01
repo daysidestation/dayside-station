@@ -33,6 +33,8 @@ public final class CoreConfig {
         s.declare("station.roams", SettingsRegistry.Type.BOOLEAN, false);
         s.declare("accessibility.selfEnable", SettingsRegistry.Type.BOOLEAN, false);
         s.declare("update.autoConfirm", SettingsRegistry.Type.BOOLEAN, false);
+        // The maker's app checker is off while this app installs its own update (InstallCheckPause).
+        s.declare("update.pauseChecker", SettingsRegistry.Type.BOOLEAN, false);
     }
 
     public boolean heartbeatEnabled() { return (Boolean) s.get("heartbeat.enabled"); }
@@ -49,4 +51,5 @@ public final class CoreConfig {
     public boolean stationRoams() { return (Boolean) s.get("station.roams"); }
     public boolean accessibilitySelfEnable() { return (Boolean) s.get("accessibility.selfEnable"); }
     public boolean updateAutoConfirm() { return (Boolean) s.get("update.autoConfirm"); }
+    public boolean updatePauseChecker() { return (Boolean) s.get("update.pauseChecker"); }
 }

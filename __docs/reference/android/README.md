@@ -337,7 +337,10 @@ its accessibility service, **and only for a request that carried a `sha256` whic
 matched**. It turns the screen on first, because a dialog behind a dark screen cannot be tapped.
 On a Portal that is not device owner this is not enough: with `package_verifier_enable` at 1, the default after a
 factory reset, Meta's checker (`com.facebook.appverifier`) refuses an app Meta did not sign
-(`INSTALL_FAILED_VERIFICATION_FAILURE`). An install over ADB is not checked, but wireless debugging goes off at every restart. A request without one still reaches the dialog, and a person has to
+(`INSTALL_FAILED_VERIFICATION_FAILURE`). An install over ADB is not checked, but wireless debugging goes off at every restart.
+With `update.pauseChecker` on, the app switches that checker off just before an update with a matching `sha256` is
+installed, and puts the setting back as it was: when the new version starts, or after the confirmation window when
+nothing was installed. It needs `WRITE_SECURE_SETTINGS`. `GET /update` says `appChecker`: `on`, `off` or `paused`. A request without one still reaches the dialog, and a person has to
 tap it; the answer's `confirming` says which happened. The outcome is written to
 the shell log (lifeline `GET /log`).
 
@@ -637,6 +640,7 @@ Settings the core declares on every device:
 | `wifi.degradedRssiDbm`, `wifi.degradedLinkMbps` | integer | -75, 20 | When a sample counts as degraded. Wi-Fi that is off on a device with a network cable never does |
 | `accessibility.selfEnable` | boolean | false | Enable the app's accessibility service at each start |
 | `update.autoConfirm` | boolean | false | Tap the app's own update dialog |
+| `update.pauseChecker` | boolean | false | Switch the maker's app checker off while the app installs its own update |
 | `station.screenId` | string | empty | The household's name for this screen, when it differs from the device file's `id`. A screen accepts only a pairing made for this name. Read when the app is built |
 | `station.find` | boolean | false | Reach the station at its home address, with no DNS or internet ([finding the station](../core/finding-the-station.md)). Only a station with an https name can be looked for |
 | `station.roams` | boolean | false | With `station.find`, for a device that leaves home: a network is never searched address by address, and mobile data is asked nothing but DNS |
@@ -666,6 +670,7 @@ none.
 | core | `station.screenId` | STRING | empty |  |
 | core | `accessibility.selfEnable` | BOOLEAN | false |  |
 | core | `update.autoConfirm` | BOOLEAN | false |  |
+| core | `update.pauseChecker` | BOOLEAN | false |  |
 | `webview-host` | `webview.startUrl` | STRING | empty | a device file's value must be https |
 | `webview-host` | `webview.previousUrl` | STRING | empty | the start page before the screen moved to another address |
 | `webview-host` | `webview.bridgeOrigins` | STRING | empty |  |

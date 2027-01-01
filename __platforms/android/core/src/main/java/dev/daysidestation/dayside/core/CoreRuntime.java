@@ -322,13 +322,16 @@ public final class CoreRuntime implements CoreContext {
         router.route("GET", "/update", req -> {
             settleUpdateState();
             boolean awaiting = "awaiting_confirmation".equals(updateState);
+            CoreServices d = device;
             return Replies.json(Replies.ok()
                     .put("state", updateState)
                     .put("lastError", updateError == null ? JSONObject.NULL : updateError)
                     // Of the last update handed to the installer: was its hash checked, and is
                     // the confirmation being tapped for the user right now.
                     .put("sha256Verified", updateSha256Verified)
-                    .put("confirming", awaiting && updateConfirming));
+                    .put("confirming", awaiting && updateConfirming)
+                    // The maker's app checker: on, off, or paused for this update.
+                    .put("appChecker", d == null ? JSONObject.NULL : d.checkPause.state()));
         });
         router.route("POST", "/accessibility/enable", req -> {
             CoreServices d = device;
@@ -430,6 +433,7 @@ public final class CoreRuntime implements CoreContext {
         CoreServices d = device;
         if (d != null) {
             try { d.updateConfirmation.finish(); } catch (Throwable ignored) { }
+            d.checkPause.restore();
             // The flow deletes the staged file itself; this covers one left by an older payload.
             try { new File(d.ctx.getCacheDir(), "update.apk").delete(); } catch (Throwable ignored) { }
         }
