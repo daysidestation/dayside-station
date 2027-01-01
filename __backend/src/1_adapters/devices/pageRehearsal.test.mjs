@@ -57,6 +57,9 @@ it('makes no sound, and tells the page what it asked for', () => {
   song.play();
   expect(real.muted.get(song)).toBe(true);
   expect(song.muted).toBe(false);
+  const byItself = document.createElement('audio');
+  byItself.autoplay = true;
+  expect([byItself.autoplay, real.muted.get(byItself)]).toEqual([true, true]);
   const speaker = new AudioDestinationNode(), gate = new AudioNode(), tone = new AudioNode();
   gate.gain = { value: 1 };
   speaker.context = { createGain: () => gate };

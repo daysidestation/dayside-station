@@ -51,6 +51,10 @@ function rehearse(answers) {
   // The page is told what it asked for, and nothing sounds.
   Object.defineProperty(media, 'muted', { configurable: true, enumerable: true,
     get() { return Boolean(this.__daysideMuted); }, set(value) { this.__daysideMuted = Boolean(value); hush(this); } });
+  // One that starts by itself and was never put in the page tells the page nothing when it plays.
+  const auto = Object.getOwnPropertyDescriptor(media, 'autoplay');
+  Object.defineProperty(media, 'autoplay', { configurable: true, enumerable: true,
+    get() { return auto.get.call(this); }, set(value) { hush(this); auto.set.call(this, value); } });
   media.play = function () { hush(this); return play.apply(this, arguments); };
   document.addEventListener('play', event => { if (event.target instanceof HTMLMediaElement) hush(event.target); }, true);
   if (window.AudioNode && window.AudioDestinationNode) {
