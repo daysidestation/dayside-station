@@ -159,22 +159,29 @@ export class Device {
     return this.#notifyService;
   }
 
+  /** How long switching a display on may take, with the waits this device is configured with; null when nobody said. */
+  get powerOnWaitMs() { return this.#deviceControl?.powerOnWaitMs ?? null; }
+
   /**
    * Power on device (all displays or specific display)
    * @param {string} [displayId] - Optional display ID
+   * @param {{ since?: number }} [how] - `since`: when a send was made that nobody makes by hand now; it gives way to a switching off after that
    * @returns {Promise<Object>}
    */
-  async powerOn(displayId) {
+  async powerOn(displayId, how) {
     this.#logger.debug?.('device.powerOn.start', { id: this.#id, displayId, hasDeviceControl: !!this.#deviceControl });
     if (!this.#deviceControl) {
       this.#logger.warn?.('device.powerOn.noDeviceControl', { id: this.#id });
       return { ok: false, error: 'No device control configured' };
     }
 
-    const result = await this.#deviceControl.powerOn(displayId);
+    const result = await (how ? this.#deviceControl.powerOn(displayId, how) : this.#deviceControl.powerOn(displayId));
     this.#logger.debug?.('device.powerOn.done', { id: this.#id, displayId, result });
     return result;
   }
+
+  /** Somebody uses a display that is already on: a switching off that still waits is withdrawn. */
+  keepOn(displayId) { this.#deviceControl?.keepOn?.(displayId); }
 
   /**
    * Power off device (all displays or specific display)

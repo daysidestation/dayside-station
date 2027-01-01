@@ -783,7 +783,7 @@ it('bounds an unanswered resume even when the prior departure arrives late', asy
 
 describe('a screen whose open page may take the call', () => {
   const start = async ({ answers = () => {}, calls = {} } = {}) => {
-    const dev = device(), wake = { execute: vi.fn(async () => ({ ok: true })) };
+    const dev = { ...device(), keepOn: vi.fn() }, wake = { execute: vi.fn(async () => ({ ok: true })) };
     let service;
     const ring = vi.fn(async ({ callId, answered }) => { answers(service, callId); return answered() ? { ok: true } : { ok: false, error: 'no_answer' }; });
     service = new CallLeaseService({ kinds: { visit: { view: id => ({ open: `visit/${id}` }), openPage: 'page-visit' }, 'page-visit': { ring }, ...calls },
@@ -799,6 +799,8 @@ describe('a screen whose open page may take the call', () => {
     expect((await service.wake(callId, 'u')).kind).toBe('ok');
     expect(joined.body.callId).toBe(callId);
     expect(wake.execute).not.toHaveBeenCalled();
+    // A switching off that still waits would end the call.
+    expect(dev.keepOn).toHaveBeenCalledWith();
     // A reload of that page finds its call again.
     expect(service.joinActive({ ...page, rejoin: true }).kind).toBe('ok');
     await service.end(callId, 'u');

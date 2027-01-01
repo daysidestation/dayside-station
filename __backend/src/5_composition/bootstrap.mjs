@@ -181,6 +181,7 @@ import { createNoOpDisplayPowerCheck } from "../../../__capabilities/home-contro
 
 
 import { WakeAndLoadService } from '#apps/devices/services/WakeAndLoadService.mjs';
+import { SendScreens } from '#apps/devices/services/SendScreens.mjs';
 import { HubSpeakerLoad } from '#apps/devices/services/HubSpeakerLoad.mjs';
 import { TranscodePrewarmService } from '#apps/devices/services/TranscodePrewarmService.mjs';
 import { DispatchIdempotencyService } from '#apps/devices/services/DispatchIdempotencyService.mjs';
@@ -1025,6 +1026,7 @@ export function createCameraServices(config) { return owned_createCameraServices
  * Create device registry services
  * @param {Object} config
  * @param {Object} config.devicesConfig - Device configurations keyed by device ID
+ * @param {(deviceId: string) => boolean} [config.offWaitsForOn] - devices whose switching off lets a switching on finish
  * @param {Object} config.haGateway - Home Assistant gateway (for device_control)
  * @param {Object} [config.httpClient] - HTTP client for the Android kiosk app API
  * @param {Object} [config.wsBus] - WebSocket broadcast service
@@ -1039,6 +1041,7 @@ export async function createDeviceServices(config) {
   const {
     devicesConfig,
     screenPages,
+    offWaitsForOn,
     haGateway,
     httpClient,
     wsBus,
@@ -1057,6 +1060,7 @@ export async function createDeviceServices(config) {
     daysideHost,
     configService,
     screenAddressResolver,
+    offWaitsForOn,
     factories: {
       deviceControl: (adapterConfig, deps) => new HomeAssistantDeviceAdapter(adapterConfig, deps),
       terminalPower: (deviceId, { eventBus }) => {
@@ -1114,7 +1118,7 @@ export async function createDeviceServices(config) {
  */
 export function createWakeAndLoadService(config) {
   const {
-    deviceService, haGateway, devicesConfig, broadcast, eventBus, deviceScreens,
+    deviceService, haGateway, devicesConfig, broadcast, eventBus, deviceScreens, screenPairs = null,
     prewarmService, sessionControlService, commandHandlerLivenessService, deviceLivenessService,
     sendHubCommand = null, refreshHubStatus = null,
     playLedger = null,
@@ -1150,8 +1154,13 @@ export function createWakeAndLoadService(config) {
   // A load for a playback-hub speaker is the hub's play command, never a
   // screen load: built without a hub too, when it refuses every speaker load.
   const hubSpeakerLoad = new HubSpeakerLoad({ sendHubCommand, refreshHubStatus, clock: { now: () => Date.now() }, logger });
+  const clock = { now: () => Date.now() };
+  const scheduler = new NodeApplicationScheduler();
+  // Which of a device's screens a send means, and turning to it.
+  const sendScreens = deviceScreens && screenPairs
+    ? new SendScreens({ screens: deviceScreens, pairs: screenPairs, deviceOf: id => deviceService.get(id), clock, scheduler, logger }) : null;
   // Application service
-  const wakeAndLoadService = new WakeAndLoadService({ contentRequiresCamera,
+  const wakeAndLoadService = new WakeAndLoadService({ contentRequiresCamera, sendScreens,
     isPagedDocument: createPagedDocumentPolicy(contentCatalog),
     deviceService,
     readinessPolicy,
@@ -1172,9 +1181,9 @@ export function createWakeAndLoadService(config) {
       : null,
     hubSpeakerLoad,
     games,
-    clock: { now: () => Date.now() },
+    clock,
     createDispatchId: crypto.randomUUID,
-    scheduler: new NodeApplicationScheduler(),
+    scheduler,
     logger
   });
 

@@ -126,6 +126,9 @@ A game goes to a screen as a load, not as a command of this page:
 GET /api/v1/device/<device>/load?display=<game id>&player=<member id>&start=<resume|new>
 ```
 
+On a device with two screens it goes to [the screen the send means](screen-pairs.md#which-screen-a-send-means), and the
+questions below are about that one.
+
 `player` may be left out (then it is the sender) or be `nobody`. Both `player` and `start` are read only for a game.
 The sender is the signed-in member on a device of their own ([who is asking](../gaming/arcade-game-sessions.md#who-is-asking)),
 never a field of the address. Without `player`, a shared screen, a script and Home Assistant send a game for nobody.

@@ -202,7 +202,7 @@ describe('origin precedence and the load route (B5)', () => {
     app.use((req, _res, next) => { req.deviceId = 'browser:abc'; req.deviceIdSource = 'header'; next(); });
     app.use('/api/v1/device', createDeviceRouter({ dispatchService }));
     await request(app).get('/api/v1/device/tv-a/load?play=plex:1').expect(200);
-    expect(dispatchService.load).toHaveBeenCalledWith('tv-a', { play: 'plex:1' }, { origin: { kind: 'device', id: 'browser:abc' } });
+    expect(dispatchService.load).toHaveBeenCalledWith('tv-a', { play: 'plex:1' }, { origin: { kind: 'device', id: 'browser:abc' }, sendKind: 'person' });
   });
 
   it('GET /load from an un-named caller (HA) carries no device origin', async () => {
@@ -213,7 +213,7 @@ describe('origin precedence and the load route (B5)', () => {
     const app = express();
     app.use('/api/v1/device', createDeviceRouter({ dispatchService }));
     await request(app).get('/api/v1/device/tv-a/load?play=plex:1').expect(200);
-    expect(dispatchService.load).toHaveBeenCalledWith('tv-a', { play: 'plex:1' }, {});
+    expect(dispatchService.load).toHaveBeenCalledWith('tv-a', { play: 'plex:1' }, { sendKind: 'home-automation' });
   });
 });
 

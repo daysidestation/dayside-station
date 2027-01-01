@@ -72,7 +72,7 @@ export class MoveIntakeSession {
     });
     let result;
     try {
-      result = await this.#screens.load(target, contentId);
+      result = await this.#screens.load(target, contentId, { sendKind: 'person' });
     } catch (err) {
       result = { ok: false, error: err?.message };
     }

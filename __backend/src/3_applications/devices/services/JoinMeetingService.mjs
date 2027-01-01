@@ -41,7 +41,7 @@ export class JoinMeetingService {
           if (wake?.kind !== 'ok') return receipt('unavailable');
           const refusal = await this.#waitForWake(deviceId, displayId);
           if (refusal) return receipt(refusal);
-        }
+        } else if (state.power === 'on') this.fleet.keepOn(deviceId, displayId);
         state = await this.inspect(deviceId, displayId);
         if (await authorize() !== true) return receipt('forbidden');
         if (blocked(state)) return receipt(blocked(state));

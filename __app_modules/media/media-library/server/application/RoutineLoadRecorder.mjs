@@ -125,7 +125,7 @@ export class RoutineLoadRecorder {
     // A routine's own name rides on the screen's command envelope (the screen
     // shows it in its notes and session meta) instead of a generic origin.
     const innerOpts = origin?.kind === 'routine'
-      ? { ...opts, origin: { kind: 'routine', name: origin.name, ...(origin.id ? { id: origin.id } : {}), triggerId: origin.id ?? origin.name } }
+      ? { ...opts, sendKind: 'home-automation', origin: { kind: 'routine', name: origin.name, ...(origin.id ? { id: origin.id } : {}), triggerId: origin.id ?? origin.name } }
       : opts;
     const run = () => this.#inner.execute(deviceId, forwarded, innerOpts);
 

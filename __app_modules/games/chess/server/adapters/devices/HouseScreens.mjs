@@ -87,7 +87,7 @@ export class HouseScreens {
     const { wakeAndLoad, hasActiveCall } = this.#services();
     if (hasActiveCall(id)) return false;
     const result = await wakeAndLoad.execute(id, { display: `app:${WATCH_APP}/${gameId}` }, {
-      dispatchId: this.#newId(), deferredRetry: false, keepVolume: true, origin: { kind: 'routine', name: 'Chess' },
+      dispatchId: this.#newId(), deferredRetry: false, keepVolume: true, origin: { kind: 'routine', name: 'Chess' }, sendKind: 'person',
       isCancelled: () => isCancelled() || hasActiveCall(id),
     });
     return result?.ok === true;

@@ -84,6 +84,7 @@ export class WakeAndLoadService {
   #sessionControlService;
   #secondTry;
   #deviceScreens;
+  #sendScreens;
   #commandHandlerLivenessService;
   #deviceLivenessService;
   #logger;
@@ -103,6 +104,7 @@ export class WakeAndLoadService {
    * @param {Object} [deps.screenGateway] - IDeviceTransportGateway: screen commands,
    *   acknowledgements, progress events and device-state observation (optional;
    *   without it there is no WS-first delivery and no progress)
+   * @param {import('./SendScreens.mjs').SendScreens} [deps.sendScreens] - which screen of a device a send means
    * @param {Object} [deps.prewarmService] - TranscodePrewarmService (optional)
    * @param {Object} [deps.sessionControlService] - ISessionControl for adopt-snapshot (optional)
    * @param {Object} [deps.commandHandlerLivenessService] - CommandHandlerLivenessService for WS-first liveness gate (optional)
@@ -142,6 +144,7 @@ export class WakeAndLoadService {
     this.#prewarmService = deps.prewarmService || null;
     this.#sessionControlService = deps.sessionControlService || null;
     this.#deviceScreens = deps.deviceScreens ?? null;
+    this.#sendScreens = deps.sendScreens ?? null;
     this.#commandHandlerLivenessService = deps.commandHandlerLivenessService || null;
     this.#hubSpeakerLoad = deps.hubSpeakerLoad || null;
     this.#deviceLivenessService = deps.deviceLivenessService || null;
@@ -187,11 +190,17 @@ export class WakeAndLoadService {
    *   the final `load` step with an `adopt-snapshot` command dispatched via
    *   SessionControlService (Hand Off / §4.7). Skips transcode prewarm.
    * @param {string|null} [options.senderId] - The signed-in member who sends a game, on a device of their own.
+   * @param {'person'|'scheduled'|'home-automation'|'scan'|'ambience'} [options.sendKind] - Who made the send, for the
+   *   device's `play_on`. One that does not say counts as home automation.
+   * @param {string} [options.screen] - The screen of the device the send names for itself, by its id in `screens`.
    * @returns {Promise<Object>} - Result with per-step outcomes + dispatchId
    */
   async execute(deviceId, query = {}, options = {}) {
     // A further screen's page id, saved somewhere before the two were one device, means the device.
     if (this.#deviceScreens && !this.#deviceScreens.isInside(deviceId)) deviceId = this.#deviceScreens.deviceOf(deviceId);
+    const unknown = options.screen == null ? null : this.#sendScreens?.refusalOf(deviceId, options)
+      ?? (this.#sendScreens ? null : { code: 'SCREEN_UNKNOWN', error: 'This device has no such screen' });
+    if (unknown) return { ok: false, failedStep: 'load', ...unknown, deviceId, dispatchId: options.dispatchId ?? null };
     const ambient = typeof options.guardAmbience === 'function';
     if (ambient && this.#inflight.has(deviceId)) {
       return { ok: false, error: 'load already in flight', deviceId, dispatchId: options.dispatchId ?? null };
@@ -226,7 +235,7 @@ export class WakeAndLoadService {
     }
     const asked = this.#gameLoads.ask(deviceId, query, options);
     if (asked?.refusal) return { ok: false, failedStep: 'load', ...asked.refusal, deviceId, dispatchId: options.dispatchId ?? null };
-    const intent = ambient ? null : loadIntent(query, options);
+    const intent = ambient ? null : this.#intentOf(deviceId, query, options);
     const ticket = intent ? { play: String(query.play ?? query.display), intent } : null;
     const previous = this.#latestRequest.get(deviceId) ?? null;
     if (ticket) this.#latestRequest.set(deviceId, ticket);
@@ -238,6 +247,21 @@ export class WakeAndLoadService {
       asked?.done();
       if (ticket && this.#latestRequest.get(deviceId) === ticket) this.#latestRequest.delete(deviceId);
     }
+  }
+
+  /**
+   * What a send is for, with the screen it means: the same title for another screen is another load. A person's is never
+   * an automatic one's either: they end differently when the screen does not come on.
+   */
+  #intentOf(deviceId, query, options) {
+    const chosen = this.#sendScreens?.chosen(deviceId, query, options);
+    return loadIntent(query, { ...options, screen: chosen ? `${chosen.screen.id}|${chosen.automatic ? 'automatic' : 'person'}` : null });
+  }
+
+  /** A person's repeat joins the load under way and switches nothing on, but it does take back a switching off that waits. */
+  #keepOn(deviceId, query, options) {
+    const chosen = this.#sendScreens?.chosen(deviceId, query, options);
+    if (!chosen || chosen.screen.display) this.#deviceService.get(deviceId)?.keepOn?.(chosen?.screen.display);
   }
 
   async #admit(deviceId, query, options, ticket, previous) {
@@ -263,11 +287,12 @@ export class WakeAndLoadService {
         return this.#admit(deviceId, query, options, ticket, ticket);
       }
       this.#logger.info?.('wake-and-load.deduplicated', { deviceId });
+      if (options.sendKind === 'person' && !options._isRetry) this.#keepOn(deviceId, query, options);
       return this.#inflight.get(deviceId);
     }
 
     let completedDispatchId = options.dispatchId;
-    this.#inflightPlay.set(deviceId, loadIntent(query, options));
+    this.#inflightPlay.set(deviceId, this.#intentOf(deviceId, query, options));
     if (typeof options.guardAmbience === 'function') this.#inflightAmbient.add(deviceId);
     const promise = this.#executeInner(deviceId, query, options)
       .then(result => { completedDispatchId = result?.dispatchId || completedDispatchId; return result; })
@@ -299,23 +324,37 @@ export class WakeAndLoadService {
   startFailed(report) { this.#gameLoads.startFailed(report); }
 
   async #executeInner(deviceId, query = {}, options = {}) {
+    while (this.#deviceScreens?.settled(deviceId)) await this.#deviceScreens.settled(deviceId);
+    const send = this.#identify(deviceId, query, options);
+    const adopt = options.adoptSnapshot ?? null;
+    const chosen = this.#sendScreens?.chosen(deviceId, query, options) ?? null;
+    let game = adopt ? null : this.#gameLoads.of(deviceId, query, options, chosen?.address);
+    let turned = null;
+    if (chosen) {
+      // Before `loading`, which would keep the chosen screen from becoming the main one.
+      try { turned = await this.#turnTo(chosen, query, options, send, game); } finally { if (!turned || turned.result) game?.lost(); }
+      if (turned.result) return turned.result;
+      if (turned.fellBack && game) {
+        game.over();
+        game.takeBack();
+        game = this.#gameLoads.of(deviceId, query, options);
+      }
+    }
+    // The screens of a device do not change places during a load, so all of it goes to one of them.
+    const loaded = this.#deviceScreens?.loading(deviceId) ?? null;
     // Watch the screen from the start of the dispatch: a cold page can start
     // playing before the load step returns (2026-12-09 living room: playing
     // 8.5 s before the URL-ack wait ended), and the outcome watchdog replays
     // what was seen here when it arms. Only a dispatch the watchdog can arm
     // for is watched: one naming content, or a hand-off that plays on arrival.
-    // The screens of a device do not change places during a load, so all of it goes to one of them.
-    while (this.#deviceScreens?.settled(deviceId)) await this.#deviceScreens.settled(deviceId);
-    const loaded = this.#deviceScreens?.loading(deviceId) ?? null;
-    const adopt = options.adoptSnapshot ?? null;
-    const game = adopt ? null : this.#gameLoads.of(deviceId, query, options);
     const watched = adopt
       ? !!adopt.currentItem?.contentId && adopt.state !== 'paused'
       : !!game || ((!!resolveContentId(query) || !!this.#documentOf(query)) && !isPausedQuery(query));
     const observer = watched ? observeScreen({ gateway: this.#screenGateway, clock: this.#clock }, deviceId) : UNWATCHED;
     let result = null;
     try {
-      result = await this.#runDispatch(deviceId, query, options, observer, game);
+      result = await this.#runDispatch(deviceId, query, options, observer, game, send, turned);
+      if (turned) result.screen = { id: turned.screen.id, name: turned.screen.name };
       return result;
     } finally {
       if (result?.ok !== true) game?.lost();
@@ -325,7 +364,59 @@ export class WakeAndLoadService {
     }
   }
 
-  async #runDispatch(deviceId, query, options, observer, game) {
+  /**
+   * Turns the device to the screen the send means, after asking whether that screen takes it at all.
+   * @returns {Promise<{ screen: object, power: object|null, asked: boolean, fellBack?: boolean } | { result: object }>}
+   */
+  async #turnTo(chosen, query, options, { dispatchId, startTime }, game) {
+    const { deviceId, address } = chosen;
+    const screen = { id: chosen.screen.id, name: chosen.screen.name };
+    const result = { ok: false, deviceId, dispatchId, steps: {}, screen };
+    const documentId = options.adoptSnapshot ? null : this.#documentOf(query);
+    const unfit = (documentId ? this.#documentRefusal(address, isDisplayQuery(query)) : null)
+      ?? (game ? await this.#gameRefusal(address, game) : null);
+    const refuse = (refusal) => ({ result: { ...this.#refuseLoad(result, { deviceId, dispatchId, refusal, startTime }),
+      ...(refusal.otherScreens && { otherScreens: refusal.otherScreens }) } });
+    const send = {
+      since: options._since,
+      startTime,
+      isStopped: () => Boolean(options.isCancelled?.()) || (!!options.guardAmbience && !options.guardAmbience()),
+      mayWrite: async () => { try { return !options.authorizeDispatch || await options.authorizeDispatch() === true; } catch { return false; } },
+      shows: at => !(documentId && this.#documentRefusal(at, isDisplayQuery(query))) && (!game || (!this.#loadRefusal(at, { command: 'display' }) && game.runsOn(at))),
+    };
+    if (unfit) {
+      const instead = chosen.automatic ? await this.#sendScreens.fallBack(chosen, send, unfit.error ?? `It does not take ${unfit.group}`) : null;
+      if (!instead?.fellBack) return refuse(instead?.refusal ?? unfit);
+      this.#emitProgress(deviceId, dispatchId, 'power', 'running');
+      return { ...instead, asked: false, before: this.#secondTry.openOn(deviceId) };
+    }
+    const before = this.#secondTry.openOn(deviceId);
+    this.#emitProgress(deviceId, dispatchId, 'power', 'running');
+    const turned = await this.#sendScreens.turnTo(chosen, send);
+    // Whoever asked for the screen to be switched on is told that it was, also when nothing is loaded then.
+    if (turned.power && !turned.fellBack) result.steps.power = turned.power;
+    if (turned.refusal) return refuse(turned.refusal);
+    // One that goes to another screen is still asked about there, and may be refused (#runDispatch).
+    if (!turned.fellBack && typeof options.guardAmbience !== 'function') this.#secondTry.begins(deviceId, dispatchId, before);
+    const totalElapsedMs = this.#clock.now() - startTime;
+    if (turned.stopped) {
+      this.#logger.info?.('wake-and-load.cancelled', { deviceId, dispatchId, afterStep: 'power' });
+      return { result: Object.assign(result, { error: 'Dispatch cancelled', cancelled: true, failedStep: 'power', totalElapsedMs }) };
+    }
+    if (turned.notOn) {
+      const { code, error, otherScreens } = turned.notOn;
+      this.#emitProgress(deviceId, dispatchId, 'power', 'failed', { error, code, screen, otherScreens });
+      Object.assign(result, { error, code, otherScreens, failedStep: 'power', totalElapsedMs });
+      if (turned.power.verifyFailed && !options._isRetry && options.deferredRetry !== false) {
+        this.#secondTry.schedule(deviceId, dispatchId, query, { ...options, _since: startTime }, game);
+      }
+      return { result };
+    }
+    return { ...turned, asked: !turned.fellBack, before };
+  }
+
+  /** The id of a send and when it began, with what its progress events carry. */
+  #identify(deviceId, query, options) {
     const startTime = this.#clock.now();
     // A caller that supplies its own dispatchId can correlate the whole cast
     // in its own logs; one that doesn't gets a server-minted id and is
@@ -346,6 +437,11 @@ export class WakeAndLoadService {
     if (isMoveId(query?.moveId)) {
       this.#dispatchCorrelation.set(dispatchId, { ...(this.#dispatchCorrelation.get(dispatchId) || {}), moveId: query.moveId });
     }
+    return { dispatchId, startTime, clientSuppliedDispatchId };
+  }
+
+  /** @param {{ power: object|null, asked: boolean, before: object|null }|null} turned  the device was turned to the screen the send means */
+  async #runDispatch(deviceId, query, options, observer, game, { dispatchId, startTime, clientSuppliedDispatchId }, turned) {
     const adoptSnapshot = options.adoptSnapshot ?? null;
     // Who started this (RQ-STEER-21, RQ-PLAY-10). A dispatch nobody named —
     // Home Assistant buttons, schedules, triggers — is an automation: screens
@@ -429,16 +525,16 @@ export class WakeAndLoadService {
     const documentId = isAdopt ? null : this.#documentOf(query);
 
     // A screen that said what it takes and shows no documents is refused now, before anything is switched on.
-    if (documentId) {
+    if (documentId && !turned?.asked) {
       const refusal = this.#documentRefusal(deviceId, isDisplayQuery(query));
       if (refusal) return this.#refuseLoad(result, { deviceId, dispatchId, refusal, startTime });
     }
-    if (game) {
+    if (game && !turned?.asked) {
       const refusal = await this.#gameRefusal(deviceId, game);
       if (refusal) return this.#refuseLoad(result, { deviceId, dispatchId, refusal, startTime });
     }
 
-    if (typeof options.guardAmbience !== 'function') this.#secondTry.begins(deviceId, dispatchId);
+    if (!turned?.asked && typeof options.guardAmbience !== 'function') this.#secondTry.begins(deviceId, dispatchId, turned?.before);
 
     // --- Step 1: Power On ---
     // Self-powered surfaces (touch panels, speakers) declare content_control but no
@@ -450,7 +546,7 @@ export class WakeAndLoadService {
     // the Step 4b block at ~line 294 has never executed; see the plan's Known Issue.)
     const canPowerOn = device.hasCapability('deviceControl');
 
-    this.#emitProgress(deviceId, dispatchId, 'power', 'running');
+    if (!turned) this.#emitProgress(deviceId, dispatchId, 'power', 'running');
     this.#logger.info?.('wake-and-load.power.start', {
       deviceId,
       dispatchId,
@@ -459,8 +555,8 @@ export class WakeAndLoadService {
     });
 
     if (stopIfCancelled('power', authorize && await authorize())) return result;
-    const powerResult = canPowerOn
-      ? await device.powerOn()
+    const powerResult = turned?.power ? turned.power : canPowerOn
+      ? await (options._isRetry ? device.powerOn(undefined, { since: options._since }) : device.powerOn())
       : { ok: true, skipped: 'no_device_control' };
     result.steps.power = powerResult;
     if (stopIfCancelled('power')) return result;
@@ -523,7 +619,7 @@ export class WakeAndLoadService {
         result.allowOverride = true; // Phone can choose "Connect anyway"
         result.totalElapsedMs = this.#clock.now() - startTime;
         if (!options._isRetry && options.deferredRetry !== false) {
-          this.#secondTry.schedule(deviceId, dispatchId, query, options, game);
+          this.#secondTry.schedule(deviceId, dispatchId, query, { ...options, _since: startTime }, game);
         }
         return result;
       }

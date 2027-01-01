@@ -49,7 +49,8 @@ export function createShareScreens({ wakeAndLoadService, sessionControlService }
   return {
     // `options.share` ({ jobId } or { playlist }) rides on the load query as flat keys (shareRef.mjs), so a
     // WebSocket command and a cold screen's URL both carry it; the rest of the options pass through.
-    load: (deviceId, query, { share = null, ...options } = {}) => wakeAndLoadService.execute(deviceId, { ...query, ...shareQuery(share) }, options),
+    // A link is shared by a person, whatever its origin says to an Add-only screen.
+    load: (deviceId, query, { share = null, ...options } = {}) => wakeAndLoadService.execute(deviceId, { ...query, ...shareQuery(share) }, { ...options, sendKind: 'person' }),
     stop: (deviceId) => sessionControlService.transport(deviceId, { action: 'stop', commandId: `share-stop-${Date.now()}` }),
     // What the screen's session says it is playing (its content id and `currentItem.share`), so a stop (or an
     // attach) reaches only a screen on this share. null when it shows nothing.

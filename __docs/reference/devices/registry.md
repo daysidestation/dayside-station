@@ -54,6 +54,25 @@ every ten minutes. A task reads every source every five minutes, whether or not 
 Station's own latest commit is never compared with a device. The rules are in
 [deviceState.mjs](../../../__backend/src/2_domains/devices/deviceState.mjs).
 
+## Switching a screen on and off
+
+A device's [snapshot](device-snapshot.md) lists under `status.switches` the screens a remote can switch:
+
+| Screen | `id` | `name` |
+|---|---|---|
+| One of [several screens](screen-pairs.md) with a display | Its id in `screens` | Its name there |
+| Another display in `device_control.displays` | Its id there | The display's `name`; for the only display, the device's name; else the id |
+| A tablet that runs the Dayside app | `screen` | The device's name |
+
+A display needs an on and an off script, or the `terminal` provider. A screen without a control is not in the list, nor is
+a speaker. The states are read again when somebody reads the snapshot and they are more than ten seconds old, and after
+each use of a switch. Without an answer for 30 seconds a state is `unknown`.
+
+`GET /api/v1/device/<device>/on`, `/off` and `/toggle` take `screen=<id>` with such an id. The answer has `action` (`on` or
+`off`) and the `screen` with its id and name. An id that is not in the list is a 400 `SCREEN_UNKNOWN`. A toggle reads the
+state first, and answers 409 `SCREEN_STATE_UNKNOWN` when it is not known. Going off, the screen is saved first, and a call
+on the device keeps it on with 409 `DEVICE_BUSY`.
+
 ## The report format
 
 [`device-report.v1`](../../../shared/contracts/devices/deviceReport.mjs) is the one shape for what a device says about

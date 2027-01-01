@@ -60,7 +60,12 @@ export class DeviceFleetControlService {
     this.#logger.info?.('device.router.powerOn', { deviceId, display });
     return { kind: 'ok', result: await device.powerOn(display) };
   }
-  async powerOff(deviceId, { display, force }) {
+  /**
+   * @param {object} options
+   * @param {string} [options.place]  the address of the one screen that goes off, when only what is on it is to be saved
+   * @param {() => Promise<object>} [options.by]  how it goes off, when not by the device's power control
+   */
+  async powerOff(deviceId, { display, force, place, by }) {
     const device = this.#devices.get(deviceId); if (!device) return { kind: 'not_found' };
     if (this.#calls.hasActive(deviceId) && !force) {
       this.#logger.info?.('device.router.powerOff.blocked', { deviceId, reason: 'active-videocall' });
@@ -71,19 +76,19 @@ export class DeviceFleetControlService {
       await this.#calls.forceEnd(deviceId);
     }
     this.#logger.info?.('device.router.powerOff', { deviceId, display });
-    return { kind: 'ok', result: await this.#turnOff(deviceId, device, display) };
+    return { kind: 'ok', result: await this.#turnOff(deviceId, device, display, { place, by }) };
   }
   /** Off, once the screen has saved what it is asked to (a game), or has had its time for that (`saves`, SessionControlService). */
-  async #turnOff(deviceId, device, display) {
-    for (const control of this.#activities?.savingControlsOf(deviceId) ?? []) {
+  async #turnOff(deviceId, device, display, { place = deviceId, by = () => device.powerOff(display) } = {}) {
+    for (const control of this.#activities?.savingControlsOf(place) ?? []) {
       try {
-        const answer = await this.#sessions.activity(deviceId, { ...control, commandId: this.#newCommandId(), saves: true });
+        const answer = await this.#sessions.activity(place, { ...control, commandId: this.#newCommandId(), saves: true });
         this.#logger[answer?.ok ? 'info' : 'warn']?.('device.router.powerOff.saved', { deviceId, action: control.action, ok: answer?.ok === true, code: answer?.code });
       } catch (error) {
         this.#logger.warn?.('device.router.powerOff.saved', { deviceId, action: control.action, ok: false, error: error?.message });
       }
     }
-    return device.powerOff(display);
+    return by();
   }
   /**
    * Power on when off, off when on, decided here from the device's own power

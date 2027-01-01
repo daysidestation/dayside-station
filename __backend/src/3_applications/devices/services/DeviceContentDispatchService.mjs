@@ -21,7 +21,7 @@ export class DeviceContentDispatchService {
       error: `input device '${input.keyboard_id}' has no keymap entries`, keyboardId: input.keyboard_id };
     return { ok: true, keymapSize: entries.length };
   }
-  async load(deviceId, query, { origin, senderId, asker } = {}) {
+  async load(deviceId, query, { origin, senderId, asker, sendKind, screen } = {}) {
     // `deferredRetry=0` is the Media app asking that a failed press stays
     // failed: no backend retry 45s later behind the person's back
     // (RQ-STEER-07). It is a delivery option, never part of the receiver query.
@@ -37,6 +37,8 @@ export class DeviceContentDispatchService {
       ...(origin ? { origin } : {}),
       ...(senderId ? { senderId } : {}),
       ...(asker ? { asker } : {}),
+      ...(sendKind ? { sendKind } : {}),
+      ...(screen !== undefined ? { screen } : {}),
       ...(key ? { isCancelled: () => this.#itemActions.get(key)?.cancelled === true } : {}),
     });
     this.#logger.info?.('device.router.load.complete', { deviceId, ok: result.ok,
@@ -63,10 +65,11 @@ export class DeviceContentDispatchService {
     record.cancelled = true;
     return { ok: true, pending };
   }
-  async adopt(deviceId, snapshot, dispatchId) {
+  async adopt(deviceId, snapshot, dispatchId, { sendKind, screen } = {}) {
     this.#logger.info?.('device.router.load.adopt.start', { deviceId, dispatchId });
-    return this.#idempotency.runWithIdempotency(dispatchId, { snapshot, deviceId }, async () => {
-      const result = await this.#wake.execute(deviceId, {}, { dispatchId, adoptSnapshot: snapshot });
+    return this.#idempotency.runWithIdempotency(dispatchId, { snapshot, deviceId, ...(screen !== undefined && { screen }) }, async () => {
+      const result = await this.#wake.execute(deviceId, {}, { dispatchId, adoptSnapshot: snapshot,
+        ...(sendKind ? { sendKind } : {}), ...(screen !== undefined ? { screen } : {}) });
       this.#logger.info?.('device.router.load.adopt.complete', { deviceId, dispatchId,
         ok: result.ok, failedStep: result.failedStep });
       return {

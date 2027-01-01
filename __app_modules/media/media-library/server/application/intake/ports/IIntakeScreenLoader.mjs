@@ -10,7 +10,7 @@
  * hasScreen(screen): boolean
  *   True when `screen` names a configured device that can be loaded.
  *
- * load(screen, contentId): Promise<{ ok: boolean, error?: string }>
+ * load(screen, contentId, { sendKind }?): Promise<{ ok: boolean, error?: string }>
  *   Wake the screen and play `contentId` on it. Resolves `{ ok: false }`
  *   (or rejects) when the screen could not be loaded.
  *
@@ -26,7 +26,7 @@ export class IIntakeScreenLoader {
   // eslint-disable-next-line no-unused-vars
   hasScreen(screen) { throw new Error('IIntakeScreenLoader.hasScreen must be implemented'); }
   // eslint-disable-next-line no-unused-vars
-  async load(screen, contentId) { throw new Error('IIntakeScreenLoader.load must be implemented'); }
+  async load(screen, contentId, options) { throw new Error('IIntakeScreenLoader.load must be implemented'); }
   // eslint-disable-next-line no-unused-vars
   async stop(screen) { throw new Error('IIntakeScreenLoader.stop must be implemented'); }
   // eslint-disable-next-line no-unused-vars

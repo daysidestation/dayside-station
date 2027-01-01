@@ -2691,6 +2691,7 @@
     "trigger.fire.get/screen-missing-credential-grant"
   ],
   "testFiles": [
-    "account-selectors.json"
+    "account-selectors.json",
+    "device-screens.json"
   ]
 }

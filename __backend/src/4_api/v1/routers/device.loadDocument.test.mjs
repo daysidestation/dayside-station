@@ -19,7 +19,7 @@ describe('GET /api/v1/device/:id/load: a document opened at a place', () => {
     const { app, dispatchService } = appWith();
     const response = await load(app, 'display=komga:b&page=125&range=125-128');
     expect(response.status).toBe(200);
-    expect(dispatchService.load).toHaveBeenCalledWith('tv', { display: 'komga:b', page: 125, range: [125, 128] }, {});
+    expect(dispatchService.load).toHaveBeenCalledWith('tv', { display: 'komga:b', page: 125, range: [125, 128] }, { sendKind: 'home-automation' });
   });
 
   it('takes a page alone and a range alone', async () => {
@@ -57,7 +57,7 @@ describe('GET /api/v1/device/:id/load: a document opened at a place', () => {
   it('leaves a display with no place as it was', async () => {
     const { app, dispatchService } = appWith();
     await load(app, 'display=art:quiet&stay=under');
-    expect(dispatchService.load).toHaveBeenCalledWith('tv', { display: 'art:quiet', stay: 'under' }, {});
+    expect(dispatchService.load).toHaveBeenCalledWith('tv', { display: 'art:quiet', stay: 'under' }, { sendKind: 'home-automation' });
   });
 
   it('answers 422 UNSUPPORTED when the screen does not show documents', async () => {

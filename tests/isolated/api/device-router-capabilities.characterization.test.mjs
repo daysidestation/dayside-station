@@ -253,7 +253,7 @@ describe('device router capability seams — preserved HTTP semantics', () => {
     }) };
     const { app } = harness({ wake });
     const result = await request(app).get('/device/tv/load?play=plex:1&dispatchId=d1');
-    expect(wake.execute).toHaveBeenCalledWith('tv', { play: 'plex:1' }, { dispatchId: 'd1' });
+    expect(wake.execute).toHaveBeenCalledWith('tv', { play: 'plex:1' }, { dispatchId: 'd1', sendKind: 'home-automation' });
     expect(result.status).toBe(422);
     expect(result.body).toMatchObject({ code: 'CONTENT_NOT_FOUND', failedStep: 'prewarm', permanent: true });
   });

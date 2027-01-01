@@ -69,6 +69,16 @@ describe('DeviceFactory.#buildDeviceControl config plumbing', () => {
     );
   });
 
+  it('lets only a device with a valid play_on wait before it switches off', async () => {
+    const seen = {};
+    const blueprints = new ConfigDeviceBlueprintFactory({ haGateway: fakeGateway, offWaitsForOn: (id) => id === 'den',
+      factories: { deviceControl: (adapterConfig) => { seen[adapterConfig.displays.big.on_script] = adapterConfig.offWaitsForOn; return {}; } } });
+    const record = (script) => ({ device_control: { displays: { big: { on_script: script, off_script: 'b' } } } });
+    await blueprints.createBlueprint('den', record('den_on'));
+    await blueprints.createBlueprint('hall', record('hall_on'));
+    assert.deepStrictEqual(seen, { den_on: true, hall_on: undefined });
+  });
+
   it('forwards per-display powerOnRetries so IR-lagged displays can retry more', async () => {
     let scriptCallCount = 0;
     fakeGateway.runScript = async () => { scriptCallCount++; return { ok: true }; };

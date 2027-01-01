@@ -37,6 +37,16 @@ describe('WakeAndLoadService power-failure push', () => {
       data: expect.objectContaining({ tag: 'tv-livingroom-tv' }), haNotifyService: 'mobile_app_owner_phone',
     });
   });
+  it('does not push when somebody switched the device off before the retry', async () => {
+    const sendPush = vi.fn();
+    const powerOn = vi.fn().mockResolvedValueOnce({ ok: true, verified: false })
+      .mockResolvedValue({ ok: false, code: 'SWITCHED_OFF', error: 'Switched off meanwhile' });
+    const { service, retries } = setup({ sendPush, deviceOverrides: { powerOn } });
+    await service.execute('livingroom-tv', { queue: 'q' });
+    await retries[0]();
+    expect(powerOn.mock.calls).toEqual([[], [undefined, { since: 0 }]]);
+    expect(sendPush).not.toHaveBeenCalled();
+  });
   it('does not push when the device names no notify target', async () => {
     const sendPush = vi.fn();
     const { service, retries } = setup({ sendPush, deviceOverrides: { notifyService: null } });

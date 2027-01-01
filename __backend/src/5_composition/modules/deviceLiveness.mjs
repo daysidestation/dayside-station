@@ -72,6 +72,7 @@ export function createDeviceLivenessService(config) {
     presenceGateway,
     screens: config.deviceScreens,
     screensFor: config.screensFor,
+    switchesFor: config.switchesFor,
     logger,
     clock,
     scheduler: new NodeApplicationScheduler(),

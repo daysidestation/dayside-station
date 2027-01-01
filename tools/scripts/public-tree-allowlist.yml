@@ -181,6 +181,10 @@ largeText:
   # Hand-written, grown past 100 KB (2026-12-22) with speaker repeat and prewarm: the
   # playback hub's single-file REST server (stdlib Python, no embedded data or secrets).
   - __capabilities/playback/services/playback-hub/web.py
+  # Hand-written, grown past 100 KB (2027-01-01) when a send came to choose its screen: the
+  # service that wakes and loads a screen, and the API contract's tests. Authored, not data.
+  - __backend/api.contract.test.mjs
+  - __backend/src/3_applications/devices/services/WakeAndLoadService.mjs
 
 # Tracked-but-scheduled-for-removal entries. Closed by task C6: must stay empty
 # (asserted by tests/unit/tooling/auditPublicTree.test.mjs). Delete, generate or externalize instead.

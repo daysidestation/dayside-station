@@ -196,6 +196,7 @@ export class CallLeaseService {
     const before = isPoweredOn(lease.priorState.power);
     lease.state = 'waking';
     this.#event('wake.started', lease);
+    device?.keepOn?.(); // Some calls go to a page that is open, and switch nothing on.
     if (this.#kinds[lease.kind].openPage && await this.#openPageTakes(lease)) {
       if (lease.state === 'waking') lease.state = 'waiting_tv';
       this.#event('wake.completed', lease, { outcome: 'ok' });
@@ -209,7 +210,7 @@ export class CallLeaseService {
       answered: () => lease.tvPeerId !== null, over: () => TERMINAL.has(lease.state) }) : await this.#wake.execute(
       lease.deviceId,
       this.#kinds[lease.kind].view(lease.deviceId),
-      { dispatchId: lease.dispatchId, deferredRetry: false, keepVolume: this.#kinds[lease.kind].keepsVolume, isCancelled: () => TERMINAL.has(lease.state),
+      { dispatchId: lease.dispatchId, sendKind: 'person', deferredRetry: false, keepVolume: this.#kinds[lease.kind].keepsVolume, isCancelled: () => TERMINAL.has(lease.state),
         correlation: { callId: lease.callId, attemptId: lease.attemptId, callerId: lease.callerId,
           phonePeerId: lease.phonePeerId, tvPeerId: lease.tvPeerId, state: lease.state } },
     );

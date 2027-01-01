@@ -12,6 +12,7 @@ import { readDocument, readCoreDocument, readOptionalDocument, readHouseholdApp 
 import { listHouseholdDirs, parseHouseholdId, toFolderName } from '../utils/householdDirs.mjs';
 import { listEntries, getStats } from '../utils/FileIO.mjs';
 import { HOUSEHOLD_APP_CONFIGS, COLOCATED_ONLY_HOUSEHOLD_APPS } from '#shared/contracts/householdConfig.mjs';
+import { playOnProblems } from './deviceScreens.mjs';
 
 /**
  * Load all config from the data directory.
@@ -194,7 +195,11 @@ function loadHouseholdIntegrations(dataDir, folderName, configWarnings) {
  */
 function loadHouseholdDevices(dataDir, folderName, configWarnings) {
   const file = path.join(dataDir, folderName, 'hardware', 'devices.yml');
-  return readOptionalDocument(dataDir, file, 'devices', configWarnings, { mapping: true }) ?? {};
+  const document = readOptionalDocument(dataDir, file, 'devices', configWarnings, { mapping: true }) ?? {};
+  for (const { key, remedy } of playOnProblems(document.devices)) {
+    configWarnings.push({ app: 'devices', path: path.relative(dataDir, file), code: 'config.play_on.invalid', key, remedy });
+  }
+  return document;
 }
 
 // Select the highest-precedence file before reading. A broken override

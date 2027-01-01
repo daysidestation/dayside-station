@@ -76,7 +76,7 @@ describe('createShareScreens (what app.mjs hands the share handler)', () => {
     const screens = createShareScreens({ wakeAndLoadService, sessionControlService: { transport: vi.fn(), getSnapshot: vi.fn() } });
     const origin = { kind: 'share', device: 'phone', name: 'Sam' };
     await screens.load('tv', { play: 'share:s000000000001' }, { origin });
-    expect(wakeAndLoadService.execute).toHaveBeenCalledWith('tv', { play: 'share:s000000000001' }, { origin });
+    expect(wakeAndLoadService.execute).toHaveBeenCalledWith('tv', { play: 'share:s000000000001' }, { origin, sendKind: 'person' });
   });
 
   it('puts the share metadata on the load query as flat keys (a cold screen\'s URL carries them too)', async () => {
@@ -84,9 +84,9 @@ describe('createShareScreens (what app.mjs hands the share handler)', () => {
     const screens = createShareScreens({ wakeAndLoadService, sessionControlService: { transport: vi.fn(), getSnapshot: vi.fn() } });
     const origin = { kind: 'share', device: 'phone' };
     await screens.load('tv', { play: 'youtube:qr0f6t2UbOo' }, { origin, share: { jobId: 's000000000001' } });
-    expect(wakeAndLoadService.execute).toHaveBeenLastCalledWith('tv', { play: 'youtube:qr0f6t2UbOo', shareJob: 's000000000001' }, { origin });
+    expect(wakeAndLoadService.execute).toHaveBeenLastCalledWith('tv', { play: 'youtube:qr0f6t2UbOo', shareJob: 's000000000001' }, { origin, sendKind: 'person' });
     await screens.load('tv', { queue: 'youtube:list/PLx', clearRest: true }, { origin, share: { playlist: 'pl-0000aaaa' } });
-    expect(wakeAndLoadService.execute).toHaveBeenLastCalledWith('tv', { queue: 'youtube:list/PLx', clearRest: true, sharePlaylist: 'pl-0000aaaa' }, { origin });
+    expect(wakeAndLoadService.execute).toHaveBeenLastCalledWith('tv', { queue: 'youtube:list/PLx', clearRest: true, sharePlaylist: 'pl-0000aaaa' }, { origin, sendKind: 'person' });
   });
 
   it('reads what a screen plays from its session snapshot, and stops through the transport', async () => {

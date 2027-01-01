@@ -94,7 +94,7 @@ export class AmbientSchedulerService {
             this.#logger.info?.('ambient.load', { device: a.device, preset: a.preset });
             // The load service answers { ok: false } for most failures and
             // throws for the rest; both mean the screen is not ours.
-            const loaded = await this.#wakeAndLoad.execute(a.device, { display: a.display });
+            const loaded = await this.#wakeAndLoad.execute(a.device, { display: a.display }, { sendKind: 'ambience' });
             if (loaded?.ok === false) throw new Error(loaded.error || 'load was not delivered');
           } else if (a.type === 'powerOff') {
             this.#logger.info?.('ambient.powerOff', { device: a.device });

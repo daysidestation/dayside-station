@@ -32,11 +32,68 @@ den:
 [DeviceScreens](../../../__backend/src/3_applications/devices/services/DeviceScreens.mjs) turns one into another. Each screen
 keeps its own record, and the device reports the record of its main one. While something moves between them the device's
 report stays as it was, so nobody sees a gap or two players. With the TV off, a load plays on the monitor and does not turn
-the TV on. That includes a scanned code. Before the station has seen whether the TV is on, the monitor counts as the main one.
+the TV on, a scanned code included, unless the household says [which screen a send means](#which-screen-a-send-means). Before the station has seen whether the TV is on, the monitor counts as the main one.
 
 - The screens do not change places during a load or in the five seconds after it, so all of a load goes to one screen.
 - What is sent while they change places waits, then goes to the new main screen. It is dropped when its time limit runs out.
 - A page signs a handoff receipt with its own id. The station passes it on made out to the device.
+
+## Which screen a send means
+
+```yaml
+den:
+  screens:
+    wall: { page: den, display: big, name: Wall }
+    desk: { page: den-desk, name: Desk }
+  play_on:
+    screen: wall                 # one of `screens`, or `current`: whichever is the main one
+    automatic:                   # optional, for sends nobody makes at that moment
+      ambience: current
+      scan: desk
+```
+
+Without `play_on`, and for `current`, a send goes to the main screen. A kind that is not under `automatic` follows
+`screen`; left out, `screen` is `current`. A wrong value is a [settings warning](../core/configuration.md#recovering-from-a-settings-warning)
+with its key, such as `devices.den.play_on.screen`. The device then works as if it had no `play_on`.
+
+| Kind | Sends |
+|---|---|
+| A person | The Library and the apps, calls, shared links, a game somebody asks to watch, the show control, voice and phone triggers |
+| `scan` | Codes, and tags at a reader |
+| `ambience` | The art and music of a room |
+| `home-automation` | Home Assistant, routines, every caller that does not say who it is |
+| `scheduled` | A caller inside the station that says so. None does today: a schedule in Home Assistant is `home-automation` |
+
+`screen=<id>` on [the load address](../media/media-app-technical.md) names a screen for that one send, and wins. An id the
+device does not have is a 400. Only a send that replaces what plays picks a screen. Adding, playing next and showing
+something briefly stay where the queue is.
+
+[SendScreens](../../../__backend/src/3_applications/devices/services/SendScreens.mjs) turns the device to the screen:
+
+- **It is the main one and on:** the load goes straight on. On means that the display draws power and its machine sees it
+  connected. The station cannot tell a dark panel that does both from a lit one: a send to it plays there unseen, and one to
+  the screen beside it is refused. Switching the display off and on clears that.
+- **It is off:** only its own display is switched on. Once the station counts it as the main screen, with power and
+  picture, the load starts there. What played on the other screen ends and does not come along. The wait is the one
+  the display is configured with (`powerOnWaitOptions`: `timeoutMs` and `scriptRunTimeoutMs`, 98 seconds together by default).
+  Everybody who wants the display on meanwhile waits for the same run of its script. The script is called again only when it
+  is over and the display is known to be off. On a device with `play_on`, a request to switch off waits
+  for it too, and the script is not called again meanwhile. After that same time the request answers `ok: false` with the
+  reason, and nothing more is done: whoever wants the display off asks again. Somebody who switches on, sends something by
+  hand or calls while it waits keeps the display on; an automatic send does not. The second try of a send that was made
+  before the display was switched off leaves it off, and sends no notification.
+- **It does not come on:** a person gets `failedStep: power` and code `SCREEN_NOT_ON`, and nothing plays.
+- **A game, recording or exercise holds the other screen:** 409 `SCREEN_HELD`, for every kind of send. Nothing is switched on.
+- **It is the one beside a display that is on:** a person gets 409 `OTHER_SCREEN_ON`. A display that is on takes the
+  charge, and the page beside it plays nothing. Just after the display goes off, the send waits the few
+  seconds until the other screen takes over, 12 at most. After that it is `SCREEN_NOT_ON`.
+
+An automatic send plays on the main screen when its own cannot be used, and nothing else is switched on for it. The log says
+`wake-and-load.screen.fell-back` with the reason. Only a held screen, or no screen that is on, leaves it without a place.
+
+The three refusals carry the `screen` and the `otherScreens` that would take the item right now. That list is empty while the
+other one is held, is a display that is off, or does not show such an item. `screen=` is a 400 on a device whose screens the station does not
+switch, such as one with three.
 
 Each screen reads what the other is doing. [Pair both with the station](../iam/shared-screens.md), then list both as
 `publishers` and as `readers` in [hardware/device-activity.yml](device-snapshot.md). A screen left out of `readers` cannot

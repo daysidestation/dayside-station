@@ -495,6 +495,7 @@ import { controlsOn, createDeviceRegistry, heldOn, nowOn, peopleOn } from '#comp
 import { createDeviceCommands, createDevicePackages, createHardwareManifests, createHardwareNames, createOperatorCheck, createStationOptions } from '#composition/modules/deviceCommands.mjs';
 import { ScreenGrantService } from '#apps/devices/services/ScreenGrantService.mjs';
 import { DeviceScreens } from '#apps/devices/services/DeviceScreens.mjs';
+import { ScreenSwitches } from '#apps/devices/services/ScreenSwitches.mjs';
 import { createScreenPairs } from '#composition/modules/screenPair.mjs';
 import { DeviceReportService } from '#apps/devices/services/DeviceReportService.mjs';
 import { createHardwareChecks } from '#composition/modules/hardwareChecks.mjs';
@@ -965,8 +966,17 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   const deviceReports = new DeviceReportService({ scheduler: new NodeApplicationScheduler(), logger: rootLogger.child({ module: 'device-reports' }) });
   // Which of two screens in a room is in charge. Built once the devices are; asked for only when a screen calls.
   let pairService = null;
+  let switchableDevices = null;
+  let switchStatus = null;
   const screenPairs = { answer: id => pairService?.answer(id), displays: id => pairService?.displays(id) ?? [],
-    screens: id => pairService?.screens(id) ?? [], view: id => pairService?.view(id) };
+    screens: id => pairService?.screens(id) ?? [], view: id => pairService?.view(id), heldBy: id => pairService?.heldBy(id) ?? null };
+  // The screens a remote can switch on and off. The devices are built further down; until then every state is unknown.
+  const screenSwitches = new ScreenSwitches({
+    recordOf: id => configService.getHouseholdDevices()?.devices?.[id] ?? null,
+    screensOf: id => deviceScreens.list().find(({ deviceId }) => deviceId === id)?.screens ?? [],
+    deviceOf: id => switchableDevices?.get(id) ?? null, onChange: id => switchStatus?.statusChanged(id),
+    clock: { now: () => Date.now() }, logger: rootLogger.child({ module: 'screen-switches' }),
+  });
   const screenGrants = new ScreenGrantService({ householdId: configService.getDefaultHouseholdId(),
     clock: installationClock, answer: screenPairs.answer, logger: rootLogger.child({ module: 'screen-grant' }) });
   const jobDispatch = createJobDispatch({
@@ -1380,6 +1390,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     activityRollout,
     deviceScreens,
     screensFor: id => screenPairs.screens(id),
+    switchesFor: id => screenSwitches.list(id),
     canonicalize:canonicalActivityDevice,
     configService, eventBus,
     presenceGateway: devicePresenceGateway,
@@ -3160,7 +3171,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
       loadFallback: async (targetScreen, query) => {
         const deviceId = severalScreens(targetScreen) ?? screenToDevice[targetScreen];
         if (!deviceId) return;
-        return wakeAndLoadService.execute(deviceId, query);
+        return wakeAndLoadService.execute(deviceId, query, { sendKind: 'scan' });
       },
       onContentApproved: async (targetScreen) => {
         const scripts = screenDisplayScripts[targetScreen];
@@ -3610,6 +3621,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   const deviceServices = await createDeviceServices({
     devicesConfig: devicesConfig.devices || {},
     screenPages: configService.getScreenPages(householdId),
+    offWaitsForOn: id => configService.getDevicesWithScreens(householdId).some(({ deviceId, playOn }) => deviceId === id && Boolean(playOn)),
     screenAddressResolver,
     haGateway: homeAutomationAdapters.haGateway,
     httpClient: axios,
@@ -3812,6 +3824,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     broadcast: broadcastEvent,
     eventBus,
     deviceScreens,
+    screenPairs,
     prewarmService,
     sessionControlService,
     commandHandlerLivenessService,
@@ -4102,11 +4115,13 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     livenessService: deviceLivenessService,
     logger: rootLogger.child({ module: 'playback-hub-session' }),
   }) ?? null;
+  switchStatus = deviceLivenessService.activityService;
+  switchableDevices = deviceServices.deviceService;
   pairService ??= createScreenPairs({ grants: screenGrants, configService, deviceService: deviceServices.deviceService, activityService: deviceLivenessService.activityService,
     sessions: sessionControlService, reports: deviceReports, eventBus, screens: deviceScreens, livenessService: deviceLivenessService,
     gateway: devicePresenceGateway, logger: rootLogger.child({ module: 'screen-pair' }) });
   v1Routers.device = withRequestContext(createDeviceApiRouter({
-    deviceScreens, screenPairs, screenGrants, pagesScreen: pairAhead?.screenOf,
+    deviceScreens, screenPairs, screenSwitches, screenGrants, pagesScreen: pairAhead?.screenOf,
     activityService: deviceLivenessService.activityService,
     householdId, shareTargets,
     otpRegistry: workloads,

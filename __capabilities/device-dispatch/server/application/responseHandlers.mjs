@@ -22,8 +22,11 @@ function buildContentQuery(expression) {
   return { ...(options || {}), [action]: contentId };
 }
 
-function buildLoadOptions(response, suppressEnd = false, createDispatchId) {
-  const opts = { dispatchId: response.dispatchId || createDispatchId() };
+/** Who a trigger speaks for, for a device that says which screen a send means: a scanned code or tag, a person, or the house. */
+const SEND_KINDS = { nfc: 'scan', barcode: 'scan', voice: 'person', phone: 'person' };
+
+function buildLoadOptions(response, suppressEnd = false, createDispatchId, modality = null) {
+  const opts = { dispatchId: response.dispatchId || createDispatchId(), sendKind: SEND_KINDS[modality] ?? 'home-automation' };
   if (response.requirePlaybackConfirmation) opts.requirePlaybackConfirmation = true;
   if (response.end && !suppressEnd) {
     opts.endBehavior = response.end;
@@ -124,7 +127,7 @@ export const responseHandlers = {
     }
 
     const query = buildContentQuery(response.expression);
-    const loadOptions = buildLoadOptions(response, suppressEnd, deps.createDispatchId);
+    const loadOptions = buildLoadOptions(response, suppressEnd, deps.createDispatchId, deps.modality);
     if (phoneContentFound) deps.onPhoneContentFound();
     deps.beforeContentLoad?.(response.target, loadOptions.dispatchId);
     if (response.posture === 'optimistic' && deps.contentDispatcher?.optimistic) {

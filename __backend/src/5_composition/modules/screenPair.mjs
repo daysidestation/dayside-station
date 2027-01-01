@@ -28,6 +28,7 @@ export function createScreenPairs({ grants, configService, deviceService, activi
       eventBus.broadcast(DEVICE_SCREENS_TOPIC(id), view);
     },
     isLoading: ({ deviceId }) => screens.isLoading(deviceId),
+    isReplaced: (_pair, page) => screens.isClaimed(at(page)),
     onHold({ deviceId }) { screens.hold(deviceId); activityService.freeze(deviceId); },
     onSettled({ deviceId }, page) {
       screens.setMain(at(page));

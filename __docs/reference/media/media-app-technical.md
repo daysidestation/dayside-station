@@ -475,7 +475,8 @@ power only.
 #### `GET /api/v1/device/:id/toggle`
 Power on when off, off when on, decided by the backend from the device's
 `device_control` state (`?display=` reads one display). An unknown or
-unreadable state turns it on. Answers the on or off result with
+unreadable state turns it on. With `?screen=` it switches
+[one screen of the device](../devices/registry.md#switching-a-screen-on-and-off), and never on an unknown state. Answers the on or off result with
 `action: "on" | "off"`. Turning off during an active video call is **409**
 `DEVICE_BUSY`, as `/off` without `force`. A screen whose own display the
 Dayside Station app turns on and off uses `GET /api/v1/device/:id/screen/toggle`
@@ -5080,6 +5081,10 @@ the backend's own `error` words. Nothing on the phone changed.
 | `CONTROL_UNAVAILABLE` | 409 | The screen takes the command, but the page of the item on it lists what may be done to it and leaves this out. Nothing is sent. See [When an offer is checked again](../devices/device-snapshot.md#when-an-offer-is-checked-again). |
 | `DEVICE_REFUSED` | 502 | Device reached, command rejected/errored. |
 | `SCREEN_BUSY` | 409 | `GET /device/:id/load?ifBusy=ask` found the screen with an open item (playing, buffering or paused). Nothing is loaded; the body carries `showing {title, state, contentId}`. `replaceOk=1` (with `ifBusy=ask`) is the caller's yes and loads. A caller that sends neither word replaces unasked, as before. Neither word reaches the player. |
+| `SCREEN_UNKNOWN` | 400 | `screen=` names no screen of the device. |
+| `SCREEN_HELD`, `OTHER_SCREEN_ON` | 409 | The [screen a send means](../devices/screen-pairs.md#which-screen-a-send-means) cannot be used now. Nothing is loaded; `error` says why. |
+| `SCREEN_NOT_ON` | 200 (`GET /load`), 502 (`POST /load`) | The screen did not turn on. `failedStep` is `power`, with `screen` and `otherScreens`. |
+| `SCREEN_STATE_UNKNOWN` | 409 | `/toggle?screen=` could not tell whether the screen is on. |
 | `DEVICE_BUSY` | 409 | Device in a state that cannot accept the command. |
 | `WAKE_FAILED` | 502 | Dispatch failed at a step; `failedStep` identifies which. |
 | `IDEMPOTENCY_CONFLICT` | 409 | Repeated command ID with different payload. |
