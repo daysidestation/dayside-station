@@ -3272,6 +3272,8 @@
 .teacher-learner-fold__body { min-width: 0; }
 .teacher-manage-words {
   > summary, > .teacher-manage-words__heading { cursor: pointer; padding: 10px 4px; font-size: var(--ds-type-label); font-weight: 700; color: var(--ds-text-high); }
+  // Reserve one open manager even during a learner switch. Further decks
+  // scroll inside the same labelled region as the first one.
   &__shape { display: none; }
   &[open] > summary, [data-managing="true"] &__heading { margin-bottom: 6px; }
   [data-managing="true"] &__shape { display: block; }
@@ -3633,10 +3635,4 @@
 @media print {
   .teacher-panel__space > .ds-slot__held { display: none; }
   .teacher-panel__answer { contain: none; overflow: visible; }
-}
-
-// Opening the word manager is a deliberate expansion. Leave its own word
-// table scrollable without also scrolling the enclosing deck list.
-.teacher-card-records > .teacher-panel > .teacher-panel__space:has(.teacher-manage-words[open]) {
-  > .teacher-panel__answer { contain: none; overflow: visible; }
 }

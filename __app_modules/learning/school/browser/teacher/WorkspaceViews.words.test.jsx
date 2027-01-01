@@ -58,19 +58,21 @@ it('hands every panel the titles of all the learner\'s card-ladder decks, for it
   }
 });
 
-it('keeps the word manager open without showing the previous learner’s deck', async () => {
+it('keeps only the second word manager open and clears both previous decks', async () => {
   const result = title => ok({ programs: [
-    { programId: 'flashcards', deckId: 'cards', title, policy: { mode: 'card-ladder' } },
+    { programId: 'flashcards', deckId: 'left', title: title + ' left', policy: { mode: 'card-ladder' } },
+    { programId: 'flashcards', deckId: 'right', title: title + ' right', policy: { mode: 'card-ladder' } },
   ] });
   const second = Promise.withResolvers();
   schoolApi.assignments.mockResolvedValueOnce(result('First deck')).mockReturnValueOnce(second.promise);
   const { rerender, container } = render(<WordsView learnerId="first" />);
-  await screen.findByText('First deck');
-  fireEvent.click(screen.getByText(/Manage words/));
+  await screen.findByText('First deck right');
+  fireEvent.click(screen.getAllByText(/Manage words/)[1]);
   await waitFor(() => expect(container.querySelector('.teacher-card-records').dataset.managing).toBe('true'));
   rerender(<WordsView learnerId="second" />);
-  expect(screen.queryByText('First deck')).toBeNull();
+  expect(screen.queryByText(/First deck/)).toBeNull();
   expect(screen.getByRole('status', { name: 'Loading Card-ladder decks' })).toBeVisible();
   await act(async () => second.resolve(result('Second deck')));
-  expect(screen.getByText('Second deck').closest('details').open).toBe(true);
+  expect(screen.getByText('Second deck left').closest('details').open).toBe(false);
+  expect(screen.getByText('Second deck right').closest('details').open).toBe(true);
 });

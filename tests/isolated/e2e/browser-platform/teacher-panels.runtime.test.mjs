@@ -15,6 +15,7 @@ test.beforeAll(async () => {
     alias: { '@shared-interaction': resolve('shared/interaction'), '#frontend': resolve('frontend/src'), react: resolve(frontend, 'react'), 'react-dom': resolve(frontend, 'react-dom') },
     define: { 'process.env.NODE_ENV': '"production"', 'import.meta.env': '{}' },
     stdin: { resolveDir: school, loader: 'jsx', contents: `
+      import { useState } from 'react';
       import { createRoot } from 'react-dom/client';
       import '@mantine/core/styles.css';
       import './School.scss';
@@ -30,10 +31,15 @@ test.beforeAll(async () => {
       import { CoinsRosterView, CurriculumView, HistoryView } from './teacher/WorkspaceViews.jsx';
       const pair = location.pathname.split('/')[1];
       const learner = { id: 'learner', name: 'Student' };
+      function Cards() {
+        const [current, setCurrent] = useState(learner);
+        window.switchLearner = id => setCurrent({ ...learner, id });
+        return <LearnerPage learner={current} route={{ section: 'words' }} kids={[current]} studyDay="2026-05-01" />;
+      }
       const views = {
         coins: <CoinsRosterView />,
         reading: <LearnerPage learner={learner} route={{ section: pair }} kids={[learner]} studyDay="2026-05-01" />,
-        words: <LearnerPage learner={learner} route={{ section: pair }} kids={[learner]} studyDay="2026-05-01" />,
+        words: <Cards />,
         timeline: <HistoryView learnerId={learner.id} learnerName={learner.name} />,
         curriculumUnits: <CurriculumView kids={[learner]} />,
       };
@@ -65,6 +71,11 @@ test.beforeAll(async () => {
           return { ok: response.ok, status: response.status, data: await response.json() };
         } });
         export const createSchoolApi = () => schoolApi;
+      ` }));
+      builder.onLoad({ filter: /cardLadderAdminApi\.js$/ }, () => ({ contents: `
+        import { schoolApi } from '../schoolApi.js';
+        export const cardLadderAdminApi = schoolApi, createCardLadderAdminApi = () => schoolApi;
+        export default cardLadderAdminApi;
       ` }));
       builder.onLoad({ filter: /teacherWorkspaceApi\.js$/ }, () => ({ contents: `
         import { schoolApi } from '../schoolApi.js';
@@ -205,6 +216,18 @@ for (const width of [360, 1440]) {
         await expect(panel.getByRole('link').last()).toBeInViewport();
         await expect(next).toBeInViewport();
         await check();
+        const sizer = panel.locator('.teacher-panel__space > .ds-slot__held');
+        await expect(sizer).toHaveCSS('display', 'flex');
+        await page.emulateMedia({ media: 'print' });
+        await expect(sizer).toHaveCSS('display', 'none');
+        const answer = panel.locator('.teacher-panel__answer');
+        await expect(answer).toHaveCSS('overflow', 'visible');
+        await expect(answer.getByRole('link')).toHaveCount(payload.courses.length);
+        expect(await answer.evaluate(node => {
+          const last = [...node.querySelectorAll('a')].at(-1).getBoundingClientRect();
+          return last.height > 0 && last.bottom <= node.getBoundingClientRect().bottom
+            && node.scrollHeight <= node.clientHeight;
+        })).toBe(true);
       }
       expect(errors).toEqual([]);
     });
@@ -291,5 +314,67 @@ for (const width of [360, 1440]) {
     } else {
       await expect(scroll).not.toHaveAttribute('tabindex', '0');
     }
+  });
+}
+
+for (const width of [360, 1440]) {
+  test(`two ladder decks keep the next fold still on learner replacement at ${width}px`, async ({ page }) => {
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    await page.route('**/fixture', route => route.fulfill({ contentType: 'text/html', body: html }));
+    const decks = learner => ({ programs: ['left', 'right'].map(deckId => ({
+      deckId, programId: 'flashcards', policy: { mode: 'card-ladder' }, title: learner + ' ' + deckId,
+    })) });
+    const replacement = Promise.withResolvers();
+    let initial = true;
+    const probe = await openHeld(page, { name: 'two-decks', width, url: '/words/fixture',
+      answer: ({ pathname }) => {
+        if (pathname === '/api/assignments') return initial ? decks('First') : replacement.promise;
+        if (pathname === '/api/teacherDay') return { learners: [] };
+        if (pathname === '/api/agendaPreview') return { sections: [] };
+        if (pathname === '/api/flashcardTeacherReport') return { decks: [] };
+        if (pathname === '/api/days') return { days: [] };
+        if (pathname === '/api/words') return { words: [] };
+        return {};
+      },
+    });
+    const managers = page.locator('details.teacher-manage-words');
+    await expect(managers).toHaveCount(2);
+    await managers.last().locator('summary').click();
+    await expect(managers.last()).toHaveAttribute('open', '');
+    await probe.settle();
+    const sent = '[data-fold="sentences"] button';
+    const anchors = ['[data-fold="words"] .teacher-card-records', sent];
+    const next = page.locator(sent);
+    await next.evaluate(node => node.scrollIntoView({ block: 'center' }));
+    await probe.settle();
+    await expect(next).toBeInViewport();
+    const before = await probe.places(anchors);
+    const scroll = await page.evaluate(() => { window.shifts.length = 0; return window.scrollY; });
+    const check = async () => {
+      await probe.settle();
+      const after = await probe.places(anchors);
+      const y = await page.evaluate(() => window.scrollY);
+      expect(Math.abs(after[sent].top + y - before[sent].top - scroll)).toBeLessThanOrEqual(8);
+      probe.expectStill(before, after);
+      await expect(next).toBeInViewport();
+    };
+    initial = false;
+    await page.evaluate(() => window.switchLearner('other'));
+    await expect(page.getByRole('status', { name: 'Loading Card-ladder decks' })).toBeVisible();
+    await expect(page.getByText(/First (left|right)/)).toHaveCount(0);
+    await check();
+    replacement.resolve(decks('Second'));
+    await expect(managers.last()).toHaveAttribute('open', '');
+    await expect(managers.last().getByRole('heading', { name: 'Second right' })).toBeVisible();
+    await check();
+    await probe.expectNoShift();
+    const list = page.getByRole('region', { name: 'Card-ladder decks' });
+    await expect(list).toHaveAttribute('tabindex', '0');
+    await list.focus();
+    await page.keyboard.press('End');
+    await expect.poll(() => list.evaluate(node => node.scrollTop)).toBeGreaterThan(0);
+    await expect(managers.last().locator('summary')).toBeInViewport();
+    expect(errors).toEqual([]);
   });
 }
