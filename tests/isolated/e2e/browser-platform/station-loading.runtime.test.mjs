@@ -11,11 +11,11 @@ const answers = {
   screens: { screens: [{ id: 'first', name: 'Hall' }] }, server: { info: [{ key: 'machineUp', value: '3 h' }] },
 };
 
-async function open(page, width, name, held) {
+async function open(page, width, name, held, saved = {}) {
   const reads = {};
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
-  const probe = await openHeld(page, { name, width, url: '/', answer: ({ pathname }) => {
+  const probe = await openHeld(page, { name, width, saved, url: '/', answer: ({ pathname }) => {
     const key = pathname.split('/').at(-1);
     if (!Object.hasOwn(answers, key)) return;
     const index = reads[key] ?? 0;
@@ -106,6 +106,61 @@ for (const width of [360, 1440]) {
     await page.getByRole('button', { name: 'Retry App setup' }).click();
     await expect(page.locator('.station-setup.ds-slot--empty')).toHaveCount(1);
     await links();
+  });
+
+  test('setup only holds the directory through an empty answer ' + width, async ({ page }) => {
+    const setup = Promise.withResolvers();
+    const featuresOff = [{ pages: [], admin: ['/admin/household/members', '/admin/system/integrations'] }];
+    const { shape, measure, reads } = await open(page, width, 'setup-only', {
+      context: [{ promise: { ...auth, featuresOff } }], setup: [setup],
+    });
+    await shape('.station-setup');
+    const check = await measure('a.station-launch', '.station-trial');
+    setup.resolve(answers.setup);
+    await expect(page.locator('.station-setup.ds-slot--loading')).toHaveCount(0);
+    await check();
+    await expect(page.locator('.station-setup.ds-slot--empty')).toHaveCount(1);
+    expect(reads.household).toBeUndefined();
+    expect(reads.integrations).toBeUndefined();
+  });
+
+  for (const onboarding of [false, true]) test('Station Apps delayed setup ' + width + ' onboarding=' + onboarding, async ({ page }) => {
+    const setup = Promise.withResolvers(), retry = Promise.withResolvers();
+    const { shape, measure, reads } = await open(page, width, 'station-apps', { setup: [setup, retry] }, {
+      ['dayside.launcher.v1:' + JSON.stringify(['test', 'test', 'test'])]: JSON.stringify({ start: 'station' }),
+    });
+    await expect(page.getByRole('region', { name: 'Station Apps' })).toBeVisible();
+    await shape('.station-setup');
+    const check = await measure('.station-local a.station-launch', '.station-household-name', '.station-setup');
+    setup.resolve({ status: 500 });
+    await expect(page.locator('.station-setup [role=alert]')).toBeVisible();
+    await check();
+    await page.getByRole('button', { name: 'Retry App setup' }).click();
+    await shape('.station-setup');
+    await check();
+    retry.resolve(onboarding ? { apps: [], onboarding: { step: 'services' } } : answers.setup);
+    if (onboarding) await expect(page.getByRole('link', { name: 'Continue setup' })).toBeVisible();
+    else await expect(page.locator('.station-setup.ds-slot--empty')).toHaveCount(1);
+    expect(reads.setup).toBe(2);
+    expect(reads.household).toBeUndefined();
+    expect(reads.integrations).toBeUndefined();
+    await check();
+  });
+
+  for (const status of [401, 403]) test('refused layouts preserve server ' + width + ' status=' + status, async ({ page }) => {
+    const layouts = Promise.withResolvers();
+    const { shape, measure } = await open(page, width, 'refused', { screens: [layouts] });
+    await page.getByRole('button', { name: 'Device Fleet' }).click();
+    await shape('.station-layout-rows');
+    await expect(page.getByText('3 h')).toBeInViewport();
+    const check = await measure('.station-fleet-actions', 'a.station-device', '.station-server h2', '.station-server dd');
+    layouts.resolve({ status });
+    await expect(page.getByRole('region', { name: 'Screen layouts' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Screen layouts' })).toHaveCount(0);
+    await expect(page.getByText('Pair screens')).toHaveCount(0);
+    await check();
+    await expect(page.locator('.station-layouts[inert]')).toHaveText('');
+    await expect(page.locator('.station-layouts-jump[inert]')).toHaveText('');
   });
 
   for (const reverse of [false, true]) test('household sections ' + width + ' reverse=' + reverse, async ({ page }) => {

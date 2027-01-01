@@ -191,13 +191,14 @@ it('uses Household as the disclosure name when there is no visible house name', 
   expect(screen.getByRole('button', { name: 'Household' })).toHaveTextContent('Household');
 });
 
-it('keeps the household name without a panel when setup is complete and both indexes are excluded', () => {
-  summary('one', {
+it('keeps the household name and setup space without an empty landmark when both indexes are excluded', () => {
+  const { container } = summary('one', {
     householdName: 'Maple House',
     featuresOff: [{ admin: ['/admin/household/members', '/admin/system/integrations'] }],
   });
   expect(screen.getByText('Maple House')).toBeVisible();
   expect(screen.queryByRole('complementary')).toBeNull();
+  expect(container.querySelector('.station-setup.ds-slot--empty')).toBeTruthy();
   expect(screen.queryByText('Household')).toBeNull();
 });
 

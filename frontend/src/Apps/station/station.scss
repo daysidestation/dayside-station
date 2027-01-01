@@ -380,7 +380,12 @@
       }
     }
     :focus-visible { outline: 2px solid var(--ds-accent); outline-offset: 2px; }
-    .station-layouts-jump { color: var(--ds-accent); font-weight: 600; }
+    .station-layouts-jump {
+      inline-size: 11em;
+      min-height: var(--station-target);
+      color: var(--ds-accent);
+      font-weight: 600;
+    }
   }
   .station-search {
     position: relative;
@@ -473,6 +478,10 @@
   }
 
   .station-layouts {
+    &[inert] {
+      visibility: hidden;
+      h3 { min-height: 1lh; }
+    }
     ul { margin: 0; list-style: none; padding: 0; }
     p { margin: 1rem; }
     li, a {
@@ -548,6 +557,17 @@
   div.station-launch {
     display: flex;
     > span { flex: 1; }
+  }
+}
+
+// Keep the independent setup action from rewrapping the Station Apps heading.
+.station-local .station-heading:has(.station-setup) {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  .station-setup { justify-self: start; }
+  @include bp.mobile-only {
+    grid-template-columns: auto minmax(0, 1fr);
+    .station-setup { grid-area: 2 / 1 / auto / -1; }
   }
 }
 

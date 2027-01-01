@@ -30,7 +30,11 @@ export function ScreenLayouts({ resource, headingRef }) {
   const screens = Array.isArray(resource.data?.screens) ? resource.data.screens : null;
   const state = stationRead(resource, screens);
   const timing = useLoadingRegion('ScreenLayouts', 'layouts', state.outcome);
-  if (denied(resource.error)) return null;
+  // The server may already be visible below this panel. Keep only its geometry.
+  if (denied(resource.error)) return <div className="station-layouts" inert="" aria-hidden="true">
+    <h3 />
+    <div className="station-fleet-list" />
+  </div>;
   return <section className="station-layouts" aria-labelledby="station-layouts-title">
     <h3 id="station-layouts-title" ref={headingRef} tabIndex={-1}>
       Screen layouts{screens && <span aria-hidden="true">{screens.length}</span>}

@@ -29,7 +29,10 @@ it('distinguishes pending, malformed, refresh and empty layout answers', () => {
 it('reports failure when access removes the panel before the first answer', () => {
   const { rerender, container } = render(<ScreenLayouts resource={{ loading: true }} />);
   rerender(<ScreenLayouts resource={{ error: { status: 403 } }} />);
-  expect(container).toBeEmptyDOMElement();
+  const reservation = container.querySelector('.station-layouts[inert]');
+  expect(reservation).toHaveAttribute('aria-hidden', 'true');
+  expect(reservation.textContent).toBe('');
+  expect(reservation.querySelector('a,button,[tabindex]')).toBeNull();
   expect(info).toHaveBeenCalledWith('ui.loading.complete', expect.objectContaining({
     componentId: 'ScreenLayouts', regionId: 'layouts', outcome: 'failed',
   }));

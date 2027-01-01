@@ -155,13 +155,16 @@ function HouseholdReader({ featuresOff, householdName, sidebar }) {
   if ([members, integrations, setup].some(section => denied(section?.error))) return null;
 
   const inventories = members || integrations;
-  if (!inventories && (!setup || (setup.items && !action))) {
+  if (!inventories && !setup) {
     return householdName ? <span className="station-household-name">{householdName}</span> : null;
   }
 
+  // Keep the heading and setup row in flow even when no setup task remains.
+  const empty = !inventories && setupOutcome(setup, action) === 'empty';
   const title = householdName || 'Household';
   return (
-    <aside className="station-household" aria-label="Household">
+    <aside className="station-household" role={empty ? 'presentation' : undefined}
+      aria-label={empty ? undefined : 'Household'}>
       {(sidebar || !inventories) && <Title order={2}>{title}</Title>}
       {setup && <SetupLink componentId="HouseholdSummary" resource={setup} action={action} timing={setupTiming} />}
       {!sidebar && inventories && <UnstyledButton type="button" aria-expanded={expanded}

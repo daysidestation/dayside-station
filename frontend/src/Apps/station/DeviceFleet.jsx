@@ -136,9 +136,11 @@ export function DeviceFleet({ adminScope, featuresOff = [], stationStatus, statu
           </UnstyledButton>
           <Link to={devicesPath}>Manage devices<IconArrowUpRight aria-hidden="true" size={18} /></Link>
         </div>
-        {allowLayouts && !denied(layouts.error) && <UnstyledButton disabled={!showLayouts} className="station-layouts-jump" onClick={jumpToLayouts}>
-          Screen layouts<IconArrowDown aria-hidden="true" size={18} />
-        </UnstyledButton>}
+        {allowLayouts && (denied(layouts.error)
+          ? <span className="station-layouts-jump" aria-hidden="true" inert="" />
+          : <UnstyledButton disabled={!showLayouts} className="station-layouts-jump" onClick={jumpToLayouts}>
+            Screen layouts<IconArrowDown aria-hidden="true" size={18} />
+          </UnstyledButton>)}
       </div>
       <div className="station-fleet-inventories">
         <DataSlot className="station-devices" componentId="DeviceFleet" regionId="devices" name="devices"
