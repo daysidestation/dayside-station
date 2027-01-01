@@ -57,6 +57,21 @@ describe('the list of games', () => {
     expect(screen.getByRole('status').textContent).toBe("Alex's turn");
   });
 
+  it('keeps a paused game: its players go back to their board, and everybody else can watch', async () => {
+    const id = await gameUnderWay(station.chess);
+    await station.chess.pause(id);
+    const view = await open('/chess/friends');
+    expect(screen.getAllByRole('listitem').map(row => row.textContent)).toEqual(['Alex and RobinWatch']);
+    await follow('Watch');
+    expect(screen.getByRole('status').textContent).toBe('The game is paused');
+    view.unmount();
+    signIn('robin');
+    await open('/chess/friends');
+    await follow('Play');
+    expect(screen.getByRole('status').textContent).toBe('The game is paused');
+    expect(joins()).toEqual([]);
+  });
+
   it('says what to do when nobody is waiting, and only once it knows', async () => {
     station.down = true;
     await open('/chess/friends');

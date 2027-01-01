@@ -182,4 +182,32 @@ describe('the tablet side of a live chess game', () => {
       vi.useRealTimers();
     }
   });
+
+  it('keeps the board of a paused game up, and asks for nothing until it goes on', () => {
+    vi.useFakeTimers();
+    try {
+      const act = vi.fn(async () => ({ error: null }));
+      const view = render(<ChessPartner playerId="kid-b" live={liveWith([playing()], act)} />);
+      const beats = () => act.mock.calls.filter(([what]) => what === 'presence').length;
+      fireEvent.click(screen.getByRole('button', { name: 'Resign' }));
+      view.rerender(<ChessPartner playerId="kid-b" live={liveWith([playing({ state: 'paused', revision: 3 })], act)} />);
+      expect(screen.getByRole('status').textContent).toBe('The game is paused');
+      expect(screen.queryAllByRole('button', { name: /resign|end game|done/i })).toEqual([]);
+      const before = act.mock.calls.length;
+      fireEvent.click(square('e2'));
+      fireEvent.click(square('e4'));
+      vi.advanceTimersByTime(PARTNER_IDLE_MS + 60_000);
+      expect(act.mock.calls).toHaveLength(before);
+
+      // Nobody touched this screen during the pause. Their time on the move starts when the game goes on.
+      const atResume = beats();
+      view.rerender(<ChessPartner playerId="kid-b" live={liveWith([playing({ revision: 4 })], act)} />);
+      expect(screen.getByRole('status').textContent).toBe('Your move');
+      expect(screen.getByRole('button', { name: 'Resign' })).toBeTruthy();
+      vi.advanceTimersByTime(60_000);
+      expect(beats()).toBeGreaterThan(atResume + 3);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

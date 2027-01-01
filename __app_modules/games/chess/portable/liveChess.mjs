@@ -6,6 +6,12 @@
  */
 export { LIVE_CHESS_TOPIC } from "../../../../shared/contracts/games/liveChess.mjs";
 
+/**
+ * Both seats are taken and the game has no result yet. A `paused` game takes no moves and waits as long as it has to;
+ * a `playing` one ends when a player stays away.
+ */
+export const isUnderWay = (game) => game?.state === 'playing' || game?.state === 'paused';
+
 /** How often a screen says its player is still there. */
 export const LIVE_CHESS_BEAT_MS = 10_000;
 

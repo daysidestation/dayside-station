@@ -210,4 +210,33 @@ describe('chess with a friend on the tablet', () => {
     expect(live.newGame).not.toHaveBeenCalled();
     expect(gate.registerCompletion).not.toHaveBeenCalled();
   });
+
+  it('says that the game is paused, on either turn, and takes no move, resignation or takeback until it goes on', async () => {
+    let live = liveWith(snapshot({ state: 'paused' }));
+    const element = () => <PianoChessGame live={live} currentUser="kid-a" gameConfig={{ addressing: { shuffle: 'never' } }} />;
+    const { play, rerender, container } = harness(element);
+    await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+    expect(screen.getByText('The game is paused.')).toBeTruthy();
+    expect(screen.getByText('Paused')).toBeTruthy();
+    expect(container.querySelector('[data-game-phase]').dataset.gamePhase).toBe('paused');
+    expect(screen.queryByRole('button', { name: 'Resign' })).toBeNull();
+    await play(notesFor('e2'));
+    await play(notesFor('e2'));
+    await play(notesFor('e4'));
+    await play([60, 61, 62, 63, 64, 65]);
+    expect(screen.queryByText('Resign this game?')).toBeNull();
+    expect(live.sendMove).not.toHaveBeenCalled();
+
+    live = { ...live, game: snapshot({ state: 'paused', revision: 3, moves: [{ ply: 0, by: 'kid-a', color: 'w', from: 'e2', to: 'e4', san: 'e4' }] }) };
+    rerender(element());
+    await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+    expect(screen.getByText('The game is paused.')).toBeTruthy();
+    expect(screen.queryByText('Kid B is thinking.')).toBeNull();
+
+    live = { ...live, game: snapshot({ revision: 4 }) };
+    rerender(element());
+    await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+    expect(screen.queryByText('The game is paused.')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Resign' })).toBeTruthy();
+  });
 });

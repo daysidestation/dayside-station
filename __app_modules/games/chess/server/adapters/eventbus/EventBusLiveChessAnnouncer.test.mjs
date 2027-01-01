@@ -38,4 +38,11 @@ describe('EventBusLiveChessAnnouncer', () => {
     expect(() => announcer.changed('moved', { id: 'x' })).not.toThrow();
     expect(logger.warn).toHaveBeenCalledWith('chess.live.broadcast-failed', expect.objectContaining({ gameId: 'x' }));
   });
+
+  it('replays a paused game to a new subscriber', () => {
+    const b = bus();
+    new EventBusLiveChessAnnouncer({ eventBus: b, games: () => [{ id: 'a', state: 'paused' }] });
+    b.subscribe('client-1', ['chess-live']);
+    expect(b.sendToClient.mock.calls.map(([, m]) => m.game.id)).toEqual(['a']);
+  });
 });

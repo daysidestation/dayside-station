@@ -4,9 +4,9 @@ import request from "../../../../../tests/_lib/memory-http/request.mjs";
 import { createLiveChessRouter } from "./liveChess.mjs";
 import { LiveChessService } from "../application/LiveChessService.mjs";
 
-function app() {
-  let n = 0;
-  const service = new LiveChessService({ idFactory: () => `t${++n}`, clock: () => Date.parse('2026-12-15T16:00:00Z') });
+let n = 0;
+const referee = () => new LiveChessService({ idFactory: () => `t${++n}`, clock: () => Date.parse('2026-12-15T16:00:00Z') });
+function app(service = referee()) {
   const a = express();
   a.use(express.json());
   a.use('/live', createLiveChessRouter({ liveChess: service, logger: { error: vi.fn() } }));
@@ -49,5 +49,17 @@ describe('live chess routes', () => {
     expect(joined.status).toBe(200);
     expect(joined.body.game.guest.visitor).toBe(true);
     expect(joined.body.game.host.visitor).toBe(false);
+  });
+
+  it('cannot pause a game or bring a paused one back, by handing a game back', async () => {
+    const service = referee();
+    const a = app(service);
+    const restore = { id: 'live-x1', guest: { id: 'kid-b' }, moves: [{ from: 'e2', to: 'e4' }] };
+    const back = (over) => request(a).post('/live').send({ host: { id: 'kid-a' }, restore: { ...restore, ...over } });
+    expect((await back({ paused: true })).body.game.state).toBe('playing');
+    await service.pause('live-x1');
+    const longer = await back({ paused: false, moves: [...restore.moves, { from: 'e7', to: 'e5' }] });
+    expect(longer.body.game).toMatchObject({ state: 'paused', turn: 'w' });
+    for (const action of ['pause', 'resume']) expect((await request(a).post(`/live/live-x1/${action}`).send({})).status).toBe(404);
   });
 });

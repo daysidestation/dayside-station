@@ -125,6 +125,23 @@ describe('chess with a friend', () => {
     expect(screen.getByText('Against Robin')).toBeTruthy();
   });
 
+  it('a paused game starts no game clock', async () => {
+    const view = await open();
+    await friendJoins();
+    const { id } = station.chess.list().find(({ state }) => state === 'playing');
+    await station.chess.pause(id);
+    await play(130);
+    expect(screen.getByText('Against Robin')).toBeTruthy();
+    // Opening another screen takes this one away, and the game still waits. Coming back finds the same one.
+    view.unmount();
+    await pass();
+    await open();
+    await play(70);
+    expect(screen.getByText('Against Robin')).toBeTruthy();
+    expect(station.chess.list()).toMatchObject([{ id, state: 'paused', boardGameDay: {} }]);
+    expect(budget.calls).toEqual([]);
+  });
+
   it('starts the clock at the switch to the computer, and counts nothing from before it', async () => {
     const view = await open();
     await play(70);

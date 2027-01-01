@@ -45,3 +45,15 @@ it('takes back its offer when the seat cannot be taken', async () => {
   expect((await start(alex)).problem).toBeTruthy();
   expect(service.list()[0].state).toBe('ended');
 });
+
+it('comes back to a paused game of the two, and leaves one with somebody else alone', async () => {
+  const { game } = await start(alex);
+  await service.pause(game.id);
+  expect(await start(alex)).toMatchObject({ joined: false, game: { id: game.id, state: 'paused' } });
+  await service.resume(game.id);
+  await service.leave(game.id, { by: 'alex' });
+  const { id } = await service.offer({ host: alex });
+  await service.join(id, { player: robin });
+  await service.pause(id);
+  expect((await start(alex)).problem).toBe('Alex is already playing against Robin.');
+});

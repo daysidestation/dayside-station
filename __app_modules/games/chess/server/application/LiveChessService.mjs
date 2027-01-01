@@ -1,7 +1,7 @@
 import {
   createGame, describeGame, isPromotion, playMove,
 } from "../../../../../__capabilities/gaming/portable/rulesets/chess/index.mjs";
-import { LIVE_CHESS_RESULT_REASONS } from "../../portable/liveChess.mjs";
+import { isUnderWay, LIVE_CHESS_RESULT_REASONS } from "../../portable/liveChess.mjs";
 
 /**
  * Live chess between two people: one at the piano (the host, who offers the
@@ -19,6 +19,11 @@ import { LIVE_CHESS_RESULT_REASONS } from "../../portable/liveChess.mjs";
  * end the game, and the sweep ends a game nobody comes back to. Either side may
  * resign or leave at any time.
  *
+ * A GAME CAN WAIT. `pause` and `resume` are called inside the station, and no
+ * route reaches them. A paused game takes no moves and no ending, nobody in it is
+ * away, and the sweep leaves it alone however long it lasts. Leaving its board
+ * does nothing, so a screen may open something else meanwhile.
+ *
  * What a live game counts toward: the match gate, never the chess ladder (owner,
  * 2026-12-15), and never game time (owner, 2026-12-31). A game that reaches a
  * result is recorded on the board-game day of each player who belongs to the
@@ -30,6 +35,7 @@ import { LIVE_CHESS_RESULT_REASONS } from "../../portable/liveChess.mjs";
  * In memory. The deploy gate holds while a piano game is on screen; should the
  * process restart anyway, the piano re-hosts the game from its own move list
  * (`offer({ restore })`) and the moves are replayed through the rules here.
+ * `exportGame` gives that list for a game the station keeps itself.
  */
 
 export const LIVE_CHESS_TIMING = Object.freeze({
@@ -98,7 +104,7 @@ export class LiveChessService {
 
   get timing() { return this.#timing; }
 
-  /** Open and playing games, and ones that ended a moment ago (for their result screen). */
+  /** Open, playing and paused games, and ones that ended a moment ago (for their result screen). */
   list() {
     return [...this.#games.values()].map((g) => this.#snapshot(g));
   }
@@ -110,12 +116,17 @@ export class LiveChessService {
   }
 
   /**
-   * The piano offers a game. One game per host: offering again while one is open
-   * or being played hands that one back. `restore` re-hosts a game the server
-   * lost (a restart): the piano's own move list, replayed through the rules.
+   * The piano offers a game. One game per host: offering again while one is open,
+   * being played or paused hands that one back. `restore` re-hosts a game the
+   * server lost (a restart): the piano's own move list, or what `exportGame`
+   * gave, replayed through the rules. It may name the host itself. With `paused`
+   * the game comes back paused.
+   *
+   * When the game is already here, a longer list that goes on from its moves
+   * replaces them. Otherwise the game here stays as it is.
    */
   async offer({ host, deviceId = null, restore = null } = {}) {
-    const who = cleanPlayer(host);
+    const who = cleanPlayer(host ?? restore?.host);
     if (!who) throw new LiveChessError('player_required', 'A host is required', { status: 400 });
     if (who.visitor) throw invalidVisitor('A visitor cannot host a game');
     if (restore) return this.#restore(who, deviceId, restore);
@@ -151,6 +162,7 @@ export class LiveChessService {
       this.#beat(game, who.id);
       return this.#snapshot(game);
     }
+    if (game.state === 'paused' && [game.host.id, game.guest.id].includes(who.id)) return this.#snapshot(game);
     if (game.state !== 'open') throw this.#refuse(game, 'not_open', 'This game is not waiting for a player', { by: who.id });
     if (who.id === game.host.id) throw this.#refuse(game, 'own_game', 'You cannot join your own game', { by: who.id });
     const hostColor = this.#hostColorFor(game.host.id, who.id);
@@ -209,7 +221,7 @@ export class LiveChessService {
   async presence(id, { by } = {}) {
     const game = this.#find(id);
     this.#seat(game, by);
-    if (game.state === 'ended') return this.#snapshot(game);
+    if (game.state === 'ended' || game.state === 'paused') return this.#snapshot(game);
     if (this.#beat(game, by)) return this.#changed('back', game);
     return this.#snapshot(game);
   }
@@ -221,11 +233,11 @@ export class LiveChessService {
     return this.#end(game, 'resigned', { winner: other(seat.color), by });
   }
 
-  /** Leaving: an offer nobody took is withdrawn; a game in play ends with no winner. */
+  /** Leaving: an offer nobody took is withdrawn; a game in play ends with no winner; a paused game keeps waiting. */
   async leave(id, { by } = {}) {
     const game = this.#find(id);
     this.#seat(game, by);
-    if (game.state === 'ended') return this.#snapshot(game);
+    if (game.state === 'ended' || game.state === 'paused') return this.#snapshot(game);
     if (game.state === 'open') return this.#end(game, 'withdrawn', { winner: null, by });
     return this.#end(game, 'left', { winner: null, by });
   }
@@ -243,6 +255,41 @@ export class LiveChessService {
     return this.#end(game, 'abandoned', { winner: null, by });
   }
 
+  /** The game waits until `resume`. */
+  async pause(id) {
+    const game = this.#find(id);
+    if (game.state === 'paused') return this.#snapshot(game);
+    if (game.state !== 'playing') throw this.#refuse(game, 'not_playing', 'This game is not being played');
+    this.#setState(game, 'paused');
+    this.#log('info', 'chess.live.paused', { gameId: game.id, plies: game.moves.length });
+    return this.#changed('paused', game);
+  }
+
+  /** The game goes on, and both players have their full time to come back to it. */
+  async resume(id) {
+    const game = this.#find(id);
+    if (game.state === 'playing') return this.#snapshot(game);
+    if (game.state !== 'paused') throw this.#refuse(game, 'not_paused', 'This game is not paused');
+    this.#setState(game, 'playing');
+    this.#log('info', 'chess.live.resumed', { gameId: game.id, plies: game.moves.length });
+    return this.#changed('resumed', game);
+  }
+
+  /** What `offer({ restore })` needs to bring this game back: plain data, to be saved. */
+  exportGame(id) {
+    const game = this.#find(id);
+    if (!isUnderWay(game)) throw this.#refuse(game, 'not_playing', 'This game is not being played');
+    const seat = ({ id: playerId, name, visitor, deviceId }) => ({ id: playerId, name, visitor, deviceId });
+    return {
+      id: game.id,
+      host: seat(game.host),
+      guest: seat(game.guest),
+      hostColor: game.host.color,
+      moves: game.moves.map(({ from, to, promotion }) => ({ from, to, ...(promotion && { promotion }) })),
+      paused: game.state === 'paused',
+    };
+  }
+
   /** Marks the quiet as away, ends what nobody came back to, forgets old results. */
   async sweep() {
     const now = this.#clock();
@@ -258,6 +305,7 @@ export class LiveChessService {
         }
         continue;
       }
+      if (game.state === 'paused') continue;
       const seats = [game.host, game.guest];
       if (seats.some((s) => now - (game.seen[s.id] ?? 0) >= this.#timing.abandonAfterMs)) {
         this.#log('info', 'chess.live.swept', { gameId: game.id, reason: 'abandoned' });
@@ -306,6 +354,14 @@ export class LiveChessService {
     return null;
   }
 
+  /** Between playing and paused. Either way nobody is away, and both are counted as seen now. */
+  #setState(game, state) {
+    const now = this.#clock();
+    game.state = state;
+    game.seen = { [game.host.id]: now, [game.guest.id]: now };
+    game.away = {};
+  }
+
   /** True when the seat was away and is back. */
   #beat(game, playerId) {
     game.seen[playerId] = this.#clock();
@@ -333,28 +389,16 @@ export class LiveChessService {
     if (!guest || !id || guest.id === who.id) {
       throw new LiveChessError('invalid_restore', 'A restore needs the game id and the guest', { status: 400 });
     }
-    const existing = this.#games.get(id);
-    if (existing) return this.#snapshot(existing);
-    let record = createGame();
-    const moves = [];
     const list = Array.isArray(restore.moves) ? restore.moves : [];
-    for (const [ply, m] of list.entries()) {
-      const color = ply % 2 === 0 ? 'w' : 'b';
-      const played = playMove(record, m?.promotion ? { from: m.from, to: m.to, promotion: m.promotion } : { from: m?.from, to: m?.to });
-      if (played.error) throw new LiveChessError('invalid_restore', `Move ${ply + 1} does not replay`, { status: 400 });
-      record = played.game;
-      moves.push({
-        ply, by: color === hostColor ? who.id : guest.id, color, from: m.from, to: m.to, san: played.move.san,
-        ...(played.move.promotion ? { promotion: played.move.promotion } : {}),
-        ...(played.move.captured ? { captured: played.move.captured } : {}),
-      });
-    }
+    const existing = this.#games.get(id);
+    if (existing) return this.#restoreOver(existing, { hostId: who.id, guestId: guest.id, hostColor, list, paused: restore.paused });
+    const { record, moves } = this.#replay(list, { hostId: who.id, guestId: guest.id, hostColor });
     const now = this.#clock();
     const game = {
       id,
-      state: 'playing',
-      host: { ...who, color: hostColor, deviceId },
-      guest: { ...guest, color: other(hostColor), deviceId: restore.guestDeviceId ?? null },
+      state: restore.paused === true ? 'paused' : 'playing',
+      host: { ...who, color: hostColor, deviceId: deviceId ?? restore.host?.deviceId ?? null },
+      guest: { ...guest, color: other(hostColor), deviceId: restore.guestDeviceId ?? restore.guest.deviceId ?? null },
       record,
       moves,
       result: null,
@@ -367,8 +411,56 @@ export class LiveChessService {
       revision: 1,
     };
     this.#games.set(id, game);
-    this.#log('info', 'chess.live.restored', { gameId: id, host: who.id, guest: guest.id, plies: moves.length });
-    const status = describeGame(record);
+    return this.#restored(game);
+  }
+
+  /** A restore of a game that is here. Its moves are replaced only by more moves of the same game, and a result never is. */
+  #restoreOver(game, { hostId, guestId, hostColor, list, paused }) {
+    const keep = (because) => {
+      this.#log('warn', 'chess.live.restore-refused', { gameId: game.id, because, plies: game.moves.length, offeredPlies: list.length });
+      return this.#snapshot(game);
+    };
+    if (game.host.id !== hostId || game.guest?.id !== guestId || game.host.color !== hostColor) return keep('other-seats');
+    const same = (a, b) => a.from === b?.from && a.to === b?.to && (a.promotion ?? null) === (b?.promotion ?? null);
+    if (!game.moves.slice(0, list.length).every((move, ply) => same(move, list[ply]))) return keep('other-moves');
+    if (list.length <= game.moves.length) return this.#snapshot(game);
+    if (game.state === 'ended') return keep('ended');
+    let replayed;
+    try {
+      replayed = this.#replay(list, { hostId, guestId, hostColor });
+    } catch {
+      return keep('does-not-replay');
+    }
+    Object.assign(game, replayed);
+    // A page that says nothing of a pause does not know of one.
+    const state = typeof paused === 'boolean' ? (paused ? 'paused' : 'playing') : game.state;
+    if (state !== game.state) this.#setState(game, state);
+    return this.#restored(game);
+  }
+
+  /** A move list played through the rules from the start. */
+  #replay(list, { hostId, guestId, hostColor }) {
+    let record = createGame();
+    const moves = [];
+    for (const [ply, m] of list.entries()) {
+      const color = ply % 2 === 0 ? 'w' : 'b';
+      const played = playMove(record, m?.promotion ? { from: m.from, to: m.to, promotion: m.promotion } : { from: m?.from, to: m?.to });
+      if (played.error) throw new LiveChessError('invalid_restore', `Move ${ply + 1} does not replay`, { status: 400 });
+      record = played.game;
+      moves.push({
+        ply, by: color === hostColor ? hostId : guestId, color, from: m.from, to: m.to, san: played.move.san,
+        ...(played.move.promotion ? { promotion: played.move.promotion } : {}),
+        ...(played.move.captured ? { captured: played.move.captured } : {}),
+      });
+    }
+    return { record, moves };
+  }
+
+  #restored(game) {
+    this.#log('info', 'chess.live.restored', {
+      gameId: game.id, host: game.host.id, guest: game.guest.id, plies: game.moves.length, state: game.state,
+    });
+    const status = describeGame(game.record);
     if (status.game_over) return this.#end(game, status.outcome, { winner: status.winner ?? null, event: 'restored' });
     return this.#changed('restored', game);
   }

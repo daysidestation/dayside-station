@@ -5,6 +5,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import useDocumentTitle from '../../../../../frontend/src/hooks/useDocumentTitle.js';
 import { usePianoGamesAccess } from '../../../../../frontend/src/lib/pianoGamesAccess.js';
 import { AppChrome, AppThemeProvider, Button } from '../../../../../frontend/src/lib/ui/index.js';
+import { isUnderWay } from '../../portable/liveChess.mjs';
 import ChessPartner from '../ChessPartner.jsx';
 import { offersFor, seatOf } from '../liveChessView.js';
 import { useJoinGame } from '../useJoinGame.js';
@@ -19,7 +20,7 @@ const LIST = '/chess/friends';
 /** How long the list says that a game is gone, in the place of its row. */
 const GONE_SHOWN_MS = 30_000;
 /** A game under way cannot be joined again, so what would only ask for another try is no longer true of it. */
-const refusalOver = (game, refusal) => (game?.state === 'playing' && refusal?.retry ? null : refusal);
+const refusalOver = (game, refusal) => (isUnderWay(game) && refusal?.retry ? null : refusal);
 /**
  * School work comes first for a child who is signed in, as on the tablet. An adult has no school day to finish, and
  * neither has a visitor, whom this is never asked for.
@@ -96,8 +97,8 @@ function Games({ live: { games, ready }, player: { signedIn, visitor }, joins })
   };
   const seated = game => seatOf(game, signedIn?.id) ?? seatOf(game, visitor?.id);
   // An offer is for anybody but the one who made it. A game under way is played by its two players only.
-  const rows = ['open', 'playing'].flatMap(state => games.filter(game => game.state === state))
-    .map(game => ({ game, plays: Boolean(seated(game)) === (game.state === 'playing') }));
+  const rows = [...games.filter(({ state }) => state === 'open'), ...games.filter(isUnderWay)]
+    .map(game => ({ game, plays: Boolean(seated(game)) === isUnderWay(game) }));
   if (gone) rows.splice(pressed.place, 0, { game: pressed.game, gone });
   return (
     <div className="chess-friends">
@@ -173,7 +174,7 @@ function OneGame({ gameId, live, player: { signedIn, visitor, visitAs }, joins }
   }
   return (
     <div className="chess-friends-watch">
-      {refusal && game?.state === 'playing' && !lost && <p role="alert">{refusal.text}</p>}
+      {refusal && isUnderWay(game) && !lost && <p role="alert">{refusal.text}</p>}
       <WatchedBoard game={game} lost={lost} />
     </div>
   );

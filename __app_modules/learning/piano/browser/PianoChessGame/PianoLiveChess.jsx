@@ -125,8 +125,10 @@ export function PianoLiveChess(props) {
   }, []);
   // A move arriving restarts the clock: idle counts from the later of the last
   // key or touch and the moment the turn became this player's.
+  // A pause restarts it too, however long it lasted.
   const plies = game?.moves?.length ?? 0;
-  useEffect(() => { lastInputRef.current = Date.now(); }, [game?.id, plies]);
+  const paused = game?.state === 'paused';
+  useEffect(() => { lastInputRef.current = Date.now(); }, [game?.id, plies, paused]);
   const gameRef = useRef(game);
   gameRef.current = game;
   const present = useCallback(() => {

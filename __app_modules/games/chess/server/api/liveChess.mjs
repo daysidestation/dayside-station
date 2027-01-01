@@ -6,7 +6,7 @@ import { sendInternalError } from '#api/utils/internalError.mjs';
  * Live chess between the piano and the tablet, mounted under the chess router
  * at `/live` (so `/api/v1/piano-games/chess/live`).
  *
- *   GET  /            → { games }   offered, being played, or ended a moment ago
+ *   GET  /            → { games }   offered, being played, paused, or ended a moment ago
  *   GET  /:id         → { game }
  *   POST /            → { game }    the piano offers ({ host, deviceId }) or re-hosts ({ restore })
  *   POST /:id/join    → { game }    { player: { id, name, visitor? }, deviceId }
@@ -43,7 +43,11 @@ export function createLiveChessRouter({ liveChess, screens = null, logger = null
 
   router.get('/', (req, res) => res.json({ games: liveChess.list() }));
   router.get('/:id', run((req) => liveChess.get(req.params.id)));
-  router.post('/', run((req) => liveChess.offer(body(req))));
+  // A request is anybody's, and pausing a game is the station's own decision.
+  router.post('/', run((req) => {
+    const { restore, ...offer } = body(req);
+    return liveChess.offer({ ...offer, restore: restore && { ...restore, paused: undefined } });
+  }));
   router.post('/:id/join', run((req) => liveChess.join(req.params.id, body(req))));
   router.post('/:id/move', run((req) => liveChess.move(req.params.id, body(req))));
   router.post('/:id/presence', run((req) => liveChess.presence(req.params.id, body(req))));

@@ -182,4 +182,26 @@ describe('chess with a friend, at the piano', () => {
     const restore = srv.calls.find(([m, url, body]) => m === 'POST' && url.endsWith('/chess/live') && body?.restore);
     expect(restore[2].restore.guest).toEqual({ id: 'visitor-1', name: 'Teacher', visitor: true });
   }, 10000);
+
+  it('says nothing for this player while the game is paused, and that they are here once it goes on', async () => {
+    vi.useFakeTimers();
+    try {
+      const srv = server(playing());
+      render(<PianoLiveChess currentUser="kid-a" playerName="Kid A" gameConfig={{ addressing: { shuffle: 'never' } }} />);
+      const pass = (ms) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+      const beats = () => srv.calls.filter(([m, url]) => m === 'POST' && url.endsWith('/live-1/presence')).length;
+      await pass(5_000);
+      srv.game = playing({ state: 'paused', revision: 3 });
+      await pass(5_000);
+      const atPause = beats();
+      for (let i = 0; i < 36; i += 1) await pass(5_000);
+      expect(beats()).toBe(atPause);
+      // Nobody touched the piano during the pause. Their time on the move starts when the game goes on.
+      srv.game = playing({ revision: 4 });
+      for (let i = 0; i < 12; i += 1) await pass(5_000);
+      expect(beats()).toBeGreaterThan(atPause + 3);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

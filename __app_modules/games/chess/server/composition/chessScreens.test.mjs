@@ -340,6 +340,19 @@ describe('two people at once', () => {
   });
 });
 
+describe('when the game is paused', () => {
+  it('stays on the screen, and can be shown on another one', async () => {
+    const game = await newGame();
+    await settle(screens.show(game, { screenId: 'den' }));
+    await chess.pause(game);
+    await pass(3_600 * SECOND);
+    expect(await stateOf(game, 'den')).toBe('open');
+    expect(home.homes).toEqual([]);
+    await settle(screens.show(game, { screenId: 'attic' }));
+    expect(await stateOf(game, 'attic')).toBe('open');
+  });
+});
+
 describe('when the game is over', () => {
   const shown = async () => {
     const game = await newGame();

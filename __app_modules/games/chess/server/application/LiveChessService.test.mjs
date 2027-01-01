@@ -340,4 +340,230 @@ describe('LiveChessService', () => {
       expect(h.day.record.mock.calls.map(([r]) => [r.learnerId, r.result])).toEqual([['kid-a', 'loss'], ['kid-b', 'win']]);
     });
   });
+
+  describe('a game that waits', () => {
+    const HOUR = 3_600_000;
+    const E4_E5 = [{ from: 'e2', to: 'e4' }, { from: 'e7', to: 'e5' }];
+    const NF3 = { from: 'g1', to: 'f3' };
+    const sans = (game) => game.moves.map((m) => m.san);
+    const events = (h) => h.announced.map((a) => a.event);
+    async function paused(h) {
+      const { id } = await started(h);
+      await h.service.move(id, { by: 'kid-a', ply: 0, ...E4_E5[0] });
+      await h.service.pause(id);
+      return id;
+    }
+
+    it('a game paused for an hour survives the sweep', async () => {
+      const h = harness();
+      const id = await paused(h);
+      const before = h.announced.length;
+      for (let i = 0; i < 60; i += 1) { h.advance(HOUR / 60); await h.service.sweep(); }
+      expect(h.service.get(id)).toMatchObject({ state: 'paused', host: { away: false }, guest: { away: false }, endedAt: null });
+      expect(h.announced).toHaveLength(before);
+
+      // Both players have their full time to come back, counted from the resume.
+      const resumed = await h.service.resume(id);
+      expect(resumed).toMatchObject({ state: 'playing', host: { away: false }, guest: { away: false } });
+      h.advance(LIVE_CHESS_TIMING.awayAfterMs - 1);
+      await h.service.sweep();
+      expect(h.service.get(id)).toMatchObject({ host: { away: false }, guest: { away: false } });
+      h.advance(1);
+      await h.service.sweep();
+      expect(h.service.get(id)).toMatchObject({ host: { away: true }, guest: { away: true } });
+    });
+
+    it('a player who was away when it paused is not away when it resumes', async () => {
+      const h = harness();
+      const { id } = await started(h);
+      h.advance(LIVE_CHESS_TIMING.endOfferAfterMs);
+      await h.service.presence(id, { by: 'kid-a' });
+      await h.service.sweep();
+      expect(h.service.get(id).guest.away).toBe(true);
+      expect((await h.service.pause(id)).guest.away).toBe(false);
+      expect((await h.service.resume(id)).guest.away).toBe(false);
+      expect((await code(h.service.end(id, { by: 'kid-a' }))).code).toBe('partner_present');
+    });
+
+    it('tells everybody once when it pauses and once when it resumes', async () => {
+      const h = harness();
+      const id = await paused(h);
+      await h.service.pause(id);
+      await h.service.resume(id);
+      await h.service.resume(id);
+      expect(events(h)).toEqual(['offered', 'joined', 'moved', 'paused', 'resumed']);
+      expect((await h.service.move(id, { by: 'kid-b', ply: 1, ...E4_E5[1] })).state).toBe('playing');
+    });
+
+    it('only a game being played can pause, and only a paused one resumes', async () => {
+      const h = harness();
+      const offer = await h.service.offer({ host: HOST });
+      expect((await code(h.service.pause(offer.id))).code).toBe('not_playing');
+      expect((await code(h.service.resume(offer.id))).code).toBe('not_paused');
+      await h.service.leave(offer.id, { by: 'kid-a' });
+      expect((await code(h.service.pause(offer.id))).code).toBe('not_playing');
+      expect((await code(h.service.resume(offer.id))).code).toBe('not_paused');
+      expect((await code(h.service.pause('live-none'))).status).toBe(404);
+    });
+
+    it('leave on a paused game does nothing', async () => {
+      const h = harness();
+      const id = await paused(h);
+      const before = h.service.get(id);
+      expect(await h.service.leave(id, { by: 'kid-a' })).toEqual(before);
+      expect(await h.service.leave(id, { by: 'kid-b' })).toEqual(before);
+      expect(events(h).at(-1)).toBe('paused');
+    });
+
+    it('a move on a paused game is refused', async () => {
+      const h = harness();
+      const id = await paused(h);
+      const refused = await code(h.service.move(id, { by: 'kid-b', ply: 1, ...E4_E5[1] }));
+      expect(refused).toMatchObject({ code: 'not_playing', status: 409, game: { state: 'paused' } });
+      for (const ending of ['resign', 'end']) {
+        expect((await code(h.service[ending](id, { by: 'kid-b' }))).code).toBe('not_playing');
+      }
+      expect(sans(h.service.get(id))).toEqual(['e4']);
+    });
+
+    it('a beat on a paused game changes nothing', async () => {
+      const h = harness();
+      const id = await paused(h);
+      const before = h.service.get(id);
+      h.advance(HOUR);
+      expect(await h.service.presence(id, { by: 'kid-b' })).toEqual(before);
+    });
+
+    it('both players can rejoin a paused game', async () => {
+      const h = harness();
+      const id = await paused(h);
+      for (const player of [HOST, GUEST]) {
+        expect(await h.service.join(id, { player })).toMatchObject({ id, state: 'paused', guest: { id: 'kid-b' } });
+      }
+      expect((await h.service.offer({ host: HOST })).id).toBe(id);
+      expect((await code(h.service.join(id, { player: { id: 'kid-c' } }))).code).toBe('not_open');
+      expect(events(h).at(-1)).toBe('paused');
+    });
+
+    it('an exported paused game is restored paused', async () => {
+      const h = harness();
+      const offer = await h.service.offer({ host: HOST, deviceId: 'piano' });
+      await h.service.join(offer.id, { player: { id: 'visitor-1', name: 'Teacher' }, deviceId: 'laptop' });
+      await h.service.move(offer.id, { by: 'kid-a', ply: 0, ...E4_E5[0] });
+      await h.service.pause(offer.id);
+      const saved = JSON.parse(JSON.stringify(h.service.exportGame(offer.id)));
+      expect(saved).toEqual({
+        id: offer.id,
+        host: { id: 'kid-a', name: 'Kid A', visitor: false, deviceId: 'piano' },
+        guest: { id: 'visitor-1', name: 'Teacher', visitor: true, deviceId: 'laptop' },
+        hostColor: 'w', moves: [E4_E5[0]], paused: true,
+      });
+
+      const after = harness();
+      const restored = await after.service.offer({ restore: saved });
+      expect(restored).toMatchObject({
+        id: offer.id, state: 'paused',
+        host: { id: 'kid-a', color: 'w', deviceId: 'piano' },
+        guest: { id: 'visitor-1', color: 'b', visitor: true, deviceId: 'laptop' },
+      });
+      expect(after.service.exportGame(offer.id)).toEqual(saved);
+      after.advance(HOUR);
+      await after.service.sweep();
+      await after.service.resume(offer.id);
+      expect((await after.service.move(offer.id, { by: 'visitor-1', ply: 1, ...E4_E5[1] })).moves).toHaveLength(2);
+    });
+
+    it('exports a game being played as not paused, with what a pawn became, and nothing that has no two players or is over', async () => {
+      const h = harness();
+      const moves = [['a2', 'a4'], ['b7', 'b5'], ['a4', 'b5'], ['a7', 'a6'], ['b5', 'a6'], ['c8', 'b7'], ['a6', 'b7'], ['h7', 'h6']]
+        .map(([from, to]) => ({ from, to })).concat({ from: 'b7', to: 'a8', promotion: 'n' });
+      await h.service.offer({ host: HOST, restore: { id: 'live-p', guest: GUEST, hostColor: 'b', moves } });
+      const saved = h.service.exportGame('live-p');
+      expect(saved).toMatchObject({ hostColor: 'b', moves, paused: false });
+      expect((await harness().service.offer({ host: HOST, restore: saved })).state).toBe('playing');
+      await h.service.leave('live-p', { by: 'kid-a' });
+      expect(() => h.service.exportGame('live-p')).toThrow(expect.objectContaining({ code: 'not_playing' }));
+      const offer = await h.service.offer({ host: HOST });
+      expect(() => h.service.exportGame(offer.id)).toThrow(expect.objectContaining({ code: 'not_playing' }));
+    });
+
+    it('a restore without a host anywhere is refused', async () => {
+      expect((await code(harness().service.offer({ restore: { id: 'live-x1', guest: GUEST } }))).code).toBe('player_required');
+    });
+
+    describe('restoring a game that is already there', () => {
+      const restoring = (h, over) => h.service.offer({
+        host: HOST, restore: { id: 'live-x1', guest: GUEST, hostColor: 'w', moves: E4_E5, ...over },
+      });
+
+      it('the longer of two restored move lists wins', async () => {
+        const h = harness();
+        const first = await restoring(h, {});
+        h.advance(1000);
+        const longer = await restoring(h, { moves: [...E4_E5, NF3] });
+        expect(sans(longer)).toEqual(['e4', 'e5', 'Nf3']);
+        expect(longer).toMatchObject({ turn: 'b', createdAt: first.createdAt });
+        // Everybody watching is told, with a board their screens take as the newer one.
+        expect(events(h)).toEqual(['restored', 'restored']);
+        expect(h.announced.at(-1).game).toEqual(longer);
+        expect(longer.revision).toBeGreaterThan(first.revision);
+
+        for (const moves of [E4_E5, [...E4_E5, NF3]]) expect(await restoring(h, { moves })).toEqual(longer);
+        expect(h.announced).toHaveLength(2);
+        expect(h.logger.warn).not.toHaveBeenCalled();
+      });
+
+      it.each([
+        ['another move in the middle', { moves: [E4_E5[0], { from: 'c7', to: 'c5' }, NF3] }],
+        ['another move in an equal list', { moves: [E4_E5[0], { from: 'c7', to: 'c5' }] }],
+        ['another guest', { guest: { id: 'kid-c' }, moves: [...E4_E5, NF3] }],
+        ['the other colours', { hostColor: 'b', moves: [...E4_E5, NF3] }],
+        ['a move that does not replay', { moves: [...E4_E5, { from: 'a1', to: 'a8' }] }],
+      ])('keeps the game that is there, and logs it, when the list has %s', async (_what, over) => {
+        const h = harness();
+        const first = await restoring(h, {});
+        expect(await restoring(h, over)).toEqual(first);
+        expect(events(h)).toEqual(['restored']);
+        expect(h.logger.warn).toHaveBeenCalledWith('chess.live.restore-refused', expect.objectContaining({ gameId: 'live-x1' }));
+      });
+
+      it('a longer list that says nothing of a pause leaves a paused game paused', async () => {
+        const h = harness();
+        await restoring(h, { paused: true });
+        expect(await restoring(h, { moves: [...E4_E5, NF3] })).toMatchObject({ state: 'paused', turn: 'b' });
+        expect((await restoring(h, {})).state).toBe('paused');
+      });
+
+      it('a longer list brings its own pause or play', async () => {
+        const h = harness();
+        await restoring(h, {});
+        const more = [...E4_E5, NF3];
+        expect((await restoring(h, { moves: more, paused: true })).state).toBe('paused');
+        h.advance(HOUR);
+        const playing = await restoring(h, { moves: [...more, { from: 'b8', to: 'c6' }], paused: false });
+        expect(playing).toMatchObject({ state: 'playing', host: { away: false }, guest: { away: false } });
+        await h.service.sweep();
+        expect(h.service.get('live-x1').state).toBe('playing');
+      });
+
+      it('a game that is over stays over', async () => {
+        const h = harness();
+        await restoring(h, {});
+        const over = await h.service.resign('live-x1', { by: 'kid-a' });
+        expect(await restoring(h, { moves: [...E4_E5, NF3] })).toEqual(over);
+      });
+    });
+
+    it('records no day for a pause, and one when the game is finished after it', async () => {
+      const h = harness();
+      const id = await paused(h);
+      h.advance(HOUR);
+      await h.service.sweep();
+      await h.service.resume(id);
+      expect(h.day.record).not.toHaveBeenCalled();
+      await h.service.move(id, { by: 'kid-b', ply: 1, ...E4_E5[1] });
+      await h.service.resign(id, { by: 'kid-b' });
+      expect(h.day.record).toHaveBeenCalledTimes(2);
+    });
+  });
 });

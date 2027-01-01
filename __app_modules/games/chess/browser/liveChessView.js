@@ -30,11 +30,11 @@ export function offersFor(games, playerId) {
   return (games || []).filter((g) => g.state === 'open' && g.host?.id !== playerId);
 }
 
-/** The game this player is in, being played or just ended (newest first). */
+/** The game this player is in: being played, else paused, else the one that ended last. */
 export function currentGameFor(games, playerId) {
   const mine = (games || []).filter((g) => g.state !== 'open' && seatOf(g, playerId));
-  const playing = mine.find((g) => g.state === 'playing');
-  if (playing) return playing;
+  const current = mine.find((g) => g.state === 'playing') ?? mine.find((g) => g.state === 'paused');
+  if (current) return current;
   return mine.sort((a, b) => String(b.endedAt).localeCompare(String(a.endedAt)))[0] ?? null;
 }
 
@@ -89,6 +89,7 @@ export function boardStatusOf(game) {
   };
 }
 
+const PAUSED = 'The game is paused';
 const DRAWS = new Set(['stalemate', 'insufficient_material', 'fifty_move_rule', 'threefold_repetition']);
 
 /** How a game ended, where it reads the same to a player and to somebody watching. */
@@ -112,6 +113,7 @@ export function headlineFor(game, playerId) {
     if (game.turn === seat?.color) return game.check ? 'Check! Your move' : 'Your move';
     return `${them} is thinking...`;
   }
+  if (game.state === 'paused') return PAUSED;
   const result = game.result || {};
   const won = result.winner && result.winner === seat?.color;
   switch (result.reason) {
@@ -128,6 +130,7 @@ const seatPlaying = (game, color) => [game.host, game.guest].find((seat) => seat
 export function headlineForWatcher(game) {
   if (game.state === 'open') return 'Waiting for a player';
   if (game.state === 'playing') return `${game.check ? 'Check! ' : ''}${seatPlaying(game, game.turn).name}'s turn`;
+  if (game.state === 'paused') return PAUSED;
   const { reason, winner, by } = game.result || {};
   const won = `${seatPlaying(game, winner)?.name} won!`;
   switch (reason) {

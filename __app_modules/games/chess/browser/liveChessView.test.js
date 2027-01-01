@@ -71,6 +71,18 @@ describe('a live game as one player sees it', () => {
     expect(headlineForWatcher(game({ state: 'ended', guest: null, result: { reason: 'expired' } }))).toBe('Nobody joined in time.');
   });
 
+  it('a paused game is this player\'s game, takes no move and cannot be ended, and says that it is paused', () => {
+    const paused = game({ state: 'paused', host: { id: 'kid-a', name: 'A', color: 'w', away: true, awayMs: 130000 } });
+    const ended = game({ id: 'e', state: 'ended', endedAt: '2026-12-15T10:00:00Z' });
+    expect(currentGameFor([ended, paused], 'kid-b')).toBe(paused);
+    expect(currentGameFor([paused, game({ id: 'p' })], 'kid-b').id).toBe('p');
+    expect(offersFor([paused], 'kid-c')).toEqual([]);
+    expect(isMyTurn(paused, 'kid-a')).toBe(false);
+    expect(mayEnd(paused, 'kid-b')).toBe(false);
+    expect(headlineFor(paused, 'kid-b')).toBe('The game is paused');
+    expect(headlineForWatcher(paused)).toBe('The game is paused');
+  });
+
   it('says a move in words', () => {
     expect(moveInWords({ san: 'e4', to: 'e4' })).toBe('moved a pawn to e4');
     expect(moveInWords({ san: 'Nbxd5+', to: 'd5', captured: 'p' })).toBe('took a pawn on d5 with a knight');

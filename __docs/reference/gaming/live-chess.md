@@ -18,6 +18,18 @@ holds the game, and every screen follows it.
   away the one still there may **End game** (no winner). Either player may resign or leave at any time. The server ends
   an offer nobody joins, and a game with a player who stays away, after 10 minutes.
 
+### A game can wait
+
+The station can pause a game that is being played and bring it back. No page and no route can: `pause`, `resume` and
+`exportGame` are called inside the station, and nothing there calls them yet. A page that hands a game back cannot pause
+or resume it either: the route drops `paused`.
+
+- **While it is paused** nobody can move, resign or end it, and nobody counts as away. It waits until it is resumed,
+  however long that is. Nothing is recorded for the pause, and no game time runs.
+- **Leaving the board does nothing**, so a screen can open something else. Both players can come back to it.
+- **Every screen keeps the board** and says *The game is paused*. So does a TV that shows the game.
+- **When it resumes**, both players have their full time to come back before they count as away.
+
 ### No game time with a friend
 
 A game with a friend uses no game time, at the piano or anywhere else, and opens with none left. *Play the computer
@@ -125,7 +137,7 @@ board. The tablet rings only with `visits: ask` or `drop-in` in its device file.
 
 | Route | Body | Does |
 |---|---|---|
-| `GET /` | | open, playing and just-ended games |
+| `GET /` | | open, playing, paused and just-ended games |
 | `GET /:id` | | one game (404: the server does not have it) |
 | `POST /` | `{host, deviceId}` or `{host, restore}` | offer (one per host), or hand back a lost game |
 | `POST /:id/join` | `{player: {id, name, visitor?}, deviceId}` | take the guest seat |
@@ -139,21 +151,28 @@ A refusal about the board is `409 {error, game}` with the board as it is (`not_y
 `not_open`, `not_playing`, `own_game`, `partner_present`); a stranger is 403. Showing a game is refused with
 `409 screen_busy`, `409 game_over` or `404 no_such_screen`.
 
-Every change goes out whole on the `chess-live` topic as `{event, game}`; a new subscriber is sent the open and playing
-games (`event: 'replay'`). The screens also read `GET /` every 5 s.
+Every change goes out whole on the `chess-live` topic as `{event, game}`; a new subscriber is sent the open, playing
+and paused games (`event: 'replay'`). The screens also read `GET /` every 5 s.
 
 **After a restart** the server has no games. The piano sees that its game is gone and hands it back with its moves, and
 the server replays them through the rules under the same id. The players keep their seats, a visitor stays a visitor, and
 the other screens follow without a reload. An offer nobody had taken is made again under a new id.
+The piano hands back only a game that was being played. A paused one comes back, still paused, from what `exportGame`
+gave.
+
+**A game handed back that the server already has** changes only when the handed-back list has more moves and goes on from
+the same ones, with the same players and colours. The longer list then replaces the shorter, and every screen is told. A
+list that says nothing of a pause leaves a paused game paused. In every other case the server keeps its own game, and
+logs `restore-refused` when the two disagree. A result never changes.
 
 **At the end of a game**, a result (checkmate, a draw, a resignation once both have moved) is recorded on the board-game
 day of each household player (`gameId: 'chess'`, session id `live-…`).
 
 ## Logs
 
-Server: `chess.live.offered`, `restored`, `joined`, `moved`, `refused` (code), `away`, `back`, `end-offered`, `ended`
-(reason, winner, plies), `swept`; `chess.screen.opening`, `opened`, `not-opened`, `busy` (why), `unreadable`,
-`load-failed`, `home`, `home-failed`, `left-alone`.
+Server: `chess.live.offered`, `restored`, `restore-refused` (why), `joined`, `paused`, `resumed`, `moved`, `refused`
+(code), `away`, `back`, `end-offered`, `ended` (reason, winner, plies), `swept`; `chess.screen.opening`, `opened`,
+`not-opened`, `busy` (why), `unreadable`, `load-failed`, `home`, `home-failed`, `left-alone`.
 Screens: `chess.live.join`, `chess.live.move-sent`, `chess.live.move-refused`, `chess.live.refused`,
 `chess.live.visitor-named`, `chess.live.lost`, `chess.live.restore`, `chess.live.play-computer`, `chess.screen.asked`,
 `chess.screen.refused`.

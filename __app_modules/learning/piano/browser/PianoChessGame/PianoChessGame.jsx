@@ -216,6 +216,7 @@ export function PianoChessGame({
   // Ended on the server (resigned, left, time up...) even with pieces on the board.
   const liveResult = live ? liveResultFor(live.game, playerColor) : null;
   const liveOver = Boolean(live) && live.game?.state === 'ended';
+  const livePaused = Boolean(live) && live.game?.state === 'paused';
 
   const playedPliesRef = useRef(0);
   useEffect(() => {
@@ -600,7 +601,7 @@ export function PianoChessGame({
   const handleSquare = useCallback((square) => {
     if (!chessAuthorityReady) return;
     if (resignOpenRef.current) return;
-    // A live game the server has ended takes no more moves.
+    // A live game the server has ended or paused takes no moves.
     if (liveRef.current && liveRef.current.game?.state !== 'playing') return;
     // The clock reads move timestamps rather than running its own counter, so
     // "now" is stamped at the moment the move lands and everything downstream —
@@ -917,7 +918,7 @@ export function PianoChessGame({
   const settledGesture = useSettledGesture(gesture);
   const resignControl = useChessResignControl({
     gesture: settledGesture,
-    enabled: !game.status?.game_over && !liveOver,
+    enabled: !game.status?.game_over && !liveOver && !livePaused,
     onConfirm: resign,
     logger: logger(),
     gameId,
@@ -1116,7 +1117,7 @@ export function PianoChessGame({
     playerColor,
     opponent: live ? { name: live.partner?.name || 'Your friend' } : opponentProfile,
     opponentThinking: live
-      ? !liveOver && !game.status?.game_over && game.status?.turn !== playerColor
+      ? !liveOver && !livePaused && !game.status?.game_over && game.status?.turn !== playerColor
       : opponentThinking,
     opponentStalled,
     finishedResult: live ? liveResult?.result ?? null : finishedRecord?.result ?? null,
@@ -1134,10 +1135,10 @@ export function PianoChessGame({
   // Before the player's config is in, `seen_intro` reads false and the
   // vocabulary is the fallback, so neither the walkthrough nor the prompt can
   // be trusted to describe the board they are about to get.
-  const onboardCopy = addressingReady ? railOnboardCopy : null;
+  const onboardCopy = addressingReady && !livePaused ? railOnboardCopy : null;
   // Against a friend the wait has a name, and a reason when they stepped away.
   const partnerTurn = live && !liveOver && !game.status?.game_over && game.status?.turn !== playerColor;
-  const livePrompt = liveOver ? 'Game over.'
+  const livePrompt = liveOver ? 'Game over.' : livePaused ? 'The game is paused.'
     : partnerTurn
       ? (live.partner?.away ? `${live.partner?.name || 'Your friend'} stepped away.` : `${live.partner?.name || 'Your friend'} is thinking.`)
       : null;
@@ -1145,7 +1146,7 @@ export function PianoChessGame({
   return (
     <BoardGameFrame
       gameId="chess"
-      phase={game.status?.game_over ? 'result' : (opening ? 'opening' : 'playing')}
+      phase={game.status?.game_over ? 'result' : livePaused ? 'paused' : (opening ? 'opening' : 'playing')}
       className={`piano-chess${reading ? ' piano-chess--reading' : ''}`}
       /* Arriving at a new character LOOKS like arriving somewhere new. Purely
          cosmetic: it retints the dark squares and touches nothing else. */
@@ -1171,7 +1172,7 @@ export function PianoChessGame({
               )}
               {/* THE WAY OUT OF A GAME IN PROGRESS. Always on screen while a
                   game is live, and it only ever ASKS — see ChessResignSheet. */}
-              {!game.status?.game_over && !liveOver && !live?.mayEnd && (
+              {!game.status?.game_over && !liveOver && !livePaused && !live?.mayEnd && (
                 <GameButton
                   variant="ghost"
                   className="piano-chess__resign"
@@ -1352,7 +1353,7 @@ export function PianoChessGame({
                 title: live ? 'Resign' : 'New game',
                 note: 'asks first',
                 active: resignControl.open,
-                muted: !!game.status?.game_over || liveOver,
+                muted: !!game.status?.game_over || liveOver || livePaused,
               }].filter((card) => !live || (card.id !== 'best' && card.id !== 'takeback')),
             ]}
           />
@@ -1438,8 +1439,9 @@ export function PianoChessGame({
                   <span className="piano-chess__opponent-rung-name">{live.partner?.name}</span>
                   <span className="pg-opponent__status">
                     {liveOver || game.status?.game_over ? 'Good game!'
-                      : live.partner?.away ? 'Stepped away'
-                        : game.status?.turn === playerColor ? 'Waiting for you' : 'Thinking...'}
+                      : livePaused ? 'Paused'
+                        : live.partner?.away ? 'Stepped away'
+                          : game.status?.turn === playerColor ? 'Waiting for you' : 'Thinking...'}
                   </span>
                 </span>
               </p>

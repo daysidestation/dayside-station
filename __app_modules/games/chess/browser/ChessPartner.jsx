@@ -81,7 +81,7 @@ export default function ChessPartner({
   const turn = game?.state === 'playing' && COLOR_NAMES[game.turn];
   useDeviceActivity(useMemo(() => matchId ? {
     id:activityId,schema:'game.session',focused:true,label:'Chess with a friend',
-    payload:{gameId:LIVE_CHESS_TOPIC,title:'Chess with a friend',phase:game.state === 'ended' ? 'result' : 'playing',...(turn && {turn})},
+    payload:{gameId:LIVE_CHESS_TOPIC,title:'Chess with a friend',phase:game.state === 'ended' ? 'result' : game.state,...(turn && {turn})},
     contexts:[{schema:'sharedSession',version:1,payload:{activityId,sessionId:matchId,role:'partner'}},
       ...(game.state === 'ended' ? [] : [staysHere(activityId)])],
   } : null,[activityId,matchId,turn,game?.state]));
@@ -102,8 +102,10 @@ export default function ChessPartner({
   // A move arriving starts this child's clock afresh: idle is measured from the
   // later of their last touch and the moment the turn became theirs, so a long
   // turn at the piano never makes them "away" the instant their move comes.
+  // So does a pause, which needs no touch however long it lasts.
   const plies = game?.moves?.length ?? 0;
-  useEffect(() => { lastInputRef.current = Date.now(); }, [game?.id, plies]);
+  const paused = game?.state === 'paused';
+  useEffect(() => { lastInputRef.current = Date.now(); }, [game?.id, plies, paused]);
   const gameRef = useRef(game);
   gameRef.current = game;
   const present = useCallback(() => (
@@ -213,6 +215,9 @@ export function PartnerGame({ game, playerId, act, onDone, keys = true, where = 
 
   const destinations = useMemo(() => destinationsFrom(game.fen, selected), [game.fen, selected]);
   const ended = game.state === 'ended';
+  const resignable = game.state === 'playing';
+  // A pause takes the question away, and the game goes on without it.
+  useEffect(() => { if (!resignable) setConfirmResign(false); }, [resignable]);
   const endable = mayEnd(game, playerId);
   const played = (id) => {
     const move = game.moves.filter((each) => each.by === id).at(-1);
@@ -250,10 +255,10 @@ export function PartnerGame({ game, playerId, act, onDone, keys = true, where = 
             <p className="chess-partner__note">{`You play ${COLOR_NAMES[color]}`}</p>
           </Player>
           <div className="chess-partner__actions">
-            {!ended && !confirmResign && (
+            {resignable && !confirmResign && (
               <button type="button" className="chess-partner__quiet" onClick={() => setConfirmResign(true)}>Resign</button>
             )}
-            {!ended && confirmResign && (
+            {resignable && confirmResign && (
               <>
                 <span className="chess-partner__ask">Give up this game?</span>
                 <button
