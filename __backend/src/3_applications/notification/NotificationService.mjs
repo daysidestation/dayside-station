@@ -216,7 +216,7 @@ export class NotificationService {
       if (this.#pending.length > PENDING_LIMIT) this.#pending.splice(0, this.#pending.length - PENDING_LIMIT);
     }
 
-    if (governed && gv && (!requiredChannel || anyDelivered)) {
+    if (governed && gv && anyDelivered) {
       try {
         this.#ledgerStore.recordSent({ username: gv.username, dedupeKey: gv.dedupeKey, category: intent.category, atMs: gv.now.getTime() });
       } catch (error) {

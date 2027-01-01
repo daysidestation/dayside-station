@@ -1,25 +1,52 @@
 import path from 'node:path';
 import { IRemediationSessionRepository } from "../../application/ports/IRemediationSessionRepository.mjs";
 import { DomainInvariantError } from '#domains/core/errors/index.mjs';
-import { loadYamlForUpdate, saveYamlToPathAtomic } from '#system/utils/FileIO.mjs';
+import {
+  getLinkStatsIfPresent, keepUnreadableCopy, loadYamlForUpdate, readBinaryFromPath,
+  readDirectory, saveYamlToPathAtomic,
+} from '#system/utils/FileIO.mjs';
+import { readSchoolRecord } from './readSchoolRecord.mjs';
 
 const SAFE_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{2,95}$/;
 const RECORD_SCHEMA = 'school.remediation-session-record/v1';
 const INDEX_SCHEMA = 'school.remediation-session-index/v1';
 const AVAILABLE = new Set(['offered', 'active']);
 const mapping = value => Object.prototype.toString.call(value) === '[object Object]';
-const loadRecord = file => loadYamlForUpdate(file, mapping).value ?? null;
+const loadRecord = file => readSchoolRecord('remediation record', () => loadYamlForUpdate(file, mapping).value ?? null);
+
+// The index is derived. Preserve even damaged sessions' names so a later
+// repair makes them visible without a second rebuild. Never follow links.
+function recoverIndex(file, { damaged, forUpdate }) {
+  const directory = path.dirname(file);
+  if (!damaged && !getLinkStatsIfPresent(directory)) return [];
+  const ids = readDirectory(directory, { withFileTypes: true })
+    .filter(entry => entry.isFile() && entry.name.endsWith('.yml'))
+    .map(entry => entry.name.slice(0, -4))
+    .filter(id => SAFE_ID.test(id))
+    .sort();
+  if (forUpdate && damaged) {
+    if (!ids.length || !getLinkStatsIfPresent(file)?.isFile()) {
+      throw invariant('Cannot verify a replacement remediation index', 'INVALID_REMEDIATION_SESSION_INDEX');
+    }
+    const copy = keepUnreadableCopy(file);
+    if (!copy || !getLinkStatsIfPresent(copy)?.isFile() || !readBinaryFromPath(copy).equals(readBinaryFromPath(file))) {
+      throw invariant('Cannot preserve the remediation index', 'INVALID_REMEDIATION_SESSION_INDEX');
+    }
+  }
+  return ids;
+}
 
 /** Atomic YAML persistence for the generic School remediation aggregate. */
 export class YamlRemediationSessionRepository extends IRemediationSessionRepository {
-  #directory; #io; #writeChain = Promise.resolve();
+  #directory; #io; #logger; #writeChain = Promise.resolve();
 
-  constructor({ directory, io = {} } = {}) {
+  constructor({ directory, io = {}, logger = null } = {}) {
     super();
     if (typeof directory !== 'string' || !directory) {
       throw new Error('YamlRemediationSessionRepository requires directory');
     }
     this.#directory = directory;
+    this.#logger = logger;
     this.#io = { load: io.load ?? loadRecord, save: io.save ?? saveYamlToPathAtomic };
   }
 
@@ -50,8 +77,14 @@ export class YamlRemediationSessionRepository extends IRemediationSessionReposit
       throw new Error('Remediation source surface and endpoint or learners are required');
     }
     const learners = new Set(learnerIds);
-    const ids = this.#loadIndex().sessionIds;
-    return ids.map((sessionId) => this.#load(sessionId, false)?.session ?? null)
+    const ids = this.#loadIndex().index.sessionIds;
+    return ids.map((sessionId) => {
+      try { return this.#load(sessionId, false)?.session ?? null; }
+      catch (error) {
+        this.#logger?.warn?.('school.remediation.session-unreadable', { code: error.code });
+        return null;
+      }
+    })
       .filter((session) => session
         && session.source?.surface === surface
         && (endpointId === null || session.source?.endpointId === endpointId)
@@ -155,12 +188,13 @@ export class YamlRemediationSessionRepository extends IRemediationSessionReposit
       const result = mutation(record, exists);
       // Check the index before creating an offer. A retry can finish an
       // interrupted index save without rewriting the existing session.
-      const index = indexOffer ? this.#loadIndex() : null;
+      const { index, rebuilt } = indexOffer ? this.#loadIndex({ forUpdate: true }) : {};
       if (record.session && !(indexOffer && exists)) {
         this.#io.save(this.#path(sessionId), record, { noRefs: true, preserveMode: true });
       }
-      if (index && !index.sessionIds.includes(sessionId)) {
-        index.sessionIds.push(sessionId);
+      const unlisted = index && !index.sessionIds.includes(sessionId);
+      if (rebuilt || unlisted) {
+        if (unlisted) index.sessionIds.push(sessionId);
         index.sessionIds.sort();
         this.#io.save(this.#indexPath(), index, { noRefs: true, preserveMode: true });
       }
@@ -178,22 +212,39 @@ export class YamlRemediationSessionRepository extends IRemediationSessionReposit
       return null;
     }
     if (loaded?.schema !== RECORD_SCHEMA || loaded.sessionId !== sessionId
-        || !mapping(loaded.session) || loaded.session.sessionId !== sessionId || !mapping(loaded.actions)) {
-      throw invariant(`Remediation session record '${sessionId}' is invalid`, 'INVALID_REMEDIATION_SESSION_RECORD');
+        || !mapping(loaded.session) || loaded.session.sessionId !== sessionId || !mapping(loaded.actions)
+        || !isCanonicalTimestamp(loaded.session.createdAt) || !nonEmpty(loaded.session.learnerId)) {
+      throw invariant('Remediation session record is invalid', 'INVALID_REMEDIATION_SESSION_RECORD');
     }
     return loaded;
   }
 
   #indexPath() { return path.join(this.#directory, '_index.yml'); }
 
-  #loadIndex() {
-    const index = this.#io.load(this.#indexPath());
-    if (index === null) return { schema: INDEX_SCHEMA, sessionIds: [] };
-    if (!Array.isArray(index?.sessionIds) || (index.schema !== undefined && index.schema !== INDEX_SCHEMA)
-        || !index.sessionIds.every(id => typeof id === 'string' && SAFE_ID.test(id))) {
+  #loadIndex({ forUpdate = false } = {}) {
+    const file = this.#indexPath();
+    let index;
+    try { index = this.#io.load(file); }
+    catch (error) {
+      if (forUpdate && !['YAML_MALFORMED', 'YAML_WRONG_SHAPE'].includes(error.code)) throw error;
+    }
+    if (index?.schema !== undefined && index.schema !== INDEX_SCHEMA) {
       throw invariant('Invalid remediation session index', 'INVALID_REMEDIATION_SESSION_INDEX');
     }
-    return { schema: INDEX_SCHEMA, ...index };
+    if (Array.isArray(index?.sessionIds) && index.sessionIds.every(id => typeof id === 'string' && SAFE_ID.test(id))) {
+      return { index: { schema: INDEX_SCHEMA, ...index } };
+    }
+    const damaged = index !== null;
+    // An injected store has no corresponding on-disk directory to inspect.
+    if (this.#io.load !== loadRecord) {
+      if (damaged) throw invariant('Invalid remediation session index', 'INVALID_REMEDIATION_SESSION_INDEX');
+      return { index: { schema: INDEX_SCHEMA, sessionIds: [] } };
+    }
+    const sessionIds = readSchoolRecord('remediation index', () => recoverIndex(file, { damaged, forUpdate }));
+    if (damaged || sessionIds.length) {
+      this.#logger?.warn?.('school.remediation.index-recovered', { count: sessionIds.length, forUpdate });
+    }
+    return { index: { schema: INDEX_SCHEMA, sessionIds }, rebuilt: true };
   }
 
   #path(sessionId) { return path.join(this.#directory, `${sessionId}.yml`); }

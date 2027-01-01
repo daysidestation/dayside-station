@@ -47,6 +47,19 @@ describe('NotificationService governance', () => {
       expect(new YamlNotificationLedgerStore({ basePath }).getLastSent('kckern', intent().dedupeKey)).toBe(now.getTime());
     } finally { rmSync(basePath, { recursive: true, force: true }); }
   });
+  it('does not start a cooldown for an undelivered notification', async () => {
+    const ledgerStore = { getLastSent: () => null, recordSent: vi.fn() };
+    const send = vi.fn().mockResolvedValueOnce({ delivered: false }).mockResolvedValueOnce({ delivered: true });
+    const svc = new NotificationService({
+      adapters: [{ channel: 'app', send }], policy: new NotificationPolicy(), ledgerStore,
+      logger: { debug() {}, warn() {} },
+    });
+    await svc.send(intent());
+    expect(ledgerStore.recordSent).not.toHaveBeenCalled();
+    await svc.send(intent());
+    expect(ledgerStore.recordSent).toHaveBeenCalledTimes(1);
+  });
+
   it('suppresses a 2nd identical intent within cooldown and does not hit the adapter', async () => {
     const state = { last: null, suppressed: [] };
     const ledgerStore = {

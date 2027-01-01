@@ -8,8 +8,9 @@ migration: >-
   Keep school/runtime/tokens/<body>.yml under the household. An absent use count
   means zero. Preserve the existing file permissions when replacing a record.
 recovery: >-
-  A scan can return no match. Only a missing file permits a new claim. A mutation
-  refuses unreadable, malformed or mismatched records with TOKEN_UNREADABLE.
+  A scan or panel lookup returns no match for a linked, unreadable, malformed
+  or mismatched record. Mutations refuse it with TOKEN_UNREADABLE. Only a
+  missing file permits a new claim. Never reset a damaged count to zero.
   Restore access or the verified record including its original revocation and
   use history before retrying. Pruning requires a fresh read of a known expiring
   class and a valid UTC expiry after issuance. Keep identify and learning_action

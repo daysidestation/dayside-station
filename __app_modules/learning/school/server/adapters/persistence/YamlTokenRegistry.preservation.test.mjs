@@ -11,6 +11,10 @@ const card = {
   issuedAt: at, expiresAt: null, revokedAt: null,
 };
 const revoked = { ...card, revokedAt: at, useCount: 3, extension: { revision: 1 } };
+const sheet = {
+  ...card, tokenClass: 'subject_next', subject: { learnerId: 'sample', subject: 'reading' },
+  accessCode: '654321', accessCodeExpiresAt: '2099-01-01T00:00:00Z', maxUses: 1,
+};
 const expired = {
   ...card, tokenClass: 'issue_document', subject: { sessionId: 'sample' },
   issuedAt: '2000-01-01T00:00:00.000Z', expiresAt: '2000-01-03T00:00:00.000Z',
@@ -29,6 +33,63 @@ it('keeps revocation, previous uses and owner fields through a metadata update a
   await registry.put({ ...card, metadata: 'edited' });
   expect(await registry.claim(card)).toEqual({ status: 'duplicate', record: { ...revoked, metadata: 'edited' } });
   expect(fs.statSync(file).mode & 0o777).toBe(0o600);
+});
+
+it('counts a legacy first use and preserves group write access through revocation', async () => {
+  fs.writeFileSync(file, yaml.dump(sheet));
+  fs.chmodSync(file, 0o664);
+  expect(await registry.getByAccessCode(sheet.accessCode)).toEqual(sheet);
+  await registry.recordUse(sheet.token, { at });
+  expect(await registry.get(sheet.token)).toMatchObject({ useCount: 1 });
+  await registry.revoke(sheet.token, { at });
+  expect(await registry.get(sheet.token)).toMatchObject({ useCount: 1, revokedAt: at });
+  expect(await registry.getByAccessCode(sheet.accessCode)).toBeNull();
+  expect(fs.statSync(file).mode & 0o777).toBe(0o664);
+});
+
+it('never resolves a scan or panel code for a record it cannot count or revoke', async () => {
+  await registry.put(sheet);
+  for (const fields of [
+    { useCount: null }, { useCount: '2' }, { useCount: 1.5 }, { mountUses: null },
+    { subject: null }, { token: 'sch:OTHER' }, { tokenClass: '' },
+  ]) {
+    const text = yaml.dump({ ...sheet, ...fields });
+    fs.writeFileSync(file, text);
+    expect(await registry.get(sheet.token)).toBeNull();
+    expect(await registry.getByAccessCode(sheet.accessCode)).toBeNull();
+    expect(await registry.liveAccessCodes()).toEqual(new Set());
+    await expect(registry.recordUse(sheet.token, { at })).rejects.toMatchObject({ code: 'TOKEN_UNREADABLE' });
+    await expect(registry.revoke(sheet.token, { at })).rejects.toMatchObject({ code: 'TOKEN_UNREADABLE' });
+    expect(fs.readFileSync(file, 'utf8')).toBe(text);
+  }
+});
+
+it('does not resolve or index a linked token that cannot be updated', async () => {
+  const text = yaml.dump(sheet);
+  fs.writeFileSync(file + '.target', text);
+  fs.symlinkSync(file + '.target', file);
+  expect(await registry.liveAccessCodes()).toEqual(new Set());
+  expect(await registry.get(sheet.token)).toBeNull();
+  expect(await registry.getByAccessCode(sheet.accessCode)).toBeNull();
+  await expect(registry.revoke(sheet.token, { at })).rejects.toMatchObject({ code: 'TOKEN_UNREADABLE' });
+  expect(fs.readFileSync(file, 'utf8')).toBe(text);
+});
+
+it('does not write a token that subsequent scans and mutations would refuse', async () => {
+  await expect(registry.claim({ ...sheet, useCount: null })).rejects.toThrow();
+  expect(fs.existsSync(file)).toBe(false);
+  await registry.put(sheet);
+  await expect(registry.put({ ...sheet, subject: null })).rejects.toThrow();
+  expect(await registry.get(sheet.token)).toEqual(sheet);
+});
+
+it('keeps tokens and parser excerpts out of unreadable record diagnostics', async () => {
+  const logger = { warn: vi.fn() };
+  const sweep = new YamlTokenRegistry({ configService: { getHouseholdPath: () => root }, logger });
+  fs.writeFileSync(file, 'private_example: [broken');
+  await sweep.prune();
+  expect(logger.warn).toHaveBeenCalledWith('school.tokens.record-unreadable', expect.any(Object));
+  expect(JSON.stringify(logger.warn.mock.calls)).not.toMatch(/private_example|SAMPLECARD/);
 });
 
 it('refuses to claim or replace a damaged token record and retains the original bytes', async () => {

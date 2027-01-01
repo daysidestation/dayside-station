@@ -174,11 +174,14 @@ describe('YamlPrintedActivityStore', () => {
 
   it('carries entries and fields it does not know through a write', async () => {
     const older = { ...issuance({ issuanceId: 'pa_old', corpusId: 'beeloo:other', externalId: 'Old' }), laterField: 'kept' };
-    write('learner_a', yaml.dump({ issuances: ['a line from a hand edit', older] }));
+    const laterField = { season: 3 };
+    write('learner_a', yaml.dump({ laterField, issuances: ['a line from a hand edit', older] }));
     const subject = store();
     await subject.append(issuance());
     await subject.complete('learner_a', 'pa_old', done);
-    const [line, completed, added] = read('learner_a').issuances;
+    const saved = read('learner_a');
+    expect(saved.laterField).toEqual(laterField);
+    const [line, completed, added] = saved.issuances;
     expect(line).toBe('a line from a hand edit');
     expect(completed).toMatchObject({ issuanceId: 'pa_old', laterField: 'kept', completedAt: done.at });
     expect(added).toMatchObject({ issuanceId: 'pa_k3j9x2qd' });

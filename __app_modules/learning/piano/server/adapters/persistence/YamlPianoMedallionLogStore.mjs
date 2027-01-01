@@ -89,9 +89,8 @@ export class YamlPianoMedallionLogStore {
     const written = Math.max(most, Number.isInteger(stored.count) ? stored.count : 0);
     if (stored.entries.length < written) throw new Error(`Medallion log lost entries: ${stored.entries.length} of ${written}`);
     this.#counts.set(file, stored.entries.length);
-    const log = { created: stored.created ?? null, seeded: stored.seeded ?? null, levels: stored.levels ?? [], entries: stored.entries };
-    if (signature) this.#parsed.set(file, { signature, log });
-    return log;
+    if (signature) this.#parsed.set(file, { signature, log: stored });
+    return stored;
   }
 
   list(userId) {
@@ -125,9 +124,12 @@ export class YamlPianoMedallionLogStore {
     const log = this.#read(userId);
     const at = new Date(this.#now()).toISOString();
     const entries = [...(log?.entries ?? []), ...copyOf(added)];
-    const next = { created: log ? log.created : at, seeded: log?.seeded ?? (seeded ? at : null), levels: levels ?? log?.levels ?? [], entries };
-    const { created, seeded: seededAt, levels: held } = next;
-    saveYamlToPathAtomic(file, { schema: MEDALLION_LOG_SCHEMA, created, seeded: seededAt, count: entries.length, ...(held.length ? { levels: held } : {}), entries }, { durable: true });
+    const next = {
+      ...log, schema: MEDALLION_LOG_SCHEMA, created: log ? log.created ?? null : at,
+      seeded: log?.seeded ?? (seeded ? at : null), count: entries.length, levels: levels ?? log?.levels ?? [], entries,
+    };
+    if (!next.levels.length) delete next.levels;
+    saveYamlToPathAtomic(file, next, { durable: true });
     this.#counts.set(file, entries.length);
     this.#parsed.set(file, { signature: fileSignature(file), log: next });
     return true;

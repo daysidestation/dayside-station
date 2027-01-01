@@ -50,7 +50,7 @@ import { ITokenRegistry } from "../../application/ports/ITokenRegistry.mjs";
 import { TOKEN_CLASSES, TOKEN_PREFIX, isAccessCodeLive, isAccessCodeExpired } from "../../domain/sessions/tokens.mjs";
 import { normalizeAccessCode } from "../../domain/sessions/accessCode.mjs";
 import {
-  deleteFileStrictAsync, getFileStatsAsync, getLinkStatsAsync, readDirectoryAsync, readTextFromPathAsync, writeBinaryAtomic,
+  deleteFileStrictAsync, getLinkStatsAsync, readDirectoryAsync, readTextFromPathAsync, writeBinaryAtomic,
 } from '#system/utils/FileIO.mjs';
 
 // The mint charset is [A-Z0-9]; the bound is wide enough for a future format and
@@ -222,7 +222,8 @@ export class YamlTokenRegistry extends ITokenRegistry {
   }
 
   async #write({ file, body, mode }, record) {
-    writeBinaryAtomic(file, Buffer.from(dumpYaml(record)), { durable: true, mode });
+    if (!matchesRecord(record, body)) throw new Error('Invalid school token record');
+    writeBinaryAtomic(file, Buffer.from(dumpYaml(record)), { durable: true, mode, preserveMode: true });
     this.#index(body, record);
   }
 
@@ -280,7 +281,7 @@ export class YamlTokenRegistry extends ITokenRegistry {
       throw new Error('YamlTokenRegistry: record must be a mapping');
     }
     const body = bodyOf(record.token);
-    if (!body) throw new Error(`YamlTokenRegistry: not a school token: ${record.token}`);
+    if (!body) throw new Error('YamlTokenRegistry: not a school token');
     return this.#enqueue(async () => {
       // Metadata updates may carry an older snapshot. Runtime settlement and
       // revocation are monotonic and remain owned by their serialized methods.
@@ -310,7 +311,7 @@ export class YamlTokenRegistry extends ITokenRegistry {
       throw new Error('YamlTokenRegistry: record must be a mapping');
     }
     const body = bodyOf(record.token);
-    if (!body) throw new Error(`YamlTokenRegistry: not a school token: ${record.token}`);
+    if (!body) throw new Error('YamlTokenRegistry: not a school token');
     return this.#enqueue(async () => {
       const target = await this.#forUpdate(body);
       const current = target.record;
@@ -386,13 +387,11 @@ export class YamlTokenRegistry extends ITokenRegistry {
           if (!matchesRecord(raw, name.slice(0, -'.yml'.length))) throw new Error('Invalid school token record');
           record = raw;
           expired = prune && pastGrace(raw, nowMs, this.#graceMs);
-        } catch (err) {
-          // Keeping an unreadable token is the safe answer — deletion needs a
-          // legible timestamp — but a token record that cannot be read will be
-          // kept forever and never explain why, so it is named once per sweep.
+        } catch {
+          // The filename is a scannable token. Parser errors quote the record.
           expired = false;
           if (prune) {
-            this.#logger?.warn?.('school.tokens.record-unreadable', { file: name, error: err?.message });
+            this.#logger?.warn?.('school.tokens.record-unreadable', { code: 'TOKEN_UNREADABLE' });
           }
         }
       }
@@ -424,17 +423,13 @@ export class YamlTokenRegistry extends ITokenRegistry {
   async #walkRead(root, name, prune) {
     const file = path.join(root, name);
     // Cached reads are useful for display. Deletion requires a fresh read.
-    if (prune && !(await getLinkStatsAsync(file)).isFile()) throw new Error('Not a token file');
-    let signature = null;
-    try {
-      const stat = await getFileStatsAsync(file);
-      signature = `${stat.mtimeMs}:${stat.size}:${stat.ino}`;
-    } catch { /* gone or unreadable: read it and let that answer */ }
-    const cached = signature ? this.#walked.get(name) : null;
+    const stat = await getLinkStatsAsync(file);
+    if (!stat.isFile()) throw new Error('Not a token file');
+    const signature = `${stat.mtimeMs}:${stat.size}:${stat.ino}`;
+    const cached = this.#walked.get(name);
     if (!prune && cached && cached.signature === signature) return cached.raw;
     const raw = yaml.load(await readTextFromPathAsync(file));
-    if (signature) this.#walked.set(name, { signature, raw });
-    else this.#walked.delete(name);
+    this.#walked.set(name, { signature, raw });
     return raw;
   }
 
@@ -481,9 +476,8 @@ export class YamlTokenRegistry extends ITokenRegistry {
     const body = bodyOf(token);
     if (!body) return null;
     try {
-      const raw = yaml.load(await readTextFromPathAsync(this.#fileFor(body)));
-      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-      return raw;
+      // A scan may only resolve a record that can be counted and revoked.
+      return (await this.#forUpdate(body)).record;
     } catch {
       // Missing OR unreadable: the resolver prints an explanation slip either
       // way, and one bad record must not poison the rest of the registry.
