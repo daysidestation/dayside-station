@@ -19,7 +19,7 @@ export function MenuGridSkeletonCards({ count = MENU_SKELETON_CARDS }) {
 
 export default function MenuGridSkeleton({ count }) {
   return (
-    <div className="fitness-menu" aria-busy="true">
+    <div className="fitness-menu" aria-busy="true" aria-hidden="true">
       <div className="fitness-grid">
         <MenuGridSkeletonCards count={count} />
       </div>

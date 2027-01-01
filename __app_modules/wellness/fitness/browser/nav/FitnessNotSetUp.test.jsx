@@ -27,6 +27,6 @@ describe('Fitness without settings', () => {
     expect(isFitnessNotSetUp(error)).toBe(false);
     api.mockRejectedValue(error);
     render(<MantineProvider><FitnessMenu /></MantineProvider>);
-    expect(await screen.findByText(/Error loading fitness shows: HTTP 500/)).toBeTruthy();
+    expect(await screen.findByText(/Couldn’t load fitness menu/)).toBeTruthy();
   });
 });
