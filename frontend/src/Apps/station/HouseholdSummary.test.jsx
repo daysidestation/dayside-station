@@ -237,3 +237,17 @@ it('counts each configured provider once across categories and keeps unlabelled 
   expect(screen.getByRole('link', { name: '3 integrations' })).toBeVisible();
   expect(screen.getByRole('link', { name: 'OpenAI' })).toHaveAttribute('href', '/admin/system/integrations/openai');
 });
+
+it('keeps independent placeholders and never exposes refused private results', () => {
+  for (const key of Object.keys(resources)) resources[key] = { loading: true };
+  const { container, rerender } = summary('one');
+  expect(container.querySelectorAll('.ds-slot--loading')).toHaveLength(3);
+  const data = { members: [{ display_name: 'Taylor' }] };
+  resources['/api/v1/admin/household'] = { data, error: { status: 500 } };
+  rerender(<HouseholdSummary adminScope="one" />);
+  expect(screen.getByText('Taylor')).toBeVisible();
+  expect(container.querySelectorAll('.ds-slot--loading')).toHaveLength(2);
+  resources['/api/v1/admin/household'] = { data, error: { status: 403 } };
+  rerender(<HouseholdSummary adminScope="one" />);
+  expect(screen.queryByText('Taylor')).toBeNull();
+});

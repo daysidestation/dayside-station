@@ -31,6 +31,9 @@
 }
 
 .station-directory {
+  --station-target: 44px;
+  --layout-row: 50px;
+  --layout-pair: 60px;
   color: var(--ds-text-mid);
   overflow-wrap: anywhere;
   padding-bottom: 2rem;
@@ -41,13 +44,13 @@
     align-items: center;
     gap: .5rem;
     color: var(--ds-accent);
-    min-height: 44px;
+    min-height: var(--station-target);
     font-weight: 600;
     text-decoration: none;
     &:hover { text-decoration: underline; }
     &:focus-visible { outline: 2px solid var(--ds-accent); outline-offset: 2px; }
   }
-  button { min-height: 44px; }
+  button { min-height: var(--station-target); }
   p, .mantine-Text-root { font-size: .9rem; color: var(--ds-text-mid); }
 }
 
@@ -72,7 +75,7 @@
 .station-directory .station-trial { font-weight: 500; }
 
 .station-local .station-heading, .station-status {
-  min-height: 44px;
+  min-height: var(--station-target);
 }
 
 .station-grid {
@@ -245,7 +248,7 @@
     display: flex;
     align-items: center;
     gap: .5rem;
-    min-height: 44px;
+    min-height: var(--station-target);
     line-height: 1.25;
     font-weight: 500;
     color: var(--ds-text-high);
@@ -327,7 +330,7 @@
     cursor: pointer;
     color: var(--ds-accent);
     font-weight: 600;
-    min-height: 44px;
+    min-height: var(--station-target);
     padding-block: .75rem;
     &:focus-visible { outline: 2px solid var(--ds-accent); }
   }
@@ -362,7 +365,7 @@
       justify-content: center;
       gap: .375rem;
       min-width: 44px;
-      min-height: 44px;
+      min-height: var(--station-target);
       border-radius: var(--ds-control-compact-radius);
     }
     button {
@@ -386,7 +389,7 @@
     svg { position: absolute; inset: 12px auto auto .75rem; pointer-events: none; }
     input {
       width: 100%;
-      min-height: 44px;
+      min-height: var(--station-target);
       padding-inline: 2.5rem .75rem;
       border: 1px solid var(--ds-border);
       border-radius: var(--ds-control-compact-radius);
@@ -474,13 +477,13 @@
     p { margin: 1rem; }
     li, a {
       padding: .75rem 1rem;
-      min-height: 50px;
+      min-height: var(--layout-row);
       line-height: 1.3;
     }
     li + li, a { border-top: 1px solid var(--ds-border); }
     li span { margin-inline-start: auto; flex: none; font-variant-numeric: tabular-nums; font-size: .9375rem; }
     a {
-      min-height: 60px;
+      min-height: var(--layout-pair);
       &:hover, &:focus-visible { background: var(--ds-surface-alt); outline-offset: -3px; }
     }
   }
@@ -529,5 +532,53 @@
   @container (width < 21rem) {
     .station-fleet-actions svg { display: none; }
     .station-filters button { flex-basis: auto; }
+  }
+}
+
+// Align the existing tabs independently of whether a Fleet grant arrives.
+#station-theme .ds-chrome__header > .ds-chrome__nav {
+  justify-content: flex-start;
+  @include bp.mobile-only {
+    > .ds-chrome__tab { flex: 0 1 calc(100% / 3); }
+  }
+}
+.station-links {
+  .ds-slot__failed { display: block; }
+  .ds-slot__held { display: none; }
+  div.station-launch {
+    display: flex;
+    > span { flex: 1; }
+  }
+}
+
+.station-setup {
+  min-height: var(--station-target);
+  justify-content: center;
+  .ds-slot__body { justify-content: center; }
+  .ds-slot__body > div { display: flex; align-items: center; }
+}
+
+.station-household-panel > .ds-slot {
+  // Two rows of details. Larger households can scroll inside each inventory.
+  height: calc(3 * var(--station-target) + .625rem);
+  overflow-y: auto;
+  [aria-hidden] h3 { display: flex; align-items: center; min-height: var(--station-target); }
+}
+
+.station-directory .station-fleet {
+  .station-fleet-actions button { min-width: 7em; }
+  .station-devices {
+    // Keep the refresh notice out of the flow above layouts and server.
+    position: relative;
+    padding-bottom: 2em;
+    .ds-slot__stale { position: absolute; bottom: 0; }
+  }
+  .station-layouts .station-fleet-list {
+    // Keep the next section still even when layouts finish after the server.
+    display: flex;
+    flex-direction: column;
+    height: calc(3 * var(--layout-row) + var(--layout-pair));
+    .station-layout-rows { flex: 1; overflow-y: auto; }
+    a { flex: none; }
   }
 }

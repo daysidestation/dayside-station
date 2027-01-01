@@ -5,6 +5,9 @@ import {
   IconArrowDown, IconArrowUpRight, IconChevronRight, IconCpu, IconDeviceDesktop, IconDeviceMobile,
   IconDeviceSpeaker, IconDeviceTablet, IconDeviceTv, IconDevices, IconRefresh, IconSearch,
 } from '@tabler/icons-react';
+import { DataSlot } from '../../lib/ui/DataSlot.jsx';
+import { SkeletonText } from '../../lib/ui/Skeleton.jsx';
+import { denied, stationRead } from './stationRead.js';
 import { useApiResource } from '../../lib/hooks/useApiResource.js';
 import { isUnder } from '../../modules/Features/FeatureOff.jsx';
 import { fleetRows, statusLabels } from './fleetRows.js';
@@ -20,7 +23,6 @@ const groups = {
 const displayIcons = { phone: IconDeviceMobile, 'android-tablet': IconDeviceTablet, 'shield-tv': IconDeviceTv };
 const filters = ['all', 'not-heard', 'unknown'];
 const devicesPath = '/admin/household/devices';
-const denied = error => [401, 403].includes(error?.status);
 
 function lastContact(seen, now) {
   const minutes = Math.floor((now - seen) / 60000);
@@ -73,21 +75,37 @@ function Inventory({ devices, query, status, clear }) {
   });
 }
 
+function DeviceInventoryShape() {
+  return <div className="station-device-group" aria-hidden="true">
+    <h3><SkeletonText width="8ch" /></h3>
+    <div className="station-fleet-list">
+      <div className="station-columns">{[0, 1, 2, 3].map(i => <SkeletonText key={i} width="65%" />)}</div>
+      {[0, 1, 2].map(i => <div key={i} className="station-device">
+        <span className="station-device-name"><SkeletonText width="75%" /></span>
+        <span><SkeletonText width="60%" /></span>
+        <span><SkeletonText width="55%" /></span>
+        <span><SkeletonText width="70%" /></span>
+      </div>)}
+    </div>
+  </div>;
+}
+
 export function DeviceFleet({ adminScope, featuresOff = [], stationStatus, status = 'all', onStatusChange }) {
   const [query, setQuery] = useState('');
   const layoutsHeading = useRef(null);
   // LauncherApp mounts this reader only on the authorized Fleet tab, keyed to adminScope.
   const { data, loading, error, reload } = useApiResource('/api/v1/fleet/devices', {
-    dedupe: false, clearDataOnError: true,
+    dedupe: false, clearDataOnError: denied,
   });
   const devices = data?.devices;
   // Retry clears the error immediately. Only a valid inventory restores the dependent reads.
-  const hasInventory = !error && Array.isArray(devices);
+  const hasInventory = !denied(error) && Array.isArray(devices);
   const failed = !loading && !hasInventory;
-  const canReadLayouts = hasInventory && !featuresOff.some(feature =>
+  const allowLayouts = !featuresOff.some(feature =>
     feature.admin?.some(path => isUnder(screensPath, path)));
+  const canReadLayouts = hasInventory && allowLayouts;
   const layouts = useApiResource('/api/v1/screens', {
-    enabled: canReadLayouts, dedupe: false, clearDataOnError: true, resetOnDisable: true, retryTransient: false,
+    enabled: canReadLayouts, dedupe: false, clearDataOnError: denied, resetOnDisable: true, retryTransient: false,
   });
   const showLayouts = canReadLayouts && !denied(layouts.error);
 
@@ -100,18 +118,17 @@ export function DeviceFleet({ adminScope, featuresOff = [], stationStatus, statu
     <section className="station-fleet" aria-labelledby="station-fleet">
       <VisuallyHidden component="h2" id="station-fleet">Device Fleet</VisuallyHidden>
       {stationStatus}
+      {loading && !hasInventory && <VisuallyHidden role="status">Loading devices…</VisuallyHidden>}
       <div className="station-fleet-toolbar">
-        {hasInventory && devices.length > 0 && <>
-          <label className="station-search">
-            <IconSearch aria-hidden="true" size={20} />
-            <input type="search" aria-label="Find a device" placeholder="Find a device" autoComplete="off"
-              value={query} onChange={event => setQuery(event.target.value)} />
-          </label>
-          <div className="station-filters">
-            {filters.map(value => <UnstyledButton key={value} type="button" aria-pressed={value === status}
-              onClick={() => onStatusChange(value)}>{statusLabels[value] ?? 'All'}</UnstyledButton>)}
-          </div>
-        </>}
+        <label className="station-search">
+          <IconSearch aria-hidden="true" size={20} />
+          <input disabled={!devices?.length} type="search" aria-label="Find a device" placeholder="Find a device" autoComplete="off"
+            value={hasInventory ? query : ''} onChange={event => setQuery(event.target.value)} />
+        </label>
+        <div className="station-filters">
+          {filters.map(value => <UnstyledButton key={value} disabled={!devices?.length} type="button" aria-pressed={value === status}
+            onClick={() => onStatusChange(value)}>{statusLabels[value] ?? 'All'}</UnstyledButton>)}
+        </div>
         <div className="station-fleet-actions">
           <UnstyledButton disabled={loading} aria-label={failed ? 'Retry' : 'Refresh devices'}
             onClick={() => { if (failed) setQuery(''); reload(); }}>
@@ -119,19 +136,18 @@ export function DeviceFleet({ adminScope, featuresOff = [], stationStatus, statu
           </UnstyledButton>
           <Link to={devicesPath}>Manage devices<IconArrowUpRight aria-hidden="true" size={18} /></Link>
         </div>
-        {showLayouts && <UnstyledButton className="station-layouts-jump" onClick={jumpToLayouts}>
+        {allowLayouts && !denied(layouts.error) && <UnstyledButton disabled={!showLayouts} className="station-layouts-jump" onClick={jumpToLayouts}>
           Screen layouts<IconArrowDown aria-hidden="true" size={18} />
         </UnstyledButton>}
       </div>
       <div className="station-fleet-inventories">
-        <div>
-          {loading ? <p role="status">Loading devices…</p>
-            : failed ? <p role="alert">Couldn’t load devices.</p>
-            : !devices.length ? <p>No devices registered.</p>
-            : <Inventory devices={devices} query={query} status={status}
-              clear={() => { setQuery(''); onStatusChange('all'); }} />}
-        </div>
-        {showLayouts && <ScreenLayouts resource={layouts} headingRef={layoutsHeading} />}
+        <DataSlot className="station-devices" componentId="DeviceFleet" regionId="devices" name="devices"
+          {...stationRead({ loading, error }, devices)} placeholder={DeviceInventoryShape}
+          empty={<p>No devices registered.</p>}>
+          <Inventory devices={devices} query={query} status={status}
+            clear={() => { setQuery(''); onStatusChange('all'); }} />
+        </DataSlot>
+        {canReadLayouts && <ScreenLayouts resource={layouts} headingRef={layoutsHeading} />}
       </div>
     </section>
     {hasInventory && <ServerStats adminScope={adminScope} featuresOff={featuresOff} />}
