@@ -1,3 +1,5 @@
+import { DataSlot } from '@/lib/ui/DataSlot.jsx';
+import { Skeleton } from '@/lib/ui/Skeleton.jsx';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { usePresentation } from '../../../../../__capabilities/screen-host/browser/runtime.mjs';
 import { gameStartFailure } from '@shared-contracts/media/gameStartFailures.mjs';
@@ -22,7 +24,7 @@ const MESSAGES = {
  * @param {string} [props.kind]  a code of gameStartFailures.mjs, or a kind above, which only this screen says
  * @param {{ title: string, detail: string }} [props.words]  the words themselves
  */
-function Message({ kind, words = gameStartFailure(kind) ?? MESSAGES[kind], leave }) {
+function Message({ retry, kind, words = gameStartFailure(kind) ?? MESSAGES[kind], leave }) {
   const { title, detail } = words;
   useEffect(() => {
     const id = setTimeout(leave, MESSAGE_MS);
@@ -32,6 +34,7 @@ function Message({ kind, words = gameStartFailure(kind) ?? MESSAGES[kind], leave
     <div className="screen-game__message" role="alert">
       <h1>{title}</h1>
       <p>{detail}</p>
+      {retry && <button type="button" onClick={retry}>Retry</button>}
       <button type="button" autoFocus onClick={leave}>Close</button>
     </div>
   );
@@ -50,21 +53,28 @@ function problemWith(game, viewer) {
   return null;
 }
 
+function CoverShape() {
+  return <div className="screen-game__cover" aria-hidden="true"><Skeleton height="100%" radius={0} /></div>;
+}
+
 /** In place of the arcade: the one game, opened once, or the reason it does not open. */
-function OneGame({ catalogId, library, viewer, onSelectGame, onStartFailed, leave }) {
+function OneGame({ timing, inputEnabled, catalogId, library, viewer, onSelectGame, onStartFailed, leave }) {
   const game = library.games.find((entry) => entry.catalogId === catalogId) ?? null;
   const problem = problemWith(game, viewer);
   const opened = useRef(false);
   useEffect(() => {
     if (opened.current) return;
     opened.current = true;
-    if (!problem) onSelectGame(game);
+    if (!problem) onSelectGame(game, null, true);
     else if (gameStartFailure(problem)) onStartFailed(problem, { catalogId, title: game?.title });
   }, [problem, game, catalogId, onSelectGame, onStartFailed]);
   if (problem) return <Message kind={problem} leave={leave} />;
   return (
     <div className="screen-game__opening">
-      {game.coverUrl && <img src={DaysideMediaPath(game.coverUrl)} alt="" />}
+      <div className="screen-game__art">
+        {inputEnabled && <DataSlot timing={timing} name="game" outcome="loading" placeholder={CoverShape} />}
+        {game.coverUrl && <img src={DaysideMediaPath(game.coverUrl)} alt="" />}
+      </div>
       <h1>{game.title || game.id}</h1>
     </div>
   );
@@ -122,13 +132,13 @@ export function ScreenGame({ game: catalogId }) {
     closing: () => why.current ?? (lifecycle.signal.aborted ? 'screen' : null),
   }), [closeFor, lifecycle]);
   const onRead = useCallback((result) => { if (result?.failed) setFailed(true); }, []);
-  const renderShell = useCallback(({ library, viewer, onSelectGame, onStartFailed }) => (ended ? null : (
-    <OneGame catalogId={catalogId} library={library} viewer={viewer} onSelectGame={onSelectGame} onStartFailed={onStartFailed} leave={leave} />
+  const renderShell = useCallback(({ startTiming, inputEnabled, library, viewer, onSelectGame, onStartFailed }) => (ended ? null : (
+    <OneGame timing={startTiming} inputEnabled={inputEnabled} key={viewer?.userId} catalogId={catalogId} library={library} viewer={viewer} onSelectGame={onSelectGame} onStartFailed={onStartFailed} leave={leave} />
   )), [catalogId, ended, leave]);
   return (
     <div className="screen-game">
       {failed || refusal
-        ? <Message kind="failed" {...(refusal && { words: refusal })} leave={leave} />
+        ? <Message retry={failed || refusal?.retryable ? () => { setFailed(false); setRefusal(null); } : null} kind="failed" {...(refusal && { words: refusal })} leave={leave} />
         : <>
             {launch && <ScreenGameActivity launch={launch} phase={phase} stop={stop} />}
             <GamePlayer host={host} confirmUnsaved={false} onMount={onRead} registerCloseGuard={holdUntilSaved} placeholder={OpeningShape} renderShell={renderShell} />

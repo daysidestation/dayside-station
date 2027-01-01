@@ -1,11 +1,12 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 
 const api = vi.fn();
+const info = vi.hoisted(() => vi.fn());
 vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaysideAPI: (...a) => api(...a), DaysideMediaPath: (p) => p, buildHeaders: () => ({}) }));
-vi.mock("../../../../../frontend/src/lib/logging/Logger.js", () => ({ default: () => ({ child() { return this; }, info(){}, debug(){}, warn(){}, error(){} }) }));
+vi.mock("../../../../../frontend/src/lib/logging/Logger.js", () => ({ default: () => ({ child() { return this; }, info, debug(){}, warn(){}, error(){} }) }));
 vi.mock("../../../../../frontend/src/services/WebSocketService.js", () => ({ wsService: { subscribe: vi.fn(() => () => {}) } }));
 vi.mock("../../../../../frontend/src/lib/deviceIdentity.js", () => ({ getDeviceId: () => 'browser:abc123' }));
 vi.mock("../../../../../frontend/src/modules/Auth/LoginScreen.jsx", () => ({ default: () => <div data-testid="login" /> }));
@@ -31,7 +32,7 @@ function renderAt(path) {
   );
 }
 
-beforeEach(() => { api.mockReset(); });
+beforeEach(() => { api.mockReset(); info.mockClear(); });
 afterEach(() => { delete document.documentElement.requestFullscreen; });
 
 describe('StandaloneGamePage', () => {
@@ -129,4 +130,41 @@ describe('StandaloneGamePage', () => {
     expect(meterDeviceFor({ search: '?device=office-tv' })).toBe('office-tv');
     expect(meterDeviceFor({ search: '' })).toBe('browser-abc123');
   });
+});
+
+it.each([false, true])('invalidates a save on viewer change (permission pending %s)', async pending => {
+  const intervals = vi.spyOn(globalThis, 'setInterval');
+  try {
+    const permission = Promise.withResolvers();
+    const second = Promise.withResolvers();
+    let userId = 'first';
+    const list = id => ({ players: [{ id, name: id }], mayStartNewFor: [] });
+    api.mockImplementation(async path => {
+      if (path.endsWith('/library')) return lib({ admitted: true, userId });
+      if (path.endsWith('/players')) return userId === 'first' ? list(userId) : second.promise;
+      if (path.endsWith('/start')) return permission.promise;
+      return {};
+    });
+    renderAt('/games/play/gb/example-quest');
+    await act(async () => {});
+    const choice = screen.getByText('Continue as first');
+    if (pending) fireEvent.click(choice);
+    userId = 'second';
+    const [refresh] = intervals.mock.calls.find(([, ms]) => ms === 21600000);
+    await act(async () => refresh());
+    expect(choice.isConnected).toBe(false);
+    await act(async () => { permission.resolve({ allowed: true }); });
+    expect(screen.queryByTestId('console')).toBeNull();
+    expect(document.querySelector('.emulator-start-screen .ds-slot--loading .ds-skeleton')).toBeTruthy();
+    await act(async () => { second.resolve(list('second')); });
+    fireEvent.click(screen.getByText('Continue as second'));
+    await act(async () => {});
+    expect(screen.getByTestId('console').dataset.user).toBe('second');
+    const outcomes = info.mock.calls.filter(([event]) => event === 'ui.loading.complete')
+      .map(([, d]) => [d.regionId, d.waitType, d.outcome]);
+    expect(outcomes).toEqual([
+      ['library', 'api', 'loaded'], ['players', 'api', 'loaded'],
+      ['library', 'refresh', 'loaded'], ['players', 'api', 'loaded'],
+    ]);
+  } finally { intervals.mockRestore(); }
 });

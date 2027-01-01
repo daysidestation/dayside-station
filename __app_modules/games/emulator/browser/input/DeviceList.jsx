@@ -1,16 +1,29 @@
 // DeviceList — the Bluetooth screen's left column: one tall row per paired
-// device (name, where it lives or what it is, one status word with a solid
-// dot at the right edge), then "How to pair" rows for configured controllers
-// that are not paired, then Search for devices. Picking a row shows that
+// device below the fixed Search action, then pairing guides. Picking a row shows that
 // device's page beside the list.
+import { DataSlot } from '@/lib/ui/DataSlot.jsx';
+import { dataOutcome } from '@/lib/ui/dataOutcome.js';
+import { SkeletonText } from '@/lib/ui/Skeleton.jsx';
 import React from 'react';
 
-export function DeviceList({ rows, selected, onSelect, hints = [], onGuide, onSearch, checking = false }) {
+function PairedShape() {
+  return <div className="bts-device" aria-hidden="true">
+    <span className="bts-device-text">
+      <span className="bts-device-name"><SkeletonText width="11ch" /></span>
+      <span className="bts-device-detail"><SkeletonText width="7ch" /></span>
+    </span>
+  </div>;
+}
+
+export function DeviceList({ timing, failed, onRetry, rows, selected, onSelect, hints = [], onGuide, onSearch, checking = false }) {
   return (
     <nav className="bts-devices" aria-label="Paired devices">
-      {checking ? <p className="bts-empty">Checking Bluetooth…</p> : null}
-      {!checking && !rows.length ? <p className="bts-empty">No Bluetooth devices paired yet.</p> : null}
-      {rows.length ? (
+      <button type="button" className="bts-device bts-device--search" data-autofocus={selected ? undefined : ''} onClick={onSearch}>
+        <span className="bts-device-text"><span className="bts-device-name">Search for devices</span></span>
+      </button>
+      <DataSlot name="paired devices" placeholder={PairedShape} timing={timing}
+        onRetry={onRetry} outcome={dataOutcome({ data: checking ? null : rows, error: failed })}
+        empty={<p className="bts-empty">No Bluetooth devices paired yet.</p>}>
         <ul className="bts-device-list">
           {rows.map((r) => {
             const isSel = r.address === selected;
@@ -40,7 +53,7 @@ export function DeviceList({ rows, selected, onSelect, hints = [], onGuide, onSe
             );
           })}
         </ul>
-      ) : null}
+      </DataSlot>
       {hints.length ? (
         <ul className="bts-device-list bts-hint-list" aria-label="How to pair">
           {hints.map((h) => (
@@ -55,9 +68,6 @@ export function DeviceList({ rows, selected, onSelect, hints = [], onGuide, onSe
           ))}
         </ul>
       ) : null}
-      <button type="button" className="bts-device bts-device--search" data-autofocus={selected ? undefined : ''} onClick={onSearch}>
-        <span className="bts-device-text"><span className="bts-device-name">Search for devices</span></span>
-      </button>
     </nav>
   );
 }

@@ -9,9 +9,23 @@
  *   conflict — a person whose existing save a claim would replace; asks first.
  *   canIdentify — false off the garage kiosk: no fingerprint, so no Continue/Save.
  */
+import { DataSlot } from '@/lib/ui/DataSlot.jsx';
+import { dataOutcome } from '@/lib/ui/dataOutcome.js';
+import { SkeletonText } from '@/lib/ui/Skeleton.jsx';
 import React from 'react';
 import { ShownPicture } from "./ShownPicture.jsx";
 import "./PlayerPanel.scss";
+
+function SaversShape() {
+  return (
+    <div className="emu-player-panel__savers" aria-hidden="true">
+      <span className="emu-player-panel__hint"><SkeletonText width="9ch" /></span>
+      <span className="emu-player-panel__btn emu-player-panel__saver emu-player-panel__placeholder" aria-hidden="true">
+        <span className="emu-player-panel__avatar" /><SkeletonText width="7ch" />
+      </span>
+    </div>
+  );
+}
 
 function Person({ person }) {
   return (
@@ -27,6 +41,9 @@ export function PlayerPanel({
   current = null,
   locked = false,
   savers = [],
+  saversError = false,
+  onRetry,
+  timing,
   message = null,
   conflict = null,
   onLoad = () => {},
@@ -76,29 +93,27 @@ export function PlayerPanel({
               {/* Always present on the kiosk, at a fixed height, so the list
                   arriving after the menu opens does not shift the buttons.
                   savers === null means the list is still loading. */}
-              <div className="emu-player-panel__savers" aria-busy={savers === null ? 'true' : undefined}>
-                <span className="emu-player-panel__hint">
-                  {savers === null ? '\u00a0' : savers.length === 0 ? 'No saved games yet' : 'Continue as'}
-                </span>
-                {!savers?.length && (
-                  // An invisible avatar button: the row is exactly as tall as a full one.
-                  <span className="emu-player-panel__btn emu-player-panel__saver emu-player-panel__placeholder" aria-hidden="true">
-                    <span className="emu-player-panel__avatar" />
-                    <span>{'\u00a0'}</span>
-                  </span>
-                )}
-                {savers?.length > 0 && savers.map((s) => (
-                  <button
-                    key={s.userId}
-                    type="button"
-                    className="emu-player-panel__btn emu-player-panel__saver"
-                    aria-label={`Continue as ${s.name}`}
-                    onClick={() => onLoad(s.userId)}
-                  >
-                    <Person person={s} />
-                  </button>
-                ))}
-              </div>
+              <DataSlot timing={timing} name="saved games" placeholder={SaversShape}
+                outcome={dataOutcome({ data: savers, error: saversError })} onRetry={onRetry}
+                empty={<div className="emu-player-panel__savers">
+                  <span className="emu-player-panel__hint">No saved games yet</span>
+                  <span className="emu-player-panel__btn emu-player-panel__saver emu-player-panel__placeholder" aria-hidden="true"><span className="emu-player-panel__avatar" /></span>
+                </div>}>
+                <div className="emu-player-panel__savers">
+                  <span className="emu-player-panel__hint">Continue as</span>
+                  {savers?.map((s) => (
+                    <button
+                      key={s.userId}
+                      type="button"
+                      className="emu-player-panel__btn emu-player-panel__saver"
+                      aria-label={`Continue as ${s.name}`}
+                      onClick={() => onLoad(s.userId)}
+                    >
+                      <Person person={s} />
+                    </button>
+                  ))}
+                </div>
+              </DataSlot>
               <div className="emu-player-panel__choice">
                 <button type="button" className="emu-player-panel__btn emu-player-panel__btn--primary" onClick={onClaim}>
                   Save as me

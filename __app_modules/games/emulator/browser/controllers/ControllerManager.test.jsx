@@ -162,6 +162,27 @@ it('says plainly that an ordinary browser has no paired controllers, and still o
   await act(async () => {});
   expect(screen.getByRole('status').textContent).toContain('This browser is not one of the household’s screens');
   expect(screen.queryByText(/fleet device identity/)).toBeNull();
+  expect(client.state).not.toHaveBeenCalled();
   expect(screen.queryByRole('button', { name: 'Find new controllers' })).toBeNull();
   expect(screen.getByRole('complementary', { name: 'Live input' })).toBeTruthy();
+});
+
+it.each(['Fix', 'Connect', 'Re-pair'])('drops %s and its old device when switching during a command', async action => {
+  const held = Promise.withResolvers();
+  const command = Promise.withResolvers();
+  const client = clientFor(() => snapshot([pad()]));
+  client.command.mockReturnValue(command.promise);
+  const view = render(<ControllerManager deviceId="a" client={client} />);
+  fireEvent.click(await screen.findByText(action));
+  await vi.waitFor(() => expect(client.command).toHaveBeenCalled());
+  client.state.mockReturnValueOnce(held.promise);
+  view.rerender(<ControllerManager deviceId="b" client={client} />);
+  expect(screen.queryByText(/8Bitdo/)).toBeNull();
+  expect(view.container.querySelectorAll('.ds-slot--loading .ctl-manager__row')).toHaveLength(2);
+  await act(async () => { command.resolve({ accepted: true }); held.reject(new Error('offline')); });
+  expect(screen.getByRole('alert')).toBeTruthy();
+  client.state.mockResolvedValue(snapshot([]));
+  fireEvent.click(screen.getByText('Retry'));
+  expect(await screen.findByText(/No game controllers/)).toBeTruthy();
+  expect(client.command).toHaveBeenCalledTimes(1);
 });

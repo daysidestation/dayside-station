@@ -483,3 +483,19 @@ describe('BluetoothScreen: search and pairing', () => {
     } finally { vi.useRealTimers(); }
   });
 });
+
+it('reserves the inventory through timeout, retry and the first reply', () => {
+  vi.useFakeTimers();
+  try {
+    const bt = makeBt({ inventory: null });
+    const view = render(ui(bt));
+    const search = screen.getByText('Search for devices');
+    expect(view.container.querySelector('.ds-slot--loading .bts-device')).toBeTruthy();
+    act(() => vi.advanceTimersByTime(11000));
+    fireEvent.click(screen.getByText('Retry'));
+    expect(bt.requestInventory).toHaveBeenCalledTimes(2);
+    view.rerender(ui({ ...bt, inventory: [PAD] }));
+    expect(row(PAD.address)).toBeTruthy();
+    expect(screen.getByText('Search for devices')).toBe(search);
+  } finally { vi.useRealTimers(); }
+});

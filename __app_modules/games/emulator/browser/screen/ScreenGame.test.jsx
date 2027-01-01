@@ -3,8 +3,9 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, waitFor, act, cleanup } from '@testing-library/react';
 
 const api = vi.fn();
+const info = vi.hoisted(() => vi.fn());
 vi.mock('../../../../../frontend/src/lib/api.mjs', () => ({ DaysideAPI: (...a) => api(...a), DaysideMediaPath: (p) => p }));
-vi.mock('../../../../../frontend/src/lib/logging/Logger.js', () => ({ default: () => ({ child: () => ({ info() {}, debug() {}, warn() {}, error() {} }) }) }));
+vi.mock('../../../../../frontend/src/lib/logging/Logger.js', () => ({ default: () => ({ child: () => ({ info, debug() {}, warn() {}, error() {} }) }) }));
 vi.mock('../../../../../frontend/src/services/WebSocketService.js', () => ({ wsService: { subscribe: vi.fn(() => () => {}) } }));
 vi.mock('../core/saveClient.js', () => ({ createSaveClient: () => ({ journal: {} }) }));
 
@@ -49,7 +50,7 @@ function open(answer = library(), game = 'gb/sample-game-usa', start = { allowed
   return { ...view, scope, closed };
 }
 
-beforeEach(() => { api.mockReset(); sendKeptSaves.mockReset(); save.guard = async () => ({ status: 'ok' }); save.props = null; save.mounts = 0; window.__DAYSIDE_DEVICE_ID = 'office-tv'; });
+beforeEach(() => { api.mockReset(); info.mockClear(); sendKeptSaves.mockReset(); save.guard = async () => ({ status: 'ok' }); save.props = null; save.mounts = 0; window.__DAYSIDE_DEVICE_ID = 'office-tv'; });
 afterEach(() => { cleanup(); vi.useRealTimers(); delete window.__DAYSIDE_DEVICE_ID; });
 
 const shown = () => [...entries.values()].map(({ value }) => value).filter(({ schema }) => schema === 'game.session');
@@ -300,4 +301,19 @@ describe('ScreenGame', () => {
       expect(closes()).toEqual([]);
     });
   });
+});
+
+it('holds the opening shape for the automatic start check and retries transport errors', async () => {
+  const held = Promise.withResolvers();
+  const view = open(library(), undefined, held.promise);
+  await waitFor(() => expect(api.mock.calls.some(([path]) => path.endsWith('/start'))).toBe(true));
+  expect(view.container.querySelector('.ds-slot--loading .screen-game__cover')).toBeTruthy();
+  await act(async () => { held.reject(new Error('offline')); });
+  api.mockImplementation(async path => path.endsWith('/library') ? library() : { allowed: true });
+  await act(async () => screen.getByText('Retry').click());
+  expect(await screen.findByTestId('console')).toBeTruthy();
+  expect(info.mock.calls.filter(([e]) => e === 'ui.loading.complete')
+    .map(([, d]) => [d.regionId, d.outcome])).toEqual([
+    ['library', 'loaded'], ['start', 'failed'], ['library', 'loaded'], ['start', 'loaded'],
+  ]);
 });

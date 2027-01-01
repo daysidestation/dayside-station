@@ -53,7 +53,7 @@ function PhoneNotAdmitted({ onRetry }) {
   );
 }
 
-function StandaloneShell({ library, viewer, onSelectGame, inputEnabled, onExit, params, onRetry }) {
+function StandaloneShell({ startTiming, library, viewer, onSelectGame, inputEnabled, onExit, params, onRetry }) {
   const game = library.games.find((g) => g.system === params.system && (g.id === params.game || g.slug === params.game)) || null;
   if (viewer?.admitted === false && inPhoneApp()) return <PhoneNotAdmitted onRetry={onRetry} />;
   if (viewer?.admitted === false) {
@@ -67,7 +67,7 @@ function StandaloneShell({ library, viewer, onSelectGame, inputEnabled, onExit, 
       </div>
     );
   }
-  return inputEnabled ? <StandaloneStart game={game} viewer={viewer} onSelectGame={onSelectGame} onExit={onExit} onRetry={onRetry} /> : null;
+  return inputEnabled ? <StandaloneStart key={JSON.stringify([viewer?.userId, game.system, game.id, game.saveMode, game.saveOwner])} timing={startTiming} game={game} viewer={viewer} onSelectGame={onSelectGame} onExit={onExit} onRetry={onRetry} /> : null;
 }
 
 export default function StandaloneGamePage({ target, onLeave } = {}) {
