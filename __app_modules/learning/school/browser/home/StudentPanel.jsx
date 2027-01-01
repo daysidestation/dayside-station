@@ -162,7 +162,7 @@ function LearnerPanel({ currentUser, onOpen, bankTitles }) {
 
       <DataSlot componentId="StudentPanel" regionId="report" name="next activity"
         outcome={dataOutcome({ ...report, isEmpty: () => !reports?.length })}
-        placeholder={NextActivityShape} onRetry={report.retry}>
+        placeholder={NextActivityShape} onRetry={report.retry} empty="reserve">
         {model.primary && (
           <div className={`school-rail__next${blocked ? ' is-blocked' : ''}`}>
             <span className="school-rail__next-tag">Up next</span>
@@ -205,33 +205,6 @@ function LearnerPanel({ currentUser, onOpen, bankTitles }) {
         {relativeDay(model.lastActivity) && <span>Last active {relativeDay(model.lastActivity)}</span>}
       </div>
 
-      {/* Today's plan (debt W7a) — the dry-run agenda, so the kid sees their
-          own day, not just the single "up next" pick above. No sections or
-          a failed fetch -> omit quietly, never an error card on the rail. */}
-      <DataSlot componentId="StudentPanel" regionId="agenda" name="plan"
-        outcome={optionalOutcome(agenda, todaySections?.length)} placeholder={AgendaShape}>
-        <TodaySections sections={todaySections} />
-      </DataSlot>
-
-      {/* Kid-visible standing (adequacy SHOULD 9): "Fractions: 87%" per
-          course with a graded session, this period. No current period or
-          nothing graded yet -> omit quietly, never a "no grades" scold. */}
-      <DataSlot componentId="StudentPanel" regionId="standing" name="standing"
-        outcome={dataOutcome({ data: standingStatus === 'loading' ? null : standing })}
-        placeholder={StandingShape}>
-        <div className="school-rail__standing">
-          <h4 className="school-rail__standing-title">Where you stand</h4>
-          <ul className="school-rail__standing-list">
-            {standing.map((course) => (
-              <li key={course.courseId} className="school-rail__standing-item">
-                <span className="school-rail__standing-label">{course.label}</span>
-                <span className="school-rail__standing-percent">{course.percent}%</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      </DataSlot>
-
       {/* Feedback delivery (spec R7): a grown-up's marks and notes, where the
           child can actually see them. No resolved items -> omit quietly, a
           kid needs no empty scold. */}
@@ -260,6 +233,33 @@ function LearnerPanel({ currentUser, onOpen, bankTitles }) {
                 <span className="school-rail__feedback-note">
                   {item.note || item.prompt || (item.questionNumber != null ? `Question ${item.questionNumber}` : 'One of your answers')}
                 </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </DataSlot>
+
+      {/* Today's plan (debt W7a) — the dry-run agenda, so the kid sees their
+          own day, not just the single "up next" pick above. No sections or
+          a failed fetch -> omit quietly, never an error card on the rail. */}
+      <DataSlot componentId="StudentPanel" regionId="agenda" name="plan"
+        outcome={optionalOutcome(agenda, todaySections?.length)} placeholder={AgendaShape}>
+        <TodaySections sections={todaySections} />
+      </DataSlot>
+
+      {/* Kid-visible standing (adequacy SHOULD 9): "Fractions: 87%" per
+          course with a graded session, this period. No current period or
+          nothing graded yet -> omit quietly, never a "no grades" scold. */}
+      <DataSlot componentId="StudentPanel" regionId="standing" name="standing"
+        outcome={dataOutcome({ data: standingStatus === 'loading' ? null : standing })}
+        placeholder={StandingShape}>
+        <div className="school-rail__standing">
+          <h4 className="school-rail__standing-title">Where you stand</h4>
+          <ul className="school-rail__standing-list">
+            {standing.map((course) => (
+              <li key={course.courseId} className="school-rail__standing-item">
+                <span className="school-rail__standing-label">{course.label}</span>
+                <span className="school-rail__standing-percent">{course.percent}%</span>
               </li>
             ))}
           </ul>

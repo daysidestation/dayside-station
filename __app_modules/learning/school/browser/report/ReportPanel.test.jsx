@@ -450,3 +450,26 @@ it('keeps confirmed progress and programs after a failed recheck of a previous f
   expect(screen.getByText('Alpha')).toBeVisible();
   expect(screen.getByLabelText('Hide electives')).toBe(toggle);
 });
+
+it.each(['empty', 'failed', 'populated'])('waits for %s decks before declaring focused progress empty', async state => {
+  const held = Promise.withResolvers();
+  reportMock.mockResolvedValueOnce(payload([learner({ reports: [] })]));
+  progressMock.mockResolvedValueOnce({ ok: true, data: {
+    summary: { evidenceCount: 0, responseCount: 0, completionCount: 0, pendingCount: 0, scorePercent: null },
+    recentScores: [], followUps: [],
+  } });
+  flashcardReportMock.mockReturnValueOnce(held.promise);
+  render(<ReportPanel userId="kid1" />);
+  await screen.findByText('Alpha');
+  const message = /has started anything yet|no activity yet/i;
+  expect(screen.queryByText(message)).toBeNull();
+  await act(async () => held.resolve({ ok: state !== 'failed', data: {
+    decks: state === 'populated' ? [{ id: 'cards', title: 'Known deck' }] : [],
+  } }));
+  if (state === 'empty') expect(screen.getByText(message)).toBeVisible();
+  else {
+    expect(screen.queryByText(message)).toBeNull();
+    if (state === 'failed') expect(screen.getByRole('alert')).toBeVisible();
+    else expect(screen.getByText('Known deck')).toBeVisible();
+  }
+});

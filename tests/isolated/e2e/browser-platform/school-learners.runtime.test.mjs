@@ -26,8 +26,8 @@ test.beforeAll(async () => {
     plugins: [{ name: 'school-fixtures', setup(builder) {
       builder.onLoad({ filter: /\.scss$/ }, ({ path }) => ({ loader: 'css', contents: compile(path, { logger: { warn() {} } }).css }));
       builder.onLoad({ filter: /schoolApi\.js$/ }, () => ({ contents: `
-        export const schoolApi = new Proxy({}, { get: (_, method) => async () => {
-          const response = await fetch('/api/' + method);
+        export const schoolApi = new Proxy({}, { get: (_, method) => method === 'request' ? undefined : async id => {
+          const response = await fetch('/api/' + method + (method === 'flashcardReport' ? '/' + id : ''));
           return { ok: response.ok, data: await response.json() };
         } });
         export const createSchoolApi = () => schoolApi;
@@ -77,7 +77,7 @@ for (const width of [360, 1440]) {
     let count = 0;
     const probe = await openHeld(page, { name, width, url: '/fixture#' + name,
       answer: ({ pathname }) => {
-        const key = pathname.split('/').pop();
+        const key = pathname.split('/')[2];
         return key === method ? reads[count++].promise : answers[key] ?? [];
       },
     });
@@ -116,5 +116,74 @@ for (const width of [360, 1440]) {
     console.log(`${name} ${width}: maximum movement ${movement}px`);
     await probe.expectNoShift();
     expect(errors).toEqual([]);
+  });
+}
+
+const progressWithHistory = {
+  ...answers.progress,
+  followUps: [{ actionId: 'a1', learnerId: 'a', label: 'Review practice', availability: 'ready' }],
+  recentScores: [{ learnerId: 'a', assessmentId: 'a2', activityId: 'quiz', score: { correct: 1, total: 1, percent: 100 } }],
+  curriculumHistory: { roots: [{
+    key: 'math', kind: 'subject', id: 'math', directEvidenceCount: 1, evidenceState: 'recorded',
+    summary: answers.progress.summary, path: { subjectId: 'math' }, children: [],
+  }] },
+};
+
+for (const width of [360, 1440]) {
+  for (const [scenario, view, heldKeys, anchors] of [
+    ['empty activity', 'StudentPanel', ['report'], ['.school-rail__identity', '.school-rail__facts', '.school-rail__facts .ds-slot--loaded']],
+    ['empty first deck', 'ReportPanel', ['flashcardReport/a'], [...reportAnchors, '.school-report__learner:nth-child(2) .school-report__learner-head']],
+    ['late progress', 'FocusedReport', ['progress'], reportAnchors],
+    ['late agenda and standing', 'StudentPanel', ['agendaPreview', 'reportCard'], ['.school-rail__identity', '.school-rail__facts', '.school-rail__feedback-title']],
+  ]) test(`${scenario} preserves known siblings at ${width}px`, async ({ page }) => {
+    await page.route('**/fixture', route => route.fulfill({ contentType: 'text/html', body: html }));
+    const pending = new Map(heldKeys.map(key => [key, Promise.withResolvers()]));
+    const responses = {
+      ...answers, progress: progressWithHistory,
+      report: scenario === 'empty activity' ? { learners: [] } : scenario === 'empty first deck'
+        ? { learners: [...answers.report.learners, { id: 'b', name: 'Beta', reports: [] }] } : answers.report,
+      'flashcardReport/a': { decks: [] }, 'flashcardReport/b': answers.flashcardReport,
+      periods: [{ periodId: 'term', startsAt: '2000', endsAt: '2100' }],
+      reportCard: { courses: ['Science', 'Art', 'Reading'].map(courseId => ({ courseId, coursePercent: 91 })) },
+      agendaPreview: { sections: [{ subject: 'Science', servedToday: true }] },
+      reviewLearner: [{ itemId: 'note', kind: 'note', note: 'Known feedback' }],
+    };
+    const probe = await openHeld(page, { name: scenario, width, url: '/fixture#' + view,
+      answer: ({ pathname }) => {
+        const key = pathname.slice('/api/'.length);
+        return pending.get(key)?.promise ?? responses[key] ?? [];
+      },
+    });
+    await expect(page.locator('.ds-slot--loading')).toHaveCount(heldKeys.length);
+    await probe.settle();
+    if (view === 'StudentPanel') await expect(page.getByText('Coins: 3')).toBeVisible();
+    if (scenario === 'late agenda and standing') await expect(page.getByText('Known feedback')).toBeVisible();
+    if (scenario === 'empty first deck') {
+      const sibling = page.getByRole('button', { name: 'Beta' });
+      await sibling.scrollIntoViewIfNeeded();
+      await expect(sibling).toBeInViewport();
+    }
+    const before = await probe.places(anchors);
+    let remaining = heldKeys.length;
+    for (const [key, deferred] of pending) {
+      deferred.resolve(responses[key]);
+      await expect(page.locator('.ds-slot--loading')).toHaveCount(--remaining);
+      await probe.settle();
+      const after = await probe.places(anchors);
+      const movement = Math.max(...anchors.flatMap(anchor => ['top', 'left'].map(side =>
+        Math.abs(before[anchor][side] - after[anchor][side]))));
+      console.log(`${scenario} ${width} ${key}: maximum movement ${movement}px`);
+      probe.expectStill(before, after);
+    }
+    if (scenario === 'late progress') {
+      await expect(page.getByText('Review practice')).toBeVisible();
+      await expect(page.getByText('Learning history')).toBeVisible();
+      await expect(page.getByText('Recent scores')).toBeVisible();
+    }
+    if (scenario === 'late agenda and standing') {
+      await expect(page.getByText('Where you stand')).toBeVisible();
+      await expect(page.getByText('Today', { exact: true })).toBeVisible();
+    }
+    await probe.expectNoShift();
   });
 }
