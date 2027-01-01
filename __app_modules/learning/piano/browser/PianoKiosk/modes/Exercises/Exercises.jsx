@@ -3,13 +3,14 @@ import { Route, Routes, useLocation, useNavigate, useParams, useSearchParams } f
 import { usePianoUser } from '../../PianoUserContext.jsx';
 import { isPersistentUser } from '../../pianoUser.js';
 import PianoEmpty from '../../PianoEmpty.jsx';
-import { SkeletonGrid, SkeletonStage } from '../../Skeleton.jsx';
+import { DataSlot } from '../../../../../../../frontend/src/lib/ui/DataSlot.jsx';
+import { PracticeShape, LibraryShape, CatalogShape, ProgramShape, VariantsShape, ChallengeShape } from './ExerciseShapes.jsx';
 import AskSession from '../../../ask/AskSession.jsx';
 import { ExercisePreview } from './ExerciseNotation.jsx';
 import { describeInstance, matchesExerciseSearch } from './exerciseQuery.js';
 import { FORM_OPTIONS, HAND_OPTIONS, LEVEL_BANDS, MODE_OPTIONS } from './filters.js';
 import { pianoLearningApi } from './pianoLearningApi.js';
-import { useExerciseWorkspace } from './useExerciseWorkspace.js';
+import { exerciseSlot, useExerciseRead, useExerciseWorkspace } from './useExerciseWorkspace.js';
 import './Exercises.scss';
 
 export function Exercises() {
@@ -49,14 +50,12 @@ function ExerciseDashboard() {
   const navigate = useNavigate();
   const base = useExercisesBase();
   const { currentUser, currentProfile } = usePianoUser();
-  const { catalog, learning, loading, error, refresh } = useExerciseWorkspace(currentUser || 'guest');
+  const { library, practice } = useExerciseWorkspace(currentUser);
+  const catalog = library.data;
   const [busy, setBusy] = useState(null);
-  if (loading) return <SkeletonStage />;
-  if (error || !catalog || !learning) return <PianoEmpty title="Exercises unavailable" hint={error} />;
-
-  const active = learning.programs ?? [];
-  const featured = (learning.available_programs ?? []).filter((program) => program.featured && !program.active);
-  const next = learning.next_up;
+  const active = practice.data?.programs ?? [];
+  const featured = (practice.data?.available_programs ?? []).filter((program) => program.featured && !program.active);
+  const next = practice.data?.next_up;
   const continueNext = () => {
     if (next?.type === 'video-checkpoint') {
       const query = new URLSearchParams({
@@ -87,7 +86,7 @@ function ExerciseDashboard() {
     setBusy(programId);
     const result = await pianoLearningApi.enroll(currentUser, programId);
     setBusy(null);
-    if (result.ok) refresh();
+    if (result.ok) { practice.refresh(); library.refresh(); }
   };
 
   return (
@@ -98,98 +97,124 @@ function ExerciseDashboard() {
         action={<button type="button" className="piano-exercises__quiet-action" onClick={() => navigate(`${base}/browse`)}>Browse library</button>}
       />
 
-      {next ? (
-        <section className="piano-exercises__next" aria-labelledby="exercise-next-title">
-          <span className="piano-exercises__section-kicker">Next up</span>
-          <div className="piano-exercises__next-copy">
-            <h2 id="exercise-next-title">{next.type === 'video-checkpoint' ? next.title : next.step.title}</h2>
-            <p>{next.type === 'video-checkpoint' ? `${next.course_title ?? 'Video lesson'} · Exercise checkpoint` : `${next.program_title} · Step ${next.step.order}`}</p>
-          </div>
-          <button type="button" onClick={continueNext}>Continue</button>
-        </section>
-      ) : (
-        <section className="piano-exercises__next piano-exercises__next--empty">
-          <span className="piano-exercises__section-kicker">Choose a program</span>
-          <div className="piano-exercises__next-copy">
-            <h2>Build a practice path</h2>
-            <p>Programs remember where you are and put one useful task first.</p>
-          </div>
-          <button type="button" onClick={() => navigate(`${base}/browse`)}>Explore</button>
-        </section>
-      )}
+      <DataSlot key={currentUser} componentId="ExerciseDashboard" regionId="practice" name="practice"
+        className="piano-exercises__practice" placeholder={PracticeShape}
+        {...exerciseSlot(next || active.length || featured.length ? practice.data : [], practice)}
+        empty={<ChooseProgram onBrowse={() => navigate(`${base}/browse`)} />}>
+        <div className="piano-exercises__tracks">
+          {next ? (
+            <section className="piano-exercises__next" aria-labelledby="exercise-next-title">
+              <span className="piano-exercises__section-kicker">Next up</span>
+              <div className="piano-exercises__next-copy">
+                <h2 id="exercise-next-title">{next.type === 'video-checkpoint' ? next.title : next.step.title}</h2>
+                <p>{next.type === 'video-checkpoint' ? `${next.course_title ?? 'Video lesson'} · Exercise checkpoint` : `${next.program_title} · Step ${next.step.order}`}</p>
+              </div>
+              <button type="button" onClick={continueNext}>Continue</button>
+            </section>
+          ) : <ChooseProgram onBrowse={() => navigate(`${base}/browse`)} />}
 
-      {active.length > 0 && (
-        <section className="piano-exercises__section">
-          <div className="piano-exercises__section-head"><div><span>In progress</span><h2>My programs</h2></div></div>
-          <div className="piano-exercises__program-grid">
-            {active.map((program) => (
-              <button key={program.id} type="button" className="piano-exercises__program-card" onClick={() => navigate(`${base}/program/${encodeURIComponent(program.id)}`)}>
-                <span className="piano-exercises__program-kind">{program.required ? 'Required' : 'My program'}</span>
-                <strong>{program.title}</strong>
-                <span>{program.current_step ? `Next: ${program.current_step.title}` : 'Program complete'}</span>
-                <Progress value={program.percent} label={`${program.passed_steps} of ${program.total_steps}`} />
-              </button>
-            ))}
-          </div>
-        </section>
-      )}
+          {active.length > 0 && (
+            <section className="piano-exercises__section">
+              <div className="piano-exercises__section-head"><div><span>In progress</span><h2>My programs</h2></div></div>
+              <div className="piano-exercises__program-grid">
+                {active.map((program) => (
+                  <button key={program.id} type="button" className="piano-exercises__program-card" onClick={() => navigate(`${base}/program/${encodeURIComponent(program.id)}`)}>
+                    <span className="piano-exercises__program-kind">{program.required ? 'Required' : 'My program'}</span>
+                    <strong>{program.title}</strong>
+                    <span>{program.current_step ? `Next: ${program.current_step.title}` : 'Program complete'}</span>
+                    <Progress value={program.percent} label={`${program.passed_steps} of ${program.total_steps}`} />
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
 
-      {featured.map((program) => (
-        <section className="piano-exercises__feature" key={program.id}>
-          <div>
-            <span className="piano-exercises__section-kicker">Featured program</span>
-            <h2>{program.title}</h2>
-            <p>{program.description}</p>
-            <span>{program.steps} progressive exercises</span>
-          </div>
-          <div className="piano-exercises__feature-actions">
-            <button type="button" className="piano-exercises__quiet-action" onClick={() => navigate(`${base}/program/${encodeURIComponent(program.id)}`)}>View program</button>
-            {isPersistentUser(currentUser) ? (
-              <button type="button" disabled={busy === program.id} onClick={() => enroll(program.id)}>{busy === program.id ? 'Starting…' : 'Start program'}</button>
-            ) : <span>Choose a learner to save progress</span>}
-          </div>
-        </section>
-      ))}
+          {featured.map((program) => (
+            <section className="piano-exercises__feature" key={program.id}>
+              <div>
+                <span className="piano-exercises__section-kicker">Featured program</span>
+                <h2>{program.title}</h2>
+                <p>{program.description}</p>
+                <span>{program.steps} progressive exercises</span>
+              </div>
+              <div className="piano-exercises__feature-actions">
+                <button type="button" className="piano-exercises__quiet-action" onClick={() => navigate(`${base}/program/${encodeURIComponent(program.id)}`)}>View program</button>
+                {isPersistentUser(currentUser) ? (
+                  <button type="button" disabled={busy === program.id} onClick={() => enroll(program.id)}>{busy === program.id ? 'Starting…' : 'Start program'}</button>
+                ) : <span>Choose a learner to save progress</span>}
+              </div>
+            </section>
+          ))}
+        </div>
+      </DataSlot>
 
       <section className="piano-exercises__section piano-exercises__browse-callout">
         <div className="piano-exercises__section-head">
           <div><span>Reference library</span><h2>Browse exercises</h2></div>
-          <button type="button" className="piano-exercises__text-action" onClick={() => navigate(`${base}/browse`)}>See all {catalog.totals.seeds}</button>
+          {catalog && <button type="button" className="piano-exercises__text-action" onClick={() => navigate(`${base}/browse`)}>See all {catalog.totals.seeds}</button>}
         </div>
-        <p>{catalog.totals.seeds} authored exercises with {catalog.totals.variants} playable key, hand, and direction variants.</p>
-        <div className="piano-exercises__category-row">
-          {catalog.categories.filter((category) => !category.parent).map((category) => (
-            <button key={category.id} type="button" onClick={() => navigate(`${base}/browse?collection=${encodeURIComponent(category.id)}`)}>
-              <strong>{category.title}</strong><span>{category.subtitle}</span>
-            </button>
-          ))}
-        </div>
+        <DataSlot componentId="ExerciseDashboard" regionId="library" name="library" placeholder={LibraryShape}
+          {...exerciseSlot(catalog?.totals.seeds ? catalog : [], library)} empty={<p>No exercises available</p>}>
+          {catalog && <>
+            <p>{catalog.totals.seeds} authored exercises with {catalog.totals.variants} playable key, hand, and direction variants.</p>
+            <div className="piano-exercises__category-row">
+              {catalog.categories.filter((category) => !category.parent).map((category) => (
+                <button key={category.id} type="button" onClick={() => navigate(`${base}/browse?collection=${encodeURIComponent(category.id)}`)}>
+                  <strong>{category.title}</strong><span>{category.subtitle}</span>
+                </button>
+              ))}
+            </div>
+          </>}
+        </DataSlot>
       </section>
     </section>
   );
+}
+
+function ChooseProgram({ onBrowse }) {
+  return (
+    <section className="piano-exercises__next piano-exercises__next--empty">
+      <span className="piano-exercises__section-kicker">Choose a program</span>
+      <div className="piano-exercises__next-copy">
+        <h2>Build a practice path</h2>
+        <p>Programs remember where you are and put one useful task first.</p>
+      </div>
+      <button type="button" onClick={onBrowse}>Explore</button>
+    </section>
+  );
+}
+
+function savedFilters(key) {
+  try { return new URLSearchParams(localStorage.getItem(key) || ''); }
+  catch { return new URLSearchParams(); }
 }
 
 function ExerciseCatalog() {
   const navigate = useNavigate();
   const base = useExercisesBase();
   const { currentUser } = usePianoUser();
-  const { catalog, learning, loading, error } = useExerciseWorkspace(currentUser || 'guest');
-  const [params, setParams] = useSearchParams();
-  const storageKey = `piano:exercise-filters:${currentUser || 'guest'}`;
-
+  const { library, practice } = useExerciseWorkspace(currentUser);
+  const catalog = library.data;
+  const learning = practice.data;
+  const [query, setParams] = useSearchParams();
+  const storageKey = currentUser && `piano:exercise-filters:${currentUser}`;
+  // Restore once per learner. While the URL catches up, never expose or save
+  // the preceding learner's filter text under this key.
+  const [owner, setOwner] = useState(null);
+  const restoring = storageKey && owner !== storageKey;
+  const params = restoring && (owner || !query.size) ? savedFilters(storageKey) : query;
   useEffect(() => {
-    if ([...params.keys()].length) return;
-    try {
-      const saved = localStorage.getItem(storageKey);
-      if (saved) setParams(new URLSearchParams(saved), { replace: true });
-    } catch { /* private mode */ }
-  }, [params, setParams, storageKey]);
-  useEffect(() => {
+    if (!storageKey) return;
+    if (restoring) {
+      if (params.toString() !== query.toString()) {
+        setParams(params, { replace: true });
+        return;
+      }
+      setOwner(storageKey);
+    }
     try { localStorage.setItem(storageKey, params.toString()); } catch { /* private mode */ }
-  }, [params, storageKey]);
+  }, [params, query, restoring, setParams, storageKey]);
 
-  if (loading) return <SkeletonGrid />;
-  if (error || !catalog) return <PianoEmpty title="Exercise library unavailable" hint={error} />;
   const set = (name, value) => {
     const next = new URLSearchParams(params);
     if (value == null || value === '') next.delete(name); else next.set(name, String(value));
@@ -198,7 +223,7 @@ function ExerciseCatalog() {
   const level = LEVEL_BANDS.find((band) => band.id === params.get('level')) ?? LEVEL_BANDS[0];
   const progress = learning?.catalog_progress ?? {};
   const programSteps = (learning?.programs ?? []).flatMap((program) => program.steps.map((step) => ({ program, step, seedId: step.seed_id ?? step.requirement.exercise_id.split('@')[0] })));
-  const items = catalog.seeds.filter((seed) => {
+  const items = (catalog?.seeds ?? []).filter((seed) => {
     if (!matchesExerciseSearch(seed, params.get('q'))) return false;
     const collection = params.get('collection');
     if (collection && seed.category !== collection && !seed.category.startsWith(`${collection}/`)) return false;
@@ -218,7 +243,7 @@ function ExerciseCatalog() {
 
   return (
     <section className="piano-exercises piano-exercises--catalog">
-      <PageHeader eyebrow="Exercise library" title="Browse by musical idea" subtitle={`${catalog.totals.seeds} authored exercises · ${catalog.totals.variants} playable variants`} onBack={() => navigate(base)} />
+      <PageHeader eyebrow="Exercise library" title="Browse by musical idea" subtitle={catalog ? `${catalog.totals.seeds} authored exercises · ${catalog.totals.variants} playable variants` : " "} onBack={() => navigate(base)} />
       <div className="piano-exercises__catalog-layout">
         <aside className="piano-exercises__filter-panel">
           <label className="piano-exercises__select piano-exercises__search">
@@ -226,7 +251,7 @@ function ExerciseCatalog() {
             <input type="search" value={params.get('q') ?? ''} placeholder="Hanon, triads, blues…" onChange={(event) => set('q', event.target.value)} />
           </label>
           <SelectFilter label="Collection" value={params.get('collection') ?? ''} onChange={(value) => set('collection', value)} options={[
-            { id: '', label: 'All collections' }, ...catalog.categories.map((category) => ({ id: category.id, label: category.title })),
+            { id: '', label: 'All collections' }, ...(catalog?.categories ?? []).map((category) => ({ id: category.id, label: category.title })),
           ]} />
           <SelectFilter label="Kind" value={params.get('form') ?? ''} onChange={(value) => set('form', value)} options={FORM_OPTIONS.map((option) => ({ id: option.id ?? '', label: option.label }))} />
           <SelectFilter label="Level" value={level.id} onChange={(value) => set('level', value === 'any' ? null : value)} options={LEVEL_BANDS.map((band) => ({ id: band.id, label: band.label }))} />
@@ -238,8 +263,10 @@ function ExerciseCatalog() {
           <button type="button" className="piano-exercises__reset" onClick={() => setParams({})}>Clear filters</button>
         </aside>
         <main>
-          <p className="piano-exercises__result-count">{items.length} exercise{items.length === 1 ? '' : 's'}</p>
-          {items.length ? (
+          <DataSlot key={currentUser} componentId="ExerciseCatalog" regionId="results" name="exercise library"
+            placeholder={CatalogShape} count={catalog?.seeds.length || undefined} {...exerciseSlot(items, library, practice)}
+            empty={<PianoEmpty title="No authored exercises match" hint="Try a wider level or another collection." />}>
+            <p className="piano-exercises__result-count">{items.length} exercise{items.length === 1 ? '' : 's'}</p>
             <ul className="piano-exercises__seed-grid">
               {items.map((seed) => (
                 <li key={seed.id}>
@@ -253,7 +280,7 @@ function ExerciseCatalog() {
                 </li>
               ))}
             </ul>
-          ) : <PianoEmpty title="No authored exercises match" hint="Try a wider level or another collection." />}
+          </DataSlot>
         </main>
       </div>
     </section>
@@ -265,144 +292,154 @@ function ExerciseProgram() {
   const navigate = useNavigate();
   const base = useExercisesBase();
   const { currentUser } = usePianoUser();
-  const { learning, loading, error, refresh } = useExerciseWorkspace(currentUser || 'guest');
-  const [raw, setRaw] = useState(null);
+  const practice = useExerciseRead(pianoLearningApi.learning, currentUser || 'guest');
+  const source = useExerciseRead(pianoLearningApi.program, programId);
+  const raw = source.data;
   const [busy, setBusy] = useState(false);
-  useEffect(() => {
-    let alive = true;
-    pianoLearningApi.program(programId).then((result) => { if (alive && result.ok) setRaw(result.data); });
-    return () => { alive = false; };
-  }, [programId]);
-  if (loading || !raw) return <SkeletonStage />;
-  if (error) return <PianoEmpty title="Program unavailable" hint={error} />;
-  const active = learning.programs?.find((program) => program.id === programId);
-  const program = active ?? {
+  const active = practice.data?.programs?.find((program) => program.id === programId);
+  const program = active ?? (raw && {
     ...raw, passed_steps: 0, total_steps: raw.steps.length, percent: 0,
     steps: raw.steps.map((step, index) => ({ ...step, state: index === 0 ? 'current' : 'upcoming', unlocked: index === 0, passed: false })),
-  };
+  });
   const changeEnrollment = async () => {
     if (!isPersistentUser(currentUser)) return;
     setBusy(true);
     const response = active ? await pianoLearningApi.unenroll(currentUser, programId) : await pianoLearningApi.enroll(currentUser, programId);
     setBusy(false);
-    if (response.ok) refresh();
+    if (response.ok) practice.refresh();
   };
-  const currentStep = program.steps.find((step) => step.state === 'current')
-    ?? program.steps.find((step) => step.unlocked && !step.passed)
-    ?? program.steps.at(-1);
+  const currentStep = program?.steps.find((step) => step.state === 'current')
+    ?? program?.steps.find((step) => step.unlocked && !step.passed)
+    ?? program?.steps.at(-1);
   const practiceStep = (step) => navigate(`${base}/run/${encodeURIComponent(step.requirement.exercise_id)}?intent=practice&program=${encodeURIComponent(program.id)}&step=${encodeURIComponent(step.id)}`);
   const challengeStep = (step) => navigate(`${base}/run/${encodeURIComponent(step.requirement.exercise_id)}?intent=challenge&program=${encodeURIComponent(program.id)}&step=${encodeURIComponent(step.id)}`);
   return (
     <section className="piano-exercises piano-exercises--program">
       <PageHeader
         eyebrow={active?.required ? 'Required program' : 'Learning program'}
-        title={program.title}
-        subtitle={program.description ?? program.subtitle}
+        title={program?.title ?? 'Program'}
+        subtitle={program?.description ?? program?.subtitle ?? '\u00a0'}
         onBack={() => navigate(base)}
-        action={isPersistentUser(currentUser) && !active?.required ? (
+        action={raw && practice.data && isPersistentUser(currentUser) && !active?.required ? (
           <button type="button" className="piano-exercises__quiet-action" disabled={busy} onClick={changeEnrollment}>
             {active ? 'Leave program' : 'Start program'}
           </button>
         ) : null}
       />
-      <div className="piano-exercises__program-summary">
-        <Progress value={program.percent} label={`${program.passed_steps} of ${program.total_steps} passed`} />
-        <p>Pass each exercise to open the next. Return to any completed step whenever you want to sharpen it.</p>
-      </div>
-      {currentStep && (
-        <section className="piano-exercises__current-step" aria-labelledby="current-exercise-title">
-          <span className="piano-exercises__current-number">{currentStep.order}</span>
-          <div>
-            <span className="piano-exercises__section-kicker">{currentStep.passed ? 'Program complete' : 'Up next'}</span>
-            <h2 id="current-exercise-title">{currentStep.title}</h2>
-            <p>{currentStep.subtitle}</p>
+      <DataSlot key={JSON.stringify([currentUser, programId])} componentId="ExerciseProgram" regionId="roadmap"
+        name="program" placeholder={ProgramShape} {...exerciseSlot(program?.steps, source, practice)}
+        empty={<PianoEmpty title="No exercises in this program" />}>
+        {program && <>
+          <div className="piano-exercises__program-summary">
+            <Progress value={program.percent} label={`${program.passed_steps} of ${program.total_steps} passed`} />
+            <p>Pass each exercise to open the next. Return to any completed step whenever you want to sharpen it.</p>
           </div>
-          <div className="piano-exercises__current-actions">
-            <button type="button" className="piano-exercises__quiet-action" onClick={() => practiceStep(currentStep)}>Practice</button>
-            {currentStep.state === 'current' && active && isPersistentUser(currentUser) && (
-              <button type="button" onClick={() => challengeStep(currentStep)}>Pass at {currentStep.requirement.gates?.pace?.target_bpm ?? 'your pace'} BPM</button>
-            )}
-          </div>
-        </section>
-      )}
-      <div className="piano-exercises__roadmap-head">
-        <div><span className="piano-exercises__section-kicker">Program roadmap</span><h2>Thirty exercises, one clear path</h2></div>
-        <span>Tap any open step to practice</span>
-      </div>
-      <ol className="piano-exercises__roadmap">
-        {program.steps.map((step) => (
-          <li key={step.id} className={`piano-exercises__roadmap-step is-${step.state}${step.mastered ? ' is-mastered' : ''}`}>
-            {step.unlocked ? (
-              <button type="button" onClick={() => practiceStep(step)} aria-label={`Step ${step.order}: ${step.title}`}>
-                <span>{step.passed ? '✓' : step.order}</span><strong>{step.title}</strong>
-              </button>
-            ) : (
-              <div aria-label={`Step ${step.order}: ${step.title}, locked`}>
-                <span>{step.order}</span><strong>{step.title}</strong>
+          {currentStep && (
+            <section className="piano-exercises__current-step" aria-labelledby="current-exercise-title">
+              <span className="piano-exercises__current-number">{currentStep.order}</span>
+              <div>
+                <span className="piano-exercises__section-kicker">{currentStep.passed ? 'Program complete' : 'Up next'}</span>
+                <h2 id="current-exercise-title">{currentStep.title}</h2>
+                <p>{currentStep.subtitle}</p>
               </div>
-            )}
-          </li>
-        ))}
-      </ol>
+              <div className="piano-exercises__current-actions">
+                <button type="button" className="piano-exercises__quiet-action" onClick={() => practiceStep(currentStep)}>Practice</button>
+                {currentStep.state === 'current' && active && isPersistentUser(currentUser) && (
+                  <button type="button" onClick={() => challengeStep(currentStep)}>Pass at {currentStep.requirement.gates?.pace?.target_bpm ?? 'your pace'} BPM</button>
+                )}
+              </div>
+            </section>
+          )}
+          <div className="piano-exercises__roadmap-head">
+            <div><span className="piano-exercises__section-kicker">Program roadmap</span><h2>Thirty exercises, one clear path</h2></div>
+            <span>Tap any open step to practice</span>
+          </div>
+          <ol className="piano-exercises__roadmap">
+            {program.steps.map((step) => (
+              <li key={step.id} className={`piano-exercises__roadmap-step is-${step.state}${step.mastered ? ' is-mastered' : ''}`}>
+                {step.unlocked ? (
+                  <button type="button" onClick={() => practiceStep(step)} aria-label={`Step ${step.order}: ${step.title}`}>
+                    <span>{step.passed ? '✓' : step.order}</span><strong>{step.title}</strong>
+                  </button>
+                ) : (
+                  <div aria-label={`Step ${step.order}: ${step.title}, locked`}>
+                    <span>{step.order}</span><strong>{step.title}</strong>
+                  </div>
+                )}
+              </li>
+            ))}
+          </ol>
+        </>}
+      </DataSlot>
     </section>
   );
 }
 
 function ExerciseDetail() {
   const params = useParams();
-  const seedId = params['*'] ? decodeURIComponent(params['*']) : null;
+  const seedId = decodeURIComponent(params['*'] ?? '');
   const navigate = useNavigate();
   const base = useExercisesBase();
-  const { currentUser } = usePianoUser();
-  const { learning } = useExerciseWorkspace(currentUser || 'guest');
-  const [state, setState] = useState({ seed: null, instances: null, error: null });
-  const [selection, setSelection] = useState({});
-  useEffect(() => {
-    let alive = true;
-    Promise.all([pianoLearningApi.seed(seedId), pianoLearningApi.instances(seedId)]).then(([seed, instances]) => {
-      if (!alive) return;
-      if (!seed.ok || !instances.ok) setState({ seed: null, instances: [], error: 'This exercise could not be loaded.' });
-      else {
-        setState({ seed: seed.data, instances: instances.data.instances, error: null });
-        setSelection(instances.data.instances[0]?.axes ?? {});
-      }
-    });
-    return () => { alive = false; };
-  }, [seedId]);
-  if (state.error) return <PianoEmpty title="Exercise unavailable" hint={state.error} />;
-  if (!state.seed || !state.instances) return <SkeletonStage />;
-  const axes = Object.keys(state.instances[0]?.axes ?? {});
-  const selected = state.instances.find((instance) => axes.every((axis) => String(instance.axes[axis]) === String(selection[axis]))) ?? state.instances[0];
-  const activeStep = learning?.programs?.flatMap((program) => program.steps.map((step) => ({ program, step })))
-    .find(({ step }) => step.requirement.exercise_id === selected?.id && step.state === 'current');
+  const seed = useExerciseRead(pianoLearningApi.seed, seedId);
+  const variants = useExerciseRead(pianoLearningApi.instances, seedId);
+  const instances = variants.data?.instances ?? [];
   return (
     <section className="piano-exercises piano-exercises--detail">
-      <PageHeader eyebrow={state.seed.derived?.form ?? 'Exercise'} title={state.seed.title} subtitle={state.seed.subtitle ?? state.seed.focus} onBack={() => navigate(-1)} />
-      <div className="piano-exercises__detail-grid">
-        <div className="piano-exercises__notation-card"><ExercisePreview instance={selected} /></div>
-        <aside className="piano-exercises__variant-panel">
-          <dl>
-            <div><dt>Focus</dt><dd>{state.seed.focus ?? 'Technique and control'}</dd></div>
-            <div><dt>Meter</dt><dd>{selected.meter ?? 'Free'}</dd></div>
-            <div><dt>Staff</dt><dd>{selected.staff}</dd></div>
-            {selected.tempo && <div><dt>Tempo</dt><dd>{selected.tempo.start_bpm}–{selected.tempo.target_bpm} BPM</dd></div>}
-          </dl>
-          {axes.map((axis) => {
-            const values = [...new Set(state.instances.map((instance) => String(instance.axes[axis])))];
-            return <SelectFilter key={axis} label={axis.replace(/_/g, ' ')} value={String(selection[axis])} onChange={(value) => setSelection((current) => ({ ...current, [axis]: value }))} options={values.map((value) => ({ id: value, label: value.replace(/-/g, ' ') }))} />;
-          })}
-          <p className="piano-exercises__variant-description">{describeInstance(selected)}</p>
-          <div className="piano-exercises__detail-actions">
-            {(selected.supports ?? state.seed.supports ?? ['free']).map((mode) => (
-              <button key={mode} type="button" className="piano-exercises__quiet-action" onClick={() => navigate(`${base}/run/${encodeURIComponent(selected.id)}?intent=practice&mode=${encodeURIComponent(mode)}`)}>
-                {mode === 'free' ? 'Practice free' : mode === 'metronome' ? 'With metronome' : 'Cued practice'}
-              </button>
-            ))}
-            {activeStep && isPersistentUser(currentUser) && <button type="button" onClick={() => navigate(`${base}/run/${encodeURIComponent(selected.id)}?intent=challenge&program=${encodeURIComponent(activeStep.program.id)}&step=${encodeURIComponent(activeStep.step.id)}`)}>Pass challenge</button>}
-          </div>
-        </aside>
-      </div>
+      <PageHeader eyebrow={seed.data?.derived?.form ?? 'Exercise'} title={seed.data?.title ?? 'Exercise'}
+        subtitle={seed.data?.subtitle ?? seed.data?.focus ?? '\u00a0'} onBack={() => navigate(-1)} />
+      <DataSlot key={seedId} componentId="ExerciseDetail" regionId="variants" name="exercise"
+        placeholder={VariantsShape} {...exerciseSlot(instances, seed, variants)}
+        empty={<PianoEmpty title="No playable variants" />}>
+        <VariantPanel seed={seed.data} instances={instances} base={base} />
+      </DataSlot>
     </section>
+  );
+}
+
+function VariantPanel({ seed, instances, base }) {
+  const navigate = useNavigate();
+  const { currentUser } = usePianoUser();
+  const [selection, setSelection] = useState(() => instances[0].axes ?? {});
+  const axes = Object.keys(selection);
+  const selected = instances.find((instance) => axes.every((axis) => String(instance.axes?.[axis]) === String(selection[axis]))) ?? instances[0];
+  return (
+    <div className="piano-exercises__detail-grid">
+      <div className="piano-exercises__notation-card"><ExercisePreview instance={selected} /></div>
+      <aside className="piano-exercises__variant-panel">
+        <dl>
+          <div><dt>Focus</dt><dd>{seed.focus ?? 'Technique and control'}</dd></div>
+          <div><dt>Meter</dt><dd>{selected.meter ?? 'Free'}</dd></div>
+          <div><dt>Staff</dt><dd>{selected.staff}</dd></div>
+          {selected.tempo && <div><dt>Tempo</dt><dd>{selected.tempo.start_bpm}–{selected.tempo.target_bpm} BPM</dd></div>}
+        </dl>
+        {axes.map((axis) => {
+          const values = [...new Set(instances.map((instance) => String(instance.axes[axis])))];
+          return <SelectFilter key={axis} label={axis.replace(/_/g, ' ')} value={String(selection[axis])} onChange={(value) => setSelection((current) => ({ ...current, [axis]: value }))} options={values.map((value) => ({ id: value, label: value.replace(/-/g, ' ') }))} />;
+        })}
+        <p className="piano-exercises__variant-description">{describeInstance(selected)}</p>
+        <div className="piano-exercises__detail-actions">
+          {(selected.supports ?? seed.supports ?? ['free']).map((mode) => (
+            <button key={mode} type="button" className="piano-exercises__quiet-action" onClick={() => navigate(`${base}/run/${encodeURIComponent(selected.id)}?intent=practice&mode=${encodeURIComponent(mode)}`)}>
+              {mode === 'free' ? 'Practice free' : mode === 'metronome' ? 'With metronome' : 'Cued practice'}
+            </button>
+          ))}
+        </div>
+        {isPersistentUser(currentUser) && <Challenge key={currentUser} userId={currentUser} selected={selected} base={base} />}
+      </aside>
+    </div>
+  );
+}
+
+function Challenge({ userId, selected, base }) {
+  const navigate = useNavigate();
+  const practice = useExerciseRead(pianoLearningApi.learning, userId);
+  const activeStep = practice.data?.programs?.flatMap((program) => program.steps.map((step) => ({ program, step })))
+    .find(({ step }) => step.requirement.exercise_id === selected.id && step.state === 'current');
+  return (
+    <DataSlot componentId="ExerciseDetail" regionId="challenge" name="challenge" placeholder={ChallengeShape}
+      {...exerciseSlot(activeStep ?? [], practice)}>
+      {activeStep && <button type="button" onClick={() => navigate(`${base}/run/${encodeURIComponent(selected.id)}?intent=challenge&program=${encodeURIComponent(activeStep.program.id)}&step=${encodeURIComponent(activeStep.step.id)}`)}>Pass challenge</button>}
+    </DataSlot>
   );
 }
 
