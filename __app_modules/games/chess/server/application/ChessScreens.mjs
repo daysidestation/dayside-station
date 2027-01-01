@@ -17,7 +17,8 @@ export const CHESS_SCREEN_TIMING = Object.freeze({
  *
  * NOTHING IS TAKEN OVER WITHOUT ASKING. A press asks at that moment what the screen is doing. Something playing, a
  * reading session, an arcade game or a call makes it busy, and so does any of them that cannot be read: "I could not
- * tell" is not "nobody is using it". Only a screen known to be off is free regardless. `replace` is the person saying
+ * tell" is not "nobody is using it". A screen known to be off is free, unless something is being loaded on it: that one
+ * is only just waking up. `replace` is the person saying
  * yes to taking it. Even then the load itself is refused while the screen is in a call.
  *
  * ONE PRESS AT A TIME per screen: a press holds the screen from before its first question until its answer, so two
@@ -28,13 +29,16 @@ export const CHESS_SCREEN_TIMING = Object.freeze({
  * game: a load can be reported as done with nothing on the screen, or be answered with the result of somebody else's.
  *
  * `goHomeAfterMs` after the game ends the screen goes home, once, and only if it still shows this game and is in no
- * call. In memory: after a restart a finished board stays up until somebody closes it.
+ * call. That holds for every game it was sent: when another one fails to open, the board that stayed up still goes home,
+ * at once if its time has passed meanwhile. In memory: after a restart a finished board stays up until somebody closes it.
  */
 export class ChessScreens {
   /** screenId → the press being answered: { gameId, replace, admitted }. */
   #asking = new Map();
   /** screenId → the game last sent there: { gameId, screenId, state: 'opening'|'open'|'failed', cancelled }. */
   #views = new Map();
+  /** Every game sent to a screen and not seen off yet: { gameId, screenId, due }. `due` waits for an opening to end. */
+  #boards = new Set();
   /** screenId → settles when the last load there is over. The house takes one load per screen at a time. */
   #loads = new Map();
   #games; #screens; #busy; #scheduler; #clock; #logger; #timing;
@@ -44,8 +48,8 @@ export class ChessScreens {
    * @param {{ get(id: string): Object }} deps.games  throws for a game nobody knows
    * @param {Object} deps.screens  list() → { id, name }[]; isOff(id) → true only when that is known;
    *   showing(id) → the game id on the screen, or null; load(id, gameId, { isCancelled }) → true when it was loaded;
-   *   goHome(id)
-   * @param {Object} deps.busy  playing, reading, arcade and call: (id) → true or false. Anything else counts as busy.
+   *   goHome(id) → { ok, code }, where code says why it did not
+   * @param {Object} deps.busy  loading, playing, reading, arcade and call: (id) → true or false. Anything else counts as busy.
    * @param {Object} deps.scheduler  after, wait, withDeadline
    */
   constructor({ games, screens, busy, scheduler, clock = () => Date.now(), logger = null, timing = {} }) {
@@ -95,8 +99,8 @@ export class ChessScreens {
   /** What the referee announces. Only the end of a game matters here. */
   changed(_event, game) {
     if (game?.state !== 'ended') return;
-    for (const view of this.#views.values()) {
-      if (view.gameId === game.id && view.state !== 'opening') this.#leaveLater(view);
+    for (const board of this.#boards) {
+      if (board.gameId === game.id && !this.#isOpening(board.screenId, game.id)) this.#leaveLater(board);
     }
   }
 
@@ -117,8 +121,9 @@ export class ChessScreens {
       this.#settled(view, 'open');
       return;
     }
-    if (!off && inUse.length && !replace) throw this.#refuse(screenId, gameId, inUse);
-    this.#log('info', 'chess.screen.opening', { gameId, screenId, off, replaced: off ? [] : inUse });
+    const because = off ? inUse.filter((kind) => kind.startsWith('loading')) : inUse;
+    if (because.length && !replace) throw this.#refuse(screenId, gameId, because);
+    this.#log('info', 'chess.screen.opening', { gameId, screenId, off, replaced: because });
     this.#take(view);
     void this.#open(view);
   }
@@ -127,6 +132,18 @@ export class ChessScreens {
     const before = this.#views.get(view.screenId);
     if (before) before.cancelled = true;
     this.#views.set(view.screenId, view);
+    if (!this.#boardOf(view)) this.#boards.add({ gameId: view.gameId, screenId: view.screenId, due: false });
+    // Its opening will not be settled any more, and its page may still come up.
+    if (before?.state === 'opening' && this.#isOver(before.gameId)) this.#leaveLater(this.#boardOf(before));
+  }
+
+  #boardOf({ gameId, screenId }) {
+    return [...this.#boards].find((board) => board.gameId === gameId && board.screenId === screenId);
+  }
+
+  #isOpening(screenId, gameId = null) {
+    const view = this.#views.get(screenId);
+    return view?.state === 'opening' && (!gameId || view.gameId === gameId);
   }
 
   async #open(view) {
@@ -162,31 +179,43 @@ export class ChessScreens {
   /** A game that ended while its screen was opening, or that the station has already forgotten, still gets its minute. */
   #settled(view, state) {
     view.state = state;
-    if (this.#isOver(view.gameId)) this.#leaveLater(view);
+    if (this.#isOver(view.gameId)) this.#leaveLater(this.#boardOf(view));
+    for (const board of this.#boards) if (board.due && board.screenId === view.screenId) this.#leaveNow(board);
   }
 
   #isOver(gameId) {
     try { return this.#games.get(gameId).state === 'ended'; } catch { return true; }
   }
 
-  #leaveLater(view) {
-    this.#scheduler.after(this.#timing.goHomeAfterMs, () => this.#leave(view).catch((error) => {
-      this.#log('warn', 'chess.screen.home-failed', { gameId: view.gameId, screenId: view.screenId, error: error?.message });
-    }));
+  #leaveLater(board) {
+    this.#scheduler.after(this.#timing.goHomeAfterMs, () => this.#leaveNow(board));
   }
 
-  async #leave(view) {
-    const { gameId, screenId } = view;
-    if (view.cancelled) return;
-    this.#views.delete(screenId);
+  #leaveNow(board) {
+    board.due = false;
+    return this.#leave(board).catch((error) => {
+      this.#log('warn', 'chess.screen.home-failed', { gameId: board.gameId, screenId: board.screenId, error: error?.message });
+    });
+  }
+
+  async #leave(board) {
+    const { gameId, screenId } = board;
     const inCall = await this.#ask('call', screenId);
+    // Another game is on its way here. Whether this board stays up is known when that is over.
+    if (this.#isOpening(screenId)) {
+      board.due = true;
+      return;
+    }
+    this.#boards.delete(board);
+    if (this.#views.get(screenId)?.gameId === gameId) this.#views.delete(screenId);
     // Looked at last, so nothing somebody opened meanwhile is closed.
     if (inCall || this.#screens.showing(screenId) !== gameId) {
       this.#log('info', 'chess.screen.left-alone', { gameId, screenId, inCall });
       return;
     }
-    this.#log('info', 'chess.screen.home', { gameId, screenId });
-    await this.#screens.goHome(screenId);
+    const answer = await this.#screens.goHome(screenId);
+    if (answer?.ok === true) this.#log('info', 'chess.screen.home', { gameId, screenId });
+    else this.#log('warn', 'chess.screen.home-failed', { gameId, screenId, code: answer?.code ?? null });
   }
 
   async #isOff(screenId) {

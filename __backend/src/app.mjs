@@ -2764,8 +2764,8 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     scheduler: new NodeApplicationScheduler(),
     // For showing a live game on a screen. Read on request: most of these are built further down.
     houseScreens: () => ({
-      devices: deviceServices.deviceService, tracker: screenContentTracker, displayPower: displayPowerCheck,
-      readingSessions, readingRooms: nfcLocationsForReachability, arcadeSessions: arcadeGameSessionTracking.sessions,
+      devices: deviceServices.deviceService, tracker: screenContentTracker, handlers: commandHandlerLivenessService, displayPower: displayPowerCheck,
+      readingSessions, readingRooms: () => ({ known: triggerNfcLocationsKnown, rooms: triggerNfcLocations }), arcadeSessions: arcadeGameSessionTracking.sessions,
       hasActiveCall, wakeAndLoad: wakeAndLoadService, sessions: sessionControlService,
     }),
   });
@@ -4026,6 +4026,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   // passing it. An empty object here would be a confident — and wrong —
   // "no reader declares anything".
   let triggerNfcLocations = null;
+  let triggerNfcLocationsKnown = false;
   const nfcLocationsForReachability = () => triggerNfcLocations;
   // The trigger owner's content-tag query, so a refused story-time book can
   // suggest the other stickered books. Null until the trigger API is composed
@@ -4469,6 +4470,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
   // The school reachability check can now answer for real (it has been
   // returning "could not tell" for every projection until this line).
   triggerNfcLocations = triggerConfig?.nfc?.locations ?? null;
+  triggerNfcLocationsKnown = Boolean(triggerConfig);
   triggerContentTags = triggerContentTagsQuery ?? null;
   reportUnreachableSchoolPrograms({
     launchers: schoolLifecycle?.launchers ?? null,

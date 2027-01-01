@@ -7,7 +7,9 @@ import { createLiveChessRuntime } from './runtime.mjs';
 
 const SECOND = 1_000;
 const quiet = { info() {}, warn() {}, error() {}, debug() {} };
-const rootLogger = { child: () => quiet };
+let logged;
+const note = (event, facts) => logged.push([event, facts]);
+const rootLogger = { child: () => ({ ...quiet, info: note, warn: note }) };
 const never = () => new Promise(() => {});
 
 /**
@@ -15,27 +17,55 @@ const never = () => new Promise(() => {});
  * long a TV takes to open a page, and `loads` what it was sent; `load` answers a load in its own way. Each field of `reads` can be replaced to break one read.
  */
 function house() {
-  const tracker = new ScreenContentTracker({ presenceGateway: { subscribeScreenPresence() {} }, logger: quiet });
+  let heard;
+  let gone;
+  const track = () => {
+    const tracker = new ScreenContentTracker({ presenceGateway: {
+      subscribeScreenPresence: listener => { heard = listener; }, subscribeScreenDisconnections: listener => { gone = listener; },
+    }, logger: quiet });
+    tracker.start();
+    return tracker;
+  };
   const beats = new Map();
+  const pages = new Map();
+  const loading = new Map();
+  let sockets = 0;
   const calls = new Set();
   const stories = new Map();
   const arcade = new Map();
   const state = {
     power: { den: 'on', attic: 'on' }, opensAfterMs: 2 * SECOND, opens: true, loads: [], homes: [], calls, stories, arcade,
-    /** The TV reports this until it is told otherwise. Null is a TV that says nothing. */
+    stale: new Set(),
+    /** As the page does (useScreenPresencePublisher): home is said once, and anything else every 5 s. */
     shows(id, scene) {
       clearInterval(beats.get(id));
-      if (!scene) return;
-      const beat = () => tracker.record({ deviceId: id, active: scene.kind !== 'home', playing: scene.kind === 'other' || scene.kind === 'media' && !scene.paused, scene });
-      beat();
-      beats.set(id, setInterval(beat, 5 * SECOND));
+      const clientId = pages.get(id)?.clientId ?? `socket-${sockets += 1}`;
+      pages.set(id, { clientId, scene });
+      const active = scene.kind !== 'home';
+      const say = () => heard({ clientId, deviceId: id, active, scene,
+        playing: scene.kind === 'other' || scene.kind === 'media' && !scene.paused });
+      say();
+      if (active) beats.set(id, setInterval(say, 5 * SECOND));
+    },
+    /** The page hangs: its socket stays, and it says nothing more. */
+    hangs: id => clearInterval(beats.get(id)),
+    drops(id) {
+      state.hangs(id);
+      gone(pages.get(id).clientId);
+      pages.get(id).clientId = null;
+    },
+    /** The station starts again knowing nothing, and every page comes back and says what it shows. */
+    restarts() {
+      state.reads.tracker = track();
+      for (const [id, page] of pages) { page.clientId = null; state.shows(id, page.scene); }
     },
     showsGame: (id, sessionId) => state.shows(id, { kind: 'other', app: { id: 'chess-watch', sessionId } }),
     reads: {
-      tracker,
+      tracker: track(),
+      handlers: { isFresh: id => !state.stale.has(id) },
       displayPower: { isDisplayOn: async id => ({ on: state.power[id] === 'on', state: state.power[id] ?? 'unknown' }) },
       readingSessions: { current: room => stories.get(room) ?? null },
-      readingRooms: () => ({ downstairs: { target: 'den' }, upstairs: { device: 'attic' } }),
+      readingRooms: () => ({ known: true, rooms: { downstairs: { target: 'den' }, upstairs: { device: 'attic' } } }),
       arcadeSessions: {
         findCurrentForDevice: async id => arcade.get(id) ?? null,
         listTrackedDeviceIds: async () => [...arcade.keys()],
@@ -48,16 +78,21 @@ function house() {
     { id: 'attic', name: null, capabilities: { screen: true } },
     { id: 'speaker', name: 'Speaker', capabilities: { screen: false } },
   ];
-  const wakeAndLoad = { async execute(id, query, options) {
+  const wakeAndLoad = { isLoading: id => (loading.get(id) ?? 0) > 0, async execute(id, query, options) {
     state.loads.push({ id, query, options });
+    loading.set(id, (loading.get(id) ?? 0) + 1);
+    try { return await open(id, query, options); } finally { loading.set(id, loading.get(id) - 1); }
+  } };
+  async function open(id, query, options) {
     if (state.load) return state.load(id, query, options);
     await new Promise(done => setTimeout(done, state.opensAfterMs));
     if (options.isCancelled()) return { ok: false, cancelled: true, dispatchId: options.dispatchId };
     if (state.opens) { state.power[id] = 'on'; state.showsGame(id, query.display.split('/')[1]); }
     return { ok: true, dispatchId: options.dispatchId };
-  } };
+  }
+  state.wakeAndLoad = wakeAndLoad;
   state.services = () => ({ ...state.reads, devices: { listDevices: () => devices }, wakeAndLoad,
-    sessions: { input: async (id, { action }) => { state.homes.push([id, action]); state.shows(id, { kind: 'home' }); return { ok: true }; } } });
+    sessions: { input: async (id, { action }) => { state.homes.push([id, action]); if (state.refusesHome) return { ok: false, code: 'DEVICE_OFFLINE' }; state.shows(id, { kind: 'home' }); return { ok: true }; } } });
   return state;
 }
 
@@ -80,6 +115,7 @@ async function newGame(host = 'alex', guest = 'robin') {
 
 beforeEach(() => {
   vi.useFakeTimers();
+  logged = [];
   home = house();
   let next = 0;
   ({ service: chess, screens } = createLiveChessRuntime({
@@ -147,9 +183,11 @@ const kindsOfBusy = [
 ];
 const fails = () => { throw new Error('cannot read'); };
 const unreadable = [
-  ['a screen that says nothing', () => home.shows('den', null)],
-  ['a screen that says nothing, and power nobody can read', () => { home.shows('den', null); home.reads.displayPower.isDisplayOn = fails; }],
-  ['reading rooms not known yet', () => { home.reads.readingRooms = () => null; }],
+  ['a screen that lost its connection', () => home.drops('den')],
+  ['a screen that lost its connection, and power nobody can read', () => { home.drops('den'); home.reads.displayPower.isDisplayOn = fails; }],
+  ['a film that no longer says anything', () => { home.shows('den', { kind: 'media' }); home.hangs('den'); }],
+  ['a page that no longer takes commands', () => home.stale.add('den')],
+  ['reading rooms not known yet', () => { home.reads.readingRooms = () => ({ known: false, rooms: null }); }],
   ['reading sessions that fail', () => { home.reads.readingSessions.current = fails; }],
   ['an arcade record that cannot be read', () => { home.reads.arcadeSessions.listTrackedDeviceIds = async () => ['den']; }],
   ['an arcade read that never answers', () => { home.reads.arcadeSessions.findCurrentForDevice = never; }],
@@ -193,10 +231,34 @@ describe('a screen in use', () => {
 
   it('is free when it is known to be off, whatever it last said', async () => {
     const game = await newGame();
-    home.shows('den', null);
+    home.shows('den', { kind: 'media' });
+    home.drops('den');
     home.power.den = 'off';
     await pass(20 * SECOND);
     expect((await settle(screens.show(game, { screenId: 'den' }))).error).toBeUndefined();
+    expect(home.loads).toHaveLength(1);
+  });
+
+  it('is free after minutes at home, and still after the station has started again', async () => {
+    await pass(600 * SECOND);
+    expect((await settle(screens.show(await newGame(), { screenId: 'den' }))).error).toBeUndefined();
+    home.restarts();
+    await pass(600 * SECOND);
+    expect((await settle(screens.show(await newGame(), { screenId: 'attic' }))).error).toBeUndefined();
+  });
+
+  it('is free in a house with no reading rooms', async () => {
+    const game = await newGame();
+    home.reads.readingRooms = () => ({ known: true, rooms: null });
+    expect((await settle(screens.show(game, { screenId: 'den' }))).error).toBeUndefined();
+  });
+
+  it('is in use while a film is still loading on a TV that was off', async () => {
+    const game = await newGame();
+    home.power.den = 'off';
+    home.load = never;
+    void home.wakeAndLoad.execute('den', { play: 'film' }, {});
+    expect(await refusal(screens.show(game, { screenId: 'den' }))).toMatchObject({ code: 'screen_busy' });
     expect(home.loads).toHaveLength(1);
   });
 
@@ -271,7 +333,7 @@ describe('when the game is over', () => {
     ['a film', () => home.shows('den', { kind: 'media', app: { id: 'chess-watch', sessionId: 'live-g1' } })],
     ['another app', () => home.shows('den', { kind: 'other', app: { id: 'weather' } })],
     ['another game', () => home.showsGame('den', 'live-other')],
-    ['nothing it tells of', () => home.shows('den', null)],
+    ['nothing it tells of', () => home.hangs('den')],
     ['a call', () => home.calls.add('den')],
     ['calls nobody can read', () => { home.reads.hasActiveCall = fails; }],
   ])('leaves a screen alone that now has %s', async (_what, begin) => {
@@ -281,6 +343,56 @@ describe('when the game is over', () => {
     begin();
     await pass(120 * SECOND);
     expect(home.homes).toEqual([]);
+  });
+
+  it('is free for the next game soon after it went home', async () => {
+    const game = await shown();
+    await chess.resign(game, { by: 'alex' });
+    await pass(76 * SECOND);
+    expect(home.homes).toHaveLength(1);
+    const next = await newGame('kim', 'lee');
+    expect((await settle(screens.show(next, { screenId: 'den' }))).error).toBeUndefined();
+  });
+
+  it('goes home a minute after its game when another game could not take its place', async () => {
+    const game = await shown();
+    const other = await newGame('kim', 'lee');
+    home.load = async () => ({ ok: false });
+    await settle(screens.show(other, { screenId: 'den', replace: true }));
+    expect(await stateOf(other, 'den')).toBe('failed');
+    expect(await stateOf(game, 'den')).toBe('open');
+    await chess.resign(game, { by: 'alex' });
+    await pass(59 * SECOND);
+    expect(home.homes).toEqual([]);
+    await pass(200 * SECOND);
+    expect(home.homes).toEqual([['den', 'home']]);
+  });
+
+  it.each([
+    ['still has its minute', 20, 41],
+    ['had its minute meanwhile', 100, 0],
+  ])('goes home once when its game ended while another one failed to open: it %s', async (_what, failsAfter, homeAfter) => {
+    const game = await shown();
+    const other = await newGame('kim', 'lee');
+    home.load = async () => { await new Promise(done => setTimeout(done, (failsAfter + 5) * SECOND)); return { ok: false }; };
+    await settle(screens.show(other, { screenId: 'den', replace: true }));
+    await chess.resign(game, { by: 'alex' });
+    await pass((failsAfter - 1) * SECOND);
+    expect(home.homes).toEqual([]);
+    await pass(SECOND);
+    await pass(homeAfter * SECOND);
+    expect(home.homes).toEqual([['den', 'home']]);
+    await pass(600 * SECOND);
+    expect(home.homes).toHaveLength(1);
+  });
+
+  it('notes why a screen would not go home', async () => {
+    const game = await shown();
+    home.refusesHome = true;
+    await chess.resign(game, { by: 'alex' });
+    await pass(61 * SECOND);
+    expect(logged).toContainEqual(['chess.screen.home-failed', expect.objectContaining({ screenId: 'den', code: 'DEVICE_OFFLINE' })]);
+    expect(logged.map(([event]) => event)).not.toContain('chess.screen.home');
   });
 
   it('still goes home after somebody else was refused the screen', async () => {
@@ -322,8 +434,8 @@ it('answers over HTTP: the list, a refusal the page can ask about, and a house w
   expect(opening.status).toBe(200);
   expect(opening.body.screens.map(({ id }) => id)).toEqual(['den', 'attic']);
   expect((await request(app).get('/live-none/screens')).status).toBe(404);
-  home.shows('den', null);
-  home.shows('attic', null);
+  home.hangs('den');
+  home.hangs('attic');
 
   app = serve(null);
   const alone = await newGame();

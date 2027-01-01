@@ -38,6 +38,13 @@ describe('watching a live chess game', () => {
     nothingToPress();
   });
 
+  it('says so when it was opened without a game', async () => {
+    render(<ChessWatch />);
+    await pass(0);
+    expect(said()).toBe('Looking for the game');
+    expect(entries.size).toBe(0);
+  });
+
   it('tells the station which game this screen shows, also when it is over', async () => {
     const shown = () => [...entries.values()].flatMap(({ value }) => value.contexts ?? []).map(({ payload }) => payload);
     const id = await gameUnderWay(station.chess);

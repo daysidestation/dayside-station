@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createLiveChessApi } from '../liveChessApi.js';
 import { liveChessLogger } from '../useLiveChess.js';
 
@@ -19,9 +19,13 @@ export function useGameScreens(gameId, { waiting }) {
   const [screens, setScreens] = useState([]);
   const [asked, setAsked] = useState({ id: null, state: null });
 
+  // Counts the presses and their answers. A read begun before the latest of them knows less than the page does.
+  const turn = useRef(0);
+
   const read = useCallback(async () => {
+    const begun = turn.current;
     const answer = await api.screens(gameId);
-    if (Array.isArray(answer.screens)) setScreens(answer.screens);
+    if (begun === turn.current && Array.isArray(answer.screens)) setScreens(answer.screens);
   }, [api, gameId]);
   const quick = waiting || screens.some(({ state }) => state === 'opening');
   useEffect(() => {
@@ -32,8 +36,10 @@ export function useGameScreens(gameId, { waiting }) {
 
   const show = useCallback(async (id, { replace = false } = {}) => {
     liveChessLogger().info('chess.screen.asked', { gameId, screenId: id, replace });
+    turn.current += 1;
     setAsked({ id, state: 'asking' });
     const { screens: rows, error } = await api.showOn(gameId, { screenId: id, ...(replace && { replace }) });
+    turn.current += 1;
     if (rows) setScreens(rows);
     const refused = error === 'screen_busy' ? 'busy' : 'failed';
     if (error) liveChessLogger().info('chess.screen.refused', { gameId, screenId: id, error });

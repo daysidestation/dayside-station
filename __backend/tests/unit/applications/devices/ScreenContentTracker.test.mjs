@@ -29,6 +29,54 @@ const build = (over = {}) => new ScreenContentTracker({
   presenceGateway: fakeGateway(), clock: fakeClock(), logger: silent, ...over,
 });
 
+describe('a screen that went quiet', () => {
+  const connected = () => {
+    const clock = fakeClock();
+    let gone;
+    const tracker = build({ clock, presenceGateway: { ...fakeGateway(), subscribeScreenDisconnections(fn) { gone = fn; } } });
+    tracker.start();
+    return { tracker, clock, drop: id => gone(id), say: (scene, clientId = 'one') =>
+      tracker.record({ clientId, deviceId: 'tv', active: scene.kind !== 'home', playing: false, scene }) };
+  };
+
+  it.each([
+    ['home', { kind: 'home', ready: true }, true],
+    ['art nobody chose', { kind: 'art', ready: true }, true],
+    ['chosen art', { kind: 'art', ref: 'art:quiet', ready: true }, false],
+    ['a film', { kind: 'media', ready: true }, false],
+  ])('was last idle or not: %s', (_what, scene, idle) => {
+    const { tracker, clock, say } = connected();
+    expect(tracker.lastSaidIdle('tv')).toBe(false);
+    say(scene);
+    clock.advance(600_000);
+    expect(tracker.lastSaidIdle('tv')).toBe(idle);
+    expect(tracker.current('tv')).toBeNull();
+  });
+
+  it('is not known to be idle once its socket is gone, and only its own socket counts', () => {
+    const { tracker, drop, say } = connected();
+    say({ kind: 'home', ready: true });
+    say({ kind: 'home', ready: true }, 'two');
+    drop('one');
+    expect(tracker.lastSaidIdle('tv')).toBe(true);
+    drop('two');
+    expect(tracker.lastSaidIdle('tv')).toBe(false);
+  });
+
+  it('keeps its owner when a page says the same again on a new socket', () => {
+    const { tracker, say, drop } = connected();
+    say({ kind: 'media', ref: 'film', ready: true });
+    const before = tracker.ownerGeneration('tv');
+    say({ kind: 'media', ref: 'film', ready: true }, 'two');
+    drop('one');
+    expect(tracker.ownerGeneration('tv')).toBe(before);
+    say({ kind: 'home', ready: true }, 'two');
+    drop('two');
+    say({ kind: 'home', ready: true }, 'three');
+    expect(tracker.ownerGeneration('tv')).toBe(before);
+  });
+});
+
 describe('ScreenContentTracker', () => {
   it('requires a presence gateway — a tracker with no feed would report silence as calm', () => {
     expect(() => new ScreenContentTracker({ clock: fakeClock(), logger: silent }))

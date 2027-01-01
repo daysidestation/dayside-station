@@ -17,19 +17,19 @@ describe('useScreenPresencePublisher playing flag', () => {
   it('includes playing:true in the message when a video is up', () => {
     render(<Harness active playing />);
     expect(wsService.send).toHaveBeenCalledWith(
-      expect.objectContaining({ type: 'screen.presence', deviceId: 'livingroom-tv', active: true, playing: true }),
+      expect.objectContaining({ type: 'screen.presence', deviceId: 'livingroom-tv', active: true, playing: true }), { ephemeral: true }
     );
   });
 
   it('includes playing:false for an active-but-art scene', () => {
     render(<Harness active playing={false} />);
     expect(wsService.send).toHaveBeenCalledWith(
-      expect.objectContaining({ active: true, playing: false }),
+      expect.objectContaining({ active: true, playing: false }), { ephemeral: true }
     );
   });
 
   it('defaults playing to false when omitted', () => {
     render(<Harness active />);
-    expect(wsService.send).toHaveBeenCalledWith(expect.objectContaining({ playing: false }));
+    expect(wsService.send).toHaveBeenCalledWith(expect.objectContaining({ playing: false }), { ephemeral: true });
   });
 });

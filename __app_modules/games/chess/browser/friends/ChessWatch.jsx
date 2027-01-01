@@ -8,10 +8,10 @@ import { useGameInAddress } from './useGameInAddress.js';
 export default function ChessWatch({ gameId }) {
   const id = useMemo(mountId, [gameId]);
   // Whoever sent the game here learns from this that it is up, and that it is still this one when it is time to close it.
-  useDeviceActivity(useMemo(() => ({
+  useDeviceActivity(useMemo(() => (gameId ? {
     id, schema: 'scene.display', label: 'Chess', payload: { sceneId: 'chess-watch' },
     contexts: [{ schema: 'sharedSession', version: 1, payload: { activityId: id, sessionId: gameId, role: 'host' } }],
-  }), [id, gameId]));
+  } : null), [id, gameId]));
   const { game, lost } = useGameInAddress(gameId, useLiveChessGames());
   return <WatchedBoard game={game} lost={lost} />;
 }

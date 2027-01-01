@@ -6,13 +6,16 @@ const WATCH_APP = 'chess-watch';
  *
  * `services()` is asked on every use, because the station composes several of these after chess:
  *   devices          listDevices()
- *   tracker          current(id): what the screen last said it shows; null once it has been quiet for a while
+ *   tracker          current(id): what the screen last said it shows; null once it has been quiet for a while.
+ *                    lastSaidIdle(id): whether its last report, over a connection it still has, was that it shows nothing
+ *   handlers         isFresh(id): whether its page was heard taking commands a moment ago
  *   displayPower     isDisplayOn(id): the power sensor alone, `state: 'off'` only when it says so
  *   readingSessions  current(room), or null in a house without them
- *   readingRooms     () → room → { target, device }, null while they are not known
+ *   readingRooms     () → { known, rooms }: room → { target, device }, null when the house has none; not `known` while
+ *                    the station is still starting
  *   arcadeSessions   findCurrentForDevice(id), listTrackedDeviceIds()
  *   hasActiveCall    (id)
- *   wakeAndLoad      execute(id, query, options): the way every app is opened on a screen
+ *   wakeAndLoad      execute(id, query, options): the way every app is opened on a screen; isLoading(id)
  *   sessions         input(id, { action, commandId })
  */
 export class HouseScreens {
@@ -26,18 +29,23 @@ export class HouseScreens {
 
   /** What makes a screen busy. A read that fails throws: ChessScreens counts that as busy. */
   busy = Object.freeze({
+    loading: (id) => this.#services().wakeAndLoad.isLoading(id),
     playing: (id) => {
-      const now = this.#services().tracker.current(id);
-      if (!now) throw new Error('The screen does not say what it shows');
+      const { tracker, handlers } = this.#services();
+      const now = tracker.current(id);
       // A paused film is not `playing`, and somebody still means to go on with it.
-      return now.playing || now.scene?.kind === 'media';
+      if (now?.playing || now?.scene?.kind === 'media') return true;
+      // A screen at home says so once and is then quiet. Anything else that went quiet may still be up.
+      if (!now && !tracker.lastSaidIdle(id)) throw new Error('The screen does not say what it shows');
+      if (!handlers.isFresh(id)) throw new Error('The page on the screen no longer answers');
+      return false;
     },
     reading: (id) => {
       const { readingSessions, readingRooms } = this.#services();
       if (!readingSessions) return false;
-      const rooms = readingRooms();
-      if (!rooms) throw new Error('The reading rooms are not known yet');
-      return Object.entries(rooms).some(([room, place]) => {
+      const { known, rooms } = readingRooms();
+      if (!known) throw new Error('The reading rooms are not known yet');
+      return Object.entries(rooms ?? {}).some(([room, place]) => {
         const session = readingSessions.current(room);
         if (!session) return false;
         const where = session.target ?? place?.target ?? place?.device;

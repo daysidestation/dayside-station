@@ -403,6 +403,18 @@ describe('showing the game on a screen of the house', () => {
     expect(sent()).toHaveLength(1);
   });
 
+  it('does not go back to an older answer that comes in after the press', async () => {
+    await openPanel();
+    let release;
+    station.slowScreens = new Promise(done => { release = done; });
+    await pass(2_000);
+    station.slowScreens = null;
+    await press('Show on Den TV');
+    await act(async () => { release(); });
+    await pass(0);
+    expect(row('Den TV').textContent).toContain('Opening');
+  });
+
   it('asks before it takes a screen that is in use', async () => {
     station.tvs[0].busy = true;
     await openPanel();

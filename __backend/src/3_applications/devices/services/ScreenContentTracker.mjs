@@ -60,6 +60,15 @@ export class ScreenContentTracker {
     return {scene:d.scene, active:d.active, playing:d.playing, lastSeen:d.lastSeen};
   }
 
+  /**
+   * Whether the last report of a screen whose socket is still there was that nobody put anything on it: home, or art
+   * that was not chosen. Such a screen reports once and is then quiet, so `current` forgets it. However old, this holds.
+   */
+  lastSaidIdle(deviceId) {
+    const d = this.#devices.get(deviceId);
+    return Boolean(d) && d.owner === null;
+  }
+
   // Kept independently of heartbeat expiry and disconnect, so a short-lived
   // intervening owner cannot disappear from an in-flight admission decision.
   ownerGeneration(deviceId) { return this.#generations.get(deviceId) ?? 0; }
