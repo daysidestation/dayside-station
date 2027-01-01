@@ -304,6 +304,8 @@ export function NowPlayingView({ destinationControlRef = null }) {
                 {shown?.thumbnail && !isVideo && (
                   <CoverArt alone steady item={shown} iconSize={40} className="np-art" testId="np-art" imgTestId="np-meta-art" />
                 )}
+                {/* Its picture comes with its name. */}
+                {!item && shown?.naming && <span className="np-last-art" aria-hidden><PeekLastArtShape className="np-art" /></span>}
                 {lastLoading && <span className="np-last-art" aria-hidden><PeekLastArtShape className="np-art np-art--last" /></span>}
                 {lastHere?.thumbnail && (
                   <PlainButton

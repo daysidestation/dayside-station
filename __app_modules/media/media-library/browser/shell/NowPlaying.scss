@@ -317,7 +317,7 @@
       .np-subtitle, .np-where { grid-column: 1 / -1; }
       .np-subtitle + .np-where::before { content: none; }
     }
-    .np-icon-btn--primary { width: 52px; height: 52px; }
+    .np-icon-btn--primary { height: 52px; &:not(.np-icon-btn--words) { width: 52px; } }
   }
 }
 
