@@ -49,8 +49,9 @@ export function statusLine({ name = '', room = '', tellApart = false, removed = 
 /**
  * A device's own line, from what is known of it.
  * @param {object|null} [told.registered] its row in the household's list: when the house last heard it, for a page opened since
- * @returns {{ text: string, doing: string, is: 'on'|'off'|'unsure', needsApp?: true }} `doing`: `text` without the room.
- *   `unsure`: not heard from, which is never shown as off. `needsApp`: a phone that hears nothing until its app is opened
+ * @returns {{ text: string, doing: string, is: 'on'|'off'|'unsure', needsApp?: true, app?: string }} `doing`: `text` without the room.
+ *   `unsure`: not heard from, which is never shown as off. `needsApp`: a phone that hears nothing until its app is opened.
+ *   `app`: the app or page that `doing` says is open on it, with nothing else on
  */
 export function deviceStatus(device, { name, state, now = null, entry = null, activity = null, statesKnown = true, tellApart = false, registered = null }) {
   const offline = entry?.offline === true || state === 'off';
@@ -88,6 +89,7 @@ export function deviceStatus(device, { name, state, now = null, entry = null, ac
     text: statusLine({ name, room: deviceLocation(device), tellApart, removed: device.removed === true, ...told }),
     doing: doingWords(told),
     ...(needsApp && { needsApp }),
+    ...(known && told.app && { app: told.app }),
     is: needsApp ? (offline ? 'off' : 'unsure') : device.isLocal || now?.sure || open || answers ? 'on' : offline ? 'off' : known && state !== 'unknown' ? 'on' : 'unsure',
   };
 }

@@ -3807,7 +3807,13 @@ state line is the state alone ("Playing", "Paused"). A screen with nothing on
 says "Nothing playing right now" and, under it, what it last played and when
 ("Last on", `shell/PeekLastOn.jsx`, the first row of its Played earlier read)
 with that picture; its **Add to <screen>’s queue** is then the page's one filled
-button. A speaker that is off or out of range reads "Not connected" instead, and what to do about it. The Remote names no other device: where this page's own plays go is said by the header alone. A reachable screen with nothing on shows no "controls are unavailable"
+button. A screen with no media item on that is in use for something else (a lesson at
+the piano, a workout) says that instead: its picture, title, place and progress
+(`fleet/ActivityView.jsx`) with "In use" under them, by the rule of Devices
+(`deviceNow`, `fleet/houseNow.js`). The next report without it brings the idle
+page back; a report that is only late or old does not, and the header then says
+"Not sure, last heard 6 min ago" in place of "In use". An app that is
+only open is named in the state line ("In use: <app>"). A speaker that is off or out of range reads "Not connected" instead, and what to do about it. The Remote names no other device: where this page's own plays go is said by the header alone. A reachable screen with nothing on shows no "controls are unavailable"
 line (the disabled transport says it), and the end-of-queue and sleep controls
 appear once the screen has reported a session. Played earlier reads
 titles, never ids (`householdModel.readableTitle`: a row whose title is its own

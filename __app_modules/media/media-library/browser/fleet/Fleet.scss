@@ -6,8 +6,8 @@
 @use "../../../../../frontend/src/styles/breakpoints" as *;
 @use "../theme/ink" as *;
 
-// The controls of the app on a screen stand on this page and on the device's own.
-.fleet-view, .fleet-app-controls {
+// What is on a screen and the controls of its app stand on this page and on the device's own.
+.fleet-view, .fleet-app-controls, .peek-in-use {
   --fleet-hi: var(--media-text);
   --fleet-mid: var(--media-muted);
   --fleet-dim: color-mix(in srgb, var(--media-muted) 85%, var(--media-ink));

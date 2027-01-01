@@ -41,6 +41,7 @@ import { TransportBar, TransportShape, nothingLinedUp } from "./TransportBar.jsx
 import { useOpenDocument } from '../fleet/useOpenDocument.js';
 import { showsDocument } from '../fleet/openDocument.js';
 import { ActivityControls } from "../fleet/ActivityControls.jsx";
+import { ActivityView, activityPicture } from "../fleet/ActivityView.jsx";
 import { isGame } from "../cast/gameTargets.js";
 import { speakerAway } from "../cast/speakerStart.js";
 import { endsItself } from '../../../../../frontend/src/lib/deviceActivity/activityActions.js';
@@ -275,10 +276,21 @@ function DevicePage({ deviceId }) {
   const away = shownItem || !availability.available ? null : speakerAway(snap, name);
   const knownName = device ? name : null;
   useEffect(() => { nameEntry?.(knownName); }, [nameEntry, knownName]);
+  // The app on the screen says itself what it is and what may be done to it, in the words and by the rule of Devices.
+  const activity = fleet?.activities?.get(device?.id ?? deviceId) ?? null;
+  // In use for something the player does not show: the hero is that, until a report comes without it. What was only
+  // heard of before stays too, and the page says that it is not sure.
+  const told = !shownItem && !reading && !waiting && !refusal && !away;
+  const inUse = told && status.now && activity ? activity : null;
+  const inUsePicture = inUse && activityPicture(inUse);
+  const markedAbove = status.is !== 'on' && !waiting;
+  const openApp = told && status.app && fleet?.connection !== 'lost';
   // Nothing on: the hero says what this screen last played.
+  const idle = !shownItem && !inUse;
+  // Read while something else is on too, so that it is there when that ends.
   const lastPlayed = useLastPlay(shownItem ? null : deviceId);
-  const lastOn = shownItem ? null : lastPlayed.row;
-  const lastLoading = !shownItem && lastPlayed.loading;
+  const lastOn = idle ? lastPlayed.row : null;
+  const lastLoading = idle && lastPlayed.loading;
   const hasQueue = (snap?.queue?.items?.length ?? 0) > 0;
   // What this screen played earlier has its own column beside the queue (a
   // wide screen) or follows it (a phone); the queue panel does not repeat it.
@@ -304,8 +316,6 @@ function DevicePage({ deviceId }) {
   const historyPlaced = useRef(null);
   if (!waiting || (wasIdle && !phone) || answer.outcome === 'failed') historyPlaced.current = deviceId;
 
-  // The app on the screen says itself what may be done to it, in the words and by the rule of Devices.
-  const activity = fleet?.activities?.get(deviceId) ?? null;
   const ownEnd = !reading && (isGame(realSnap?.currentItem) || endsItself(activity?.activities, realSnap?.sessionId));
   const appControls = <div className="fleet-app-controls"><ActivityControls deviceId={deviceId} activity={activity} /></div>;
   // With nothing lined up the bar says so and offers the way to change it; else that stands under the queue.
@@ -338,13 +348,15 @@ function DevicePage({ deviceId }) {
   const player = <>
     {/* One hero for the far session (Now Playing ruling 2026-11-27): its
         picture, the title once, a subtitle, and the state in one word. */}
-    <div className={`np-head np-head--remote${heroArt ? '' : ' np-head--bare'}`}>
+    <div className={`np-head np-head--remote${heroArt || inUse ? '' : ' np-head--bare'}`}>
       {heroArt && (
         <CoverArt alone steady item={heroPicture} iconSize={32} className="np-art np-art--remote" imgTestId="peek-art" />
       )}
-      {!heroArt && (lastLoading ? <PeekLastArtShape /> : <PeekLastOnArt row={lastOn} />)}
+      {inUsePicture && <CoverArt key={inUsePicture.id} alone steady item={inUsePicture} iconSize={32} className="np-art np-art--remote" imgTestId="peek-art" />}
+      {!heroArt && !inUse && (lastLoading ? <PeekLastArtShape /> : <PeekLastOnArt row={lastOn} />)}
       <div className="np-titles">
         {shownItem && <h2 className="now-playing-title peek-item-title" title={itemTitle ?? undefined} data-testid="peek-item-title" data-intent={itemPending ? itemIntent.state : undefined}><ItemTitle item={shownItem} /></h2>}
+        {inUse && <div className="fleet-activity peek-in-use" data-testid="peek-in-use"><ActivityView snapshot={inUse} pictured={false} /></div>}
         {subLine && <div className="np-subtitle">{subLine}</div>}
         <Text
           size="sm"
@@ -353,7 +365,7 @@ function DevicePage({ deviceId }) {
           data-pending={statePending || itemPending ? 'true' : undefined}
         >
           {/* The screen is named once, in the header; the state is a word. */}
-          {itemWords ?? (askedUnknown ? itemCue : null) ?? (reading ? 'Reading' : shownItem ? (playbackStateLabel(snap?.state) || 'Waiting') : (away?.status ?? statusLine))}
+          {itemWords ?? (askedUnknown ? itemCue : null) ?? (reading ? 'Reading' : shownItem ? (playbackStateLabel(snap?.state) || 'Waiting') : (away?.status ?? (inUse && markedAbove ? null : inUse || openApp ? status.doing : statusLine)))}
         </Text>
         {away?.help && <Text size="sm" className="np-where" data-testid="peek-away">{away.help}</Text>}
         {lastLoading ? <PeekLastLineShape /> : <PeekLastOnLine row={lastOn} />}
@@ -370,7 +382,8 @@ function DevicePage({ deviceId }) {
       onCommand={handleCommand}
     />}
 
-    <TransportBar
+    {/* A screen in use whose player never reported has no player to work. */}
+    {(realSnap || !inUse) && <TransportBar
       target={{ deviceId }}
       seekReason={false}
       snapshot={snap}
@@ -385,7 +398,7 @@ function DevicePage({ deviceId }) {
         ? <QualityMenuItem target={{ deviceId }} targetLabel={name} />
         : null}
       moreItems={<SessionControlMenuItems target={{ deviceId }} targetName={name} />}
-    />
+    />}
     </>}
   </>;
 
@@ -432,7 +445,7 @@ function DevicePage({ deviceId }) {
           <DeviceIcon device={device} size={24} className="peek-title-icon" />{name}
         </Title>
         {location && <span className="peek-location">{location}</span>}
-        {status.is !== 'on' && !waiting && <span className="peek-reach" data-testid="peek-state">{status.doing}</span>}
+        {markedAbove && <span className="peek-reach" data-testid="peek-state">{status.doing}</span>}
       </div>
 
       <div className="peek-layout">

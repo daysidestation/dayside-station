@@ -168,7 +168,7 @@ export function idleFrame(deviceId) {
   } };
 }
 
-/** What `states` says of one device: { state, film: its place among CASES, ageMs: how long it has been silent }. */
+/** What `states` says of one device: { state, film: its place among CASES, ageMs: how long it has been silent, activity: what else is on it, revision: of a later answer }. */
 function stateFrame(deviceId, { state, film = 0, ageMs = 0 }) {
   if (state === 'idle') return { ...idleFrame(deviceId), ageMs };
   const frame = playingFrame(deviceId, CASES[film]);
@@ -244,17 +244,18 @@ function activityAnswer(deviceId, query, { signedIn, playing, inUse, longNames, 
     return ['activity', { version: 1, deviceId, revision: house.revision, observedAt: now, lastContactAt: now, status: {}, activities: on ? [on] : [] }];
   }
   const said = states[deviceId];
+  const revision = said?.revision ?? ACTIVITY_REVISION;
   // Heard from only where it has said something.
   const heardAt = said ? now - (said.ageMs ?? 0) : (deviceId === 'den-tv' && playing) || (deviceId === 'hall-tablet' && inUse) ? now : null;
   const on = {
     'den-tv': playing && { id: 'media.playback', schema: 'media.playback', version: 1, label: filmOn({ longNames }).title, primary: true, payload: playingFrame('den-tv', filmOn({ longNames })).snapshot },
     'hall-tablet': inUse && LESSON,
-  }[deviceId] || (said && said.state !== 'idle' && { id: 'media.playback', schema: 'media.playback', version: 1, label: CASES[said.film].title, primary: true, payload: stateFrame(deviceId, said).snapshot });
+  }[deviceId] || said?.activity || (said && said.state !== 'idle' && { id: 'media.playback', schema: 'media.playback', version: 1, label: CASES[said.film].title, primary: true, payload: stateFrame(deviceId, said).snapshot });
   const page = {
-    version: 1, deviceId, revision: ACTIVITY_REVISION, observedAt: now, ...(heardAt && { lastContactAt: heardAt }), status: said?.ageMs > 120_000 ? { reachable: false } : {},
+    version: 1, deviceId, revision, observedAt: now, ...(heardAt && { lastContactAt: heardAt }), status: said?.ageMs > 120_000 ? { reachable: false } : {},
     activities: on ? [on] : [],
   };
-  return [query.get('since') === String(ACTIVITY_REVISION) ? 'activityHold' : 'activity', page];
+  return [query.get('since') === String(revision) ? 'activityHold' : 'activity', page];
 }
 
 /**
