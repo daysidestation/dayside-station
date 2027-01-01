@@ -68,7 +68,7 @@ export default function ListInputCell({
   const logFields = logColumn ? { index: logIndex, column: logColumn } : { index: logIndex };
   const { setContentInfo } = useListsContext();
   const {
-    resolution: pendingApp,
+    resolution: pendingApp, timing: optionTiming,
     select: selectAppParam,
     retry: retryAppParam,
     clear: clearAppParam,
@@ -194,7 +194,7 @@ export default function ListInputCell({
         />
       ) : (
         <>
-          <AppParamResolutionNotice resolution={pendingApp} onRetry={retryAppParam} onCancel={clearAppParam} />
+          <AppParamResolutionNotice timing={optionTiming} resolution={pendingApp} onRetry={retryAppParam} onCancel={clearAppParam} />
           {onTabOut
             ? <div onKeyDownCapture={handleKeyDownCapture} onKeyDown={forgetTab}>{combobox}</div>
             : combobox}
