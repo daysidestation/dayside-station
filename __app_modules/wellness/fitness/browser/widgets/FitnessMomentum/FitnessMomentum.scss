@@ -18,6 +18,7 @@
 .screen-widget:has(> .fitness-momentum-slot), .screen-widget:has(> .fitness-momentum) { padding: 10px 12px; }
 
 .fitness-momentum {
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -73,8 +74,22 @@
   }
 
 
-  // In the headline line: one line, cut short rather than wrapped, so the headline never grows.
+  // Wide panels share the headline with the explanation.
   &__zero { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #a9a9ae; font-size: 1.1rem; font-weight: 400; }
+
+  // Reserve two lines even in the shape and populated state, keeping cards level.
+  @container (max-width: 48rem) {
+    &__headline {
+      position: relative;
+      padding-bottom: calc(2 * 1.2 * 1.1rem);
+    }
+    &__house { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+    &__zero {
+      position: absolute;
+      inset: auto 0 0;
+      white-space: normal;
+    }
+  }
 
   // The cards share four rows (who, hero, bars, foot) through subgrid, so every
   // card's hero, bars and foot line up across the panel: the tallest foot sets

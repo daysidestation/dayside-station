@@ -370,8 +370,6 @@ function MomentumCards() {
         <span className="fitness-momentum__flame">🔥</span>
         <span className="fitness-momentum__house">{household.label}</span>
         <span className="fitness-momentum__window">· this week</span>
-        {/* The empty-state, once we KNOW there's no data (never during load). It sits in the
-            headline's own line, so it never pushes the cards down when the read lands. */}
         {!anyActive && (
           <span className="fitness-momentum__zero">Let’s get moving — no rings yet this week.</span>
         )}
