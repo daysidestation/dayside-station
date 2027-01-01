@@ -17,6 +17,14 @@ The admin API reads both, merges the runtime state onto each job under a `runtim
 key, and serves the result. Writes go to `jobs.yml` only; runtime state is owned by
 the scheduler that actually executes jobs.
 
+If the log reports `scheduler.init_failed`, check the runtime file and
+`data/system/scheduling/cron-runtime_bak.yml`. The scheduler may restore a
+missing primary from a valid backup. A damaged primary needs manual review.
+Compare completed jobs and external effects against both copies before
+retrying so a stale backup cannot repeat work. Follow the
+[record recovery steps](../../runbooks/contributing-records.md#recover-before-retrying)
+and restart the scheduler after repair.
+
 ### File Locations
 
 | Piece | Path |
