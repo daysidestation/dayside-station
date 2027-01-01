@@ -14,6 +14,8 @@ export default function SuggestionCard({ suggestion, onPlay, onBrowse, transitio
 
   const badge = BADGE_STYLES[type] || BADGE_STYLES.discovery;
   const isMuted = type === 'resume' || type === 'favorite' || type === 'discovery';
+  // A line under the words takes the place of their last one.
+  const hasFoot = (type === 'resume' && progress) || ((type === 'memorable' || type === 'discovery') && reason);
   const recency = (type === 'next_up' || type === 'resume') && suggestion.lastSessionDate
     ? formatRecency(suggestion.lastSessionDate) : null;
 
@@ -61,7 +63,7 @@ export default function SuggestionCard({ suggestion, onPlay, onBrowse, transitio
         onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') onBrowse?.(suggestion); }}
       >
         <div className="suggestion-card__body-text">
-          <div className="suggestion-card__title-desc">
+          <div className={`suggestion-card__title-desc${hasFoot ? ' suggestion-card__title-desc--short' : ''}`}>
             <span className="suggestion-card__title">{title}</span>
             {description && <>{' — '}<span className="suggestion-card__desc-inline">{description}</span></>}
           </div>
