@@ -26,8 +26,10 @@ export default async ({ screen, step, picture, until, after, settings }) => {
   const stands = (on, at, piece) => until(async () => (await texts(on, square(at))).some(name => name.startsWith(at) && (piece ? name.includes(piece) : !name.includes('—'))),
     { within: 15_000, what: `${piece ?? 'nothing'} on ${at} of ${on.id}` });
 
+  // Back to the very page it was on: the address may carry the device's name.
+  const home = (await piano.page()).path;
   await step('the piano offers a game to a friend', async () => {
-    after(() => piano.open('/piano'));
+    after(() => piano.open(home));
     await piano.open(`/piano/games/chess-live?user=${encodeURIComponent(host)}`);
     await piano.sees('Waiting for a friend', { within: 30_000 });
   });
@@ -61,7 +63,7 @@ export default async ({ screen, step, picture, until, after, settings }) => {
   }
   await picture('board');
   await step('the piano leaves, and the tablet is told', async () => {
-    await piano.open('/piano');
+    await piano.open(home);
     await tablet.shows('.chess-partner__go', { within: 20_000 }).catch(() => tablet.gone('Your move', { within: 5_000 }));
   });
 };
