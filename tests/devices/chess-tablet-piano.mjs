@@ -46,7 +46,8 @@ export default async ({ screen, step, picture, until, after, settings }) => {
   // A piano nobody plays has its screen off. Nothing can be seen on it then, and its picture is black.
   await piano.command('screen-on');
   // Back to the very page it was on: the address may carry the device's name.
-  const home = (await piano.page()).path;
+  // A page that slept with its screen takes a few seconds to answer.
+  const home = (await until(() => piano.page(), { within: 30_000, what: 'the piano to wake' })).path;
   // Loading another page would leave the game on the server, to be taken up again. Leaving is the way out on the board.
   const leave = async () => {
     if ((await texts(piano, '.piano-live-chess')).length) await piano.touch('Leave');

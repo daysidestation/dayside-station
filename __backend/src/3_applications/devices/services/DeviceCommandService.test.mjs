@@ -118,6 +118,15 @@ it('lends a person\'s hands to one operator at a time, never over somebody\'s us
   expect((await on('key', { key: 'enter' })).state).toBe('in_use');
 });
 
+it('holds a page up, and ends the hold', async () => {
+  remote.useHands = vi.fn(async () => ({}));
+  for (const seconds of [1800, 0]) {
+    expect((await service.run({ deviceId: 'tablet', action: 'hold', params: { seconds }, interrupt: true })).state).toBe('done');
+    expect(remote.useHands).toHaveBeenLastCalledWith('tablet', 'hold', { seconds });
+  }
+  expect((await service.run({ deviceId: 'tablet', action: 'hold', params: { seconds: 3601 }, interrupt: true })).state).toBe('failed');
+});
+
 it.each([['touch', {}], ['touch', { name: 'a', css: 'b' }], ['touch', { at: { x: 2, y: 0 } }], ['key', {}], ['notes', { notes: [{ note: 200 }] }],
   ['open', { path: 'https://elsewhere.example/' }], ['open', { path: '//elsewhere.example' }]])('does not send a %s that makes no sense: %j', async (action, params) => {
   remote.useHands = vi.fn();
