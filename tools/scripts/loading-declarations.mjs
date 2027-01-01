@@ -95,3 +95,20 @@ export function census(scans) {
   }
   return {regions:[...regions.keys()].sort(), sites, errors};
 }
+
+// Lexical owner names distinguish nested definitions. Separate blocks under
+// the same named owner can still shadow a name, so number only those repeats
+// in source order. Line numbers remain evidence, never part of the identity.
+export function reviewKeys({ components, entries, inventory }) {
+  const occurrences = new Map();
+  const keys = new Set();
+  for (const { file, name, scope } of components) {
+    const base = `definition:${file}#${name}${scope ? '@' + scope : ''}`;
+    const count = (occurrences.get(base) ?? 0) + 1;
+    occurrences.set(base, count);
+    keys.add(count === 1 ? base : `${base}:${count}`);
+  }
+  for (const { id, role } of entries) keys.add(`role:${id}/${role}`);
+  for (const region of inventory.regions) keys.add(`region:${region}`);
+  return [...keys].sort();
+}
