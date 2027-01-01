@@ -246,7 +246,7 @@ else:
 ```
 
 The frontend binds `--cycle-dim` on the player root during maintain; the
-`.fitness-player.cycle-dim` filter chain (brightness/grayscale/sepia/blur)
+`.fitness-player.cycle-dim` filter chain (brightness/grayscale/sepia)
 interpolates from it. In practice the amber band is a thin transient strip and
 `dimFactor` is usually 0 — the health bar, not the dim filter, is the visible
 punishment. Treat the dim filter as a soft, secondary pre-warning.

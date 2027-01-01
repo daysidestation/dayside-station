@@ -504,7 +504,9 @@ const FitnessPlayer = ({ playQueue, setPlayQueue, viewportRef, nogovern = false,
   const externalHold = budgetBlocked || presenceBlocked || transportHeld || callHeld;
   const videoHeld = Boolean(effectiveGovernanceState?.videoLocked) || externalHold;
 
-  const [showChart, setShowChart] = useState(true);
+  // null: not asked for yet, so neither the chart nor the mirror tap zones are up. Tapping the
+  // ring meter opens the chart; closing it (false) gives the top corners to the mirror zones.
+  const [showChart, setShowChart] = useState(null);
 
   // Use participantRoster from context, with session roster as fallback for immediate data
   // This eliminates brief "Waiting for participants" flash when roster exists but context hasn't updated
@@ -2322,7 +2324,7 @@ const FitnessPlayer = ({ playQueue, setPlayQueue, viewportRef, nogovern = false,
       <div className="fitness-player-video-host">
         {hasActiveItem ? videoContent : null}
       </div>
-      {hasActiveItem && !showChart && ['left', 'right'].map((side) => (
+      {hasActiveItem && showChart === false && ['left', 'right'].map((side) => (
         <div
           key={side}
           className={`fitness-mirror-hotspot fitness-mirror-hotspot--${side}${videoMirrored ? ' is-active' : ''}`}

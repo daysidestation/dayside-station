@@ -1434,53 +1434,7 @@ dash-video {
         }
       }
     }
-.fitness-sidebar-video-host {
-  display: none;
-  position: relative;
-  width: 100%;
-  padding-top: 56.25%;
-  margin-top: 12px;
-  border-radius: 12px;
-  overflow: hidden;
-  background: #000;
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
-}
-
-.fitness-sidebar-video-host[data-has-video="1"] {
-  display: block;
-}
-
-.fitness-sidebar-video-host > .fitness-video-shell {
-  position: absolute;
-  inset: 0;
-}
-
-// Fullscreen vitals are styled by overlays/FullscreenVitalsOverlay.scss.
-
-/* Mode modifiers */
-.fitness-player.mode-fullscreen {
-  .fitness-player-sidebar { 
-    display: flex; 
-    width:0; 
-    flex:0 0 0; 
-    padding:0 !important; 
-    background:transparent !important; 
-    border:none !important; 
-    &.sidebar-left { padding:0 !important; }
   }
-  .fitness-player-sidebar .sidebar-footer-controls { display: none !important; }
-  .fitness-player-footer { display: none !important; }
-}
-
-.fitness-player.mode-maximal {
-  .fitness-player-sidebar { flex: 0 0 50% !important; width:50%!important; }
-  .fitness-player-main { flex: 1 1 50%; }
-  .fitness-player-footer { /* stack enforced via JS but ensure visibility */ display:flex; }
-}
-
-.fitness-player.mode-normal {
-  .fitness-player-footer { display:flex; }
-}
 
 .fitness-chart-overlay {
   position: absolute;
@@ -1492,10 +1446,16 @@ dash-video {
   pointer-events: none;
   opacity: 0.9;
 
-  .race-chart-panel {
+  .fitness-chart {
     pointer-events: auto;
-    background: rgba(0, 0, 0, 0.6);
-    backdrop-filter: blur(4px);
+    background: rgba(0, 0, 0, 0.8);
+  }
+
+  // The chart fills its box. Its usual fixed shape is taller than this and was cut off.
+  .fitness-chart .race-chart__svg {
+    height: 100%;
+    min-height: 0;
+    aspect-ratio: unset;
   }
 
   .fitness-chart-back-button {
@@ -1554,7 +1514,6 @@ dash-video {
      compositing load the 2026-10-23 warning-scrim fix removed (#8). */
 }
 
-}
 
 // The session voice-memo control. Rendered ONLY in fullscreen, where the
 // sidebar (and its red ● record button beside the camera) is hidden. Anchored

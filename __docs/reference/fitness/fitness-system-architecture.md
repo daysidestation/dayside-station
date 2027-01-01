@@ -156,7 +156,7 @@ Episode cards report wall-clock elapsed time (`elapsedMs`) and each participant'
 | **FitnessShow** | `player/FitnessShow.jsx` | Show/season browser. Chooses the initial incomplete season, preserves explicit season selections, and builds the episode play queue |
 | **FitnessPlayer** | `player/FitnessPlayer.jsx` | Video player. Manages play queue, video element, playback controls. Enforces governance lock (pause/mute when locked) |
 | **FitnessPlayerOverlay** | `player/FitnessPlayerOverlay.jsx` | Overlay UI shown during governance lock. Displays participant zones, target requirements, countdown timers |
-| **FitnessSidebar** | `player/FitnessSidebar.jsx` | Side panel showing user avatars, HR readings, zone colors, coin counts |
+| **FitnessSidebar** | `player/FitnessSidebar.jsx` | Side panel showing user avatars, HR readings, zone colors, coin counts. Tapping the ring meter shows or hides the workout chart, a small card in the top right of the video that starts hidden |
 | **FitnessChart** | `widgets/FitnessChart/FitnessChart.jsx` | Real-time race chart (SVG) showing cumulative coin progress per participant. A thin context reader feeds a memoised `FitnessChartView`; `chartLiveInputs.js` hands the view new inputs only on a new timeline tick or a drawn roster change (identity, zone colour, activity), and throttles the legend's live HR to 1 Hz, because the context re-renders far more often than the chart changes |
 | **FitnessModuleContainer** | `player/FitnessModuleContainer.jsx` | Hosts the fitness modules (chart, session browser, vibration monitor, pose detection, games) |
 | **FitnessNavbar** | `nav/FitnessNavbar.jsx` | Navigation bar with content categories |
