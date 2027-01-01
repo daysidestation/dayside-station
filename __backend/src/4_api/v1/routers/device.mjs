@@ -1375,7 +1375,7 @@ const stationKeeper = req => {
 /** `pairs` says which of two screens is in charge (ScreenPairService). */
 /** `hardware` answers for the station's equipment and who may see it (StationHardwareService). */
 /** `manifests` keeps the list of hardware each device can see (HardwareManifests). */
-export function stationRouter(registry, { reports = null, manifests = null, pairs = null, screens, recoveryRoles, logger, hardware } = {}) {
+export function stationRouter(registry, { reports = null, packages = null, manifests = null, pairs = null, screens, recoveryRoles, logger, hardware } = {}) {
   const corrected = new Map();
   const unkept = new Set();
   /** A device must get its commands whatever becomes of its manifest. Said once, because it comes with every report. */
@@ -1415,13 +1415,17 @@ export function stationRouter(registry, { reports = null, manifests = null, pair
       return res.json(result);
     })));
   }
-  // A paired screen says how it is, and waits here for something to do. The session it was
-  // given above is sent as a bearer, so a page on the screen cannot speak for it.
-  router.post('/report', checkedHandler('station/report', asyncHandler(async (req, res) => {
+  /** A call a paired screen makes for itself, by the session it was given above. Which screen it is comes only from that. */
+  const byScreen = (path, handle) => checkedHandler(path, asyncHandler(async (req, res) => {
     res.set('Cache-Control', 'no-store');
     const credential = /^Bearer (\S+)$/.exec(req.get('Authorization') ?? '')?.[1];
     const station = credential ? await registry.verifyStation(credential, req.householdId) : null;
     if (station?.kind !== 'device' || station.householdId !== req.householdId) return res.sendStatus(401);
+    return handle(req, res, station);
+  }));
+  // A paired screen says how it is, and waits here for something to do. The session it was
+  // given above is sent as a bearer, so a page on the screen cannot speak for it.
+  router.post('/report', byScreen('station/report', async (req, res, station) => {
     if (!reports) return res.sendStatus(503);
     const { report, results, wait, seen } = isRecord(req.body) ? req.body : {};
     if (report?.hardware && screens && screens.deviceOf(station.id) !== station.id) return res.sendStatus(403);
@@ -1433,7 +1437,16 @@ export function stationRouter(registry, { reports = null, manifests = null, pair
     const commands = await reports.collect(station.id, outdated(station.id, seen) ? 0 : wait, stop => res.once('close', () => { gone = !res.writableEnded; stop(); }));
     const pair = pairs?.answer(station.id);
     return gone ? undefined : res.json({ commands, ...(pair && { lead: pair.lead, displays: pair.displays }) });
-  })));
+  }));
+  // A package the operator sent for this very device. Its own root helper checks who signed it.
+  router.post('/package', byScreen('station/package', async (req, res, station) => {
+    if (!packages) return res.sendStatus(503);
+    const found = packages.open(station.id, req.body?.digest);
+    if (!found) return res.sendStatus(404);
+    res.set({ 'Content-Type': 'application/octet-stream', 'Content-Length': String(found.size) });
+    found.stream.on('error', () => res.destroy()).pipe(res);
+    return res.once('close', () => found.stream.destroy());
+  }));
   if (reports) {
     if (typeof hardware?.request !== 'function' || typeof hardware.access !== 'function') throw new Error('hardware.request and hardware.access are required');
     const route = (suffix, action) => checkedHandler('station/hardware' + suffix, asyncHandler(async (req, res) => {

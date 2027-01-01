@@ -57,6 +57,7 @@ group('dscli device', {
   eval: ['ID CODE --allow-write [--interrupt]', '{id, value}', 'missing_code, in_use or failed command state'],
   measure: ['ID [--for SECONDS]', '{id, fps, slowFrames, longestFrameMs, elements, heapMb}', 'invalid_number or failed command state'],
   load: ['ID PATH,PATH --allow-write [--times N] [--for SECONDS] [--interrupt]', '{id, ok, slowestOpenMs, lowestFps, grown[], rounds[]}', 'missing_path, invalid_number, or ok false with the failing round'],
+  update: ['ID [--back]', '{id, ok, state, release}', 'in_use, unsupported or refused, with the device’s reason; no_answer when it has not said how it went'],
   checks: ['ID [PAGE --out FILE]', '{id, runs[]} or {id, page, build, state, faults[], out}', 'missing_out, or request_failed naming the pages there are'],
   watch: ['ID [--minutes N]', '{id, ok, now, changes[]}', 'invalid_number, or ok false with the problems seen'],
   equipment: ['ID', 'Equipment command result with station attachments', 'invalid_device_id or failed command state'],

@@ -351,6 +351,19 @@
     "authority": null
   },
   {
+    "id": "cli.device.update",
+    "resourceType": "operator-command",
+    "scope": "system",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"local-operator-cli","channel":"cli","operation":"dscli device update","variant":"","operationId":"cli.device.update"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
+    "serviceId": "fleet",
+    "authority": null
+  },
+  {
     "id": "cli.device.restart",
     "resourceType": "operator-command",
     "scope": "system",
@@ -527,7 +540,8 @@
     "operations": [
       {"surfaceId":"http.fleet","channel":"http","operation":"POST /api/v1/fleet/checks/start","variant":"","operationId":"fleet.checks.start"},
       {"surfaceId":"http.fleet","channel":"http","operation":"POST /api/v1/fleet/checks/:id","variant":"","operationId":"fleet.checks.answer"},
-      {"surfaceId":"http.fleet","channel":"http","operation":"POST /api/v1/fleet/:id/commands","variant":"","operationId":"fleet.commands.run"}
+      {"surfaceId":"http.fleet","channel":"http","operation":"POST /api/v1/fleet/:id/commands","variant":"","operationId":"fleet.commands.run"},
+      {"surfaceId":"http.fleet","channel":"http","operation":"PUT /api/v1/fleet/:id/package/:digest","variant":"","operationId":"fleet.package.put"}
     ],
     "sensitive": true,
     "effects": ["read","write"],

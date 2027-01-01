@@ -916,7 +916,7 @@ import { checkApiContracts } from '../scripts/access/check-api-contracts.mjs';
 import * as sharedScreenPolicy from '#apps/auth/sharedScreen.mjs';
 
 const stationBase = '/api/v1/device/station';
-const stationPaths = ['challenge', 'pair', 'redeem', 'session', 'report'];
+const stationPaths = ['challenge', 'pair', 'redeem', 'session', 'report', 'package'];
 const stationAction = 'device.enrollment.write';
 const stationPolicies = {
   challenge: 'station-bootstrap-challenge',
@@ -924,6 +924,7 @@ const stationPolicies = {
   redeem: 'station-bootstrap-claim',
   session: 'station-bootstrap-signature',
   report: 'station-report-session',
+  package: 'station-report-session',
 };
 
 async function stationContractFixture(registry, { options, replace, alias = stationBase, enforce = true, ingress = 'genuine' } = {}) {

@@ -290,6 +290,18 @@ permissions:
   callerKinds: [service]
   surfaces: [service]
   proof: [service]
+- id: cli.device.update
+  label: "Command line: install a device's next package"
+  serviceId: fleet
+  resourceType: operator-command
+  scope: system
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read, write, execute]
+  callerKinds: [service]
+  surfaces: [service]
+  proof: [service]
 - id: cli.device.restart
   label: "Command line: restart the app on a device"
   serviceId: fleet
@@ -2373,6 +2385,64 @@ operations:
       exits:
       - code: 0
         meaning: Result printed.
+      - code: 1
+        meaning: Device not found, the station refused or could not complete it, or the scoped-access check
+          refused.
+      - code: 2
+        meaning: 'Usage error: missing or invalid arguments, or a missing write flag.'
+      - code: 4
+        meaning: Station unreachable.
+  publication:
+    visibility: withheld
+    reason: Withheld until it is run against a station with test devices, with and without the grant; this
+      entry was written from the command source, without running it.
+  stability: experimental
+  sandbox:
+    support: unavailable
+    reason: A local command that reads or changes installation data or a running station; no sandbox adapter
+      runs it.
+- operationId: cli.device.update
+  surfaceId: local-operator-cli
+  channel: cli
+  operation: 'dscli device update'
+  variant: ''
+  access: protected
+  action: cli.device.update
+  registeredDispatch:
+    owner: device
+    kind: command
+    effectTarget: cli.device.update
+    workloadAuthority: delegated-cli
+    source: tools/cli/commands/device.mjs
+  documentation:
+    resource: command.device.update
+    group: 'dscli: device'
+    title: Install a device’s next package
+    summary: Builds the Linux package of the device from pushed code, signs it with the key in the secrets store, sends it
+      through the station and watches the device install it. The device refuses a package that is not signed for it, and
+      goes back when its page or the station is not reached. It is refused while the screen is in use unless --interrupt
+      is given. Requires --allow-write. It
+      works through the station; a scoped installation refuses a DSCLI_BACKEND_URL override. The station
+      requires the device-operator key (DSCLI_KEY_FILE), which is sent only over https or to this computer
+      itself. On a scoped installation the local operator key must authorize this named command, which has
+      no default grant; other installations check no grant here.
+    cli:
+      arguments:
+      - name: id
+        type: string
+        required: true
+      - name: --back
+        type: boolean
+        required: false
+      - name: --interrupt
+        type: boolean
+        required: false
+      - name: --allow-write
+        type: boolean
+        required: true
+      exits:
+      - code: 0
+        meaning: The device runs the new release.
       - code: 1
         meaning: Device not found, the station refused or could not complete it, or the scoped-access check
           refused.

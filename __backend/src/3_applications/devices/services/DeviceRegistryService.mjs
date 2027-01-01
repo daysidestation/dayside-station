@@ -151,6 +151,8 @@ export class DeviceRegistryService {
       connection: { state: connectionState({ state: best?.reading.state ?? 'unknown',
         asleep: best?.reading.asleep === true, sleeps: best?.source.sleeps === true, lastSeenAt }), lastSeenAt, detail: best?.reading.detail ?? '' },
       software: { state: softwareState({ ours, build, newest }), build, saidAt: build ? reported.buildSaidAt : null, newest },
+      // How the last update went, for one whose program is replaced by it.
+      update: said.find(({ reading }) => reading.update)?.reading.update ?? null,
       now: said.find(({ reading }) => reading.now)?.reading.now ?? null,
       usedAt: [...new Set(heard.flatMap(({ reading }) => reading.used))].sort((a, b) => a - b).map((slot) => iso(slot * USE_SLOT_MS)),
       bootedAt: said.find(({ reading }) => reading.bootedAt)?.reading.bootedAt ?? null,
@@ -198,6 +200,7 @@ export class DeviceRegistryService {
       now: read.now ?? null,
       used: recentUse(before?.used, now, read.now?.state === 'playing'),
       vitals: parseVitals(read.vitals),
+      update: read.update ?? null,
       startedAt: iso(read.startedAt),
       health: read.health ?? [],
       attached: read.attached ?? [],

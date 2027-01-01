@@ -139,10 +139,11 @@ it('shows fleet and shutdown state only to an installation owner', async () => {
     interfaces: { usb: { state: 'read', items: [camera] }, wifi: { state: 'not_readable', reason: 'permission', items: [] } } }] })) };
   const screenChecks = { results: vi.fn(() => [{ build: 'a1', state: 'passed', pages: { home: { state: 'ok', picture: true } } }]),
     picture: vi.fn((_id, _build, page) => (page === 'home' ? Buffer.from([0xff, 0xd8, 0xff]) : null)) };
-  let checksReady = true;
+  const packages = { add: vi.fn(async (_id, digest, at) => (digest === 'bad' ? { ok: false, error: 'invalid' } : at ? { ok: false, error: 'not_next', size: 0 } : { ok: true, size: 3 })) };
+  let checksReady = true, packagesReady = true;
   const fleet = '/api/v1/fleet', shutdown = '/api/v1/shutdown';
-  const { as, allowed, guard, complete } = await backendArea({ paths: [fleet, shutdown], count: 19, mount(app) {
-    app.use(fleet, createFleetRouter({ deviceRegistry, hardwareChecks, deviceCommands, hardwareManifests, screenChecks: () => (checksReady ? screenChecks : null), operatorOf: async () => operator }));
+  const { as, allowed, guard, complete } = await backendArea({ paths: [fleet, shutdown], count: 20, mount(app) {
+    app.use(fleet, createFleetRouter({ deviceRegistry, hardwareChecks, deviceCommands, hardwareManifests, packages: () => (packagesReady ? packages : null), screenChecks: () => (checksReady ? screenChecks : null), operatorOf: async () => operator }));
     app.use(shutdown, createShutdownRouter({ shutdownService }));
   } });
   await guard('installation.fleet.read', client => client.get(fleet + '/sample-relay'), { account: 'owner', spies: [read, queryLogs], without: ['installation.shutdown.read'] });
@@ -176,6 +177,18 @@ it('shows fleet and shutdown state only to an installation owner', async () => {
   }
   await allowed('owner', 'get', picture, { at: at + '/a1/other', status: 404 });
   await allowed('owner', 'get', seen, { at: fleet + '/a.b/screen-checks', status: 404 });
+  const next = fleet + '/{id}/package/{digest}', ours = fleet + '/den-tv/package/' + 'a'.repeat(64);
+  const sent = request => request.type('application/octet-stream').send(Buffer.from('abc'));
+  await guard('installation.fleet.write', client => sent(client.put(ours)), { account: 'owner', spies: [packages.add], without: ['installation.fleet.read'] });
+  packages.add.mockClear();
+  observeOutcome('fleet.package.put', 'invalid-context', await sent(as(null).put(ours)).expect(401));
+  observeOutcome('fleet.package.put', 'denied', await sent(as('member').put(ours)).expect(403));
+  expect(packages.add).not.toHaveBeenCalled();
+  observeOutcome('fleet.package.put', 'positive', await allowed('owner', 'put', next, { at: ours, build: sent }));
+  await allowed('owner', 'put', next, { at: ours + '?at=9', build: sent, status: 409 });
+  await allowed('owner', 'put', next, { at: fleet + '/den-tv/package/bad', build: sent, status: 400 });
+  packagesReady = false;
+  observeOutcome('fleet.package.put', 'unavailable', await allowed('owner', 'put', next, { at: ours, build: sent, status: 503 }));
   const answer = state => request => request.send({ state });
   await guard('installation.fleet.write', client => client.post(fleet + '/checks/start'), { account: 'owner', spies: [saveChecks], without: ['installation.fleet.read'] });
   await allowed('owner', 'post', fleet + '/checks/{id}', { at: fleet + '/checks/sample-bike', build: answer('passed'), status: 409 });
