@@ -49,7 +49,8 @@ A shared book or video is not counted in anyone's history. The counts of a set l
 not added to a Fitness session.
 
 A page that stays open keeps its app. In the gym the instructor is a card among the riders, and on the kids' tablet they sit
-at the partner's place beside a chess board. Without room there the call covers the page. While both are possible the instructor
+at the partner's place beside a chess board. Without room there the call covers the page. A page that takes calls
+itself is asked first, and answers within a second and a half; otherwise the call opens its own page on that screen. While both are possible the instructor
 chooses **In Fitness** (or the app's name) or **Full call**. An emergency lockdown covers the visit.
 
 ### Add an activity

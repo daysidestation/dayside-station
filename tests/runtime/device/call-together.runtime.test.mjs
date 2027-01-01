@@ -32,7 +32,7 @@ test.beforeAll(async () => {
       const post = ${POST_JS}
       const place = (id, name, kind) => ({ id, name, location: 'Den', answer: 'ask', kind, busy: false, people: [] })
       const calls = { start: post('start'), resume: post('resume'), leaving: post('leaving'), ring: post('ring'), end: post('end'), Tutor: () => null,
-        places: async () => ({ places: [place('den-tv', 'Den TV', 'screen'), place('tablet', 'Tablet', 'page')] }) }
+        places: async () => ({ places: [place('den-tv', 'Den TV', 'screen'), place('tablet', 'Tablet', 'screen')] }) }
       const at = location.pathname
       if (at === '/den-tv') window.__DAYSIDE_DEVICE_ID = 'den-tv'
       function Screen() { const [open, setOpen] = useState(true); return open ? <CallShell providers={stageProviders} device="den-tv" clear={() => setOpen(false)} /> : <p>Den TV menu</p> }
@@ -44,7 +44,7 @@ test.beforeAll(async () => {
   app.use(express.json(), (req, _res, next) => { req.isLocal = true; next() })
   app.get('/app.js', (_req, res) => res.type('js').send(file('.js')))
   app.get('/app.css', (_req, res) => res.type('css').send(file('.css')))
-  lessonRoutes(app, { lease: () => lease, detail: () => ({ name: 'Jordan', person: 'jordan', answer }), kindOf: id => (id === 'tablet' ? 'page-visit' : 'visit') })
+  lessonRoutes(app, { lease: () => lease, detail: () => ({ name: 'Jordan', person: 'jordan', answer }) })
   app.use('/api/v1/homeline', (req, res, next) => createHomelineRouter({ leaseService: lease })(req, res, next))
   app.use('/api/v1/piano-games/chess/live', (req, res, next) => createLiveChessRouter({ liveChess: chess })(req, res, next))
   app.get('/api/v1/household/roster', (_req, res) => res.json({ users: [['alex', 'Alex'], ['robin', 'Robin'], ['jordan', 'Jordan']].map(([id, name]) => ({ id, name })) }))

@@ -116,7 +116,7 @@ final class KioskSession implements KioskController, KioskSurface, dev.daysidest
     private boolean resetRequested;
     private String shortcutLaunch;
     private volatile boolean resumed, rendererAlive, errorPage, keepScreenOn, immersive;
-    private volatile String mainUrl = "", intendedUrl = "", backMode = DEFAULT_BACK_MODE, lastLaunched;
+    private volatile String mainUrl = "", intendedUrl = "", loadedUrl = "", backMode = DEFAULT_BACK_MODE, lastLaunched;
     private volatile long pausedAt, lastLaunchAt;
 
     // Main thread only
@@ -1080,6 +1080,7 @@ final class KioskSession implements KioskController, KioskSurface, dev.daysidest
                 loads.refused(url, loadId, "origin_not_allowed", System.currentTimeMillis()));
         cancelRetry();
         intendedUrl = url;
+        loadedUrl = url;
         errorPage = false;
         begunOffline = offline();
         final long gen = loads.begin(url, System.currentTimeMillis(), loadId);
@@ -1320,18 +1321,18 @@ final class KioskSession implements KioskController, KioskSurface, dev.daysidest
 
     private boolean callPage(PermissionRequest request) {
         if (activity == null || web == null || errorPage || !origins.allows(mainUrl)) return false;
-        String requester = String.valueOf(request.getOrigin());
-        boolean external = trust.openedFromOutside();
-        if (CallCapturePolicy.allows(startUrl(), web.getUrl(), requester, external)) return true;
-        String[] resources = request.getResources();
-        return resources.length == 1 && PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(resources[0])
-                && CallCapturePolicy.allowsBarcode(startUrl(), web.getUrl(), requester, external);
+        return CallCapturePolicy.mayAsk(startUrl(), web.getUrl(), String.valueOf(request.getOrigin()),
+                trust.openedFromOutside(), request.getResources());
     }
 
-    private static String callPermission(String resource) {
-        if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(resource)) return android.Manifest.permission.RECORD_AUDIO;
-        if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(resource)) return android.Manifest.permission.CAMERA;
-        return null;
+    /** A request for the microphone alone, from a page that {@code webview.micPages} names. */
+    private boolean micPage(PermissionRequest request) {
+        if (web == null || errorPage || !resumed || !CallCapturePolicy.microphoneOnly(request.getResources())
+                || !MicPages.allows(str("webview.micPages"), startUrl(), loadedUrl, web.getUrl(),
+                        String.valueOf(request.getOrigin()), trust.openedFromOutside())) return false;
+        boolean held = holds(android.Manifest.permission.RECORD_AUDIO);
+        if (!held) note("no microphone for a call: the app lacks RECORD_AUDIO");
+        return held;
     }
 
     private void clearCallRequests() {
@@ -1344,7 +1345,7 @@ final class KioskSession implements KioskController, KioskSurface, dev.daysidest
         if (!callPage(request)) { request.deny(); return; }
         List<String> missing = new ArrayList<>();
         for (String resource : request.getResources()) {
-            String permission = callPermission(resource);
+            String permission = CallCapturePolicy.permission(resource);
             if (permission != null && !holds(permission)) missing.add(permission);
         }
         if (missing.isEmpty()) { finishCallRequest(request); return; }
@@ -1358,7 +1359,7 @@ final class KioskSession implements KioskController, KioskSurface, dev.daysidest
         List<String> allowed = new ArrayList<>();
         if (callPage(request)) {
             for (String resource : request.getResources()) {
-                String permission = callPermission(resource);
+                String permission = CallCapturePolicy.permission(resource);
                 if (permission != null && holds(permission)) allowed.add(resource);
             }
         }
@@ -1377,7 +1378,7 @@ final class KioskSession implements KioskController, KioskSurface, dev.daysidest
             boolean requestDenied = false;
             if (callPage(request)) {
                 for (String resource : request.getResources()) {
-                    String permission = callPermission(resource);
+                    String permission = CallCapturePolicy.permission(resource);
                     if (permission != null && !holds(permission)) {
                         if (attempted.contains(permission)) requestDenied = true;
                         else needsAnotherPrompt = true;
@@ -1408,6 +1409,7 @@ final class KioskSession implements KioskController, KioskSurface, dev.daysidest
 
         @Override public void onPermissionRequest(PermissionRequest request) {
             if (owner != web) { request.deny(); return; }
+            if (micPage(request)) { request.grant(request.getResources()); return; }
             if (bool("webview.callPermissions")) {
                 if (resumed) handleCallRequest(request); else request.deny();
                 return;

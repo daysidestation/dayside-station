@@ -780,3 +780,43 @@ it('bounds an unanswered resume even when the prior departure arrives late', asy
     expect(service.hasActive('tv')).toBe(false);
   } finally { vi.useRealTimers(); }
 });
+
+describe('a screen whose open page may take the call', () => {
+  const start = async ({ answers = () => {}, calls = {} } = {}) => {
+    const dev = device(), wake = { execute: vi.fn(async () => ({ ok: true })) };
+    let service;
+    const ring = vi.fn(async ({ callId, answered }) => { answers(service, callId); return answered() ? { ok: true } : { ok: false, error: 'no_answer' }; });
+    service = new CallLeaseService({ kinds: { visit: { view: id => ({ open: `visit/${id}` }), openPage: 'page-visit' }, 'page-visit': { ring }, ...calls },
+      deviceService: { get: () => dev }, wakeAndLoadService: wake, logger: { info() {}, warn() {} }, ...testPorts() });
+    const { body } = await service.reserve({ deviceId: 'tv', attemptId: 'a', phonePeerId: 'p', callerId: 'u', kind: 'visit', detail: { answer: 'drop-in' } });
+    return { service, dev, wake, ring, callId: body.callId };
+  };
+  const page = { deviceId: 'tv', declaredDeviceId: 'tv', isLocal: true, kind: 'page-visit' };
+
+  it('joins that page, loads nothing and leaves the screen as it is', async () => {
+    let joined;
+    const { service, dev, wake, callId } = await start({ answers: (lease, id) => { joined = lease.joinActive({ ...page, callId: id }); } });
+    expect((await service.wake(callId, 'u')).kind).toBe('ok');
+    expect(joined.body.callId).toBe(callId);
+    expect(wake.execute).not.toHaveBeenCalled();
+    // A reload of that page finds its call again.
+    expect(service.joinActive({ ...page, rejoin: true }).kind).toBe('ok');
+    await service.end(callId, 'u');
+    for (const change of [dev.loadContent, dev.powerOff, dev.setScreen]) expect(change).not.toHaveBeenCalled();
+  });
+
+  it('opens the call page when no page answers in time, and a late page does not take it', async () => {
+    const { service, wake, ring, callId } = await start();
+    expect((await service.wake(callId, 'u')).kind).toBe('ok');
+    expect(ring.mock.calls[0][0].within).toBeLessThanOrEqual(2_000);
+    expect(wake.execute).toHaveBeenCalledOnce();
+    expect(service.joinActive({ ...page, callId })).toEqual({ kind: 'empty' });
+    expect(service.joinActive({ ...page, kind: null }).kind).toBe('ok');
+  });
+
+  it('opens nothing when the caller leaves meanwhile', async () => {
+    const { service, wake, callId } = await start({ answers: (lease, id) => { void lease.end(id, 'u'); } });
+    expect((await service.wake(callId, 'u')).body.cancelled).toBe(true);
+    expect(wake.execute).not.toHaveBeenCalled();
+  });
+});

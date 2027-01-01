@@ -679,6 +679,7 @@ none.
 | `webview-host` | `webview.allowMic` | BOOLEAN | false | true in the kiosk device files |
 | `webview-host` | `webview.allowCamera` | BOOLEAN | false | true in the kiosk device files |
 | `webview-host` | `webview.showWhenLocked` | BOOLEAN | false | true in the kiosk device files |
+| `webview-host` | `webview.micPages` | STRING | empty | pages that may use the microphone when others may not (`kiosk.md`) |
 | `webview-host` | `webview.callPermissions` | BOOLEAN | false | for a personal device (`kiosk.md`) |
 | `webview-host` | `webview.immersive` | BOOLEAN | false |  |
 | `webview-host` | `webview.orientation` | STRING | `any` | `any`, `landscape`, `portrait` |

@@ -4,7 +4,7 @@
  * nothing is saved, so there is nothing to put back. The call renews it while it lasts. A person who moves the control
  * on the device ends it, and what they set stays.
  */
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { CHANNEL_LABELS } from '../../../../shared/contracts/audio-mix/channels.mjs';
 import { getMixStore } from './mixStore.js';
 import { soundingSources, subscribeSources } from './bindSource.js';
@@ -17,8 +17,8 @@ const MOST = 7;
 const NONE = Object.freeze([]);
 
 /** One control for each channel that sounds: its newest source, by the name a person knows. One set in this call stays while it is paused. */
-function sounding(held) {
-  const set = new Set(held.values());
+function sounding(held, offered = NONE) {
+  const set = new Set([...held.values(), ...offered]);
   const byChannel = new Map();
   for (const { assetId, channel, label } of soundingSources({ waits: id => set.has(id.slice(0, 100)) })) {
     if (channel === 'master') continue;
@@ -44,6 +44,7 @@ function read(held) {
 export function useCallLevels(active) {
   const [levels, setLevels] = useState(NONE);
   const [held] = useState(() => new Map()); // channel -> the source it was set for
+  const offered = useRef(NONE);
   const look = useCallback(() => {
     // The level belongs to what was playing. The next video starts at the device's own.
     const now = sounding(held);
@@ -53,6 +54,7 @@ export function useCallLevels(active) {
       getMixStore().endAdjustment(channel);
     }
     const next = read(held);
+    offered.current = next.map(source => source.id);
     setLevels(before => (JSON.stringify(before) === JSON.stringify(next) ? before : next));
   }, [held]);
 
@@ -69,12 +71,14 @@ export function useCallLevels(active) {
       offs.forEach(off => off());
       for (const channel of held.keys()) store.endAdjustment(channel);
       held.clear();
+      offered.current = NONE;
       setLevels(NONE);
     };
   }, [active, held, look]);
 
   const setLevel = useCallback((id, value) => {
-    const source = active && sounding(held).find(row => row.id === id);
+    // A video that waits for its stream counts as paused, and its control is still on the page.
+    const source = active && sounding(held, offered.current).find(row => row.id === id);
     if (!source) return false;
     held.set(source.channel, id);
     if (getMixStore().adjust(source.channel, value, Date.now() + LASTS_MS)) return true;

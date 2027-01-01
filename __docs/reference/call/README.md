@@ -54,7 +54,7 @@ and the volume hold. Each owner adds its own kinds of call when the station is c
 | --- | --- | --- |
 | `call`, `screen` | Home Line | Opens a page on the screen and restores the screen afterwards (`view`) |
 | `lesson` | Piano | Rings a page that is already open and leaves it as it is (`ring`) |
-| `visit` | Instruct | Opens `visit/<device>` on the screen, which rings there, and restores the screen afterwards (`view`) |
+| `visit` | Instruct | Opens `visit/<device>` on the screen, which rings there, and restores the screen afterwards (`view`). A page already open there that takes calls is asked first (`openPage`); if it joins, the call becomes a `page-visit` |
 | `page-visit` | Instruct | Rings a page that stays open, such as the gym's, and shows the visit over it (`ring`) |
 
 A kind with `ring` reads no prior state, loads nothing and restores nothing. `useCallLine` is one end of a call between
