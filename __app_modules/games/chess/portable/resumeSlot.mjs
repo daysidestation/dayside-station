@@ -34,7 +34,24 @@ export function emptySlot() {
 
 export function normalizeSlot(raw) {
   if (!raw || typeof raw !== 'object' || !raw.games || typeof raw.games !== 'object') return emptySlot();
-  return { version: 1, pinned: raw.pinned || null, games: { ...raw.games } };
+  return { ...raw, version: 1, pinned: raw.pinned || null, games: { ...raw.games } };
+}
+
+const isObject = (value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+
+/**
+ * The slot a save starts from. `found: false` is a player with no slot yet.
+ * A slot that is there and is not one throws: normalizing it would file the new
+ * game over every game it held.
+ * @param {{ found: boolean, value: any }} entry
+ */
+export function slotForUpdate({ found, value }) {
+  if (!found) return emptySlot();
+  const usable = isObject(value) && (value.version ?? 1) === 1 && !isObject(value.pinned) && !Array.isArray(value.pinned)
+    && isObject(value.games)
+    && Object.values(value.games).every((game) => isObject(game) && typeof game.state === 'string' && isObject(game.record));
+  if (!usable) throw new Error('the unfinished games on file are damaged; they were not changed');
+  return normalizeSlot(value);
 }
 
 /** The moves that make up the board as it stands: played, not taken back, in ply order. */
@@ -227,6 +244,6 @@ export function pinGame(rawSlot, record, now = new Date(), newerUnfinished = [])
 }
 
 export default {
-  DEFAULT_RESUME_MAX_DAYS, STATE, emptySlot, normalizeSlot, playedMoves, isPrefixLine, stepsOf, gameIdsOf,
+  DEFAULT_RESUME_MAX_DAYS, STATE, emptySlot, normalizeSlot, slotForUpdate, playedMoves, isPrefixLine, stepsOf, gameIdsOf,
   stateForRecord, recordIntoSlot, markAbandoned, selectResumable, pinGame,
 };

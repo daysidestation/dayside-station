@@ -93,6 +93,7 @@ export function createChessRuntime({configService,dataService,rootLogger,server,
   const chessConfigService = createChessConfigService({
     readHouseholdConfig: () => configService.getHouseholdAppConfig(null, 'chess'),
     readUserConfig: (userId) => dataService.user.read('apps/chess/config', userId) || {},
+    readUserConfigForUpdate: (userId) => dataService.user.readStrictEntry('apps/chess/config', userId),
     writeUserConfig: rungLoggedWriters.writeUserConfig,
     logger: rootLogger.child({ module: 'chess-config' }),
   });
@@ -109,6 +110,7 @@ export function createChessRuntime({configService,dataService,rootLogger,server,
   // localStorage or a deploy mid-game cannot lose it (see resumeSlot.mjs).
   const chessResumeService = createChessResumeService({
     readSlot: (userId) => dataService.user.read('apps/chess/resume', userId) || null,
+    readSlotForUpdate: (userId) => dataService.user.readStrictEntry('apps/chess/resume', userId),
     writeSlot: (userId, slot) => dataService.user.write('apps/chess/resume', slot, userId),
     readConfig: (userId) => chessConfigService.read(userId),
     logger: rootLogger.child({ module: 'chess-resume' }),

@@ -442,6 +442,19 @@ exchange (`PROGRESS_DEBOUNCE_MS`), plus a beacon on page-hide. The record is the
 archive shape (`chessGameArchive.js`) with `ended_by: 'in_progress'` and the
 game's `seed`. It lives in `users/<id>/apps/chess/resume.yml`, keyed by
 `game_id` (idempotent; a late, older save is ignored). Guests are not saved.
+
+**When the file cannot be used.** A save starts from a strict read. If
+`resume.yml` is there but cannot be read, parsed or recognised, or the write
+fails, nothing is replaced: `POST /progress` answers 202 `{ saved: false }` and
+logs `chess.resume.record-failed`. The child plays on with no message, the
+tablet keeps its checkpoint, and the next move or hint sends the game again; the
+same request is not repeated. Leaving or finishing a game still archives it and
+still counts it. Until the file is repaired or removed the player is offered no
+game from the server, and an ending is not noted there, so after the repair
+another screen can offer a game that has ended. A repaired file is used at the
+next request, without a restart. A missing file is a player with no
+unfinished games. Fields the server does not know are kept.
+
 The archive writer (`POST /history`) files into the same slot:
 
 | Archived as | Slot state | Resumes? |

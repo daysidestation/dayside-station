@@ -87,7 +87,9 @@ export async function pianoChessFixture({ pairedPractice } = {}) {
   const config = new Map();
   const nativeConfig = new Map();
   const configService = createChessConfigService({ readHouseholdConfig: () => ({ default_rung: 'easy' }),
-    readUserConfig: user => nativeConfig.get(user), writeUserConfig: (user, value) => nativeConfig.set(user, structuredClone(value)) });
+    readUserConfig: user => nativeConfig.get(user),
+    readUserConfigForUpdate: user => ({ found: nativeConfig.has(user), value: structuredClone(nativeConfig.get(user) ?? null) }),
+    writeUserConfig: (user, value) => nativeConfig.set(user, structuredClone(value)) });
   const liveChess = createLiveChessService({ idFactory: () => 'match-1', clock: () => 1000, logger });
   const gameRecords = [];
   const archives = [];
@@ -119,6 +121,7 @@ export async function pianoChessFixture({ pairedPractice } = {}) {
   });
   const resumeService = createChessResumeService({
     readSlot: user => structuredClone(nativeSlots.get(user) ?? null),
+    readSlotForUpdate: user => ({ found: nativeSlots.has(user), value: structuredClone(nativeSlots.get(user) ?? null) }),
     writeSlot: (user, value) => nativeSlots.set(user, structuredClone(value)), logger, now,
   });
   const repairCalls = [];
