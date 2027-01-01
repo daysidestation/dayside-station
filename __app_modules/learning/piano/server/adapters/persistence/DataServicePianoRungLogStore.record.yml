@@ -1,0 +1,9 @@
+version: 1
+id: piano.rung-log
+compatibility: Append to the v1 log in order, preserving previous entries and unknown fields at both levels.
+migration: None. Existing documents stay in place.
+recovery: Refuse unreadable or invalid history without changing it. Restore a verified log before retrying the append.
+test: __app_modules/learning/piano/server/adapters/persistence/DataServicePianoRungLogStore.test.mjs
+cases:
+  compatibility: "appends to existing rung history without discarding unknown fields"
+  recovery: "refuses malformed or unusable rung history and preserves its bytes"

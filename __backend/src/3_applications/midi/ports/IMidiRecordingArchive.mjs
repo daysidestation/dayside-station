@@ -3,6 +3,8 @@
  * @module applications/midi/ports/IMidiRecordingArchive
  */
 export class IMidiRecordingArchive {
+  /** Refresh a cached recording index once before checking a device listing. */
+  refreshIndex() {}
   /** @param {string} recordingId @returns {boolean} */
   hasRecording(_recordingId) { throw new Error('IMidiRecordingArchive.hasRecording must be implemented'); }
   /** @param {{recordingId:string}} recording @param {unknown} artifact @returns {Promise<{archiveId:string}>} */

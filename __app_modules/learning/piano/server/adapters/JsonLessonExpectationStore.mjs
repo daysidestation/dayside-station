@@ -1,7 +1,8 @@
 import path from 'node:path';
 import {
-  dirExists, ensureDir, fileMtimeMs, listFiles, readTextFromPath, writeFileAtomic,
+  dirExists, ensureDir, fileMtimeMs, getLinkStatsIfPresent, listFiles, readTextFromPath, writeFileAtomic,
 } from '#system/utils/FileIO.mjs';
+import { isRecord } from '#system/utils/canonicalJson.mjs';
 import { normalizeExpectation } from '../../portable/practice/lessonExpectation.mjs';
 
 /** Where per-lesson expectation records live under the data dir. */
@@ -50,7 +51,7 @@ export class JsonLessonExpectationStore {
     const mtime = fileMtimeMs(full);
     try {
       const doc = JSON.parse(readTextFromPath(full));
-      if (!doc || typeof doc !== 'object' || !doc.lessons || typeof doc.lessons !== 'object') throw new Error('no lessons');
+      if (!isRecord(doc) || !isRecord(doc.lessons)) throw new Error('Expected lessons keyed by ID');
       return doc;
     } catch (err) {
       if (this.#warned.get(file) !== mtime) {
@@ -120,16 +121,31 @@ export class JsonLessonExpectationStore {
     const list = (expectations || []).map((raw) => ({ raw, e: normalizeExpectation(raw) }));
     if (list.some(({ e }) => !e)) throw new Error('writeLessons: invalid expectation');
     if (!list.length) return [];
+    const file = `${showKey}.json`;
+    if (file === SEED_FILE || file.startsWith('.') || path.basename(file) !== file) {
+      throw new Error('writeLessons requires a show file key');
+    }
     ensureDir(this.#dir);
-    const doc = this.readShow(showKey) || { schemaVersion: 1, show: { key: showKey, title: show.title ?? null }, lessons: {} };
+    const full = path.join(this.#dir, file);
+    const doc = getLinkStatsIfPresent(full) ? this.#readDoc(file) : { lessons: {} };
+    if (!doc || (Object.hasOwn(doc, 'schemaVersion') && doc.schemaVersion !== 1)
+        || (Object.hasOwn(doc, 'show') && !isRecord(doc.show))
+        || (doc.show?.key != null && bare(doc.show.key) !== showKey)) {
+      throw new Error('Cannot update an unreadable or incompatible lesson expectations file');
+    }
     doc.schemaVersion = 1;
-    doc.show = { key: showKey, title: show.title ?? doc.show?.title ?? null };
+    doc.show = { ...doc.show, key: showKey, title: show.title ?? doc.show?.title ?? null };
     doc.generatedAt = new Date().toISOString();
+    doc.lessons = Object.assign(Object.create(null), doc.lessons);
     const written = list.map(({ raw, e }) => {
-      doc.lessons[e.plexId] = { ...e, showKey, seasonKey: raw.seasonKey != null ? bare(raw.seasonKey) : null };
+      const prior = doc.lessons[e.plexId];
+      if (prior !== undefined && (!isRecord(prior) || (prior.plexId != null && bare(prior.plexId) !== e.plexId))) {
+        throw new Error('Cannot replace a damaged or mismatched lesson expectation');
+      }
+      doc.lessons[e.plexId] = { ...prior, ...e, showKey, seasonKey: raw.seasonKey != null ? bare(raw.seasonKey) : null };
       return doc.lessons[e.plexId];
     });
-    writeFileAtomic(path.join(this.#dir, `${showKey}.json`), `${JSON.stringify(doc)}\n`);
+    writeFileAtomic(full, `${JSON.stringify(doc)}\n`, { preserveMode: true });
     this.#signature = null;
     this.#lastCheck = -Infinity;
     return written;

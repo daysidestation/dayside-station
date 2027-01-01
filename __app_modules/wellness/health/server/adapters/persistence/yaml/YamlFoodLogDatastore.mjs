@@ -27,15 +27,27 @@ import { getFileStats } from '#system/utils/FileIO.mjs';
 
 const ARCHIVE_RETENTION_DAYS = 30;
 
-function dehydrateFoodItem(item) {
-  return serializeFoodItem(item);
+function dehydrateFoodItem(item, previous) {
+  // Missing settled and nutrients have domain meaning. Never revive them from
+  // an earlier version of the item, or attach a removed item's fields by index.
+  const { settled: _settled, nutrients: _nutrients, ...fields } = previous ?? {};
+  return { ...fields, ...serializeFoodItem(item) };
 }
 
-function dehydrateNutriLog(log) {
+function dehydrateNutriLog(log, previous) {
+  // Keep extensions on disk only. Known optional keys must still be clearable,
+  // and a converted log must not carry a second, stale copy of the legacy meal.
+  const {
+    conversationId: _conversation, food_data: _legacy, chat_id: _chat, message_id: _message, ...fields
+  } = isPlainMapping(previous) ? previous : {};
+  const { quickInput: _quickInput, ...metadata } = isPlainMapping(fields.metadata) ? fields.metadata : {};
+  const meal = isPlainMapping(fields.meal) ? fields.meal : {};
+  const items = new Map((Array.isArray(fields.items) ? fields.items : []).map(item => [item?.id, item]));
   const record = {
+    ...fields,
     id: log.id, userId: log.userId, status: log.status, text: log.text,
-    meal: log.meal, items: log.items.map(dehydrateFoodItem), questions: log.questions,
-    nutrition: log.nutrition, metadata: log.metadata, timezone: log.timezone,
+    meal: { ...meal, ...log.meal }, items: log.items.map(item => dehydrateFoodItem(item, items.get(item.id))),
+    questions: log.questions, nutrition: log.nutrition, metadata: { ...metadata, ...log.metadata }, timezone: log.timezone,
     createdAt: log.createdAt, updatedAt: log.updatedAt, acceptedAt: log.acceptedAt,
   };
   if (log.conversationId !== log.userId) record.conversationId = log.conversationId;
@@ -119,7 +131,7 @@ export class YamlFoodLogDatastore extends IFoodLogDatastore {
   /**
    * Read a data file
    * @param {string} basePath
-   * @param {(entity: Object) => boolean} [keep] - leave the other entries out
+   * @param {(entity: Object, key: string) => boolean} [keep] - leave the other entries out
    * @returns {Object}
    */
   #readFile(basePath, keep = null) {
@@ -130,7 +142,7 @@ export class YamlFoodLogDatastore extends IFoodLogDatastore {
         if (!isPlainMapping(data)) {
           throw new InfrastructureError(`Invalid food log document: ${file}`, { code: 'INVALID_FOOD_LOG', file });
         }
-        return keep ? Object.fromEntries(Object.entries(data).filter(([, entity]) => keep(entity))) : data;
+        return keep ? Object.fromEntries(Object.entries(data).filter(([key, entity]) => keep(entity, key))) : data;
       });
       return found ? value : {};
     } catch (error) {
@@ -224,8 +236,15 @@ export class YamlFoodLogDatastore extends IFoodLogDatastore {
     // Load existing data
     const data = this.#readFile(filePath);
 
-    // Add/update entity
-    data[id] = dehydrateNutriLog(nutriLog);
+    // Editing an archived log creates an active copy. Carry its extensions
+    // forward before that copy can supersede the monthly record.
+    let previous = data[id];
+    const month = nutriLog.meal?.date?.slice(0, 7);
+    if (!previous && /^\d{4}-\d{2}$/.test(month)) {
+      const archive = this.#getArchivePath(nutriLog.userId, month);
+      previous = this.#readFile(archive, (_, key) => key === id)[id];
+    }
+    data[id] = dehydrateNutriLog(nutriLog, previous);
 
     // Save back
     this.#writeFile(filePath, data);

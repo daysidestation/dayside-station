@@ -11,7 +11,7 @@
  * the retake folder says that the new household moved in.
  */
 import path from 'node:path';
-import { fileExists, readFile, writeBinaryAtomic } from './FileIO.mjs';
+import { fileExists, getLinkStatsIfPresent, readBinaryFromPath, readFile, writeBinaryAtomic } from './FileIO.mjs';
 import { commandOf } from './processCommand.mjs';
 
 /** The folder inside the data folder that every retake leaves in place. */
@@ -62,13 +62,27 @@ export const currentDemoMoment = (dataDir) => readJson(path.join(dataDir, DEMO_M
 /** The scenes begun in this household: `has(id)` and `add(id)`. A restart of the server does not forget them. */
 export function playedScenes(dataDir) {
   const file = path.join(dataDir, PLAYED_SCENES_FILE);
-  const played = new Set(readJson(file) ?? []);
+  function load() {
+    const stat = getLinkStatsIfPresent(file);
+    if (!stat) return new Set();
+    if (!stat.isFile()) throw new Error('Expected a regular played-scenes file');
+    const ids = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(readBinaryFromPath(file)));
+    if (!Array.isArray(ids) || !ids.every(id => typeof id === 'string')) throw new Error('Invalid played scene history');
+    return new Set(ids);
+  }
+  // Display is best effort. Refresh strictly before any write so a damaged
+  // history cannot turn into a new, empty one.
+  let played;
+  try { played = load(); } catch { played = new Set(); }
   return {
     has: (id) => played.has(id),
     add(id) {
-      if (played.has(id)) return;
-      played.add(id);
-      writeBinaryAtomic(file, Buffer.from(JSON.stringify([...played])));
+      const current = load();
+      if (!current.has(id)) {
+        current.add(id);
+        writeBinaryAtomic(file, Buffer.from(JSON.stringify([...current])));
+      }
+      played = current;
     },
   };
 }

@@ -1,0 +1,12 @@
+version: 1
+id: devices.kiosk-lock-watch
+compatibility: Preserve household kiosk history, push receipts and extra fields by device ID.
+migration: None. The first observation can create a missing document.
+recovery: >-
+  Retry unreadable history on the next check. If the stored history has changed,
+  reconcile it and restart the watch before saving. An interrupted save after
+  sending a notification can require reconciliation before restarting.
+test: __backend/src/1_adapters/persistence/yaml/YamlKioskLockStore.test.mjs
+cases:
+  compatibility: "keeps unrelated kiosks and annotations while updating a checked record"
+  recovery: "refuses unreadable and externally changed lock history until reload"

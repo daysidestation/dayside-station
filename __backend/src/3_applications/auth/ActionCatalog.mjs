@@ -15,6 +15,7 @@ const stationBootstrapPolicies = Object.freeze({
   'POST /api/v1/device/station/session': 'station-bootstrap-signature',
   // Not a bootstrap step: it presents the session the step above gave.
   'POST /api/v1/device/station/report': 'station-report-session',
+  'POST /api/v1/device/station/package': 'station-report-session',
 });
 
 export function stationBootstrapPolicy(operation) {

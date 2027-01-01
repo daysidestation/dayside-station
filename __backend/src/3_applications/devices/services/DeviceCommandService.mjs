@@ -23,6 +23,8 @@
  * shows a page that is muted and can save nothing, and `home` ends that. `state` reads the state machines a page names,
  * `move` moves one, and `measure` says how smooth the page is.
  *
+ * `update` installs a package that was sent to the station before (DevicePackages). The device checks who signed it.
+ *
  * `controls` and `do` are for the app that is on, not the machine: what it offers to have done, and one of those.
  */
 const IN_USE_MS = 5 * 60_000;
@@ -51,9 +53,12 @@ const HANDS = {
     if (answers !== undefined && !(rehearse === true && answers && typeof answers === 'object' && !Array.isArray(answers) && Object.keys(answers).every(key => key.startsWith('/api/')))) return null;
     return { path, ...(test === true && { test }), ...(rehearse === true && { rehearse }), ...(answers && { answers }) };
   },
+  // 0 ends it.
+  hold: ({ seconds }) => (seconds === 0 || time(seconds, 3_600) ? { seconds } : null),
   state: ({ machine }) => (machine === undefined ? {} : words(machine, 60) ? { machine } : null),
   move: ({ machine, move, value }) => (words(machine, 60) && words(move, 60) ? { machine, move, ...(value !== undefined && { value }) } : null),
   measure: ({ seconds = 5 }) => (time(seconds, 20) ? { seconds } : null),
+  update: ({ statement, signature, back }) => (back === true ? { back } : words(statement, 2_000) && words(signature, 500) ? { statement, signature } : null),
   eval({ js }) { return words(js, 50_000) ? { js } : null; },
 };
 
@@ -68,6 +73,7 @@ export const DEVICE_COMMANDS = Object.freeze({
   key: { interrupts: true, hands: true, timeoutMs: 20_000, remote: 'key' },
   notes: { interrupts: true, hands: true, timeoutMs: 45_000, remote: 'notes' },
   open: { interrupts: true, hands: true, timeoutMs: 75_000, remote: 'open' },
+  hold: { interrupts: true, hands: true, timeoutMs: 20_000, remote: 'hold' },
   state: { timeoutMs: 20_000, script: true },
   move: { interrupts: true, hands: true, timeoutMs: 30_000, script: true },
   measure: { timeoutMs: 45_000, script: true },
@@ -76,6 +82,8 @@ export const DEVICE_COMMANDS = Object.freeze({
   'screen-on': { timeoutMs: 20_000, remote: 'screen-on' },
   'screen-off': { interrupts: true, hands: true, timeoutMs: 20_000, remote: 'screen-off' },
   reboot: { interrupts: true, timeoutMs: 20_000, remote: 'reboot' },
+  // Answered when the device has the package and it is right. How it went then is `update` in its report.
+  update: { interrupts: true, timeoutMs: 85_000 },
   logs: { timeoutMs: 20_000, params: ({ lines }) => ({ lines: Math.max(1, Math.min(500, Math.trunc(Number(lines)) || 100)) }) },
 });
 
@@ -130,9 +138,9 @@ export class DeviceCommandService {
   /** Why the screen counts as in use, in words, or null when nobody is using it. */
   async inUse(deviceId) {
     const use = this.#reports.latest(deviceId)?.report.use;
-    if (use?.sounding) return 'It is making sound';
     const now = this.#clock.now();
     if (use?.lastInputAt && now - Date.parse(use.lastInputAt) < IN_USE_MS) return 'Somebody touched it in the last five minutes';
+    if (use?.sounding && !await this.#onlyBackgroundMusic(deviceId)) return 'It is making sound';
     const playing = this.#nowPlaying(deviceId);
     if (playing?.state === 'playing') return `It is playing ${playing.title ?? 'something'}`;
     if (playing?.state === 'showing') return `${playing.title ?? 'Something'} is open on it`;
@@ -143,6 +151,13 @@ export class DeviceCommandService {
       this.#logger?.warn?.('device.command.use-unknown', { deviceId, error: error.message });
       return 'The station cannot tell whether anyone is using it';
     }
+  }
+
+  /** A menu that plays music to an empty room says so in `background-music`. Anything else that sounds is somebody's. */
+  async #onlyBackgroundMusic(deviceId) {
+    if (!this.#terminals || !this.commands(deviceId).includes('state')) return false;
+    const answer = await this.#terminals.run(deviceId, 'state', { machine: 'background-music' }, { timeoutMs: 8_000 }).catch(() => null);
+    return answer?.state === 'done' && answer.result?.state?.playing === true;
   }
 
   async run({ deviceId, action, params = {}, interrupt = false, by = null }) {

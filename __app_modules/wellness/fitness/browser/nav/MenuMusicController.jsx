@@ -2,6 +2,7 @@ import { useEffect, useMemo } from 'react';
 import useMenuMusic from "./useMenuMusic.js";
 import { useFitnessSelector } from "../context/FitnessContext.jsx";
 import { useIdentity } from "../identity/useIdentity.js";
+import { exposeMachines } from "../../../../../frontend/src/lib/operatorMachines.js";
 import getLogger from "../../../../../frontend/src/lib/logging/Logger.js";
 
 /**
@@ -64,6 +65,9 @@ const MenuMusicController = ({ isActive, trackChangeKey, trackUrls }) => {
       logger.info('menu-music.ducked', { reason: 'emergency', phase: emergencyPhase });
     }
   }, [isActive, emergencyActive, emergencyPhase, logger]);
+
+  // Music for an empty room is not somebody using the screen: the station asks for this before it says so.
+  useEffect(() => exposeMachines({ 'background-music': { read: () => ({ playing: Boolean(effectiveActive) }) } }), [effectiveActive]);
 
   useMenuMusic({
     isActive: effectiveActive,

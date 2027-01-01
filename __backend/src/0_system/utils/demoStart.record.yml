@@ -1,0 +1,17 @@
+version: 1
+id: demo.played-scenes
+compatibility: >-
+  Keep the demo household's played scene IDs as a JSON array of strings,
+  including IDs no longer offered. The retake command writes its separate
+  last-start status as a full snapshot.
+migration: >-
+  A missing played-scenes file starts empty. Re-read it before adding an ID,
+  and publish the new in-memory set after the snapshot succeeds.
+recovery: >-
+  The scene list can still display without readable history. An addition
+  refuses malformed or unreadable history. Restore the array or repair file
+  access before retrying. Missing or unreadable start status remains unknown.
+test: tests/unit/config/demoStart.test.mjs
+cases:
+  compatibility: preserves earlier scene IDs across restarts and independent additions
+  recovery: refuses to replace damaged scene history and can retry once repaired

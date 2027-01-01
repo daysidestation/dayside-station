@@ -12,13 +12,34 @@
  * @module approvals/adapters/YamlApprovalStore
  */
 import { loadYamlForUpdate, saveYamlToPathAtomic } from '#system/utils/FileIO.mjs';
+import { isRecord } from '#system/utils/canonicalJson.mjs';
 import { IApprovalStore } from '../application/ports/IApprovalStore.mjs';
-import { ApprovalRequest } from '../domain/ApprovalRequest.mjs';
+import { ApprovalRequest, isRequestId, REQUEST_STATUSES } from '../domain/ApprovalRequest.mjs';
 
 export const CLOSED_KEPT_MS = 30 * 24 * 60 * 60 * 1000;
 
-const isMapping = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
-const isDocument = (value) => isMapping(value) && isMapping(value.requests) && Object.values(value.requests).every(isMapping);
+// A challenge belongs to one delivery and cannot survive a restart. Reject an
+// unsafe document intact instead of copying or silently stripping proof fields.
+const transient = new Set([
+  'challenge', 'challengeid', 'nonce', 'nonceid', 'proof', 'signature',
+  'credential', 'credentials', 'password', 'token', 'accesstoken', 'refreshtoken', 'secret', 'privatekey', 'apikey',
+]);
+function hasTransientField(value, seen = new WeakSet()) {
+  if (!value || typeof value !== 'object' || seen.has(value)) return false;
+  seen.add(value);
+  return Object.entries(value).some(([key, child]) =>
+    transient.has(key.replace(/[-_]/g, '').toLowerCase()) || hasTransientField(child, seen));
+}
+
+const epoch = value => Number.isSafeInteger(value) && value >= 0;
+const rows = value => value == null || (Array.isArray(value) && value.every(isRecord));
+// Validate before applying retention. Older closed requests can use raisedAt
+// as their retention start when closedAt was not recorded.
+const validRequest = (id, row) => isRequestId(id) && isRecord(row) && REQUEST_STATUSES.includes(row.status)
+  && epoch(row.raisedAt) && (row.closedAt == null || (epoch(row.closedAt) && row.closedAt >= row.raisedAt))
+  && rows(row.notified) && rows(row.decisions);
+const isDocument = value => isRecord(value) && isRecord(value.requests)
+  && Object.entries(value.requests).every(([id, row]) => validRequest(id, row)) && !hasTransientField(value);
 
 function toRecord(request) {
   return {
@@ -52,26 +73,30 @@ export class YamlApprovalStore extends IApprovalStore {
   }
 
   #read() {
-    const { found, value } = loadYamlForUpdate(this.#basePath(), isDocument);
-    return found ? value.requests : {};
+    const base = this.#basePath();
+    const { file, value } = loadYamlForUpdate(base, isDocument);
+    return { file: file ?? `${base}.yml`, document: value ?? { requests: {} } };
   }
 
   async list() {
-    return Object.entries(this.#read()).map(([id, record]) => ApprovalRequest.restore({ ...record, id }));
+    return Object.entries(this.#read().document.requests).map(([id, record]) => ApprovalRequest.restore({ ...record, id }));
   }
 
   async get(requestId) {
-    const record = this.#read()[requestId];
+    const record = this.#read().document.requests[requestId];
     return record ? ApprovalRequest.restore({ ...record, id: requestId }) : null;
   }
 
   async save(request) {
-    const requests = { ...this.#read(), [request.id]: toRecord(request) };
+    const { file, document } = this.#read();
+    const next = { ...document.requests[request.id], ...toRecord(request) };
+    if (!validRequest(request.id, next) || hasTransientField(next)) throw new Error('Cannot save an invalid approval request');
+    const requests = { ...document.requests, [request.id]: next };
     const cutoff = this.#nowMs() - CLOSED_KEPT_MS;
     for (const [id, record] of Object.entries(requests)) {
       if (record.status !== 'pending' && (record.closedAt ?? record.raisedAt) < cutoff) delete requests[id];
     }
-    saveYamlToPathAtomic(`${this.#basePath()}.yml`, { requests });
+    saveYamlToPathAtomic(file, { ...document, requests }, { preserveMode: true });
   }
 }
 

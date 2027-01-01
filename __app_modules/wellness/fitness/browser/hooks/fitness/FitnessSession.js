@@ -2396,6 +2396,10 @@ export class FitnessSession {
       this.timeline.padWithNulls(gapTicks);
     }
 
+    // Without this the first reading to arrive catches up from the start of the
+    // workout, and all of it so far is recorded again with that one value.
+    this.timeline.timebase.lastTickTimestamp = Math.min(now, previousEndTime) + gapTicks * intervalMs;
+
     this._sessionMetadata = { ...(sessionData.metadata || {}) };
     this.transportPause = savedTransportPause;
     this._resetEmptyRoster();

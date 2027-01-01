@@ -14,6 +14,15 @@ const rec = (id, over = {}) => ({
 });
 const put = (slot, record, at) => recordIntoSlot(slot, record, at).slot;
 
+it('only matches algebraic prefixes with the same played notation', () => {
+  const game = moves => rec('match', { moves });
+  expect(isPrefixLine(game(['e4']), game(['d4', 'd5']))).toBe(false);
+  expect(isPrefixLine(game(['e4', 'c5']), game(['e4', 'e5']))).toBe(false);
+  expect(isPrefixLine(game(['e4']), game(['e4', 'e5']))).toBe(true);
+  expect(isPrefixLine(game(['e4']), game([{ from: 'e2', to: 'e4' }]))).toBe(false);
+  expect(isPrefixLine(game(['e4']), game([{ from: 'e2', to: 'e4', san: 'e4' }]))).toBe(true);
+});
+
 describe('selectResumable', () => {
   it('returns nothing for an empty slot', () => {
     expect(selectResumable(emptySlot(), { now: NOW })).toBeNull();
@@ -116,6 +125,18 @@ describe('continuations', () => {
 
 describe('a pin survives a resume with no move played', () => {
   const night = rec('night', { moves: [mv(1, 'e2', 'e4'), mv(2, 'e7', 'e5')] });
+  it('keeps a playable pin when an algebraic save shares only its opening', () => {
+    const pinned = pinGame(emptySlot(), rec('night', { moves: [{ from: 'e2', to: 'e4', san: 'e4' }] }), hoursAgo(4)).slot;
+    const incoming = rec('other', { moves: ['e4', 'e5'] });
+    const slot = put(pinned, incoming, hoursAgo(1));
+    expect(slot.games.other.record.moves).toEqual(['e4', 'e5']);
+    expect(selectResumable(slot, { now: NOW })).toMatchObject({ gameId: 'night', pinned: true });
+    const continued = put(pinned, { ...incoming, resumed_from: ['night'] }, hoursAgo(1));
+    expect(continued.games.night.state).toBe(STATE.SUPERSEDED);
+    const finished = put(pinned, { ...incoming, completed: true }, hoursAgo(1));
+    expect(selectResumable(finished, { now: NOW })).toBeNull();
+  });
+
   it('same line filed under a new id does not retire the pin; a played move does', () => {
     let slot = put(emptySlot(), night, hoursAgo(5));
     slot = pinGame(slot, night, hoursAgo(4)).slot;

@@ -11,6 +11,28 @@ import { randomUUID } from 'node:crypto';
 import { readHealthYaml, writeHealthYaml } from "./healthYaml.mjs";
 import { changeHealthList, listRow, openHealthList } from "./healthYamlList.mjs";
 
+const mapping = value => value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+
+// The entity normalizes servings and remembered portions. Carry extensions from
+// the row being replaced, without restoring cleared values or removed buckets.
+function withStoredFields(previous, current) {
+  const { quickInputUsageIds: _ids, ...fields } = previous;
+  const { size: _legacySize, ...serving } = mapping(previous.serving);
+  return {
+    ...fields, ...current,
+    serving: current.serving && { ...serving, ...current.serving },
+    usageByBucket: Object.fromEntries(Object.entries(current.usageByBucket).map(([bucket, usage]) => {
+      const { quantity, ...prior } = mapping(previous.usageByBucket?.[bucket]);
+      const next = { ...prior, ...usage };
+      if (usage.quantity) {
+        const { grams: _g, unit: _unit, amount: _amount, ...extra } = mapping(quantity);
+        next.quantity = { ...extra, ...usage.quantity };
+      }
+      return [bucket, next];
+    })),
+  };
+}
+
 export class YamlFoodCatalogDatastore extends IFoodCatalogDatastore {
   #dataService;
   #logger;
@@ -117,7 +139,7 @@ export class YamlFoodCatalogDatastore extends IFoodCatalogDatastore {
     if (!file) {
       const next = change(readHealthYaml(this.#dataService, YamlFoodCatalogDatastore.CATALOG_PATH, userId) ?? []);
       if (!next) return false;
-      const rows = reshape ? next.map(raw => this.#dehydrate(this.#hydrate(raw))) : next;
+      const rows = reshape ? next.map(raw => withStoredFields(raw, this.#dehydrate(this.#hydrate(raw)))) : next;
       writeHealthYaml(this.#dataService, YamlFoodCatalogDatastore.CATALOG_PATH, userId, rows, 'CATALOG_WRITE_FAILED');
       return true;
     }
@@ -161,7 +183,7 @@ export class YamlFoodCatalogDatastore extends IFoodCatalogDatastore {
     await this.#rows(userId); // gives every stored row its ID first
     await this.#change(userId, (rows) => {
       const index = rows.findIndex(row => row.id === entry.id);
-      return index < 0 ? [...rows, raw] : rows.with(index, raw);
+      return index < 0 ? [...rows, raw] : rows.with(index, withStoredFields(rows[index], raw));
     });
   }
 

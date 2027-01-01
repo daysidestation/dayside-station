@@ -186,11 +186,11 @@ export class YamlPrintedActivityStore extends IPrintedActivityStore {
         return answer('corrupt', { text, reason: 'document is not an issuance log (no issuances[] array)' });
       }
     }
-    const entries = raw.issuances;
+    const { issuances: entries, ...fields } = raw;
     const rows = entries.filter(isIssuance);
     const unrecognised = entries.length - rows.length;
     return answer('ok', {
-      text, entries, rows, unrecognised,
+      text, entries, rows, fields, unrecognised,
       reason: unrecognised ? `${unrecognised} unrecognised entr${unrecognised === 1 ? 'y' : 'ies'} in issuances[]` : null,
     });
   }
@@ -294,12 +294,12 @@ export class YamlPrintedActivityStore extends IPrintedActivityStore {
     if (loaded.status === 'corrupt') {
       return { file: loaded.file, entries: [], rows: [], corrupt: { learnerId, ...loaded } };
     }
-    return { file: loaded.file, entries: loaded.entries, rows: loaded.rows, corrupt: null };
+    return { file: loaded.file, entries: loaded.entries, rows: loaded.rows, fields: loaded.fields, corrupt: null };
   }
 
-  #write({ file, corrupt }, entries) {
+  #write({ file, fields, corrupt }, entries) {
     if (corrupt) this.#sideFileCorrupt(corrupt);
-    saveYamlToPathAtomic(file, { issuances: entries }, DUMP_OPTIONS);
+    saveYamlToPathAtomic(file, { ...fields, issuances: entries }, DUMP_OPTIONS);
   }
 
   /** Serialize a read-modify-write. See YamlReadingLogStore on why the chain stays. */

@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { posix, resolve } from 'node:path';
 import test from 'node:test';
+import { load } from 'js-yaml';
 import { auditPages, linksIn, trackedTree } from '../scripts/audit-doc-links.mjs';
+import { readMountedEvidence } from '../../scripts/access/mounted-evidence.mjs';
 import { registeredRows } from '../../scripts/access/docs/model.mjs';
 import { catalogPath, readCatalog } from './runner.ts';
 
@@ -55,4 +57,24 @@ test('each HTTP example in the operation class table is registered under the lin
     const owner = posix.normalize(posix.join('__docs', path));
     assert.ok(rows.some(row => row.owner === owner && row.operation === operation), owner + ' has no ' + operation);
   }
+});
+
+test('the worked HTTP example matches the declared binding and its mounted test', () => {
+  const recipe = read(recipes[0]);
+  const match = recipe.match(/```yaml\n(- surfaceId:[\s\S]*?)\n```/);
+  assert.ok(match, 'Include the dispatch excerpt in the API guide');
+  const [example] = load(match[1]) as Array<Record<string, unknown>>;
+  const path = recipe.match(/\[api\.contract\.yml\]\(\.\.\/\.\.\/(.*?)\)/)?.[1];
+  assert.ok(path, 'Link the worked contract');
+  const owner = load(read(path)) as {operations: Array<Record<string, unknown>>};
+  const declared = owner.operations.filter(op => op.operationId === example.operationId && op.variant === example.variant);
+  assert.equal(declared.length, 1);
+  for (const [key, value] of Object.entries(example)) assert.deepEqual(declared[0][key], value, key);
+  const scenario = readMountedEvidence(read).tests
+    .find((row: {id:string}) => row.id === example.operationId);
+  assert.ok(scenario, 'Use a worked operation with registered mounted evidence');
+  assert.ok(recipe.includes('npm run test:file -- ' + scenario.file));
+  assert.ok(read('tools/governance/examples.ts').includes("'" + scenario.file + "'"));
+  for (const [name, statuses] of Object.entries(scenario.cases))
+    assert.ok(recipe.includes(name + ': ' + JSON.stringify(statuses)), 'Document the ' + name + ' response');
 });

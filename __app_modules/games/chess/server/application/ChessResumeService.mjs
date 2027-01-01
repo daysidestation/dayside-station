@@ -1,5 +1,5 @@
 import {
-  DEFAULT_RESUME_MAX_DAYS, markAbandoned, recordIntoSlot, selectResumable, slotForUpdate,
+  DEFAULT_RESUME_MAX_DAYS, markAbandoned, recordIntoSlot, selectResumable,
 } from '../../portable/resumeSlot.mjs';
 
 /**
@@ -13,15 +13,9 @@ import {
  * Writes for one player are serialised. Progress saves are debounced on the
  * client but a beacon on page-hide can land beside one, and a read-modify-write
  * on one file would otherwise lose the later of the two.
- *
- * `readSlot` is for offering a game and may answer a file it cannot read with
- * nothing. `readSlotForUpdate` feeds a save: it answers `{ found, value }`, where
- * `found: false` means there is no file, and throws when there is one it cannot
- * read. `record` and `abandon` throw when the slot on file cannot be used or the
- * new one was not written; the file is then as it was.
  */
 export function createChessResumeService({
-  readSlot, readSlotForUpdate, writeSlot, readConfig = async () => ({}), logger = null, now = () => new Date(),
+  readSlot, writeSlot, updateSlot, readConfig = async () => ({}), logger = null, now = () => new Date(),
 }) {
   const queues = new Map();
   const serial = (userId, work) => {
@@ -30,16 +24,13 @@ export function createChessResumeService({
     return run;
   };
 
-  const loadSlot = async (userId) => {
-    let entry;
-    try { entry = await readSlotForUpdate(userId); } catch (cause) {
-      throw new Error(`the unfinished games on file cannot be read (${cause.code ?? cause.name}); they were not changed`, { cause });
-    }
-    return slotForUpdate(entry);
-  };
-  const saveSlot = async (userId, slot) => {
-    if (await writeSlot(userId, slot) === false) throw new Error('the unfinished game was not saved');
-  };
+  // The file store separates display reads from strict updates. Keep the
+  // original pair of hooks for callers with an in-memory slot.
+  const update = updateSlot ?? (async (userId, change) => {
+    const result = change(await readSlot(userId));
+    if (result.applied && await writeSlot(userId, result.slot) === false) throw new Error('Chess resume save failed');
+    return result;
+  });
 
   const maxDaysFor = async (userId) => {
     const config = await readConfig(userId);
@@ -55,9 +46,8 @@ export function createChessResumeService({
       const userId = record?.user_id;
       if (!userId) return Promise.resolve({ applied: false, reason: 'guest' });
       return serial(userId, async () => {
-        const result = recordIntoSlot(await loadSlot(userId), record, now());
+        const result = await update(userId, slot => recordIntoSlot(slot, record, now()));
         if (!result.applied) return { applied: false, reason: result.reason, state: result.state };
-        await saveSlot(userId, result.slot);
         logger?.debug?.('chess.resume.recorded', {
           userId, gameId: record.game_id, state: result.state, plies: record.move_count ?? null,
         });
@@ -67,9 +57,8 @@ export function createChessResumeService({
 
     abandon(userId, gameId) {
       return serial(userId, async () => {
-        const result = markAbandoned(await loadSlot(userId), gameId);
+        const result = await update(userId, slot => markAbandoned(slot, gameId));
         if (result.applied) {
-          await saveSlot(userId, result.slot);
           logger?.info?.('chess.resume.abandoned', { userId, gameId });
         }
         return { applied: result.applied };

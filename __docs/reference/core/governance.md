@@ -13,7 +13,7 @@ operation and configuration. Importing a control alone needs no new operation.
 
 | I want to… | Worked example or contract | Policy and checker | Mode |
 | --- | --- | --- | --- |
-| [Create or change an API](#operation) | [Home Line request](../../runbooks/contributing-api.md) | [operation.conformance](../../../tools/governance/checkers/operations.ts) | `block` |
+| [Create or change an API](#operation) | [Economy result review](../../runbooks/contributing-api.md) | [operation.conformance](../../../tools/governance/checkers/operations.ts) | `block` |
 | [Add configuration YAML](#configuration) | [Reading Goal settings](../../runbooks/contributing-configuration.md) | [configuration.conformance](../../../tools/governance/checkers/configuration.ts) | `block` |
 | [Build a view or call an API](#shared-ui) | [Study dashboard](../../runbooks/contributing-client.md) | [shared-ui.conformance](../../../tools/governance/checkers/capabilities.ts) | `block` |
 | [Use or publish a capability](#capability) | [Presentation controls](../../runbooks/contributing-client.md#import-a-capability) | [capability.conformance](../../../tools/governance/checkers/capabilities.ts) | `block` |
@@ -59,14 +59,14 @@ Answer six questions first. Who owns it? How is it addressed? What can it change
 Who can call it? What crosses the wire? How will you prove it works and fails safely?
 
 - Put the method, mounted path, operation ID, variants, access, request and response
-  contracts in the owner's [contract file](../../../__app_modules/household/homeline/api.contract.yml).
+  contracts in the owner's [contract file](../../../__app_modules/money/economy/api.contract.yml).
   Register a new owner in the [API manifest](../../../__contracts/api.manifest.yml).
-  Prefer a subject such as `/api/v1/homeline`. A new address starting with `/admin` after the version
-  blocks the change. Existing method, address and operation identities are advisory
+  Prefer a subject such as `/api/v1/economy/reviews`. A new address starting with `/admin` or `/dev`
+  after the version blocks the change. Existing method, address and operation identities are advisory
   pending a caller, grant and alias review.
 - **Checks.** Both modes reconcile files and owners, expand variants and check the
-schema, IDs, permission references, address rules and disclosure decisions.
-  Run the [router fixture](../../../__app_modules/household/homeline/api.contract.test.mjs)
+  schema, IDs, permission references, address rules and disclosure decisions.
+  Run the [router fixture](../../../__app_modules/money/economy/api.contract.test.mjs)
   to prove success, refusal and side effects. The [installed comparison](../../runbooks/api-contract-playbook.md)
   checks actual mounted operations and required evidence in CI. See [channel examples](../api/README.md)
   for pages, sockets, jobs and commands. An API file alone cannot prove a route is mounted.
@@ -78,15 +78,19 @@ Register the extensionless path and its exact Admin access in [householdConfig.m
 Decide what an absent value does, [how overrides merge](./configuration.md#how-an-override-is-merged),
 which keys are valid and when a change takes effect. Keep the reader, setup example and intake in agreement.
 
-**Checks.** A missing editor decision fails governance. Supply a setup example and intake,
-or document why setup omits the exact path in `HOUSEHOLD_APP_CONFIG_NO_TEMPLATE`.
-Cite the source or test showing how the app handles it. This records a setup decision.
-It grants no access and supplies no field validation.
+**Checks.** Governance requires an editor decision and a setup example for each
+registered household app path. To omit the example, explain the exact path in
+`HOUSEHOLD_APP_CONFIG_NO_TEMPLATE` and cite the source or test showing how the
+app handles its absence. This decision grants no access and validates no fields.
+For a supplied example, the [setup test](../../../__config/templates/optional-configs.test.mjs)
+requires a matching intake. [Setup](../../../__backend/src/1_adapters/setup/SetupTemplates.mjs)
+also accepts static seeds without questions for other owners, such as screens.
 Test the [Agenda opt-in](../../../__backend/src/0_system/config/agenda-config.test.mjs)
 and [test a quoted boolean](../../../tests/isolated/composition/householdConfigWarnings.test.mjs).
 [Admin](../../../frontend/src/modules/Admin/Config/ConfigIndex.test.jsx) should identify the file and key, unrelated settings should still
-work, and the warning should clear on repair. Core settings can stop startup. A registered
-path alone provides no field validation. For saved user data, follow [Record](#record).
+work, and the warning should clear on repair. A damaged core setting can stop startup.
+Follow [authentication recovery](../../runbooks/installation.md#recover-authentication-settings)
+if the server cannot verify its sign-in configuration. A registered path alone provides no field validation. For saved user data, follow [Record](#record).
 
 ## Shared UI
 
@@ -139,8 +143,11 @@ intended background work. Correct the owner manifest when a reference is stale.
 
 ## Record
 
+[Follow a charge through a save, restart and recovery](../../runbooks/contributing-records.md).
 A saved history, progress file or annotation needs a writer that can read old data safely.
-A new direct YAML writer must use an existing store or pair its source with a
+The preservation rule applies to durable data in any format. Reuse a store when possible.
+Put a new direct YAML, JSON or JSON Lines writer in the owning app, capability or
+backend source tree. Pair its source with a
 sibling `.record.yml`. Add the declaration's path to the
 [record index](../../../__contracts/records.yml). Follow [Finance annotations](../../../__app_modules/money/finance/server/adapters/persistence/YamlFinanceDatastore.record.yml)
 for the ID, version, compatibility, migration, recovery and test fields. In `cases`,
@@ -148,11 +155,27 @@ name the exact, distinct `compatibility` and `recovery` tests. Both must exercis
 writer and assert what survives. The [Reading Log test](../../../tests/isolated/adapter/persistence/YamlReadingLogStore.test.mjs)
 shows how to check an append to an older document.
 
-**Checks.** Governance checks new direct writes against the destination, verifies
-the declaration and looks for the writer and named cases in the test file.
+**Checks.** The [record checker](../../../tools/governance/checkers/records.ts)
+scans JavaScript and TypeScript under `__app_modules/`, `__capabilities/` and
+`__backend/src/`. It requires a declaration when a module gains its first
+recognized direct write relative to the base. A second target in an existing
+writer can escape that check. Review every new target, including writes in `tools/`.
+Governance checks each declaration and looks for the writer and named test cases.
 
-Run the
-[preservation test](../../../tests/isolated/adapter/persistence/yaml/YamlFinanceDatastore.test.mjs).
+For previously declared writers, the [read check](../../../tools/governance/checkers/record-reads.ts)
+rejects replacing a recognized strict read with a tolerant read of the same target.
+It also rejects a drop in the count of `readStrict`, `readStrictEntry` or
+`loadYamlForUpdate` calls in that file. If a refactor consolidates reads, review the new
+proof with the persistence owner and update the checker and regression tests together.
+
+The scanner can follow literal paths, local bindings, simple serializer helpers,
+renames and hard links. Computed paths, complex wrappers and binary formats still
+need review. A strict call can still have its error swallowed. Break the read in a
+fixture and verify the original bytes survive. For high-impact records, deliberately
+substitute a tolerant read locally and confirm the recovery test fails before
+restoring the implementation.
+
+Run the [preservation test](../../../tests/isolated/adapter/persistence/yaml/YamlFinanceDatastore.test.mjs).
 Prove a legacy update preserves unknown fields and a malformed read leaves the original
 bytes untouched. Restore a verified copy before retrying. For `adapter-review`, trace
 the actual write first. A YAML reader's filename cannot establish ownership.
@@ -204,8 +227,12 @@ For example, `doorbell` names a family with a safety decision. Check the actual 
 and service identities before changing a grant.
 
 **Checks.** Run `npm run test:file -- tests/isolated/api/access/liveTopics.test.mjs`.
-A missing permission needs a reviewed rule or a corrected caller. Check dynamic names and
-firmware separately. [Trace a family without a visible listener](../iam/live-updates.md#trace-a-family-without-a-visible-listener). Prove both allowed and denied delivery under the intended
+A missing permission needs a reviewed rule or a corrected caller. On a screen,
+[subscribe only while active](../iam/live-updates.md#subscribe-only-while-active).
+Test which frames it sends on reconnect. Full mode recognizes direct ESP32
+subscription requests with a literal family. Verify dynamic names, the installed
+firmware and its grants separately. [Trace a family without a visible listener](../iam/live-updates.md#trace-a-family-without-a-visible-listener).
+Prove both allowed and denied delivery under the intended
 [live enforcement settings](../iam/live-updates.md). A repository mode never switches runtime authorization.
 
 ## Check your change

@@ -243,6 +243,7 @@ export class ManageAccess {
       // Stable domain-error contract — the frontend EnrollModal parses the
       // 'enroll-failed' code (overheat/busy hinting), so both the exception path
       // and the !success path below return it rather than a generic 500.
+      this.#fingerprintProfileWriter?.checkProfile?.(username);
       result = await manageService.requestEnroll({ finger, username, clientToken });
     } catch (err) {
       logger.error?.('fitness.fingerprint.enroll.error', { username, error: err?.message });
@@ -303,6 +304,7 @@ export class ManageAccess {
     try {
       // Stable domain-error contract mirroring enroll — 'delete-failed' is the
       // code the fingerprint-manager UI expects.
+      this.#fingerprintProfileWriter?.checkProfile?.(username);
       result = await manageService.requestDelete({ uuid });
     } catch (err) {
       logger.error?.('fitness.fingerprint.delete.error', { username, error: err?.message });

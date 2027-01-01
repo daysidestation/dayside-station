@@ -111,7 +111,7 @@ async function winAtTheKeys(user, level, { reply, reloadAfterReply = false }) {
 async function moveToAnotherScreen(user) {
   let slot = null;
   const resumeService = createChessResumeService({
-    readSlot: () => slot, readSlotForUpdate: () => ({ found: slot !== null, value: slot }), writeSlot: (_user, next) => { slot = JSON.parse(JSON.stringify(next)); }, now: () => new Date('2026-11-04T18:30:00Z'),
+    readSlot: () => slot, writeSlot: (_user, next) => { slot = JSON.parse(JSON.stringify(next)); }, now: () => new Date('2026-11-04T18:30:00Z'),
   });
   vi.useRealTimers();
   const app = express();
@@ -265,7 +265,7 @@ describe('a finished game never comes back from an older server copy', () => {
       return server.ladderMute ? null : { saved: true, ladder };
     });
     const service = createChessResumeService({
-      readSlot: () => server.slot, readSlotForUpdate: () => ({ found: server.slot !== null, value: server.slot }), writeSlot: (_user, next) => { server.slot = JSON.parse(JSON.stringify(next)); }, now: () => new Date(),
+      readSlot: () => server.slot, writeSlot: (_user, next) => { server.slot = JSON.parse(JSON.stringify(next)); }, now: () => new Date(),
     });
     saveGameProgress.mockImplementation(async (record) => service.record(record));
     archiveGame.mockImplementation(async (record) => {

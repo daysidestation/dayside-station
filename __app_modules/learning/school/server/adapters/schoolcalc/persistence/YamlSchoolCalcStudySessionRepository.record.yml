@@ -1,0 +1,18 @@
+version: 1
+id: school.calculator-studies
+compatibility: >-
+  Keep study sessions and both indexes in one document. Reissuing a work
+  session returns the original study. Closing a session keeps its code
+  permanently reserved and preserves the final result digest.
+migration: >-
+  Keep studies/adaptive-study-sessions.yml or .yaml and both v1 indexes by
+  work session and six-digit code. Create .yml only when both paths are absent.
+recovery: >-
+  Refuse competing extensions, an unreadable registry, an open session
+  with a result or indexes inconsistent with the stored sessions.
+  Restore one verified copy with open and closed sessions and
+  both indexes before retrying. Never recycle an issued code.
+test: __app_modules/learning/school/server/adapters/schoolcalc/persistence/SchoolCalcRecordPreservation.test.mjs
+cases:
+  compatibility: preserves closed study codes and work session ownership after another issuance
+  recovery: prevents reissuing a study code from an unreadable or inconsistent registry

@@ -1,0 +1,19 @@
+version: 1
+id: economy.earn-rules
+compatibility: >-
+  Keep the household's numbered economy/earn-rules.yml and its superseded
+  revisions in economy/earn-rules.history/NNNN.yml. Read legacy gem metadata
+  as award. Preserve scheduled effective dates and earlier rates.
+migration: >-
+  No rewrite on read. An empty installation uses built-in revision zero.
+  Archive the current revision before publishing its successor. Pin the
+  built-in rates as revision zero before a first scheduled edit.
+recovery: >-
+  Refuse damaged rules and conflicting or inaccessible archives. Restore the
+  verified current file and its numbered history together. Reload after a
+  stale edit. If publishing failed after archiving, retry the same edit.
+  The matching archive stays byte-for-byte intact.
+test: __app_modules/money/economy/server/adapters/persistence/YamlEarnRulesStore.test.mjs
+cases:
+  compatibility: keeps old award metadata and effective rates across a scheduled revision
+  recovery: refuses default pricing or replacement when the stored earn rules cannot be trusted

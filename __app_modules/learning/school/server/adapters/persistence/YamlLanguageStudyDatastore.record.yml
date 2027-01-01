@@ -10,7 +10,8 @@ migration: >-
   day sizes that have aged out. Recordings are replaced before alternate formats are removed.
 recovery: >-
   An unreadable, malformed, blank or wrongly shaped day list or progress mapping stops
-  its update. Automatic progress repair also requires a readable history. Check file access
+  its update. Opening a lesson and automatic progress repair require a readable
+  history and progress file when present. Check file access
   or restore a verified copy for the same learner and corpus. Check the attempt log before
   resubmitting an attempt if only the progress save failed.
 test: __app_modules/learning/school/server/adapters/persistence/YamlLanguageStudyDatastore.test.mjs

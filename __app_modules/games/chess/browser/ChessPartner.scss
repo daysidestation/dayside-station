@@ -1,10 +1,8 @@
 /**
  * The tablet's side of a live game against the piano. Light page (the child's
- * page on the tablet). The board's size is the host's: --chess-partner-size.
+ * page on the tablet). A game fills the height its host gives it.
  */
 .chess-partner {
-  // The frame adds its rim (rank labels left, file labels below) around this.
-  --chess-partner-board: var(--chess-partner-size, min(calc(100vh - 6.5rem), 56vw));
   --chess-partner-ink: #17312a;
   --chess-partner-go: #1d5c4a;
 
@@ -25,11 +23,32 @@
     .piano-avatar { width: 4.5rem; height: 4.5rem; }
   }
 
+  // Two players across a table: one at each end, the board between them as large as the room allows.
   &--game {
+    container: chess-room / size;
+    height: 100%;
+  }
+
+  &__table {
+    --chess-partner-board: min(calc(100cqw - 3.25rem), calc(100cqh - 19rem));
     display: grid;
-    grid-template-columns: auto 1fr;
-    gap: 2rem;
-    align-items: start;
+    grid-template: 'partner' minmax(0, 1fr) 'board' auto 'me' minmax(0, 1fr) / minmax(0, 1fr);
+    height: 100%;
+  }
+
+  &__half {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    align-content: center;
+    gap: 0.75rem 1.5rem;
+    min-width: 0;
+    padding: 0.5rem 1.5rem;
+    transition: background-color 200ms, color 200ms;
+
+    &--partner { grid-area: partner; }
+    &--me { grid-area: me; }
+    &[data-turn] { background: var(--chess-partner-go); color: #fff; }
   }
 
   // The board declares its own defaults on its frame, so the host sets them there.
@@ -37,44 +56,50 @@
     --cb-size: var(--chess-partner-board);
     // The rim reads on a light page (the board's default is for a dark one).
     --cb-label: #7a6a55;
+    grid-area: board;
+    justify-self: center;
+    align-self: center;
+    margin-block: 0.6rem 0.35rem;
+
+    .chess-board { box-shadow: none; }
+  }
+
+  &__player {
+    flex: 1 1 16rem;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: 1.25rem;
+    min-width: 0;
+
+    .piano-avatar { width: clamp(3.5rem, 15cqmin, 8rem); height: clamp(3.5rem, 15cqmin, 8rem); }
+  }
+
+  &__words { display: grid; gap: 0.25rem; }
+
+  &__so-far { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 1rem; }
+
+  &__taken {
+    display: inline-flex;
+
+    img { width: 2.1rem; height: 2.1rem; }
+    img + img { margin-inline-start: -0.9rem; }
   }
 
   &__offer-text { display: grid; gap: 0.25rem; }
 
-  &__side {
-    display: flex;
-    flex-direction: column;
-    gap: 1rem;
-    padding-top: 0.5rem;
-  }
-
   &__headline {
     margin: 0;
-    font-size: 2rem;
+    font-size: clamp(1.5rem, 6cqmin, 3rem);
     font-weight: 700;
-    line-height: 1.15;
-
-    &.is-mine { color: var(--chess-partner-go); }
+    line-height: 1.1;
+    text-wrap: balance;
   }
 
-  &__note { margin: 0; font-size: 1.2rem; opacity: 0.75; }
-  &__last { margin: 0; font-size: 1.3rem; font-weight: 700; }
+  &--offer &__headline { font-size: 2rem; }
 
-  &__partner {
-    display: grid;
-    grid-template-columns: auto 1fr;
-    grid-template-rows: auto auto;
-    column-gap: 0.85rem;
-    align-items: center;
-    padding: 0.85rem 1rem;
-    border-radius: 1rem;
-    background: #fff;
-
-    .piano-avatar { grid-row: 1 / span 2; width: 3.5rem; height: 3.5rem; }
-  }
-
-  &__partner-name { font-size: 1.4rem; font-weight: 700; }
-  &__partner-where { font-size: 1.05rem; opacity: 0.75; }
+  &__note { margin: 0; font-size: 1.3rem; opacity: 0.8; }
+  &__last { font-size: 1.3rem; font-weight: 700; }
 
   &__actions {
     display: flex;
@@ -83,7 +108,7 @@
     gap: 0.75rem;
   }
 
-  &__ask { width: 100%; font-size: 1.2rem; font-weight: 700; }
+  &__ask { font-size: 1.3rem; font-weight: 700; }
 
   &__join,
   &__go,
@@ -107,7 +132,7 @@
   &__join { min-height: 4rem; padding: 0 2.25rem; font-size: 1.6rem; }
 
   &__quiet {
-    border: 2px solid rgba(23, 49, 42, 0.25);
+    border: 2px solid color-mix(in srgb, currentColor 35%, transparent);
     background: transparent;
     color: inherit;
   }
@@ -118,4 +143,18 @@
     outline: 4px solid #e0a526;
     outline-offset: 3px;
   }
+
+  // On its own turn's green, the button that acts is the light one.
+  &__half[data-turn] &__go { background: #fff; color: var(--chess-partner-go); }
+}
+
+// A room wider than it is tall: the board has its height, and the two players share the side.
+@container chess-room (min-aspect-ratio: 1 / 1) {
+  .chess-partner__table {
+    --chess-partner-board: min(calc(100cqh - 3.5rem), calc(100cqw - 19rem));
+    grid-template: 'board partner' minmax(0, 1fr) 'board me' minmax(0, 1fr) / auto minmax(0, 1fr);
+  }
+  .chess-partner__board.chess-board-frame { margin: 0 1rem 0 0.75rem; }
+  .chess-partner__half { padding: 1rem; }
+  .chess-partner__player { flex-basis: 100%; }
 }

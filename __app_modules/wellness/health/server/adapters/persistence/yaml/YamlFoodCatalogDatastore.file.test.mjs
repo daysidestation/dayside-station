@@ -32,12 +32,25 @@ describe('YamlFoodCatalogDatastore on a real file', () => {
   });
 
   it('changes one food and copies the text of the others, unknown fields and all', async () => {
-    put([row('a', { note: 'line one\n- not a row\n' }), row('b'), row('c', { later: true })]);
+    const extensions = {
+      laterField: { brand: 'local' }, serving: { size: 3, unit: 'g', laterUnit: 'pinch' },
+      usageByBucket: { morning: { count: 1, laterBucket: true, quantity: { grams: 3, laterQuantity: 'kept' } } },
+      quickInputUsageIds: ['previous'],
+    };
+    put([row('a', { note: 'line one\n- not a row\n' }), row('b', extensions), row('c', { later: true })]);
     const before = readFileSync(file, 'utf8');
     const food = await store.getById('b', 'u');
-    food.recordUsage('2026-12-30');
+    food.quickInputUsageIds = [];
+    food.recordUsage('2026-12-30', { bucket: 'morning' });
     await store.save(food, 'u');
-    expect(saved()[1]).toMatchObject({ id: 'b', useCount: 2, lastUsed: '2026-12-30' });
+    const edited = saved()[1];
+    expect(edited).toMatchObject({
+      id: 'b', useCount: 2, lastUsed: '2026-12-30', laterField: extensions.laterField,
+      serving: { amount: 3, unit: 'g', laterUnit: 'pinch' },
+      usageByBucket: { morning: { count: 2, laterBucket: true, quantity: { grams: 3, laterQuantity: 'kept' } } },
+    });
+    expect(edited).not.toHaveProperty('quickInputUsageIds');
+    expect(edited.serving).not.toHaveProperty('size');
     const [first, , last] = [0, 1, 2].map(index => yaml.dump([yaml.load(before)[index]], { lineWidth: -1 }));
     const after = readFileSync(file, 'utf8');
     expect(after.startsWith(first)).toBe(true);
@@ -48,6 +61,30 @@ describe('YamlFoodCatalogDatastore on a real file', () => {
     put([row('a')]);
     await Promise.all(['b', 'c', 'd', 'e'].map(id => store.save(entry(id), 'u')));
     expect(saved().map(food => food.id).sort()).toEqual(['a', 'b', 'c', 'd', 'e']);
+  });
+
+  it('does not bring back a cleared serving or prior portion values on an updated bucket', async () => {
+    put([row('a', {
+      serving: { amount: 2, unit: 'cups', laterUnit: true },
+      usageByBucket: { morning: { count: 1, quantity: { amount: 2, unit: 'cups', laterQuantity: 7 } } },
+    })]);
+    const food = await store.getById('a', 'u');
+    food.serving = null;
+    food.recordUsage('2026-12-30', { bucket: 'morning', quantity: { grams: 50 } });
+    await store.save(food, 'u');
+    expect(saved()[0].serving).toBeNull();
+    expect(saved()[0].usageByBucket.morning.quantity).toEqual({ grams: 50, laterQuantity: 7 });
+  });
+
+  it('retains additional fields when the repair tools reshape the whole catalog in memory', async () => {
+    let rows = [row('a', { laterField: 'kept' }), row('b', { laterField: 'also kept' })];
+    const memory = new YamlFoodCatalogDatastore({
+      dataService: { user: { read: () => rows, write: (_path, next) => { rows = next; } } },
+    });
+    await memory.save(entry('a', { favorite: true }), 'u');
+    expect(rows).toMatchObject([
+      { id: 'a', laterField: 'kept', favorite: true }, { id: 'b', laterField: 'also kept', favorite: false },
+    ]);
   });
 
   it('sees an edit made to the file by someone else, before a read and before a save', async () => {

@@ -97,11 +97,41 @@ jobs:
           npm ci --prefix frontend --ignore-scripts --legacy-peer-deps --no-audit --no-fund
           npm run registration:check
           npm run audit:loading-shapes -- --check
-      - name: Check governance coverage, examples and the complete revision
+      - name: Check governance coverage and the complete revision
         run: |
           npm run governance:types
           npm run governance:test
           npm run governance -- --full --ref "$GITHUB_SHA" --base "$GOVERNANCE_BASE"
+
+  # The examples use synthetic fixtures and the tracked browser registrations.
+  # They must still run when installed IAM reconciliation is disabled.
+  governance-examples:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            __backend/package-lock.json
+            frontend/package-lock.json
+      - name: Install native build and media dependencies
+        run: >-
+          sudo apt-get update && sudo apt-get install -y build-essential python3 pkg-config
+          libcairo2-dev libpango1.0-dev libjpeg-dev libgif-dev librsvg2-dev libseccomp2 ffmpeg
+      - name: Install locked application dependencies and verify owner links
+        run: |
+          npm ci --legacy-peer-deps --no-audit --no-fund
+          npm ci --prefix __backend --legacy-peer-deps --no-audit --no-fund
+          npm ci --prefix frontend --legacy-peer-deps --no-audit --no-fund
+          node tools/scripts/setup-owner-dependencies.mjs --check
+      - name: Exercise the contributor guide against synthetic fixtures
+        run: npm run governance:examples
 
   api-contracts:
     if: vars.DAYSIDE_IAM_CONTRACTS != '0'
@@ -140,14 +170,13 @@ jobs:
         run: npm run build --prefix frontend
       - name: Check that the server can start with every content service configured
         run: npm run test:file -- tests/unit/undefinedNames.test.mjs __backend/src/5_composition/contentRegistry.test.mjs
-      - name: Exercise the contributor guide against synthetic fixtures
-        run: npm run governance:examples
       - name: Check contract drift tests
         run: npm run test:file -- scripts/access/apiRegistry.test.mjs scripts/access/check-api-contracts.test.mjs scripts/access/check-contract-baseline.test.mjs scripts/access/api-inventory.test.mjs scripts/access/reconcile-inventory.test.mjs scripts/access/differential/compare.test.mjs
       - name: Verify contributor examples and signed-in navigation
         run: >-
           npm run test:file --
           scripts/access/operation-evidence.test.mjs
+          tests/isolated/api/access/observeAccountRefusals.test.mjs
           scripts/access/operation-evidence-report.test.mjs
           scripts/access/decision-parity.test.mjs
           scripts/access/permission-matrix.test.mjs

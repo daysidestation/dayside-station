@@ -57,7 +57,7 @@ describe('YamlArcadeGameSessionDatastore open-session index', () => {
   });
 });
 
-it('preserves the active session when history is damaged and replays an interrupted close once', async () => {
+it('preserves the active session when history is inaccessible and replays an interrupted close once', async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'arcade-history-'));
   roots.push(root);
   const session = ArcadeGameSession.open({ id: 'ps_game', deviceId: 'screen', surface: 'browser-emulator', trustedGapMs: 25000 });
@@ -68,11 +68,12 @@ it('preserves the active session when history is damaged and replays an interrup
   const before = fs.readFileSync(current);
   const history = path.join(base, 'history/2026-09-12.yaml');
   fs.mkdirSync(path.dirname(history));
-  fs.writeFileSync(history, 'broken: [');
+  fs.symlinkSync('offline', history);
   session.end({ endedAt: '2026-09-12T19:10:00.000Z', reason: 'quit' });
   await expect(storeAt(root).save(session)).rejects.toThrow();
   expect(fs.readFileSync(current)).toEqual(before);
-  expect(fs.readFileSync(history, 'utf8')).toBe('broken: [');
+  expect(fs.readlinkSync(history)).toBe('offline');
+  fs.unlinkSync(history);
   fs.writeFileSync(history, '[]');
   await storeAt(root).save(session);
   const copied = fs.readFileSync(history);

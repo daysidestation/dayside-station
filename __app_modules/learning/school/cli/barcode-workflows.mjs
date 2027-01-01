@@ -8,6 +8,7 @@ import { HOUSEHOLD_APP_CONFIGS } from "#shared/contracts/householdConfig.mjs";
 import { evaluatePrintQuota, DEFAULT_PRINT_POLICY } from "../server/domain/index.mjs";
 import { reduceSession } from "../server/domain/sessions/sessionEvents.mjs";
 import { shortId } from "#system/utils/id.mjs";
+import { getLinkStatsIfPresent, readTextFromPath, writeFileAtomic } from "#system/utils/FileIO.mjs";
 import { CurriculumAccess } from "../server/application/CurriculumAccess.mjs";
 import { BuildAgenda } from "../server/application/usecases/BuildAgenda.mjs";
 import { ResolveSubjectNext } from "../server/application/usecases/ResolveSubjectNext.mjs";
@@ -281,17 +282,22 @@ async function readPrinterStatus({
 function printLogPath(stateDir) { return path.join(stateDir, 'print-log.json'); }
 
 function readPrintLog(stateDir) {
-  try {
-    return JSON.parse(fs.readFileSync(printLogPath(stateDir), 'utf8'));
-  } catch {
-    return [];
+  const file = printLogPath(stateDir);
+  if (!getLinkStatsIfPresent(file)) return [];
+  const jobs = JSON.parse(readTextFromPath(file));
+  if (!Array.isArray(jobs) || !jobs.every(job => typeof job?.at === 'string'
+      && Number.isFinite(Date.parse(job.at)) && Number.isFinite(job.pages) && job.pages > 0)) {
+    throw new Error('Invalid print history');
   }
+  return jobs;
 }
 
-function appendPrintLog(stateDir, entry) {
-  const log = [...readPrintLog(stateDir), entry];
-  fs.mkdirSync(stateDir, { recursive: true });
-  fs.writeFileSync(printLogPath(stateDir), JSON.stringify(log, null, 2));
+function appendPrintLog(stateDir, entry, previous) {
+  // Sending yields. Retain any intervening appends and refuse a reset.
+  const log = readPrintLog(stateDir);
+  if (log.length < previous.length) throw new Error('Print history was truncated');
+  log.push(entry);
+  writeFileAtomic(printLogPath(stateDir), JSON.stringify(log, null, 2), { preserveMode: true });
 }
 
 /**
@@ -347,16 +353,24 @@ async function maybePhysicallyPrint({
       attempted: true, sent: false, reason: `printer is not accepting jobs (state: ${status.state})`, status,
     };
   }
-  const verdict = evaluatePrintQuota({
-    recentJobs: readPrintLog(stateDir), pages: pageCount, now: Date.now(), policy,
-  });
+  let recentJobs;
+  try {
+    recentJobs = readPrintLog(stateDir);
+  } catch {
+    return { attempted: true, sent: false, status, reason: 'Cannot verify quota. Restore print-log.json before retrying.' };
+  }
+  const verdict = evaluatePrintQuota({ recentJobs, pages: pageCount, now: Date.now(), policy });
   if (verdict.decision !== 'allow') {
     return {
       attempted: true, sent: false, reason: verdict.reason ?? 'over the household print quota', status, quota: verdict,
     };
   }
   const result = await laserPrinter.printPdf(pdf, { jobName, user, copies: 1 });
-  appendPrintLog(stateDir, { at: new Date().toISOString(), pages: pageCount, jobName });
+  try {
+    appendPrintLog(stateDir, { at: new Date().toISOString(), pages: pageCount, jobName }, recentJobs);
+  } catch {
+    throw new Error('Job already sent but print-log.json could not be updated. Reconcile the job before retrying.');
+  }
   return {
     attempted: true, sent: true, status, quota: verdict, result,
   };

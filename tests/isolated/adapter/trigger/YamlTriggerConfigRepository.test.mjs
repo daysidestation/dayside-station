@@ -264,9 +264,10 @@ describe('YamlTriggerConfigRepository write methods', () => {
   });
 
   it('serializes concurrent setNfcNote writes through a mutex (no lost writes)', async () => {
-    const { repo, registry, saveFile } = makeRepo();
+    const { repo, registry, disk, saveFile } = makeRepo();
     let resolveOrder = [];
     saveFile.mockImplementation((path, data) => {
+      disk[path] = data;
       if (path === 'triggers/bindings/nfc') resolveOrder.push(Object.keys(data));
       return new Promise((r) => setImmediate(r));
     });
@@ -277,6 +278,9 @@ describe('YamlTriggerConfigRepository write methods', () => {
       repo.setNfcNote('cc', 'Note C', '2026-04-26 14:00:02'),
     ]);
     expect(Object.keys(registry.nfc.tags)).toEqual(['aa', 'bb', 'cc']);
+    expect(disk['triggers/bindings/nfc']).toEqual({
+      aa: { note: 'Note A' }, bb: { note: 'Note B' }, cc: { note: 'Note C' },
+    });
     expect(resolveOrder[0]).toEqual(['aa']);
     expect(resolveOrder[1]).toEqual(['aa', 'bb']);
     expect(resolveOrder[2]).toEqual(['aa', 'bb', 'cc']);

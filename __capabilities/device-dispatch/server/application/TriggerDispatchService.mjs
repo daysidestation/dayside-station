@@ -710,6 +710,11 @@ export class TriggerDispatchService {
 
     try {
       const result = await this.#tagWriter.setNfcNote(normalizedValue, note, scannedAtIfNew);
+      if (result.observationErrorCode) {
+        this.#logger.error?.('trigger.observed_recorded.failed', {
+          location, uid: normalizedValue, code: result.observationErrorCode, source: 'note',
+        });
+      }
       this.#emit(location, modality, {
         location, modality, value: normalizedValue, note,
       }, 'trigger.note_set');

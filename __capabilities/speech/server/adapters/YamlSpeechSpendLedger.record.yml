@@ -1,0 +1,18 @@
+version: 1
+id: speech.spend
+compatibility: >-
+  Keep the thirteen newest months of household speech spending by account
+  and day. Retain extra document and balance fields. Missing files and new
+  accounts begin at zero.
+migration: >-
+  Keep the existing .yaml or .yml extension. Add quoted numeric balances as
+  numbers and normalize unquoted YAML dates to the original calendar day.
+recovery: >-
+  Damaged or conflicting ledgers block new speech while cached clips remain
+  available. Restore one readable months mapping and reconcile daily amounts
+  against each monthly total. Check speech.budget.record-failed for charges
+  made before a save failure.
+test: __capabilities/speech/server/adapters/YamlSpeechSpendLedger.test.mjs
+cases:
+  compatibility: adds to quoted speech totals while retaining earlier days and unknown fields
+  recovery: blocks new speech on unknown spend and still serves cached clips

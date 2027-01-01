@@ -5,6 +5,8 @@
  * Handles special start commands like 🎲 (roll) and ❌ (cancel).
  */
 
+import { tryQueueOperation } from '../services/optionalMessageQueue.mjs';
+
 /**
  * Handle special start use case
  */
@@ -61,7 +63,7 @@ export class HandleSpecialStart {
     try {
       // 1. Delete unprocessed queue
       if (this.#messageQueueRepository) {
-        await this.#messageQueueRepository.deleteUnprocessed(chatId);
+        await tryQueueOperation(this.#logger, 'deleteUnprocessed', () => this.#messageQueueRepository.deleteUnprocessed(chatId));
       }
 
       // 2. Delete user's special start message

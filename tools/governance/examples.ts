@@ -8,6 +8,7 @@ import { load } from 'js-yaml';
 // The guide uses these real owners as examples. Pick up every registered
 // record suite automatically, including suites added after this guide.
 const fixtures = [
+  '__app_modules/money/economy/api.contract.test.mjs',
   '__app_modules/household/homeline/api.contract.test.mjs',
   'frontend/api.contract.test.mjs',
   'tests/unit/registration',

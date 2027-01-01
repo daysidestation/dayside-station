@@ -152,6 +152,121 @@ describe('EncryptedYamlSecretsProvider', () => {
     const p = new EncryptedYamlSecretsProvider(dataDir, { keyConfig, env });
     expect(() => p.setUserAuth('alice', 'strava', {})).toThrow(/not initialized/);
   });
+
+  it('updates the latest file without dropping newer fields or reviving removed keys', async () => {
+    const p = new EncryptedYamlSecretsProvider(dataDir, { keyConfig, env });
+    await p.initialize();
+    p.setSecret('removed', 'old');
+    p.setSystemAuth('sample', 'removed', 'old');
+    const latest = { keep: 'newer', extra: { active: false } };
+    encryptedFile('system/secrets.yml', latest);
+    encryptedFile('system/auth/sample.yml', latest);
+    const existing = path.join(dataDir, 'system/auth/sample.yml');
+    fs.chmodSync(existing, 0o640);
+    p.setSecret('added', 'new');
+    p.setSystemAuth('sample', 'added', 'new');
+    expect(fs.statSync(existing).mode & 0o777).toBe(0o640);
+    for (const reload of [false, true]) {
+      if (reload) await p.initialize();
+      expect(p.getSecret('removed')).toBeNull();
+      expect(p.getSecret('keep')).toBe('newer');
+      expect(p.getSecret('added')).toBe('new');
+      expect(p.getSystemAuthService('sample')).toEqual({ ...latest, added: 'new' });
+    }
+  });
+
+  it('keeps damaged documents byte for byte until an explicit restore and retry', async () => {
+    const p = new EncryptedYamlSecretsProvider(dataDir, { keyConfig, env });
+    await p.initialize();
+    for (const [rel, save] of [
+      ['system/secrets.yml', () => p.setSecret('label', 'next')],
+      ['system/auth/sample.yml', () => p.setSystemAuth('sample', 'label', 'next')],
+      ['household/auth/sample.yml', () => p.setHouseholdAuth('default', 'sample', { label: 'next' })],
+      ['users/alice/auth/sample.yml', () => p.setUserAuth('alice', 'sample', { label: 'next' })],
+    ]) {
+      const file = path.join(dataDir, rel);
+      save();
+      const saved = fs.readFileSync(file);
+      for (const raw of ['label: [' + LEAK, '', '- row', '2026-01-02']) {
+        fs.writeFileSync(file, raw);
+        expect(save).toThrow(expect.objectContaining({ code: 'malformed', message: expect.not.stringContaining(LEAK) }));
+        expect(fs.readFileSync(file, 'utf8')).toBe(raw);
+      }
+      fs.writeFileSync(file, saved);
+      save();
+    }
+    await p.initialize();
+    expect(p.getUserAuth('alice', 'sample')).toEqual({ label: 'next' });
+  });
+
+  it('refuses to shadow alternate spellings or replace linked files', async () => {
+    const p = new EncryptedYamlSecretsProvider(dataDir, { keyConfig, env });
+    await p.initialize();
+    const canonical = path.join(dataDir, 'system/auth/sample.yml');
+    const legacy = path.join(dataDir, 'system/auth/sample.yaml');
+    const save = () => p.setSystemAuth('sample', 'label', 'next');
+    encryptedFile('system/auth/sample.yaml', { label: 'original' });
+    const original = fs.readFileSync(legacy);
+    expect(save).toThrow(/canonical/);
+    expect(fs.existsSync(canonical)).toBe(false);
+    encryptedFile('system/auth/sample.yml', { label: 'different' });
+    const before = fs.readFileSync(canonical);
+    expect(save).toThrow(/canonical/);
+    expect(fs.readFileSync(canonical)).toEqual(before);
+    expect(fs.readFileSync(legacy)).toEqual(original);
+    fs.renameSync(legacy, legacy + '.saved');
+    fs.renameSync(canonical, canonical + '.saved');
+    fs.symlinkSync(canonical + '.saved', canonical);
+    expect(save).toThrow(/canonical/);
+    expect(fs.lstatSync(canonical).isSymbolicLink()).toBe(true);
+    expect(fs.readFileSync(canonical)).toEqual(before);
+  });
+
+  it('keeps prior bytes and memory on an I/O failure and publishes a detached snapshot on retry', async () => {
+    const p = new EncryptedYamlSecretsProvider(dataDir, { keyConfig, env });
+    await p.initialize();
+    const file = path.join(dataDir, 'users/alice/auth/sample.yml');
+    const save = value => p.setUserAuth('alice', 'sample', value);
+    const read = () => p.getUserAuth('alice', 'sample');
+    save({ label: 'prior' });
+    const before = fs.readFileSync(file);
+    for (const method of ['lstatSync', 'readFileSync', 'renameSync']) {
+      const failure = vi.spyOn(fs, method).mockImplementationOnce(() => {
+        throw Object.assign(new Error(LEAK), { code: 'EIO' });
+      });
+      try {
+        expect(() => save({ label: 'failed' })).toThrow(expect.objectContaining({ message: expect.not.stringContaining(LEAK) }));
+      } finally { failure.mockRestore(); }
+      expect(fs.readFileSync(file)).toEqual(before);
+      expect(read()).toEqual({ label: 'prior' });
+    }
+    for (const invalid of [null, ['not a mapping']]) expect(() => save(invalid)).toThrow();
+    const next = { nested: { label: 'saved' } };
+    save(next);
+    next.nested.label = 'later';
+    expect(read()).toEqual({ nested: { label: 'saved' } });
+    await p.initialize();
+    expect(read()).toEqual({ nested: { label: 'saved' } });
+  });
+
+  it('refuses omitted top-level fields and shows the same nested values before and after reload', async () => {
+    const p = new EncryptedYamlSecretsProvider(dataDir, { keyConfig, env });
+    await p.initialize();
+    const save = value => p.setHouseholdAuth('default', 'sample', value);
+    const read = () => p.getHouseholdAuth('default', 'sample');
+    save({ label: 'prior' });
+    const file = path.join(dataDir, 'household/auth/sample.yml');
+    const prior = fs.readFileSync(file);
+    for (const input of [{ label: undefined }, { _encryption: 'placeholder' }]) {
+      expect(() => save(input)).toThrow();
+      expect(fs.readFileSync(file)).toEqual(prior);
+      expect(read()).toEqual({ label: 'prior' });
+    }
+    save({ details: { name: 'stored', optional: undefined } });
+    expect(read()).toStrictEqual({ details: { name: 'stored' } });
+    await p.initialize();
+    expect(read()).toStrictEqual({ details: { name: 'stored' } });
+  });
 });
 
 describe('a file that no longer parses fails the boot (I5, M8)', () => {

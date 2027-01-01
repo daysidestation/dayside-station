@@ -409,15 +409,12 @@ describe('useScreenCommands (structured envelope)', () => {
   describe('enablement', () => {
     it('does nothing when disabled (wsConfig.commands !== true)', () => {
       renderHook(() => useScreenCommands({ commands: false }, actionBus, 'screen-a'));
-      // Filter must reject everything, including valid envelopes.
-      expect(capturedFilter).not.toBeNull();
-      expect(capturedFilter(env('transport', { action: 'play' }))).toBe(false);
+      expect(capturedFilter).toEqual([]);
     });
 
     it('does nothing when config is undefined', () => {
       renderHook(() => useScreenCommands(undefined, actionBus, 'screen-a'));
-      expect(capturedFilter).not.toBeNull();
-      expect(capturedFilter(env('transport', { action: 'play' }))).toBe(false);
+      expect(capturedFilter).toEqual([]);
     });
 
     it('subscribes to exact topics (screen:<id>, homeline:<id>, and the configured ones), never a predicate', () => {

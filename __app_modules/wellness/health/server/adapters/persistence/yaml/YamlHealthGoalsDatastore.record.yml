@@ -1,0 +1,14 @@
+version: 1
+id: health.goals
+compatibility: >-
+  Keep the current per-user path and existing annotations. The client replaces
+  known goal fields and may clear optional targets. Retain extra fields on
+  watched entries by their unique key.
+migration: None. No defaults are written when goals are absent.
+recovery: >-
+  On a failed read or write, restore the last verified goals document for
+  this user and retry. The live data service replaces the file atomically.
+test: __app_modules/wellness/health/server/adapters/persistence/yaml/YamlHealthGoalsDatastore.test.mjs
+cases:
+  compatibility: "keeps existing goal extensions and clears omitted targets and optional lists"
+  recovery: "refuses a damaged goals file and writes only after repair"

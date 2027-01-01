@@ -1,13 +1,15 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { YamlCurriculumExceptionStore } from "../../../../__app_modules/learning/school/server/adapters/persistence/YamlCurriculumExceptionStore.mjs";
 
-let root, store;
+let root, store, logger;
 beforeEach(() => {
   root = fs.mkdtempSync(path.join(os.tmpdir(), 'curriculum-exceptions-'));
+  logger = { error: vi.fn() };
   store = new YamlCurriculumExceptionStore({
+    logger,
     configService: { getHouseholdPath: (relative) => path.join(root, relative) },
   });
 });
@@ -35,6 +37,38 @@ describe('curriculum exception ledger preservation', () => {
     return file;
   };
   const next = { operation: 'retracted', exceptionId: 'old', extra: { evidence: 'review' } };
+
+  it('distinguishes a missing ledger from invalid data and retains usable unstamped decisions', async () => {
+    expect(await store.active()).toEqual([]);
+    expect(logger.error).not.toHaveBeenCalled();
+    for (const source of ['', 'null', 'not-a-list: private-fixture', '2026-01-01']) {
+      seed(source);
+      logger.error.mockClear();
+      expect(await store.active()).toEqual([]);
+      expect(logger.error).toHaveBeenCalledWith('school.curriculum-exceptions.invalid',
+        expect.objectContaining({ code: 'YAML_WRONG_SHAPE' }));
+    }
+    const mixed = '- { operation: applied, exceptionId: old }\n- null\n- private-fixture';
+    const file = seed(mixed);
+    logger.error.mockClear();
+    expect(await store.activeAsOf('2020-01-01')).toEqual([{ operation: 'applied', exceptionId: 'old' }]);
+    expect(logger.error).toHaveBeenCalled();
+    expect(JSON.stringify(logger.error.mock.calls)).not.toContain('private-fixture');
+    await expect(store.append(next)).rejects.toMatchObject({ code: 'YAML_WRONG_SHAPE' });
+    expect(fs.readFileSync(file, 'utf8')).toBe(mixed);
+  });
+
+  it('reports malformed decisions without copying private text into diagnostics', async () => {
+    const file = seed('private-fixture: [');
+    for (const read of [() => store.active(), () => store.append(next)]) {
+      const error = await read().catch(err => err);
+      expect(error.code).toBe('YAML_MALFORMED');
+      expect(error.message).not.toContain('private-fixture');
+      expect(error.cause).toBeUndefined();
+    }
+    expect(JSON.stringify(logger.error.mock.calls)).not.toContain('private-fixture');
+    expect(fs.readFileSync(file, 'utf8')).toBe('private-fixture: [');
+  });
 
   it('retains unstamped legacy decisions and their extra fields when retracting', async () => {
     seed('- operation: applied\n  exceptionId: old\n  extra: { source: paper }\n');

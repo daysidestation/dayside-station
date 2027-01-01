@@ -25,8 +25,8 @@ describe('chess rung-logged writers', () => {
 
   it('reads the addressing rung from the user layer, else the household', () => {
     const { writers, notes } = harness({ household: { addressing: { ladder: { unlocked_through: 2 } } } });
-    writers.writeUserConfig('kidB', { addressing: { ladder: { unlocked_through: 3 } } });
-    writers.writeUserConfig('kidB', { seen_intro: true, addressing: { ladder: { unlocked_through: 3 } } });
+    writers.writeUserConfig('kidB', { addressing: { ladder: { unlocked_through: 3 } } }, {});
+    writers.writeUserConfig('kidB', { seen_intro: true, addressing: { ladder: { unlocked_through: 3 } } }, { addressing: { ladder: { unlocked_through: 3 } } });
     expect(notes).toEqual([
       { userId: 'kidB', game: 'chess', ladder: 'addressing', from: 2, to: 3 },
       { userId: 'kidB', game: 'chess', ladder: 'addressing', from: 3, to: 3 },

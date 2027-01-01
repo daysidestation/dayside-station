@@ -7,7 +7,7 @@ import { YamlGratitudeDatastore } from './YamlGratitudeDatastore.mjs';
 
 describe('gratitude snapshot restore', () => {
   let dir; let files; let store;
-  const board = (text) => ({ selections: { gratitude: [{ id: text }], hopes: [] } });
+  const board = (text) => ({ selections: { gratitude: [{ id: text, item: { id: 'one', text } }], hopes: [] } });
 
   beforeEach(() => {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gratitude-restore-'));
@@ -35,7 +35,7 @@ describe('gratitude snapshot restore', () => {
 
   it('keeps the board it replaces, without making that the latest', async () => {
     await store.saveSnapshot('h', { id: 'saved', ...board('old') });
-    files.set('gratitude/selections.gratitude.yml', [{ id: 'current' }]);
+    files.set('gratitude/selections.gratitude.yml', board('current').selections.gratitude);
     await store.restoreSnapshot('h', await store.loadSnapshot('h'));
 
     const copy = (await store.listSnapshots('h')).find((entry) => entry.id.startsWith('before-restore'));

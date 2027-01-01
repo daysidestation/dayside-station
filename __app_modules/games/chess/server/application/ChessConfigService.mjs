@@ -66,8 +66,8 @@ const isUserLayer = (value) => isBlock(value) && MERGE_BLOCKS.every((key) => val
  * `readUserConfig` is for showing settings and may answer a file it cannot read
  * with nothing. `readUserConfigForUpdate` feeds a save: it answers
  * `{ found, value }`, where `found: false` means there is no file, and throws
- * when there is one it cannot read. `writeUserConfig` answers false when nothing
- * was written.
+ * when there is one it cannot read. `writeUserConfig(userId, next, previous)` is
+ * told the settings the save started from, and answers false when nothing was written.
  */
 export function createChessConfigService({
   readHouseholdConfig,
@@ -109,8 +109,9 @@ export function createChessConfigService({
     async writeUserLayer(userId, patch) {
       if (!userId) throw new Error('chess config: a user is required to write an override');
       return serial(userId, async () => {
-        const next = mergeChessConfig(await userLayerForUpdate(userId), patch || {});
-        if (await writeUserConfig(userId, next) === false) throw new Error('chess config: the settings were not saved');
+        const previous = await userLayerForUpdate(userId);
+        const next = mergeChessConfig(previous, patch || {});
+        if (await writeUserConfig(userId, next, previous) === false) throw new Error('chess config: the settings were not saved');
         logger?.info?.('chess.config.user-saved', { userId, keys: Object.keys(patch || {}) });
         return next;
       });

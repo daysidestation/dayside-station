@@ -15,6 +15,8 @@ export const DEVICE_REPORT_PROTOCOL = 'device-report.v1';
 
 const FORMS = Object.freeze(['android', 'linux', 'esp32', 'macos', 'container']);
 const HEALTH_STATES = Object.freeze(['ok', 'warn', 'failed']);
+// `trying` runs the new build, and goes back unless the page and the station are reached.
+const UPDATE_STATES = Object.freeze(['installing', 'trying', 'running', 'refused']);
 const ATTACHED_STATES = Object.freeze(['ok', 'absent', 'failed']);
 const VITAL_NUMBERS = Object.freeze({
   cpuPercent: [0, 100], memoryPercent: [0, 100], diskPercent: [0, 100], temperatureC: [-50, 150],
@@ -76,6 +78,9 @@ export function parseDeviceReport(raw) {
     startedAt: time(raw.startedAt),
     use: raw.use && typeof raw.use === 'object' ? compact({ lastInputAt: time(raw.use.lastInputAt), sounding: raw.use.sounding === true }) : undefined,
     nextReportWithin: Number.isFinite(every) && every > 0 ? Math.min(Math.round(every), 7 * DAY_S) : undefined,
+    // How its last update went. Its program is replaced in the middle, so this is the answer to the command.
+    update: id(raw.update?.release) && UPDATE_STATES.includes(raw.update.state)
+      ? compact({ release: raw.update.release, state: raw.update.state, error: text(raw.update.error, 600), at: Number.isSafeInteger(raw.update.at) ? raw.update.at : undefined }) : undefined,
     vitals: parseVitals(raw.vitals),
     health: listed(raw.health, state(HEALTH_STATES)),
     attached: listed(raw.attached, state(ATTACHED_STATES)),

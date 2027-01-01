@@ -2,9 +2,9 @@ import { isRecord } from '#system/utils/canonicalJson.mjs';
 
 function copyForUpdate(profile) {
   if (!isRecord(profile)) throw new Error('Expected a profile mapping');
-  const { identities = {} } = profile;
+  const identities = profile.identities ?? {};
   if (!isRecord(identities)) throw new Error('Invalid profile identities');
-  const { fingerprints = [] } = identities;
+  const fingerprints = identities.fingerprints ?? [];
   if (!Array.isArray(fingerprints) || !fingerprints.every(isRecord))
     throw new Error('Invalid profile fingerprints');
   return { ...profile, identities: { ...identities, fingerprints: [...fingerprints] } };
@@ -60,5 +60,11 @@ export function createFingerprintProfileWriter({ datastore, profileCache }) {
     profileCache.refresh(username);
   }
 
-  return { addFingerprint, removeFingerprint };
+  // Check fresh storage before asking the reader to change its templates.
+  // Re-read on commit so a scan cannot erase intervening profile updates.
+  function checkProfile(username) {
+    copyForUpdate(datastore.readProfile(username));
+  }
+
+  return { addFingerprint, removeFingerprint, checkProfile };
 }

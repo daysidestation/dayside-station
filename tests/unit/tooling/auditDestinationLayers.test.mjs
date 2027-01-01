@@ -181,7 +181,7 @@ test('relative legacy sources cannot bypass layer rules by targeting a destinati
   assert.ok(rules(scanAstViolations('__backend/src/3_applications/gratitude/UseCase.mjs', "import Store from '../../../../__app_modules/personal/gratitude/server/adapters/Store.mjs';")).includes('apps-no-adapters'));
 });
 
-test('declared server entry layers reject domain to application public', () => {
+test('declared server entry layers reject domain to mixed composition public', () => {
   assert.ok(rules(scanAstViolations('__app_modules/learning/school/server/domain/Item.mjs', "import { HouseholdUserProjection } from '../../../../../__capabilities/household-identity/server/public.mjs';")).includes('domains-no-adapters'));
 });
 test('declared server entry layers reject rendering to composition public', () => {
@@ -189,7 +189,7 @@ test('declared server entry layers reject rendering to composition public', () =
 });
 test('declared server entry layers apply source rules to the public files', () => {
   assert.ok(rules(scanAstViolations('__app_modules/personal/gratitude/server/public.mjs', "import { spawn } from 'node:child_process';")).includes('composition-no-direct-runtime-io'));
-  assert.ok(rules(scanAstViolations('__capabilities/household-identity/server/public.mjs', "import fs from 'node:fs';")).includes('apps-no-fs'));
+  assert.ok(rules(scanAstViolations('__capabilities/presentation/server/public.mjs', "import fs from 'node:fs';")).includes('apps-no-fs'));
 });
 
 test('layer audits fail on API imports and timers, and a staged run names the new sites', (t) => {
@@ -209,4 +209,69 @@ test('layer audits fail on API imports and timers, and a staged run names the ne
   const failed = cli(repo, script);
   assert.equal(failed.status, 1);
   assert.match(failed.stdout, /domains-no-ambient-clock +1 .*REGRESSION/);
+});
+
+for (const [layer, legacy, rule] of [
+  ['application', '3_applications', 'apps-no-api'],
+  ['adapters', '1_adapters', 'adapters-no-api'],
+  ['rendering', '1_rendering', 'rendering-no-api'],
+]) {
+  test(`${layer} cannot depend on an API through destination or legacy paths`, () => {
+    for (const root of ['__capabilities/tool', '__app_modules/group/tool']) {
+      const file = `${root}/server/${layer}/Item.mjs`;
+      for (const source of [
+        "import { handler } from '../api/router.mjs';",
+        "export * from '../api/router.mjs';",
+        "const router = await import(`../api/router.mjs`);",
+        "const router = require('#api/v1/routers/thing.mjs');",
+        "module.require('#backend/src/4_api/v1/routers/thing.mjs');",
+      ]) assert.ok(rules(scanAstViolations(file, source)).includes(rule), source);
+      assert.deepEqual(scanAstViolations(file, "import Item from '../domain/Item.mjs';"), []);
+    }
+    const file = `__backend/src/${legacy}/tool/Item.mjs`;
+    for (const spec of [
+      '#api/v1/routers/thing.mjs', '../../4_api/v1/routers/thing.mjs',
+      '../../../../__capabilities/tool/server/api/router.mjs',
+      '../../../../__app_modules/group/tool/server/api/router.mjs',
+      '../../../../__app_modules/media/newsreporter/server/api.mjs',
+      '../../../../__app_modules/household/homeline/server/api.mjs',
+      '../../../../__app_modules/wellness/fitness/server/api-fitness.mjs',
+      '../../../../__app_modules/learning/school/server/api-media-lesson.mjs',
+      '../../../../__capabilities/quick-input/server/api.mjs',
+    ]) assert.ok(rules(scanAstViolations(file, `export { handler } from '${spec}';`)).includes(rule), spec);
+  });
+}
+
+test('mixed public router entries must follow composition rules', () => {
+  for (const name of ['iam/server/public', 'household-identity/server/public', 'content-catalog/server/participant-launch']) {
+    const file = `__capabilities/${name}.mjs`;
+    assert.deepEqual(scanAstViolations(file, readFileSync(join(project, file), 'utf8')), []);
+    assert.ok(rules(scanAstViolations(file, "import fs from 'node:fs';")).includes('composition-no-direct-runtime-io'));
+  }
+});
+
+test('API dependencies fail in both worktree and index, including named router re-exports', t => {
+  const repo = repository(t);
+  const script = 'audit-layer-imports.mjs';
+  const root = '__capabilities/iam/server';
+  put(repo, root + '/public.mjs',
+    "export { mount as router } from './api/http.mjs'; export { service } from './application/service.mjs';");
+  put(repo, root + '/application/service.mjs', "import { router as mount } from '../public.mjs';");
+  put(repo, root + '/adapters/Store.js', "const api = require('../api/http.mjs');");
+  put(repo, '__backend/src/1_rendering/Card.mjs', "export * from '#api/v1/Card.mjs';");
+  put(repo, root + '/composition/create.mjs', "import { mount } from '../api/http.mjs';");
+  execFileSync('git', ['add', '.'], { cwd: repo });
+  for (const args of [[], ['--staged']]) {
+    const result = cli(repo, script, ...args);
+    assert.equal(result.status, 1, result.stderr);
+    for (const rule of ['apps-no-api', 'adapters-no-api', 'rendering-no-api']) {
+      assert.match(result.stdout, new RegExp(rule + ' +1 .*REGRESSION'));
+    }
+  }
+  put(repo, root + '/application/service.mjs', "import { service as call } from '../public.mjs';");
+  put(repo, root + '/adapters/Store.js', "const store = require('./data.js');");
+  put(repo, '__backend/src/1_rendering/Card.mjs', "export * from './Template.mjs';");
+  const repaired = cli(repo, script);
+  assert.equal(repaired.status, 0, repaired.stdout + repaired.stderr);
+  assert.equal(cli(repo, script, '--staged').status, 1);
 });

@@ -1,0 +1,1514 @@
+[
+  {
+    "id": "school",
+    "dimensions": [
+      [
+        "attempt-days",
+        "attempts-summary",
+        "attestations",
+        "audit",
+        "banks.bankId",
+        "banks",
+        "banks.health",
+        "calendar",
+        "card-ladder.admin.day",
+        "card-ladder.admin.days",
+        "card-ladder.admin.recording",
+        "card-ladder.admin.tuning",
+        "card-ladder.admin.words",
+        "card-ladder.intro",
+        "card-ladder.sittings.sittingId",
+        "card-ladder.test.intro",
+        "card-ladder.test.sittings.sittingId",
+        "card-ladder.test.words",
+        "card-ladder.words",
+        "catalogs.catalogId.subjects.subjectId.courses.courseId.units.unitId.lessons.lessonId",
+        "catalogs",
+        "certificate",
+        "continuation-code",
+        "enrichment",
+        "flashcards.deckId.summary",
+        "flashcards.report",
+        "geography.decks",
+        "guided-lesson.learnerId.courseId",
+        "guided-lesson.staff.learnerId.courseId",
+        "language-reels.media.reelId",
+        "language-reels.users.userId.reels.reelId",
+        "language.audio.corpusId.seq.lang",
+        "language.courses",
+        "language.cue.name",
+        "language.preview.corpusId.day",
+        "language.recordings.userId.corpusId.seq",
+        "language.teacher.learnerId.courses",
+        "language.teacher.learnerId.history",
+        "language.teacher.learnerId.recordings.corpusId.seq",
+        "language.users.userId.day",
+        "language.users.userId.history",
+        "learner.learnerId.record",
+        "materials",
+        "materials.materialId.units",
+        "materials.materialId.works",
+        "milestones",
+        "pass-overrides",
+        "periods-meta",
+        "periods",
+        "print.id",
+        "print.pending",
+        "print.quota",
+        "print.requests",
+        "program-day-bypasses",
+        "progress-report",
+        "progress",
+        "progress.insights",
+        "progress.options",
+        "quiz-requests",
+        "remediation",
+        "remediation.sessionId",
+        "report-card.frozen",
+        "report-card.frozen.versions",
+        "report-card",
+        "report",
+        "review.learner.learnerId",
+        "roster",
+        "rubiks-cube.preview",
+        "rubiks-cube.users.userId.courses.courseId",
+        "rubiks-cube.users.userId.courses.courseId.packets.packetId",
+        "sentence-ladder.audio.corpusId.seq.lang",
+        "sentence-ladder.courses",
+        "sentence-ladder.cue.name",
+        "sentence-ladder.preview.corpusId.day",
+        "sentence-ladder.recordings.userId.corpusId.seq",
+        "sentence-ladder.teacher.learnerId.courses",
+        "sentence-ladder.teacher.learnerId.history",
+        "sentence-ladder.teacher.learnerId.recordings.corpusId.seq",
+        "sentence-ladder.users.userId.day",
+        "sentence-ladder.users.userId.history",
+        "status-board.coins",
+        "status-board.day",
+        "surfaces.profile",
+        "syllabus",
+        "teacher-notes",
+        "teacher.answer-sheets.cardId",
+        "teacher.artifacts.artifactId",
+        "teacher.artifacts.artifactId.original",
+        "teacher.artifacts.artifactId.original.pdf",
+        "teacher.artifacts.artifactId.postview.pdf",
+        "teacher.artifacts.artifactId.thumbnail.png",
+        "teacher.books.isbn.readers",
+        "teacher.curriculum-exceptions",
+        "teacher.curriculum.courseId",
+        "teacher.curriculum.courseId.lessons.lessonId",
+        "teacher.curriculum.courseId.lessons.lessonId.preview.pdf",
+        "teacher.curriculum.courseId.poster.jpg",
+        "teacher.day",
+        "teacher.learners.learnerId.answer-sheets",
+        "teacher.learners.learnerId.courses.courseId",
+        "teacher.learners.learnerId.launch-preview",
+        "teacher.learners.learnerId.reading",
+        "teacher.learners.learnerId.reading.readingId",
+        "teacher.learners.learnerId.timeline",
+        "teacher.programs.programId.instanceId.poster.jpg",
+        "teacher.programs.programId.poster.jpg",
+        "teacher.sessions.sessionId",
+        "teacher.today",
+        "teachers",
+        "transcript",
+        "users.userId.material-progress",
+        "users.userId.results",
+        "word-ladder.admin.day",
+        "word-ladder.admin.days",
+        "word-ladder.admin.recording",
+        "word-ladder.admin.tuning",
+        "word-ladder.admin.words",
+        "word-ladder.intro",
+        "word-ladder.sittings.sittingId",
+        "word-ladder.test.intro",
+        "word-ladder.test.sittings.sittingId",
+        "word-ladder.test.words",
+        "word-ladder.words"
+      ],
+      [
+        "get",
+        "head"
+      ]
+    ],
+    "file": "__app_modules/learning/school/api.contract.test.mjs",
+    "fullName": "reconciles mounted School handlers and preserves registered subject and teacher authorization",
+    "assembly": "Mounted School and Measures routers with a synthetic roster, quiz sessions and station",
+    "verifySelector": true,
+    "cases": {
+      "denied": [
+        403
+      ],
+      "invalid-context": [
+        401
+      ]
+    },
+    "descriptions": {
+      "denied": "An active member without a grant reaches the named operation. IAM records a refusal for that exact ID.",
+      "invalid-context": "A request without a session reaches the named operation and receives 401."
+    }
+  },
+  {
+    "id": "school",
+    "dimensions": [
+      [
+        "attempts.regrade.post",
+        "attestations.post",
+        "bank.open.post",
+        "calendar.put",
+        "card-ladder.admin.drop-deck.post",
+        "card-ladder.admin.exclude.post",
+        "card-ladder.admin.mastered.post",
+        "card-ladder.admin.regrade.post",
+        "card-ladder.admin.reset.post",
+        "card-ladder.admin.tuning.undo.post",
+        "card-ladder.fold.post",
+        "card-ladder.open.post",
+        "card-ladder.sittings.sittingId.close.post",
+        "card-ladder.sittings.sittingId.dictation.post",
+        "card-ladder.sittings.sittingId.items.itemId.post",
+        "card-ladder.sittings.sittingId.learn-more.post",
+        "card-ladder.sittings.sittingId.menu.post",
+        "card-ladder.sittings.sittingId.practice.post",
+        "card-ladder.sittings.sittingId.recordings.itemId.post",
+        "card-ladder.test.open.post",
+        "card-ladder.test.sittings.sittingId.close.post",
+        "card-ladder.test.sittings.sittingId.dictation.post",
+        "card-ladder.test.sittings.sittingId.items.itemId.post",
+        "card-ladder.test.sittings.sittingId.learn-more.post",
+        "card-ladder.test.sittings.sittingId.menu.post",
+        "card-ladder.test.sittings.sittingId.practice.post",
+        "card-ladder.test.sittings.sittingId.recordings.itemId.post",
+        "catalogs.catalogId.subjects.subjectId.courses.courseId.units.unitId.lessons.lessonId.start.post",
+        "enrichment.post",
+        "flags.post",
+        "flashcards.deckId.assessment.post",
+        "flashcards.deckId.migrate-profile.post",
+        "flashcards.deckId.repair.post",
+        "flashcards.open.post",
+        "flashcards.sessionId.heartbeat.post",
+        "flashcards.sessionId.preview.post",
+        "flashcards.sessionId.review.post",
+        "flashcards.teacher-report.post",
+        "guided-lesson.exchange.learnerId.courseId.action.post",
+        "guided-lesson.learnerId.courseId.actions.post",
+        "guided-lesson.learnerId.courseId.answer.post",
+        "guided-lesson.learnerId.courseId.close.post",
+        "guided-lesson.learnerId.courseId.hint.post",
+        "guided-lesson.learnerId.courseId.open.post",
+        "language-reels.users.userId.reels.reelId.attempts.post",
+        "language-reels.users.userId.reels.reelId.stages.stage.post",
+        "language.users.userId.day-size.post",
+        "language.users.userId.log.post",
+        "language.users.userId.pacing.put",
+        "language.users.userId.recording.post",
+        "language.users.userId.roll.post",
+        "language.users.userId.screen.post",
+        "language.users.userId.transcribe.post",
+        "learning-probes.interactions.post",
+        "materials.materialId.units.unitId.progress.put",
+        "milestones.put",
+        "pass-overrides.unitId.put",
+        "periods.put",
+        "print.render.post",
+        "print.request.post",
+        "print.requestId.approve.post",
+        "print.requestId.deny.post",
+        "program-day-bypasses.bypassId.retract.post",
+        "program-day-bypasses.post",
+        "progress.reflections.post",
+        "quiz-requests.dismiss.post",
+        "quiz-requests.post",
+        "reassign-session.post",
+        "reassign.post",
+        "remediation.sessionId.actions.post",
+        "report-card.close.post",
+        "retake-requests.post",
+        "retract.post",
+        "rubiks-cube.users.userId.courses.courseId.answer.post",
+        "rubiks-cube.users.userId.courses.courseId.demo.post",
+        "rubiks-cube.users.userId.courses.courseId.hint.post",
+        "rubiks-cube.users.userId.courses.courseId.open.post",
+        "rubiks-cube.users.userId.courses.courseId.packets.packetId.verify.post",
+        "rubiks-cube.users.userId.courses.courseId.packets.post",
+        "rubiks-cube.users.userId.courses.courseId.physical.coach.advance.post",
+        "rubiks-cube.users.userId.courses.courseId.physical.coach.post",
+        "rubiks-cube.users.userId.courses.courseId.physical.import.post",
+        "rubiks-cube.users.userId.courses.courseId.physical.verify.post",
+        "rubiks-cube.users.userId.courses.courseId.restart.post",
+        "rubiks-cube.users.userId.courses.courseId.turn.post",
+        "sentence-ladder.users.userId.day-size.post",
+        "sentence-ladder.users.userId.log.post",
+        "sentence-ladder.users.userId.pacing.put",
+        "sentence-ladder.users.userId.recording.post",
+        "sentence-ladder.users.userId.roll.post",
+        "sentence-ladder.users.userId.screen.post",
+        "sentence-ladder.users.userId.transcribe.post",
+        "sessions.post",
+        "sessions.sessionId.remediation-offer.post",
+        "teacher-notes.post",
+        "teacher.artifacts.artifactId.reprint.post",
+        "teacher.curriculum-exceptions.exceptionId.retract.post",
+        "teacher.curriculum-exceptions.post",
+        "teacher.economy.earn-rates.learnerId.put",
+        "teacher.economy.earn-rules.put",
+        "teacher.learners.learnerId.agenda.dispatch.post",
+        "teacher.learners.learnerId.agenda.dispatch.preview.post",
+        "teacher.learners.learnerId.reading.post",
+        "teacher.learners.learnerId.reading.readingId.delete",
+        "teacher.learners.learnerId.reading.readingId.entries.entryId.delete",
+        "teacher.learners.learnerId.reading.readingId.entries.entryId.patch",
+        "teacher.learners.learnerId.reading.readingId.entries.post",
+        "teacher.learners.learnerId.reading.readingId.patch",
+        "teacher.learners.learnerId.reading.readingId.reassign.post",
+        "teacher.learners.learnerId.reading.readingId.undo.post",
+        "teacher.sessions.sessionId.companion-finish-code.post",
+        "teacher.sessions.sessionId.course-outcome-recovery.post",
+        "teacher.sessions.sessionId.evidence-invalidations.post",
+        "teacher.sessions.sessionId.grade-adjustments.adjustmentId.retract.post",
+        "teacher.sessions.sessionId.grade-adjustments.post",
+        "teacher.sessions.sessionId.remediation.post",
+        "word-ladder.admin.drop-deck.post",
+        "word-ladder.admin.exclude.post",
+        "word-ladder.admin.mastered.post",
+        "word-ladder.admin.regrade.post",
+        "word-ladder.admin.reset.post",
+        "word-ladder.admin.tuning.undo.post",
+        "word-ladder.fold.post",
+        "word-ladder.open.post",
+        "word-ladder.sittings.sittingId.close.post",
+        "word-ladder.sittings.sittingId.dictation.post",
+        "word-ladder.sittings.sittingId.items.itemId.post",
+        "word-ladder.sittings.sittingId.learn-more.post",
+        "word-ladder.sittings.sittingId.menu.post",
+        "word-ladder.sittings.sittingId.practice.post",
+        "word-ladder.sittings.sittingId.recordings.itemId.post",
+        "word-ladder.test.open.post",
+        "word-ladder.test.sittings.sittingId.close.post",
+        "word-ladder.test.sittings.sittingId.dictation.post",
+        "word-ladder.test.sittings.sittingId.items.itemId.post",
+        "word-ladder.test.sittings.sittingId.learn-more.post",
+        "word-ladder.test.sittings.sittingId.menu.post",
+        "word-ladder.test.sittings.sittingId.practice.post",
+        "word-ladder.test.sittings.sittingId.recordings.itemId.post"
+      ]
+    ],
+    "file": "__app_modules/learning/school/api.contract.test.mjs",
+    "fullName": "reconciles mounted School handlers and preserves registered subject and teacher authorization",
+    "assembly": "Mounted School and Measures routers with a synthetic roster, quiz sessions and station",
+    "verifySelector": true,
+    "cases": {
+      "denied": [
+        403
+      ],
+      "invalid-context": [
+        401
+      ]
+    },
+    "descriptions": {
+      "denied": "An active member without a grant reaches the named operation. IAM records a refusal for that exact ID.",
+      "invalid-context": "A request without a session reaches the named operation and receives 401."
+    }
+  },
+  {
+    "id": "measures",
+    "dimensions": [
+      [
+        "weekly"
+      ],
+      [
+        "get",
+        "head"
+      ]
+    ],
+    "file": "__app_modules/learning/school/api.contract.test.mjs",
+    "fullName": "reconciles mounted School handlers and preserves registered subject and teacher authorization",
+    "assembly": "Mounted School and Measures routers with a synthetic roster, quiz sessions and station",
+    "verifySelector": true,
+    "cases": {
+      "denied": [
+        403
+      ],
+      "invalid-context": [
+        401
+      ]
+    },
+    "descriptions": {
+      "denied": "An active member without a grant reaches the named operation. IAM records a refusal for that exact ID.",
+      "invalid-context": "A request without a session reaches the named operation and receives 401."
+    }
+  },
+  {
+    "id": "fitness",
+    "dimensions": [
+      [
+        "config",
+        "cycle-races",
+        "cycle-races.ladder",
+        "cycle-races.personal-bests",
+        "cycle-races.raceId",
+        "cycle-races.rival-pool",
+        "emergency",
+        "equipment_fan.status",
+        "exercises",
+        "exercises.slug",
+        "exercises.taxonomy",
+        "fingerprints",
+        "governed-content",
+        "menu-music",
+        "menu.id",
+        "playback-budgets",
+        "presence",
+        "receipt.sessionId",
+        "receipt.sessionId.print.location",
+        "reflex-ball.board",
+        "reflex-ball.review",
+        "reflex-ball.runs.runId",
+        "remote-buttons",
+        "resumable",
+        "reward-episodes.childId.options",
+        "reward-episodes",
+        "school-attempts.workSessionId.plan",
+        "session_lock.sessionId",
+        "sessions.dates",
+        "sessions.episode-history",
+        "sessions",
+        "sessions.sessionId",
+        "show.id",
+        "show.id.playable",
+        "simulate.status",
+        "skyline-glider.courses",
+        "skyline-glider.runs.runId",
+        "skyline-glider.world",
+        "skyline-invaders.levels",
+        "skyline-invaders.runs.runId",
+        "skyline-invaders.world",
+        "strava.health",
+        "suggestions",
+        "voice_memo.artifacts",
+        "workouts",
+        "workouts.id",
+        "workouts.id.run",
+        "zone_led.metrics",
+        "zone_led.status"
+      ],
+      [
+        "get",
+        "head"
+      ]
+    ],
+    "file": "__app_modules/wellness/fitness/api.contract.test.mjs",
+    "fullName": "reconciles every installed Fitness HTTP selector and preserves participant, administrator and provider boundaries",
+    "assembly": "Mounted Fitness routers with synthetic participants, a station and a provider enrollment",
+    "verifySelector": true,
+    "cases": {
+      "denied": [
+        403
+      ],
+      "invalid-context": [
+        401
+      ]
+    },
+    "descriptions": {
+      "denied": "An active member without a grant reaches the named operation. IAM records a refusal for that exact ID.",
+      "invalid-context": "A request without a session reaches the named operation and receives 401."
+    }
+  },
+  {
+    "id": "fitness",
+    "dimensions": [
+      [
+        "ambience.id.effect.effectId.post",
+        "ambience.id.start.post",
+        "ambience.id.stop.post",
+        "cycle-races.post",
+        "dance.accent.post",
+        "dance.bpm.post",
+        "dance.start.post",
+        "dance.stop.post",
+        "debug.voice-memo.post",
+        "emergency.abort.post",
+        "emergency.commit.post",
+        "emergency.release.post",
+        "equipment_fan.post",
+        "equipment_fan.reset.post",
+        "fingerprints.delete",
+        "fingerprints.enroll.post",
+        "garage-human-activity.post",
+        "garage-speaker.events.post",
+        "kiosk_screenshot.post",
+        "live-session.claim.post",
+        "live-session.delete",
+        "playback-budgets.observe.post",
+        "reflex-ball.review.runId.verify.post",
+        "reflex-ball.review.runId.void.post",
+        "reflex-ball.runs.post",
+        "reflex-ball.scan-window.post",
+        "remote-buttons.address.put",
+        "reward-episodes.childId.claim.post",
+        "reward-episodes.childId.complete.post",
+        "reward-episodes.childId.resume.post",
+        "reward-episodes.childId.scan.post",
+        "save_screenshot.post",
+        "save_session.post",
+        "school-attempts.workSessionId.accept.post",
+        "school-attempts.workSessionId.assess.post",
+        "school-attempts.workSessionId.decline.post",
+        "session_lock.delete",
+        "session_lock.post",
+        "sessions.merge.post",
+        "sessions.sessionId.delete",
+        "sessions.sessionId.end.post",
+        "sessions.sessionId.strength.post",
+        "sessions.sessionId.timelapse.post",
+        "simulate.delete",
+        "simulate.post",
+        "skyline-glider.progress.riderId.unlock.post",
+        "skyline-glider.runs.post",
+        "skyline-glider.suspensions.post",
+        "skyline-invaders.progress.riderId.controls.post",
+        "skyline-invaders.progress.riderId.unlock.post",
+        "skyline-invaders.runs.post",
+        "voice_memo.artifacts.ref.retry.post",
+        "voice_memo.post",
+        "voice_memo.review.post",
+        "workouts.id.delete",
+        "workouts.post",
+        "workouts.run.post",
+        "zone_led.post",
+        "zone_led.reset.post"
+      ]
+    ],
+    "file": "__app_modules/wellness/fitness/api.contract.test.mjs",
+    "fullName": "reconciles every installed Fitness HTTP selector and preserves participant, administrator and provider boundaries",
+    "assembly": "Mounted Fitness routers with synthetic participants, a station and a provider enrollment",
+    "verifySelector": true,
+    "cases": {
+      "denied": [
+        403
+      ],
+      "invalid-context": [
+        401
+      ]
+    },
+    "descriptions": {
+      "denied": "An active member without a grant reaches the named operation. IAM records a refusal for that exact ID.",
+      "invalid-context": "A request without a session reaches the named operation and receives 401."
+    }
+  },
+  {
+    "id": "school",
+    "dimensions": [
+      [
+        "certification",
+        "print.printables",
+        "print.printables.printableId.preview",
+        "flashcards",
+        "flashcards.assets.assetId",
+        "flashcards.deckId",
+        "card-ladder.stage",
+        "word-ladder.stage"
+      ],
+      [
+        "get",
+        "head"
+      ]
+    ],
+    "file": "__app_modules/learning/school/api.contract.test.mjs",
+    "fullName": "reconciles mounted School handlers and preserves registered subject and teacher authorization",
+    "assembly": "Mounted School and Measures routers with a synthetic roster, quiz sessions and station",
+    "verifySelector": true,
+    "cases": {
+      "denied": [
+        403
+      ],
+      "invalid-context": [
+        401
+      ]
+    },
+    "descriptions": {
+      "denied": "An active member without a grant reaches the named operation. IAM records a refusal for that exact ID.",
+      "invalid-context": "A request without a session reaches the named operation and receives 401."
+    }
+  },
+  {
+    "id": "school.sessions.post",
+    "file": "__app_modules/learning/school/api.contract.test.mjs",
+    "fullName": "reconciles mounted School handlers and preserves registered subject and teacher authorization",
+    "assembly": "Mounted School and Measures routers with a synthetic roster, quiz sessions and station",
+    "verifySelector": true,
+    "cases": {
+      "positive": [
+        200,
+        200,
+        200,
+        200
+      ]
+    },
+    "descriptions": {
+      "positive": "The learner opens quiz, flashcard and learning probe sessions and resumes an older sitting."
+    }
+  },
+  {
+    "id": "school.sessions.sessionId.answer.post",
+    "file": "__app_modules/learning/school/api.contract.test.mjs",
+    "fullName": "reconciles mounted School handlers and preserves registered subject and teacher authorization",
+    "assembly": "Mounted School and Measures routers with a synthetic roster, quiz sessions and station",
+    "verifySelector": true,
+    "cases": {
+      "positive": [
+        200,
+        200,
+        200,
+        200,
+        200,
+        200,
+        200
+      ],
+      "denied": [
+        403
+      ],
+      "invalid-context": [
+        401
+      ]
+    },
+    "descriptions": {
+      "positive": "The learner answers four quiz items, self-grades a flashcard and submits a probe twice without a duplicate attempt.",
+      "denied": "The caller cannot answer for a different learner. Attempt history stays unchanged.",
+      "invalid-context": "A valid quiz answer without a session leaves the attempts unchanged."
+    }
+  },
+  {
+    "id": "school.users.userId.results.get",
+    "file": "__app_modules/learning/school/api.contract.test.mjs",
+    "fullName": "reconciles mounted School handlers and preserves registered subject and teacher authorization",
+    "assembly": "Mounted School and Measures routers with a synthetic roster, quiz sessions and station",
+    "verifySelector": true,
+    "cases": {
+      "positive": [
+        200,
+        200
+      ]
+    },
+    "descriptions": {
+      "positive": "The learner retrieves schema-checked results both with and without the bank filter."
+    }
+  },
+  {
+    "id": "school",
+    "dimensions": [
+      [
+        "flashcards.open.post",
+        "flashcards.deckId.assessment.post",
+        "flashcards.sessionId.review.post"
+      ]
+    ],
+    "file": "__app_modules/learning/school/api.contract.test.mjs",
+    "fullName": "reconciles mounted School handlers and preserves registered subject and teacher authorization",
+    "assembly": "Mounted School and Measures routers with a synthetic roster, quiz sessions and station",
+    "verifySelector": true,
+    "cases": {
+      "positive": [
+        200
+      ]
+    },
+    "descriptions": {
+      "positive": "The learner opens the assigned deck, selects an assessment and rates a card. The study state records the review."
+    }
+  },
+  {
+    "id": "school.language-reels.media.reelId.get",
+    "file": "__app_modules/learning/school/api.contract.test.mjs",
+    "fullName": "reconciles mounted School handlers and preserves registered subject and teacher authorization",
+    "assembly": "Mounted School and Measures routers with a synthetic roster, quiz sessions and station",
+    "verifySelector": true,
+    "cases": {
+      "positive": [
+        200
+      ]
+    },
+    "descriptions": {
+      "positive": "A valid reel grant delivers the synthetic video and reads only the requested reel."
+    }
+  },
+  {
+    "id": "school",
+    "dimensions": [
+      [
+        "card-ladder.sittings.sittingId.get",
+        "word-ladder.sittings.sittingId.get"
+      ]
+    ],
+    "file": "__app_modules/learning/school/api.contract.test.mjs",
+    "fullName": "reconciles mounted School handlers and preserves registered subject and teacher authorization",
+    "assembly": "Mounted School and Measures routers with a synthetic roster, quiz sessions and station",
+    "verifySelector": true,
+    "cases": {
+      "positive": [
+        200
+      ]
+    },
+    "descriptions": {
+      "positive": "Both mounts return the signed-in learner and the requested sitting."
+    }
+  },
+  {
+    "id": "school.teacher-notes.post",
+    "file": "__app_modules/learning/school/api.contract.test.mjs",
+    "fullName": "reconciles mounted School handlers and preserves registered subject and teacher authorization",
+    "assembly": "Mounted School and Measures routers with a synthetic roster, quiz sessions and station",
+    "verifySelector": true,
+    "cases": {
+      "positive": [
+        201
+      ]
+    },
+    "descriptions": {
+      "positive": "An authorized administrator writes the single validated teacher note."
+    }
+  },
+  {
+    "id": "school.activity.post",
+    "file": "__app_modules/learning/school/api.contract.test.mjs",
+    "fullName": "reconciles mounted School handlers and preserves registered subject and teacher authorization",
+    "assembly": "Mounted School and Measures routers with a synthetic roster, quiz sessions and station",
+    "verifySelector": true,
+    "cases": {
+      "positive": [
+        200
+      ],
+      "denied": [
+        403
+      ],
+      "invalid-context": [
+        403
+      ]
+    },
+    "descriptions": {
+      "positive": "The station presents its seat, grant and matching origin and records one activity.",
+      "denied": "With the activity grant withdrawn, no further activity is recorded.",
+      "invalid-context": "The station request lacks the required Origin and creates no activity."
+    }
+  },
+  {
+    "id": "fitness",
+    "dimensions": [
+      [
+        "menu.id.get",
+        "menu.id.head"
+      ]
+    ],
+    "file": "__app_modules/wellness/fitness/api.contract.test.mjs",
+    "fullName": "reconciles every installed Fitness HTTP selector and preserves participant, administrator and provider boundaries",
+    "assembly": "Mounted Fitness routers with synthetic participants, a station and a provider enrollment",
+    "verifySelector": true,
+    "cases": {
+      "positive": [
+        200
+      ]
+    },
+    "descriptions": {
+      "positive": "The enabled library serves the expected empty menu and its bodyless HEAD response."
+    }
+  },
+  {
+    "id": "fitness.voice_memo.review.post",
+    "file": "__app_modules/wellness/fitness/api.contract.test.mjs",
+    "fullName": "reconciles every installed Fitness HTTP selector and preserves participant, administrator and provider boundaries",
+    "assembly": "Mounted Fitness routers with synthetic participants, a station and a provider enrollment",
+    "verifySelector": true,
+    "cases": {
+      "positive": [
+        200
+      ]
+    },
+    "descriptions": {
+      "positive": "An administrator with the review grant discards the specified memo."
+    }
+  },
+  {
+    "id": "fitness",
+    "dimensions": [
+      [
+        "school-attempts.workSessionId.plan.get",
+        "school-attempts.workSessionId.decline.post",
+        "school-attempts.workSessionId.accept.post",
+        "school-attempts.workSessionId.assess.post"
+      ]
+    ],
+    "file": "__app_modules/wellness/fitness/api.contract.test.mjs",
+    "fullName": "reconciles every installed Fitness HTTP selector and preserves participant, administrator and provider boundaries",
+    "assembly": "Mounted Fitness routers with synthetic participants, a station and a provider enrollment",
+    "verifySelector": true,
+    "cases": {
+      "positive": [
+        200
+      ]
+    },
+    "descriptions": {
+      "positive": "Plan, decline, accept and assess return the declared learner examples. Replays leave the publication count unchanged."
+    }
+  },
+  {
+    "id": "fitness.skyline-glider.runs.post",
+    "file": "__app_modules/wellness/fitness/api.contract.test.mjs",
+    "fullName": "reconciles every installed Fitness HTTP selector and preserves participant, administrator and provider boundaries",
+    "assembly": "Mounted Fitness routers with synthetic participants, a station and a provider enrollment",
+    "verifySelector": true,
+    "cases": {
+      "positive": [
+        201
+      ]
+    },
+    "descriptions": {
+      "positive": "The participant creates an isolated run. The duplicate submission does not add a second record."
+    }
+  },
+  {
+    "id": "fitness.skyline-glider.runs.runId.get",
+    "file": "__app_modules/wellness/fitness/api.contract.test.mjs",
+    "fullName": "reconciles every installed Fitness HTTP selector and preserves participant, administrator and provider boundaries",
+    "assembly": "Mounted Fitness routers with synthetic participants, a station and a provider enrollment",
+    "verifySelector": true,
+    "cases": {
+      "positive": [
+        200
+      ]
+    },
+    "descriptions": {
+      "positive": "The participant reads back exactly the saved run."
+    }
+  },
+  {
+    "id": "fitness",
+    "dimensions": [
+      [
+        "receipt.sessionId.print.location.get",
+        "receipt.sessionId.print.location.head"
+      ]
+    ],
+    "file": "__app_modules/wellness/fitness/api.contract.test.mjs",
+    "fullName": "reconciles every installed Fitness HTTP selector and preserves participant, administrator and provider boundaries",
+    "assembly": "Mounted Fitness routers with synthetic participants, a station and a provider enrollment",
+    "verifySelector": true,
+    "cases": {
+      "positive": [
+        200
+      ]
+    },
+    "descriptions": {
+      "positive": "The synthetic printer receives one request at the default destination and another at the named destination."
+    }
+  },
+  {
+    "id": "fitness",
+    "dimensions": [
+      [
+        "session_lock.post",
+        "session_lock.delete"
+      ]
+    ],
+    "file": "__app_modules/wellness/fitness/api.contract.test.mjs",
+    "fullName": "reconciles every installed Fitness HTTP selector and preserves participant, administrator and provider boundaries",
+    "assembly": "Mounted Fitness routers with synthetic participants, a station and a provider enrollment",
+    "verifySelector": true,
+    "cases": {
+      "positive": [
+        200
+      ]
+    },
+    "descriptions": {
+      "positive": "An authorized client acquires the lock and releases it after a foreign client fails to release it."
+    }
+  },
+  {
+    "id": "fitness",
+    "dimensions": [
+      [
+        "skyline-glider.progress.riderId.unlock.post",
+        "skyline-invaders.progress.riderId.unlock.post",
+        "skyline-invaders.progress.riderId.controls.post"
+      ]
+    ],
+    "file": "__app_modules/wellness/fitness/api.contract.test.mjs",
+    "fullName": "reconciles every installed Fitness HTTP selector and preserves participant, administrator and provider boundaries",
+    "assembly": "Mounted Fitness routers with synthetic participants, a station and a provider enrollment",
+    "verifySelector": true,
+    "cases": {
+      "positive": [
+        200
+      ]
+    },
+    "descriptions": {
+      "positive": "Granted updates return validated unlock or control state. Invalid requests leave the saved state unchanged."
+    }
+  },
+  {
+    "id": "fitness",
+    "dimensions": [
+      [
+        "reward-episodes.childId.claim.post",
+        "reward-episodes.childId.resume.post"
+      ]
+    ],
+    "file": "__app_modules/wellness/fitness/api.contract.test.mjs",
+    "fullName": "reconciles every installed Fitness HTTP selector and preserves participant, administrator and provider boundaries",
+    "assembly": "Mounted Fitness routers with synthetic participants, a station and a provider enrollment",
+    "verifySelector": true,
+    "cases": {
+      "positive": [
+        200
+      ]
+    },
+    "descriptions": {
+      "positive": "The granted participant claims and resumes the same episode with distinct valid intents."
+    }
+  },
+  {
+    "id": "fitness",
+    "dimensions": [
+      [
+        "playback-budgets.observe.post",
+        "playback-budgets.get"
+      ]
+    ],
+    "file": "__app_modules/wellness/fitness/api.contract.test.mjs",
+    "fullName": "reconciles every installed Fitness HTTP selector and preserves participant, administrator and provider boundaries",
+    "assembly": "Mounted Fitness routers with synthetic participants, a station and a provider enrollment",
+    "verifySelector": true,
+    "cases": {
+      "positive": [
+        200
+      ]
+    },
+    "descriptions": {
+      "positive": "The administrator records one observation and reads back the expected playback budget."
+    }
+  },
+  {
+    "id": "fitness",
+    "dimensions": [
+      [
+        "remote-buttons.address.put",
+        "garage-human-activity.post"
+      ]
+    ],
+    "file": "__app_modules/wellness/fitness/api.contract.test.mjs",
+    "fullName": "reconciles every installed Fitness HTTP selector and preserves participant, administrator and provider boundaries",
+    "assembly": "Mounted Fitness routers with synthetic participants, a station and a provider enrollment",
+    "verifySelector": true,
+    "cases": {
+      "positive": [
+        200
+      ]
+    },
+    "descriptions": {
+      "positive": "An authorized account updates the remote mapping or reports garage activity. A foreign household cannot repeat the effect."
+    }
+  },
+  {
+    "id": "fitness.activity.post",
+    "file": "__app_modules/wellness/fitness/api.contract.test.mjs",
+    "fullName": "reconciles every installed Fitness HTTP selector and preserves participant, administrator and provider boundaries",
+    "assembly": "Mounted Fitness routers with synthetic participants, a station and a provider enrollment",
+    "verifySelector": true,
+    "cases": {
+      "positive": [
+        200
+      ],
+      "denied": [
+        403
+      ],
+      "invalid-context": [
+        403
+      ]
+    },
+    "descriptions": {
+      "positive": "The station presents its seat, grant and matching origin and records one activity.",
+      "denied": "With the activity grant withdrawn, no further activity is recorded.",
+      "invalid-context": "The station request lacks the required Origin and creates no activity."
+    }
+  },
+  {
+    "id": "fitness.provider.webhook",
+    "dimensions": [
+      [
+        "get",
+        "head"
+      ]
+    ],
+    "file": "__app_modules/wellness/fitness/api.contract.test.mjs",
+    "fullName": "reconciles every installed Fitness HTTP selector and preserves participant, administrator and provider boundaries",
+    "assembly": "Mounted Fitness routers with synthetic participants, a station and a provider enrollment",
+    "verifySelector": true,
+    "cases": {
+      "positive": [
+        200
+      ],
+      "invalid-context": [
+        403
+      ]
+    },
+    "descriptions": {
+      "positive": "The enrolled fixture answers the verified challenge. HEAD returns no body.",
+      "invalid-context": "The challenge without its verification token is refused."
+    }
+  },
+  {
+    "id": "fitness.provider.webhook.post",
+    "file": "__app_modules/wellness/fitness/api.contract.test.mjs",
+    "fullName": "reconciles every installed Fitness HTTP selector and preserves participant, administrator and provider boundaries",
+    "assembly": "Mounted Fitness routers with synthetic participants, a station and a provider enrollment",
+    "verifySelector": true,
+    "cases": {
+      "positive": [
+        200
+      ],
+      "denied": [
+        403
+      ],
+      "invalid-context": [
+        403
+      ]
+    },
+    "descriptions": {
+      "positive": "The verified provider delivers one event despite a duplicate delivery.",
+      "denied": "The disabled enrollment refuses the previously authorized provider.",
+      "invalid-context": "An event without provider credentials produces no delivery."
+    }
+  },
+  {
+    "id": "piano",
+    "dimensions": [
+      [
+        "admin.sheet.music.get",
+        "admin.sheet.music.head",
+        "admin.sheet.music.learn.get",
+        "admin.sheet.music.learn.head",
+        "admin.sheet.music.learn.draft.impact.get",
+        "admin.sheet.music.learn.draft.impact.head",
+        "admin.sheet.music.impact.post",
+        "admin.sheet.music.poster.post",
+        "admin.sheet.music.propose.post",
+        "admin.sheet.music.upload.post",
+        "admin.sheet.music.learn.put",
+        "admin.sheet.music.learn.fingerings.put"
+      ]
+    ],
+    "file": "__app_modules/learning/piano/api.contract.test.mjs",
+    "fullName": "reconciles Piano and native game mounts and preserves personal and administrative effects",
+    "assembly": "Piano, sheet music and games routers with isolated player state and a synthetic station",
+    "verifySelector": true,
+    "cases": {
+      "denied": [
+        403
+      ],
+      "invalid-context": [
+        401
+      ]
+    },
+    "descriptions": {
+      "denied": "An active member without a grant reaches the named operation. IAM records a refusal for that exact ID.",
+      "invalid-context": "A request without a session reaches the named operation and receives 401."
+    }
+  },
+  {
+    "id": "piano.piano.games",
+    "dimensions": [
+      [
+        "day.current",
+        "gameId.config",
+        "gameId.ladder",
+        "gameId.users.userId.resumable"
+      ],
+      [
+        "get",
+        "head"
+      ]
+    ],
+    "file": "__app_modules/learning/piano/api.contract.test.mjs",
+    "fullName": "reconciles Piano and native game mounts and preserves personal and administrative effects",
+    "assembly": "Piano, sheet music and games routers with isolated player state and a synthetic station",
+    "verifySelector": true,
+    "cases": {
+      "denied": [
+        403
+      ],
+      "invalid-context": [
+        401
+      ]
+    },
+    "descriptions": {
+      "denied": "An active member without a grant reaches the named operation. IAM records a refusal for that exact ID.",
+      "invalid-context": "A request without a session reaches the named operation and receives 401."
+    }
+  },
+  {
+    "id": "piano.piano.games.gameId",
+    "dimensions": [
+      [
+        "config.put",
+        "dialogue.post",
+        "games.post",
+        "history.post",
+        "move.post",
+        "progress.post"
+      ]
+    ],
+    "file": "__app_modules/learning/piano/api.contract.test.mjs",
+    "fullName": "reconciles Piano and native game mounts and preserves personal and administrative effects",
+    "assembly": "Piano, sheet music and games routers with isolated player state and a synthetic station",
+    "verifySelector": true,
+    "cases": {
+      "denied": [
+        403
+      ],
+      "invalid-context": [
+        401
+      ]
+    },
+    "descriptions": {
+      "denied": "An active member without a grant reaches the named operation. IAM records a refusal for that exact ID.",
+      "invalid-context": "A request without a session reaches the named operation and receives 401."
+    }
+  },
+  {
+    "id": "piano.piano.users.userId.preferences.put",
+    "file": "__app_modules/learning/piano/api.contract.test.mjs",
+    "fullName": "reconciles Piano and native game mounts and preserves personal and administrative effects",
+    "assembly": "Piano, sheet music and games routers with isolated player state and a synthetic station",
+    "verifySelector": true,
+    "cases": {
+      "positive": [
+        200
+      ],
+      "denied": [
+        403
+      ]
+    },
+    "descriptions": {
+      "positive": "The player saves their own instrument preference.",
+      "denied": "An update for a different player leaves preferences unchanged."
+    }
+  },
+  {
+    "id": "piano.piano.users.userId.attempts.post",
+    "file": "__app_modules/learning/piano/api.contract.test.mjs",
+    "fullName": "reconciles Piano and native game mounts and preserves personal and administrative effects",
+    "assembly": "Piano, sheet music and games routers with isolated player state and a synthetic station",
+    "verifySelector": true,
+    "cases": {
+      "positive": [
+        201
+      ],
+      "denied": [
+        403
+      ]
+    },
+    "descriptions": {
+      "positive": "An aborted practice attempt is stored for the player.",
+      "denied": "Writing an attempt for a different player creates no record."
+    }
+  },
+  {
+    "id": "piano.piano.speaker.repair.post",
+    "file": "__app_modules/learning/piano/api.contract.test.mjs",
+    "fullName": "reconciles Piano and native game mounts and preserves personal and administrative effects",
+    "assembly": "Piano, sheet music and games routers with isolated player state and a synthetic station",
+    "verifySelector": true,
+    "cases": {
+      "positive": [
+        202
+      ],
+      "denied": [
+        403
+      ]
+    },
+    "descriptions": {
+      "positive": "A granted administrator starts the synthetic speaker repair once.",
+      "denied": "A regular member cannot start a repair. The fixture records no invocation."
+    }
+  },
+  {
+    "id": "piano.piano.games.gameId.config.put",
+    "file": "__app_modules/learning/piano/api.contract.test.mjs",
+    "fullName": "reconciles Piano and native game mounts and preserves personal and administrative effects",
+    "assembly": "Piano, sheet music and games routers with isolated player state and a synthetic station",
+    "verifySelector": true,
+    "cases": {
+      "positive": [
+        200
+      ]
+    },
+    "descriptions": {
+      "positive": "A signed-in player updates a game configuration and a foreign household cannot replace it."
+    }
+  },
+  {
+    "id": "piano.admin.sheet.music.learn.put",
+    "file": "__app_modules/learning/piano/api.contract.test.mjs",
+    "fullName": "reconciles Piano and native game mounts and preserves personal and administrative effects",
+    "assembly": "Piano, sheet music and games routers with isolated player state and a synthetic station",
+    "verifySelector": true,
+    "cases": {
+      "positive": [
+        200,
+        200,
+        200
+      ]
+    },
+    "descriptions": {
+      "positive": "The administrator drafts, approves and reverts a learning segment while the stale draft is rejected."
+    }
+  },
+  {
+    "id": "piano.piano.producer.loops.post",
+    "file": "__app_modules/learning/piano/api.contract.test.mjs",
+    "fullName": "reconciles Piano and native game mounts and preserves personal and administrative effects",
+    "assembly": "Piano, sheet music and games routers with isolated player state and a synthetic station",
+    "verifySelector": true,
+    "cases": {
+      "positive": [
+        201
+      ],
+      "denied": [
+        403
+      ]
+    },
+    "descriptions": {
+      "positive": "The signed-in author saves a loop.",
+      "denied": "An attempt to impersonate another author leaves the records unchanged."
+    }
+  },
+  {
+    "id": "piano.piano.activity.post",
+    "file": "__app_modules/learning/piano/api.contract.test.mjs",
+    "fullName": "reconciles Piano and native game mounts and preserves personal and administrative effects",
+    "assembly": "Piano, sheet music and games routers with isolated player state and a synthetic station",
+    "verifySelector": true,
+    "cases": {
+      "positive": [
+        200
+      ],
+      "denied": [
+        403
+      ],
+      "invalid-context": [
+        403
+      ]
+    },
+    "descriptions": {
+      "positive": "The station presents its seat, grant and matching origin and records one activity.",
+      "denied": "With the activity grant withdrawn, no further activity is recorded.",
+      "invalid-context": "The station request lacks the required Origin and creates no activity."
+    }
+  },
+  {
+    "id": "piano.piano.users.userId.practice.scoreKey.coach.get",
+    "file": "__app_modules/learning/piano/api.contract.test.mjs",
+    "fullName": "reconciles Piano and native game mounts and preserves personal and administrative effects",
+    "assembly": "Piano, sheet music and games routers with isolated player state and a synthetic station",
+    "verifySelector": true,
+    "cases": {
+      "positive": [
+        200
+      ]
+    },
+    "descriptions": {
+      "positive": "Reading the lesson recovers the pending receipt exactly once after an interrupted save."
+    }
+  },
+  {
+    "id": "piano.piano.games.gameId.dialogue.post",
+    "file": "__app_modules/learning/piano/api.contract.test.mjs",
+    "fullName": "documents the mounted game and required-query variants",
+    "assembly": "Piano, sheet music and games routers with isolated player state and a synthetic station",
+    "verifySelector": true,
+    "cases": {
+      "positive": [
+        200,
+        200
+      ]
+    },
+    "descriptions": {
+      "positive": "Game dialogue returns the checked generated and disabled responses."
+    }
+  },
+  {
+    "id": "piano",
+    "dimensions": [
+      [
+        "piano.games.gameId.games.post",
+        "piano.games.gameId.history.post"
+      ]
+    ],
+    "file": "__app_modules/learning/piano/api.contract.test.mjs",
+    "fullName": "documents the mounted game and required-query variants",
+    "assembly": "Piano, sheet music and games routers with isolated player state and a synthetic station",
+    "verifySelector": true,
+    "cases": {
+      "positive": [
+        201
+      ]
+    },
+    "descriptions": {
+      "positive": "The fixture confirms a player game and an anonymous history record in their respective stores."
+    }
+  },
+  {
+    "id": "piano.piano.games.gameId.progress.post",
+    "file": "__app_modules/learning/piano/api.contract.test.mjs",
+    "fullName": "documents the mounted game and required-query variants",
+    "assembly": "Piano, sheet music and games routers with isolated player state and a synthetic station",
+    "verifySelector": true,
+    "cases": {
+      "positive": [
+        202,
+        201
+      ]
+    },
+    "descriptions": {
+      "positive": "Guest progress leaves the slot untouched. An unfinished player game fills the resume slot."
+    }
+  },
+  {
+    "id": "piano.piano.games.gameId.users.userId.resumable.get",
+    "file": "__app_modules/learning/piano/api.contract.test.mjs",
+    "fullName": "documents the mounted game and required-query variants",
+    "assembly": "Piano, sheet music and games routers with isolated player state and a synthetic station",
+    "verifySelector": true,
+    "cases": {
+      "positive": [
+        200
+      ]
+    },
+    "descriptions": {
+      "positive": "The player resumes the exact unfinished game."
+    }
+  },
+  {
+    "id": "piano",
+    "dimensions": [
+      [
+        "piano.room.recordings.get",
+        "piano.room.recordings.id.patch",
+        "piano.room.recordings.id.finish.post"
+      ]
+    ],
+    "file": "__app_modules/learning/piano/api.contract.test.mjs",
+    "fullName": "lets a member play and name room recordings, and only an administrator delete one",
+    "assembly": "Piano, sheet music and games routers with isolated player state and a synthetic station",
+    "verifySelector": true,
+    "cases": {
+      "positive": [
+        200
+      ]
+    },
+    "descriptions": {
+      "positive": "An authorized administrator lists, names and finishes a recording. Each response matches the declared schema."
+    }
+  },
+  {
+    "id": "piano.piano.room.recordings.id.delete",
+    "file": "__app_modules/learning/piano/api.contract.test.mjs",
+    "fullName": "lets a member play and name room recordings, and only an administrator delete one",
+    "assembly": "Piano, sheet music and games routers with isolated player state and a synthetic station",
+    "verifySelector": true,
+    "cases": {
+      "positive": [
+        200
+      ],
+      "denied": [
+        403
+      ]
+    },
+    "descriptions": {
+      "positive": "The administrator removes the named recording once.",
+      "denied": "A regular member cannot delete a room recording. The fixture records no removal."
+    }
+  },
+  {
+    "id": "chess.piano.games.chess",
+    "dimensions": [
+      [
+        "config",
+        "ladder",
+        "live",
+        "live.id",
+        "users.userId.resumable"
+      ],
+      [
+        "get",
+        "head"
+      ]
+    ],
+    "file": "__app_modules/games/chess/api.contract.test.mjs",
+    "fullName": "reconciles native Chess shared actions and protects live games and participant reads",
+    "assembly": "Native Chess and live games on the shared Piano assembly with isolated player state",
+    "verifySelector": true,
+    "cases": {
+      "denied": [
+        403
+      ],
+      "invalid-context": [
+        401
+      ]
+    },
+    "descriptions": {
+      "denied": "An active member without a grant reaches the named operation. IAM records a refusal for that exact ID.",
+      "invalid-context": "A request without a session reaches the named operation and receives 401."
+    }
+  },
+  {
+    "id": "chess.piano.games.chess",
+    "dimensions": [
+      [
+        "analyze.post",
+        "games.post",
+        "history.post",
+        "live.post",
+        "live.id.end.post",
+        "live.id.join.post",
+        "live.id.leave.post",
+        "live.id.move.post",
+        "live.id.presence.post",
+        "live.id.resign.post",
+        "move.post",
+        "progress.post",
+        "quip.post",
+        "config.put"
+      ]
+    ],
+    "file": "__app_modules/games/chess/api.contract.test.mjs",
+    "fullName": "reconciles native Chess shared actions and protects live games and participant reads",
+    "assembly": "Native Chess and live games on the shared Piano assembly with isolated player state",
+    "verifySelector": true,
+    "cases": {
+      "denied": [
+        403
+      ],
+      "invalid-context": [
+        401
+      ]
+    },
+    "descriptions": {
+      "denied": "An active member without a grant reaches the named operation. IAM records a refusal for that exact ID.",
+      "invalid-context": "A request without a session reaches the named operation and receives 401."
+    }
+  },
+  {
+    "id": "chess.piano.games.chess.config.put",
+    "file": "__app_modules/games/chess/api.contract.test.mjs",
+    "fullName": "reconciles native Chess shared actions and protects live games and participant reads",
+    "assembly": "Native Chess and live games on the shared Piano assembly with isolated player state",
+    "verifySelector": true,
+    "cases": {
+      "positive": [
+        200
+      ]
+    },
+    "descriptions": {
+      "positive": "The fixture verifies the signed-in player’s saved configuration after the update."
+    }
+  },
+  {
+    "id": "chess.piano.games.chess.live.post",
+    "file": "__app_modules/games/chess/api.contract.test.mjs",
+    "fullName": "reconciles native Chess shared actions and protects live games and participant reads",
+    "assembly": "Native Chess and live games on the shared Piano assembly with isolated player state",
+    "verifySelector": true,
+    "cases": {
+      "positive": [
+        200,
+        200
+      ]
+    },
+    "descriptions": {
+      "positive": "The player opens a live game, then restores another with a recorded move."
+    }
+  },
+  {
+    "id": "chess.piano.games.chess",
+    "dimensions": [
+      [
+        "live.id.join.post",
+        "live.id.move.post"
+      ]
+    ],
+    "file": "__app_modules/games/chess/api.contract.test.mjs",
+    "fullName": "reconciles native Chess shared actions and protects live games and participant reads",
+    "assembly": "Native Chess and live games on the shared Piano assembly with isolated player state",
+    "verifySelector": true,
+    "cases": {
+      "positive": [
+        200
+      ]
+    },
+    "descriptions": {
+      "positive": "A guest takes a seat and the correct player makes the opening move. A wrong turn leaves the game unchanged."
+    }
+  },
+  {
+    "id": "chess.piano.games.chess.quip.post",
+    "file": "__app_modules/games/chess/api.contract.test.mjs",
+    "fullName": "documents replayed dialogue and guest history/progress through native Chess",
+    "assembly": "Native Chess and live games on the shared Piano assembly with isolated player state",
+    "verifySelector": true,
+    "cases": {
+      "positive": [
+        200,
+        200
+      ]
+    },
+    "descriptions": {
+      "positive": "The generated and disabled commentary responses match the two published examples."
+    }
+  },
+  {
+    "id": "chess.piano.games.chess.history.post",
+    "file": "__app_modules/games/chess/api.contract.test.mjs",
+    "fullName": "documents replayed dialogue and guest history/progress through native Chess",
+    "assembly": "Native Chess and live games on the shared Piano assembly with isolated player state",
+    "verifySelector": true,
+    "cases": {
+      "positive": [
+        201
+      ]
+    },
+    "descriptions": {
+      "positive": "A guest game is archived under the guest identity."
+    }
+  },
+  {
+    "id": "chess.piano.games.chess.progress.post",
+    "file": "__app_modules/games/chess/api.contract.test.mjs",
+    "fullName": "documents replayed dialogue and guest history/progress through native Chess",
+    "assembly": "Native Chess and live games on the shared Piano assembly with isolated player state",
+    "verifySelector": true,
+    "cases": {
+      "positive": [
+        202,
+        201
+      ]
+    },
+    "descriptions": {
+      "positive": "Guest progress leaves the resume slot empty. The unfinished player game is stored."
+    }
+  },
+  {
+    "id": "chess.piano.games.chess.users.userId.resumable.get",
+    "file": "__app_modules/games/chess/api.contract.test.mjs",
+    "fullName": "documents replayed dialogue and guest history/progress through native Chess",
+    "assembly": "Native Chess and live games on the shared Piano assembly with isolated player state",
+    "verifySelector": true,
+    "cases": {
+      "positive": [
+        200
+      ]
+    },
+    "descriptions": {
+      "positive": "The player resumes the saved game with its actual move history."
+    }
+  }
+]

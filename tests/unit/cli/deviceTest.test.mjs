@@ -34,6 +34,15 @@ it('names the step that failed, takes pictures and puts things back', async () =
   expect(await runDeviceTest({ ...base, file: 'x', send, load: async () => ({ devices: ['tablet'], default: async () => {} }) })).toMatchObject({ ok: true, steps: [] });
 });
 
+it('holds each screen for the length of the test, and lets it go after everything is put back', async () => {
+  const sent = [], send = async (id, action, { params } = {}) => { sent.push([id, action, params]); if (id === 'tv' && action === 'hold') throw Object.assign(new Error('This device does not take that command.'), { answer: { state: 'unsupported' } }); return {}; };
+  const load = async () => ({ devices: ['tablet', 'tv'], default: async ({ screen, after }) => { after(() => screen('tablet').key('back')); } });
+  expect(await runDeviceTest({ ...base, file: 'x', send, load })).toMatchObject({ ok: true });
+  expect(sent).toEqual([['tablet', 'hold', { seconds: 1800 }], ['tv', 'hold', { seconds: 1800 }], ['tablet', 'key', { key: 'back' }], ['tablet', 'hold', { seconds: 0 }]]);
+  const busy = async () => { throw Object.assign(new Error('Somebody is using it.'), { answer: { state: 'in_use' } }); };
+  expect(await runDeviceTest({ ...base, file: 'x', send: busy, load })).toMatchObject({ ok: false });
+});
+
 it('reads the edges of the chess board as chords and as notes, from either side', async () => {
   const { keysFor } = await import('../../devices/chess-tablet-piano.mjs');
   const files = [...'abcdefgh'], white = [8, 7, 6, 5, 4, 3, 2, 1].flatMap(rank => files.map(file => `${file}${rank} — wP`));

@@ -1,0 +1,18 @@
+version: 1
+id: triggers.nfc-usage
+compatibility: >-
+  Keep the existing extension and tag spelling under triggers/state/nfc-usage.
+  Retain row annotations and the latest 20 events. Failed events do not advance
+  last use. Reader and event ID together identify a retry.
+migration: >-
+  When replayIds is absent, derive it from existing events on the next update.
+  Retain retry IDs for ten minutes. This history is separate from dispatch decisions.
+recovery: >-
+  If nfc.usage.write_failed is logged, the action may already have run. Do not
+  repeat an action to repair history. Restore one verified .yml or .yaml mapping,
+  reconcile duplicate tag spellings and check write access. The next usage
+  update reads the file again.
+test: __capabilities/device-dispatch/server/adapters/YamlNfcUsageStore.test.mjs
+cases:
+  compatibility: retains the current usage file and replay history when a stale reader records another tap
+  recovery: refuses damaged or conflicting NFC usage history despite a warm cache and resumes after repair

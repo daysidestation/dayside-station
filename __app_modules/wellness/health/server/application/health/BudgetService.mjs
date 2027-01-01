@@ -43,9 +43,8 @@ const goalsInvalid = (message) => {
   throw err;
 };
 
-// Storage is a raw pass-through (YamlHealthGoalsDatastore writes whatever it is
-// given), so this is the ONLY gate between a client payload and the goals file.
-// It validates shape and never rewrites it: an ABSENT `macroGoals`/`watchMicros`
+// Validate the client payload before storage merges any unmodeled annotations.
+// An absent `macroGoals` or `watchMicros`
 // stays absent — every goals file written before this phase omits both keys, and
 // backfilling them (`?? null`, `?? {}`) would invent configuration the person
 // never set.

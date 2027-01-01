@@ -14,7 +14,7 @@ function memoryLedger(start = { dayUsd: 0, monthUsd: 0 }) {
   };
 }
 
-function harness({ kept = null, synth, save, find, now, maxNewClipsPerHour, failureBackoffMs, profiles, ledger = memoryLedger(), budget, cost = 0.001 } = {}) {
+function harness({ kept = null, synth, save, find, now, maxNewClipsPerHour, failureBackoffMs, profiles, ledger = memoryLedger(), budget, cost = 0.001, periodOf } = {}) {
   const store = new Map(kept ? [[kept.text, kept.clip]] : []);
   const gateway = {
     sourceId: 'src-a',
@@ -30,11 +30,112 @@ function harness({ kept = null, synth, save, find, now, maxNewClipsPerHour, fail
   const uc = new GetSpokenClip({
     gateway, repository, profiles, profile: new VoiceProfile({ voice: 'v', style: 's' }), logger,
     ...(now ? { now } : {}), ...(maxNewClipsPerHour ? { maxNewClipsPerHour } : {}), ...(failureBackoffMs ? { failureBackoffMs } : {}),
-    spendLedger: ledger, ...(budget ? { budget } : {}), periodOf: () => ({ day: '2026-12-09', month: '2026-12' }),
+    spendLedger: ledger, ...(budget ? { budget } : {}), periodOf: periodOf ?? (() => ({ day: '2026-12-09', month: '2026-12' })),
   });
   return { uc, gateway, repository, logger, ledger };
 }
 const events = (fn, name) => fn.mock.calls.filter(([e]) => e === name).map(([, d]) => d);
+
+describe('concurrent speech spending', () => {
+  it.each(['dailyUsd', 'monthlyUsd'])('holds %s for concurrent lines sharing an account', async limit => {
+    const { uc, gateway, ledger } = harness({ budget: new SpeechBudget({ [limit]: 0.1 }), cost: 0.06 });
+    const results = await Promise.allSettled(['One', 'Two'].map(text => uc.execute({ text })));
+    expect(results.filter(r => r.status === 'fulfilled')).toHaveLength(1);
+    expect(results.find(r => r.status === 'rejected').reason).toBeInstanceOf(SpeechUnavailableError);
+    expect(gateway.synthesize).toHaveBeenCalledTimes(1);
+    expect(ledger.record).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps parallel synthesis within budget and reserves an identical line only once', async () => {
+    let release;
+    const gate = new Promise(resolve => { release = resolve; });
+    const { uc, gateway, ledger, logger } = harness({
+      budget: new SpeechBudget({ dailyUsd: 0.1 }), cost: 0.05,
+      synth: async () => { await gate; return { audio: AUDIO, contentType: 'audio/mpeg' }; },
+    });
+    const results = Promise.allSettled(['First', ' First ', 'Second', 'Third'].map(text => uc.execute({ text })));
+    await new Promise(resolve => setImmediate(resolve));
+    const pending = gateway.synthesize.mock.calls.length;
+    release();
+    const outcomes = await results;
+    expect(pending).toBe(2);
+    expect(outcomes.map(r => r.status)).toEqual(['fulfilled', 'fulfilled', 'fulfilled', 'rejected']);
+    expect(outcomes[0].value).toBe(outcomes[1].value);
+    expect(ledger.record).toHaveBeenCalledTimes(2);
+    expect(events(logger.warn, 'speech.budget.nearly-spent')).toHaveLength(1);
+  });
+
+  it.each(['TimeoutError', 'ProviderError'])('releases the hold after %s and backoff', async name => {
+    let t = 0;
+    const { uc, gateway, ledger } = harness({
+      budget: new SpeechBudget({ dailyUsd: 0.1 }), cost: 0.1, now: () => t,
+    });
+    gateway.synthesize.mockRejectedValueOnce(Object.assign(new Error('failure'), { name }));
+    await expect(uc.execute({ text: 'Retry' })).rejects.toBeInstanceOf(SpeechUnavailableError);
+    expect(ledger.record).not.toHaveBeenCalled();
+    t += 30_001;
+    await expect(uc.execute({ text: 'Retry' })).resolves.toMatchObject({ fromCache: false });
+    expect(ledger.record).toHaveBeenCalledTimes(1);
+  });
+
+  it('applies the shared hourly guard before concurrent provider calls', async () => {
+    const { uc, gateway } = harness({ maxNewClipsPerHour: 1 });
+    const results = await Promise.allSettled(['One', 'Two'].map(text => uc.execute({ text })));
+    expect(results.filter(r => r.status === 'fulfilled')).toHaveLength(1);
+    expect(gateway.synthesize).toHaveBeenCalledTimes(1);
+  });
+
+  it('avoids counting a settling line twice when a second request arrives during a ledger write', async () => {
+    let release;
+    const gate = new Promise(resolve => { release = resolve; });
+    const ledger = memoryLedger();
+    const persist = ledger.record.getMockImplementation();
+    ledger.record.mockImplementationOnce(async (...args) => { await persist(...args); await gate; });
+    const { uc, gateway } = harness({ ledger, budget: new SpeechBudget({ dailyUsd: 0.1 }), cost: 0.05 });
+    const first = uc.execute({ text: 'First' });
+    await new Promise(resolve => setImmediate(resolve));
+    const both = Promise.allSettled([first, uc.execute({ text: 'Second' })]);
+    await new Promise(resolve => setImmediate(resolve));
+    release();
+    expect((await both).map(r => r.status)).toEqual(['fulfilled', 'fulfilled']);
+    expect(gateway.synthesize).toHaveBeenCalledTimes(2);
+    expect(ledger.record).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([false, true])('accounts for a paid line once after a ledger failure (committed %s)', async committed => {
+    const ledger = memoryLedger();
+    const persist = ledger.record.getMockImplementation();
+    ledger.record.mockImplementationOnce(async (...args) => {
+      if (committed) await persist(...args);
+      throw Error('record failed');
+    });
+    const { uc, gateway, logger } = harness({ ledger, budget: new SpeechBudget({ dailyUsd: 0.1 }), cost: 0.05 });
+    await uc.execute({ text: 'First' });
+    await uc.execute({ text: 'Second' });
+    await expect(uc.execute({ text: 'Third' })).rejects.toBeInstanceOf(SpeechUnavailableError);
+    expect(gateway.synthesize).toHaveBeenCalledTimes(2);
+    expect(events(logger.error, 'speech.budget.record-failed')).toHaveLength(1);
+  });
+
+  it('independently resets daily and monthly holds at the household boundary', async () => {
+    let day = '2026-12-30';
+    const { uc, gateway } = harness({
+      periodOf: () => ({ day, month: day.slice(0, 7) }),
+      budget: new SpeechBudget({ dailyUsd: 0.1, monthlyUsd: 0.15 }), cost: 0.08,
+    });
+    let release;
+    const gate = new Promise(resolve => { release = resolve; });
+    gateway.synthesize.mockImplementationOnce(async () => { await gate; return { audio: AUDIO, contentType: 'audio/mpeg' }; });
+    const first = uc.execute({ text: 'Late' });
+    try {
+      await new Promise(resolve => setImmediate(resolve));
+      day = '2026-12-31';
+      await expect(uc.execute({ text: 'Next day' })).rejects.toBeInstanceOf(SpeechUnavailableError);
+      day = '2027-01-01';
+      await expect(uc.execute({ text: 'New month' })).resolves.toMatchObject({ fromCache: false });
+    } finally { release(); await first; }
+  });
+});
 
 describe('GetSpokenClip', () => {
   it('a kept clip is answered without synthesis', async () => {
@@ -218,6 +319,19 @@ describe('GetSpokenClip with a language on its own gateway', () => {
     const { uc } = routed({ ledger });
     await uc.execute({ text: '안녕', lang: 'ko' });
     expect(ledger.record).toHaveBeenCalledWith('acct-ko', expect.objectContaining({ usd: 0.002 }));
+  });
+
+  it('does not hold another account’s budget while the primary gateway is busy', async () => {
+    const { uc, gateway, ko } = routed({ koBudget: new SpeechBudget({ dailyUsd: 0.002 }) });
+    let release;
+    const gate = new Promise(resolve => { release = resolve; });
+    gateway.synthesize.mockImplementationOnce(async () => { await gate; return { audio: AUDIO, contentType: 'audio/mpeg' }; });
+    const first = uc.execute({ text: 'Hello', lang: 'en' });
+    try {
+      await new Promise(resolve => setImmediate(resolve));
+      await expect(uc.execute({ text: '안녕', lang: 'ko' })).resolves.toMatchObject({ fromCache: false });
+      expect(ko.synthesize).toHaveBeenCalledTimes(1);
+    } finally { release(); await first; }
   });
 
   it('a ko gateway outage backs off ko only; English clips are still made', async () => {

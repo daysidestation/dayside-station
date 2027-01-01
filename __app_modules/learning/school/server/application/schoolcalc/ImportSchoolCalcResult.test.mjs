@@ -235,6 +235,31 @@ describe('ImportSchoolCalcResult', () => {
     expect(ledger.arrivals).toHaveLength(2);
   });
 
+  it('grades simultaneous reports of the same result once and keeps both arrivals', async () => {
+    const { importer, grader, ledger } = harness();
+    const reports = await Promise.all(['qr', 'relay'].map(transport => importer.execute({ record: result(), transport })));
+    expect(reports.map(report => report.status)).toEqual(['accepted', 'duplicate']);
+    expect(grader.importSchoolCalcAssessment).toHaveBeenCalledTimes(1);
+    expect(ledger.arrivals.map(row => row.transport)).toEqual(['qr', 'relay']);
+  });
+
+  it('lets a queued report resume when the first attempt fails', async () => {
+    const { importer, grader } = harness();
+    grader.importSchoolCalcAssessment.mockRejectedValueOnce(Error('interrupted'));
+    const [first, retry] = await Promise.allSettled(['qr', 'relay'].map(transport => importer.execute({ record: result(), transport })));
+    expect(first.status).toBe('rejected');
+    expect(retry.value).toMatchObject({ status: 'accepted', resumed: true });
+    expect(grader.importSchoolCalcAssessment).toHaveBeenCalledTimes(2);
+  });
+
+  it('rejects a malformed sequence as a validation error before claiming or grading it', async () => {
+    const { importer, ledger, grader } = harness();
+    await expect(importer.execute({ record: result({ sequence: -1 }), transport: 'qr' }))
+      .rejects.toMatchObject({ name: 'ValidationError' });
+    expect(ledger.entries.size).toBe(0);
+    expect(grader.importSchoolCalcAssessment).not.toHaveBeenCalled();
+  });
+
   it('creates and durably replays remediation metadata before acknowledging a failed quiz', async () => {
     const remediationOffers = { execute: vi.fn(async (input) => ({
       status: 'offered', offer: { sessionId: 'rem_ABC123', launch: 'offer' },

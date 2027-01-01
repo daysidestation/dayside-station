@@ -1,3 +1,4 @@
+import { observeOutcome } from '../../../tests/_lib/api-contract/observeOutcome.mjs';
 import { PassThrough } from 'node:stream';
 import { expect, it, vi } from 'vitest';
 import { errorHandlerMiddleware } from '#system/http/middleware/index.mjs';
@@ -31,11 +32,13 @@ async function exercise(fixture, calls, reached, accountFor = () => 'member') {
   const { as, grant, revoke, state, compiled } = fixture;
   const all = calls.flatMap(call => call.op.startsWith('GET ') ? [call, { ...call, op: 'HEAD ' + call.op.slice(4) }] : [call]);
   expect(all.map(call => call.op).sort()).toEqual(compiled.operations.map(row => row.operation).sort());
-  const action = call => compiled.operations.find(row => row.operation === call.op).action;
+  const operation = call => compiled.operations.find(row => row.operation === call.op);
+  const action = call => operation(call).action;
+  const observe = (call, scenario, response) => observeOutcome(operation(call).operationId, scenario, response);
   const actions = [...new Set(all.map(action))];
   for (const call of all) {
-    expect((await send(as, null, call)).status, 'signed out ' + call.op).toBe(401);
-    expect((await send(as, accountFor(action(call)), call)).status, 'no grant ' + call.op).toBe(403);
+    expect(observe(call, 'invalid-context', await send(as, null, call)).status, 'signed out ' + call.op).toBe(401);
+    expect(observe(call, 'denied', await send(as, accountFor(action(call)), call)).status, 'no grant ' + call.op).toBe(403);
   }
   for (const held of actions) {
     grant(held, accountFor(held));
@@ -44,7 +47,7 @@ async function exercise(fixture, calls, reached, accountFor = () => 'member') {
   }
   expect(reached()).toBe(0);
   for (const held of actions) grant(held, accountFor(held));
-  for (const call of all) await answer(fixture, call, accountFor(action(call)));
+  for (const call of all) observe(call, 'positive', await answer(fixture, call, accountFor(action(call))));
   const before = reached();
   expect(before).toBeGreaterThan(0);
   state.current = false;

@@ -46,9 +46,17 @@ export default async ({ screen, step, picture, until, after, settings }) => {
   // A piano nobody plays has its screen off. Nothing can be seen on it then, and its picture is black.
   await piano.command('screen-on');
   // Back to the very page it was on: the address may carry the device's name.
-  const home = (await piano.page()).path;
+  // A page that slept with its screen takes a few seconds to answer.
+  const home = (await until(() => piano.page(), { within: 30_000, what: 'the piano to wake' })).path;
   // Loading another page would leave the game on the server, to be taken up again. Leaving is the way out on the board.
-  const leave = async () => { if ((await texts(piano, '.chess-board__square, .piano-live-chess')).length) await piano.touch({ css: '.piano-exit-button' }); };
+  const leave = async () => {
+    if ((await texts(piano, '.piano-live-chess')).length) await piano.touch('Leave');
+    else if ((await texts(piano, '.chess-board__square')).length) await piano.touch({ css: '.piano-exit-button' });
+    else return;
+    // The piano also reports that the game is over, and the station counts it as in use until then.
+    await piano.sees('Flashcards');
+    await new Promise(done => setTimeout(done, 3_000));
+  };
 
   await step('the piano offers a game to a friend', async () => {
     after(() => piano.open(home));
@@ -70,16 +78,28 @@ export default async ({ screen, step, picture, until, after, settings }) => {
     return /You play Black/.test((await tablet.page()).text);
   });
 
+  const again = [];
   for (const [ply, [from, to]] of MOVES.entries()) {
     const byKeys = (ply % 2 === 0) === pianoIsWhite, [mover, other] = byKeys ? [piano, tablet] : [tablet, piano];
     await step(`${byKeys ? 'the piano plays' : 'the tablet moves'} ${from} to ${to}, and the other screen shows it`, async () => {
       const piece = /— (\w+)/.exec((await texts(mover, square(from)))[0])?.[1];
       if (byKeys) {
-        const pick = await keys(from);
-        // Twice picks a piece up, once puts it down.
-        await piano.notes([...press(pick), ...press(pick, HOLD + 150)]);
-        await piano.shows('.chess-board__square--held', { within: 6_000, every: 200 });
-        await piano.notes(press(await keys(to)));
+        // Twice picks a piece up, once puts it down. The map may be dealt again between looking and playing. A player
+        // then looks again, and so does this; the answer says how often (`again`).
+        const play = async (at, twice, landed, before = () => {}) => {
+          for (let tries = 1; ; tries += 1) {
+            await before();
+            const notes = await keys(at);
+            await piano.notes(twice ? [...press(notes), ...press(notes, HOLD + 150)] : press(notes));
+            if (await until(landed, { within: 4_000, every: 250 }).catch(() => false)) return;
+            if (tries === 3) throw new Error(`${notes.join('+')} was played three times for ${at}, and nothing happened`);
+            again.push(`${at} (${notes.join('+')})`);
+          }
+        };
+        const held = async () => (await texts(piano, '.chess-board__square--held')).some(name => name.startsWith(from));
+        const landed = async () => (await texts(piano, square(to))).some(name => name.includes(piece));
+        await play(from, true, held);
+        await play(to, false, landed, async () => { if (!await held()) await play(from, true, held); });
       } else {
         await tablet.touch({ css: square(from) });
         await tablet.touch({ css: square(to) });
@@ -88,6 +108,7 @@ export default async ({ screen, step, picture, until, after, settings }) => {
     });
   }
   await picture('board');
+  if (again.length) await step(`played again: ${again.join(', ')}`, () => {});
   await step('the piano leaves, and the tablet is told', async () => {
     await leave();
     await piano.sees('Flashcards');

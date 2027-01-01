@@ -1,6 +1,7 @@
 // tests/isolated/adapters/notification-ledger-store.test.mjs
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, readFileSync, writeFileSync } from 'node:fs';
+import yaml from 'js-yaml';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { YamlNotificationLedgerStore } from '#adapters/persistence/yaml/YamlNotificationLedgerStore.mjs';
@@ -38,4 +39,25 @@ describe('YamlNotificationLedgerStore', () => {
     expect(store.getLastSent('u', 'old')).toBeNull();   // pruned
     expect(store.getLastSent('u', 'fresh')).toBe(now);  // kept
   });
+});
+
+it('retains extra ledger fields and earlier events when recording a suppression', () => {
+  const file = path.join(dir, 'ledger.yml');
+  const older = { at: 12, reason: 'legacy', detail: { attempt: 1 } };
+  writeFileSync(file, yaml.dump({ events: [older], extra: 'import' }));
+  store.recordSuppressed({ username: 'reader', dedupeKey: 'sample', atMs: 25, reason: 'quiet' });
+  expect(yaml.load(readFileSync(file, 'utf8'))).toMatchObject({
+    events: [older, { at: 25, reason: 'quiet' }], extra: 'import',
+  });
+});
+
+it('refuses to overwrite malformed cooldowns or event history', () => {
+  const file = path.join(dir, 'ledger.yml');
+  const event = { username: 'reader', dedupeKey: 'sample', atMs: 25 };
+  for (const text of ['[', 'null', '[]', 'events: {}', 'events: [null]', 'cooldowns: []', 'cooldowns: { key: bad }']) {
+    writeFileSync(file, text);
+    expect(() => store.recordSent(event)).toThrow();
+    expect(() => store.recordSuppressed(event)).toThrow();
+    expect(readFileSync(file, 'utf8')).toBe(text);
+  }
 });

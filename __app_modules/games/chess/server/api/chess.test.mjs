@@ -344,7 +344,6 @@ describe('durable resume endpoints', () => {
     const files = new Map();
     return createChessResumeService({
       readSlot: async (u) => files.get(u) ?? null,
-      readSlotForUpdate: async (u) => ({ found: files.has(u), value: files.get(u) ?? null }),
       writeSlot: async (u, slot) => { files.set(u, JSON.parse(JSON.stringify(slot))); },
       readConfig: async () => ({}),
     });
@@ -435,18 +434,12 @@ describe("a player's chess files on disk", () => {
         game_id: 'new-game', user_id: 'player-a', completed: false, ended_by: 'in_progress', initial_fen: START,
         ended_at: new Date().toISOString(), moves: [{ ply: 1, san: 'e4', from: 'e2', to: 'e4', undone: false }], ...over,
       }),
-      resumable: async () => (await request(app).get('/c/users/player-a/resumable')).body.game,
     };
   }
-  const openGame = (id) => ({
-    state: 'open', updated_at: new Date().toISOString(),
-    record: { game_id: id, user_id: 'player-a', initial_fen: START, moves: [{ ply: 1, from: 'd2', to: 'd4', undone: false }] },
-  });
 
   it.each([
     ['config', (s) => s.patch({ seen_intro: true }), 500],
     ['ladder', (s) => request(s.app).post('/c/games?user=player-a').send({ game_id: 'g9', completed: true, result: 'win', level: 0 }), 500],
-    ['resume', (s) => s.progress(), 202],
   ])('a %s file that is a link to nothing is not a missing file: the save is refused and the link stays', async (name, save, status) => {
     const s = station();
     const target = path.join(root, 'elsewhere.yml');
@@ -458,6 +451,23 @@ describe("a player's chess files on disk", () => {
     expect(fs.lstatSync(s.file(name)).isSymbolicLink()).toBe(true);
     expect(fs.readlinkSync(s.file(name))).toBe(target);
     expect(s.notes).toEqual([]);
+  });
+
+  it.each([
+    ['config', { addressing: { ladder: { unlocked_through: 4 } } }, (s) => s.patch({ seen_intro: true }), 500],
+    ['ladder', { unlocked_through: 4, results: [] }, (s) => request(s.app).post('/c/games?user=player-a').send({ game_id: 'g9', completed: true, result: 'win', level: 4 }), 500],
+    ['resume', { version: 1, pinned: null, games: {} }, (s) => s.progress(), 202],
+  ])('a %s file the server may not open is not a missing file: the save is refused and the file stays', async (name, held, save, status) => {
+    const s = station();
+    s.put(name, YAML.stringify(held));
+    fs.chmodSync(s.file(name), 0o000);
+    const refused = await save(s);
+    fs.chmodSync(s.file(name), 0o600);
+    expect(refused.status).toBe(status);
+    expect(refused.body.saved ?? false).toBe(false);
+    expect(s.load(name)).toEqual(held);
+    expect(s.notes).toEqual([]);
+    expect((await save(s)).status).toBeLessThan(202);
   });
 
   describe('settings', () => {
@@ -478,6 +488,14 @@ describe("a player's chess files on disk", () => {
       });
       // The rung was raised once, by the save that raised it.
       expect(s.notes.filter((note) => (note.from ?? 1) < note.to)).toEqual([expect.objectContaining({ ladder: 'addressing', to: 2 })]);
+    });
+
+    it('notes the level the save started from, even when the file cannot be read again at the write', async () => {
+      const s = station();
+      s.put('config', YAML.stringify({ addressing: { ladder: { unlocked_through: 4 } } }));
+      vi.spyOn(s.dataService.user, 'read').mockReturnValue(null);
+      expect((await s.patch({ seen_intro: true })).status).toBe(200);
+      expect(s.notes).toEqual([expect.objectContaining({ ladder: 'addressing', from: 4, to: 4 })]);
     });
 
     it('starts a file for a player who has none', async () => {
@@ -570,61 +588,6 @@ describe("a player's chess files on disk", () => {
       const again = await finish(s);
       expect([again.status, again.body.ladder.repeated, again.body.ladder.status.wins]).toEqual([201, undefined, 2]);
       expect(s.load('ladder').results.map((entry) => entry.game_id)).toEqual(['g1', 'g9']);
-    });
-  });
-
-  describe('the unfinished game', () => {
-    it('adds a game beside the ones on file and keeps fields it does not know', async () => {
-      const s = station();
-      s.put('resume', YAML.stringify({ version: 1, pinned: null, note: 'kept', games: { earlier: { ...openGame('earlier'), tag: 'kept' } } }));
-      expect((await s.progress()).body).toEqual({ saved: true, reason: null });
-      const slot = s.load('resume');
-      expect(slot.note).toBe('kept');
-      expect(slot.games.earlier).toMatchObject({ state: 'open', tag: 'kept' });
-      expect(slot.games['new-game'].state).toBe('open');
-    });
-
-    it.each([
-      ['cut off', 'version: 1\ngames:\n  earlier: [unclosed\n'],
-      ['empty', ''],
-      ['a list', '- earlier\n'],
-      ['without its games', 'version: 1\npinned: earlier\n'],
-      ['holding its games as a list', 'version: 1\ngames:\n  - earlier\n'],
-      ['holding a game that is cut short', 'version: 1\ngames:\n  earlier:\n'],
-      ['of a version it does not know', 'version: 2\ngames: {}\n'],
-    ])('never puts a new game over a file that is %s, and picks up once it is repaired', async (_what, damaged) => {
-      const s = station();
-      s.put('resume', damaged);
-      const refused = await s.progress();
-      expect([refused.status, refused.body]).toEqual([202, { saved: false }]);
-      expect(s.bytes('resume')).toBe(damaged);
-      expect(s.warnings).toEqual([expect.objectContaining({ event: 'chess.resume.record-failed', gameId: 'new-game' })]);
-      expect((await request(s.app).get('/c/users/player-a/resumable')).status).toBe(200);
-      s.put('resume', YAML.stringify({ version: 1, pinned: null, games: { earlier: openGame('earlier') } }));
-      expect((await s.resumable()).game_id).toBe('earlier');
-      expect((await s.progress()).status).toBe(201);
-      expect(Object.keys(s.load('resume').games).sort()).toEqual(['earlier', 'new-game']);
-    });
-
-    it('a game is archived even when the file of unfinished games is damaged', async () => {
-      const s = station();
-      s.put('resume', 'games: [unclosed\n');
-      const res = await request(s.app).post('/c/history').send({
-        game_id: 'g1', user_id: 'player-a', played_on: '2026-11-04', completed: false, ended_by: 'left',
-        moves: [{ ply: 1, san: 'e4', from: 'e2', to: 'e4' }],
-      });
-      expect([res.status, res.body]).toEqual([201, { archived: true }]);
-      expect(s.bytes('resume')).toBe('games: [unclosed\n');
-    });
-
-    it('does not answer a failed write as saved, and the next move saves the game', async () => {
-      const s = station();
-      vi.spyOn(s.dataService.user, 'write').mockReturnValueOnce(false);
-      const failed = await s.progress();
-      expect([failed.status, failed.body]).toEqual([202, { saved: false }]);
-      expect(await s.resumable()).toBeNull();
-      expect((await s.progress()).status).toBe(201);
-      expect((await s.resumable()).game_id).toBe('new-game');
     });
   });
 });

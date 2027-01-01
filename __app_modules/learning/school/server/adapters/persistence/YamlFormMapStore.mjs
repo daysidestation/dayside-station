@@ -10,13 +10,12 @@
  * was never on the sheet in the child's hand.
  */
 import path from 'path';
-import yaml from 'js-yaml';
 import { IFormMapStore } from "../../application/ports/IFormMapStore.mjs";
-import { readTextFromPath, writeFile } from '#system/utils/FileIO.mjs';
+import { loadYamlForUpdate, saveYaml } from '#system/utils/FileIO.mjs';
 
 const FORM_ID_RE = /^[a-z0-9][a-z0-9._-]*$/i;
 
-const dumpYaml = (value) => yaml.dump(value, { indent: 2, lineWidth: -1, noRefs: true });
+const isMap = value => Object.prototype.toString.call(value) === '[object Object]';
 const isSafeFormId = (id) => typeof id === 'string' && FORM_ID_RE.test(id);
 
 export class YamlFormMapStore extends IFormMapStore {
@@ -38,14 +37,15 @@ export class YamlFormMapStore extends IFormMapStore {
   /** @inheritdoc */
   async put(formId, formMap) {
     if (!isSafeFormId(formId)) throw new Error(`YamlFormMapStore: unsafe formId: ${formId}`);
-    if (!formMap || typeof formMap !== 'object' || Array.isArray(formMap)) {
+    if (!isMap(formMap)) {
       throw new Error('YamlFormMapStore: formMap must be a mapping');
     }
-    const queued = this.#writeChain.then(async () => {
-      const existing = await this.get(formId);
+    const queued = this.#writeChain.then(() => {
+      const file = this.#fileFor(formId);
+      const existing = loadYamlForUpdate(file, isMap);
       // First write wins — see the header: the paper is already printed.
-      if (existing) return existing;
-      writeFile(this.#fileFor(formId), dumpYaml(formMap));
+      if (existing.found) return existing.value;
+      saveYaml(file, formMap, { noRefs: true });
       return formMap;
     });
     this.#writeChain = queued.catch(() => {});
@@ -56,9 +56,7 @@ export class YamlFormMapStore extends IFormMapStore {
   async get(formId) {
     if (!isSafeFormId(formId)) return null;
     try {
-      const raw = yaml.load(readTextFromPath(this.#fileFor(formId)));
-      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-      return raw;
+      return loadYamlForUpdate(this.#fileFor(formId), isMap).value ?? null;
     } catch {
       // Missing OR unreadable: the caller prints an explanation slip either way.
       return null;

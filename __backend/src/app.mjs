@@ -113,6 +113,7 @@ import cors from 'cors';
 import axios from 'axios';
 import crypto from 'node:crypto';
 import path, { join } from 'path';
+import { tmpdir } from 'node:os';
 
 
 import { PianoConfigProjection } from "../../__app_modules/learning/piano/server/adapters/PianoConfigProjection.mjs";
@@ -490,7 +491,7 @@ import { createApiRouter } from "./4_api/v1/routers/api.mjs";
 import { createFleetRouter } from "./4_api/v1/routers/fleet.mjs";
 import { createHouseholdRouter } from "./4_api/v1/routers/household.mjs";
 import { controlsOn, createDeviceRegistry, heldOn, nowOn, peopleOn } from '#composition/modules/deviceRegistry.mjs';
-import { createDeviceCommands, createHardwareManifests, createHardwareNames, createOperatorCheck, createStationOptions } from '#composition/modules/deviceCommands.mjs';
+import { createDeviceCommands, createDevicePackages, createHardwareManifests, createHardwareNames, createOperatorCheck, createStationOptions } from '#composition/modules/deviceCommands.mjs';
 import { ScreenGrantService } from '#apps/devices/services/ScreenGrantService.mjs';
 import { DeviceScreens } from '#apps/devices/services/DeviceScreens.mjs';
 import { createScreenPairs } from '#composition/modules/screenPair.mjs';
@@ -795,15 +796,15 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   // ==========================================================================
 
   const authService = new AuthService({
-    accounts: new DataServiceAuthAccountRepository({ dataService, configService }),
+    accounts: new DataServiceAuthAccountRepository({ dataService, configService, logger: rootLogger }),
     authentication: new NodeAuthenticationPrimitives(),
     setupClaims: new SetupClaims({ store: new YamlSetupClaimStore({ dataService }), authentication: new NodeAuthenticationPrimitives() }),
     logger: rootLogger.child({ module: 'auth' }),
   });
   // A fresh install gets the default role map and a signing secret before the
   // gate is built, so the admin routes are never unmapped (public).
-  authService.ensureAuthenticationConfiguration();
-  const authConfig = withHomeAssistantBridgeAuthenticationConfiguration(withApprovalsAuthenticationConfiguration(withDeviceTrustAuthenticationConfiguration(withLocationAuthenticationConfiguration(withStateGatesAuthenticationConfiguration(dataService.system.read('config/auth') || {})))));
+  const installedAuth = authService.ensureAuthenticationConfiguration();
+  const authConfig = withHomeAssistantBridgeAuthenticationConfiguration(withApprovalsAuthenticationConfiguration(withDeviceTrustAuthenticationConfiguration(withLocationAuthenticationConfiguration(withStateGatesAuthenticationConfiguration(installedAuth)))));
   const jwtSecret = authConfig?.jwt?.secret || '';
   // Study links, game tickets and the like. Sign-ins keep the plain secret.
   const grantSecret = demo ? demo.grantSecret(jwtSecret) : jwtSecret;
@@ -980,7 +981,8 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   });
   const hardwareNames = createHardwareNames({ reports: deviceReports, dataService, logger: rootLogger.child({ module: 'hardware-names' }) });
   const hardwareManifests = createHardwareManifests({ names: hardwareNames, dataService, logger: rootLogger.child({ module: 'hardware-manifests' }) });
-  const stationOptions = createStationOptions({ reports: deviceReports, names: hardwareNames, manifests: hardwareManifests, pairs: screenPairs, screens: deviceScreens,
+  const devicePackages = createDevicePackages({ folder: path.join(tmpdir(), 'dayside-device-packages') });
+  const stationOptions = createStationOptions({ reports: deviceReports, packages: devicePackages, names: hardwareNames, manifests: hardwareManifests, pairs: screenPairs, screens: deviceScreens,
     recoveryRoles: authConfig?.hardwareRecoveryRoles, logger: rootLogger.child({ module: 'station-hardware' }) });
   if (workloads) {
     app.post('/api/v1/device/:deviceId/offline-binding', phoneOfflineBinding(workloads, {
@@ -4369,6 +4371,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
     contentIdResolver: contentServices.contentIdResolver,
     broadcast: broadcastEvent,
     loadFile,
+    loadForUpdate: householdYamlDocuments.loadForUpdate,
     saveFile,
     contentDispatcher: barcodeContentDispatcher,
     // First refusal on a book tap at a reader with a session open — and the
@@ -5462,7 +5465,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
     readAndroidStatus: (deviceId) => deviceRemoteAdministrationService.getStatus(deviceId),
     readLock: (deviceId) => kioskLockWatch.describe(deviceId),
   });
-  v1Routers.fleet = createFleetRouter({ deviceRegistry, deviceCommands, hardwareManifests, screenChecks: () => screenChecks,
+  v1Routers.fleet = createFleetRouter({ deviceRegistry, deviceCommands, hardwareManifests, packages: () => devicePackages, screenChecks: () => screenChecks,
     operatorOf: createOperatorCheck({ registry: pairAhead?.registry ?? workloads, householdId: configService.getDefaultHouseholdId(),
       enforced: rollout.required, scopedAuth: scopedAuthRuntime, identify: pairAhead?.identify }),
     hardwareChecks: createHardwareChecks({ eventBus, logDispatcher: getDispatcher(), dataService, logger: rootLogger.child?.({ module: 'hardware-checks' }) ?? rootLogger }) });

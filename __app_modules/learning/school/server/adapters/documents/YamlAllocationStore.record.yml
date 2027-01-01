@@ -1,0 +1,20 @@
+version: 1
+id: school.answer-sheet-allocations
+compatibility: >-
+  Keep cards/<cardId>.yml as an ordered list for one seven-digit physical card.
+  Preserve earlier allocations, row ownership, quarantine history and extensions.
+  Reprints must match the original render, including known ownership and rows.
+migration: >-
+  No rewrite on read. Older rows can omit delivery fields, card origin and
+  question mappings. Preserve the original record IDs when adding delivery
+  details or reconciling a confirmed rollover.
+recovery: >-
+  Reconcile any .yaml alternate with the canonical .yml before reuse.
+  Stop on damage, conflicting lineage or stale writes. Restore verified card
+  history and access before retrying. If delivery persisted but sealing the
+  predecessor failed, replay that delivery to repair the missing successor
+  link without changing its original time. Never clear the card to recover.
+test: __app_modules/learning/school/server/adapters/documents/AnswerSheetRecordPreservation.test.mjs
+cases:
+  compatibility: retains pre-delivery allocations and quarantine evidence across a fresh writer
+  recovery: refuses to replace damaged or misidentified card histories

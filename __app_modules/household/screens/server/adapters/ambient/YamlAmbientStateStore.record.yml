@@ -1,0 +1,15 @@
+version: 1
+id: screens.ambient-runtime
+compatibility: >-
+  Preserve annotations, current-day handled edges and per-device ownership.
+  Accept one older session with its own device. Keep the existing extension
+  and mode. The evaluator deliberately prunes prior days.
+migration: None. Ownership becomes a device map after the next scheduler tick.
+recovery: >-
+  Refuse a tick before device actions on unreadable history. Retry an
+  interrupted write first on the following tick. After a conflict or restart
+  reconcile the actual screen scene and saved edges before resuming.
+test: __app_modules/household/screens/server/adapters/ambient/YamlAmbientStateStore.test.mjs
+cases:
+  compatibility: "retains annotations and legacy device ownership while rolling handled dates forward"
+  recovery: "stops a damaged schedule tick before device actions and resumes after repair"

@@ -1,14 +1,17 @@
 import { expect, it } from 'vitest';
 import { createGame, playMove } from '../../../__capabilities/gaming/portable/rulesets/chess/engine.mjs';
 import { validateApiPayload } from '#composition/access/openApiValidation.mjs';
-import { pianoChessFixture, gamesPrefix, pianoOwner } from '../../../tests/_lib/api-contract/pianoChessFixture.mjs';
+import { pianoChessFixture, gamesPrefix, pianoOwner, chessOwner } from '../../../tests/_lib/api-contract/pianoChessFixture.mjs';
+import { observeAccountRefusals } from '../../../tests/_lib/api-contract/observeAccountRefusals.mjs';
 
 it('reconciles native Chess shared actions and protects live games and participant reads', async () => {
-  const { call, auth, session, nativeConfig, liveChess, compiled, validate, origin, station } = await pianoChessFixture();
+  const { call, auth, session, nativeConfig, liveChess, compiled, validate, validateSuccess, origin, station, app, runtime, operations } =
+    await pianoChessFixture({ owner: chessOwner });
+  await observeAccountRefusals({ app, runtime, operations });
   const root = gamesPrefix + '/chess';
   const patch = { default_rung: 'easy' };
   const config = await auth(call.put(root + '/config?user=player')).send(patch).expect(200);
-  validate('put', root + '/config', patch, config);
+  validateSuccess('put', root + '/config', patch, config);
   expect(nativeConfig.get('player')).toEqual(patch);
   await call.put(root + '/config?user=player').send({ default_rung: 'hard' }).expect(401);
   expect(nativeConfig.get('player')).toEqual(patch);
@@ -21,7 +24,7 @@ it('reconciles native Chess shared actions and protects live games and participa
     'X-Forwarded-Proto': 'https', Cookie: '__Host-dayside_station=station-fixture' }).send(host).expect(403);
   expect(liveChess.list()).toEqual([]);
   const offered = await auth(call.post(root + '/live')).send(host).expect(200);
-  validate('post', root + '/live', host, offered);
+  validateSuccess('post', root + '/live', host, offered);
   const gamePath = root + '/live/' + offered.body.game.id;
   const before = liveChess.list();
   await auth(call.post(gamePath + '/resign')).send({ by: 'stranger' }).expect(403);
@@ -31,19 +34,19 @@ it('reconciles native Chess shared actions and protects live games and participa
   expect(liveChess.list()).toEqual(before);
   const guest = { player: { id: 'other', name: 'Other' }, deviceId: 'tablet' };
   const joined = await auth(call.post(gamePath + '/join')).send(guest).expect(200);
-  validate('post', root + '/live/{id}/join', guest, joined);
+  validateSuccess('post', root + '/live/{id}/join', guest, joined);
   const { host: hostSeat, guest: guestSeat } = joined.body.game;
   const white = hostSeat.color === 'w' ? hostSeat.id : guestSeat.id;
   const move = { by: white, ply: 0, from: 'e2', to: 'e4' };
   const moved = await auth(call.post(gamePath + '/move')).send(move).expect(200);
-  validate('post', root + '/live/{id}/move', move, moved);
+  validateSuccess('post', root + '/live/{id}/move', move, moved);
   expect(moved.body.game.moves).toHaveLength(1);
   const wrongTurn = await auth(call.post(gamePath + '/move')).send({ ...move, ply: 1, from: 'e4', to: 'e5' }).expect(409);
   validate('post', root + '/live/{id}/move', { ...move, ply: 1, from: 'e4', to: 'e5' }, wrongTurn);
   expect(liveChess.get(offered.body.game.id)).toEqual(moved.body.game);
   const restore = { ...host, restore: { id: 'live-restored', guest: guest.player, hostColor: 'w', moves: [{ from: 'e2', to: 'e4' }] } };
   const restored = await auth(call.post(root + '/live')).send(restore).expect(200);
-  validate('post', root + '/live', restore, restored);
+  validateSuccess('post', root + '/live', restore, restored);
   expect(restored.body.game.moves).toHaveLength(1);
   const resumable = await auth(call.get(root + '/users/player/resumable')).expect(200);
   validate('get', root + '/users/{userId}/resumable', undefined, resumable);
@@ -54,13 +57,13 @@ it('reconciles native Chess shared actions and protects live games and participa
 }, 90000);
 
 it('documents replayed dialogue and guest history/progress through native Chess', async () => {
-  const { call, auth, compiled, validate, dialogueMode, archives, nativeSlots, nativeConfig, origin, station } = await pianoChessFixture();
+  const { call, auth, compiled, validateSuccess, dialogueMode, archives, nativeSlots, nativeConfig, origin, station } = await pianoChessFixture({ owner: chessOwner });
   const root = gamesPrefix + '/chess';
   const game = playMove(playMove(createGame(), 'e4').game, 'e5').game;
   const quip = { gameId: 'match-1', ply: 2, level: 1, playerColor: 'w', game, dialogue: [] };
   const generated = await auth(call.post(root + '/quip?user=player')).send(quip).expect(200);
   expect(generated.body).toMatchObject({ eventId: 'match-1:2:chess-turn', source: 'ai', fallbackReason: null });
-  validate('post', root + '/quip', quip, generated);
+  validateSuccess('post', root + '/quip', quip, generated);
   const quipOp = compiled.openApi.paths[root + '/quip'].post;
   const quipResponse = quipOp.responses['200'].content['application/json'];
   expect(quipOp.requestBody.content['application/json'].examples.sample.value).toEqual(quip);
@@ -68,7 +71,7 @@ it('documents replayed dialogue and guest history/progress through native Chess'
   expect(validateApiPayload(quipResponse.schema, { ...generated.body, fallbackReason: false }, compiled.openApi)).not.toEqual([]);
   dialogueMode.enabled = false;
   const disabled = await auth(call.post(root + '/quip?user=player')).send(quip).expect(200);
-  validate('post', root + '/quip', quip, disabled);
+  validateSuccess('post', root + '/quip', quip, disabled);
   expect(disabled.body.source).toBe('disabled');
   expect(quipResponse.examples.disabled.value).toEqual(disabled.body);
   dialogueMode.enabled = true;
@@ -81,18 +84,18 @@ it('documents replayed dialogue and guest history/progress through native Chess'
   expect(dialogueMode.calls).toBe(calls);
   const guest = { game_id: 'match-1', user_id: null, moves: game.moves, completed: false, result: null };
   const archived = await auth(call.post(root + '/history')).send(guest).expect(201);
-  validate('post', root + '/history', guest, archived);
+  validateSuccess('post', root + '/history', guest, archived);
   expect(archives[0]).toMatchObject({ user: 'guest', record: guest });
   const progress = await auth(call.post(root + '/progress')).send(guest).expect(202);
-  validate('post', root + '/progress', guest, progress);
+  validateSuccess('post', root + '/progress', guest, progress);
   expect(progress.body).toEqual({ saved: false, reason: 'guest' });
   expect(nativeSlots.size).toBe(0);
   const unfinished = { ...guest, user_id: 'player', ended_by: 'in_progress' };
   const stored = await auth(call.post(root + '/progress')).send(unfinished).expect(201);
-  validate('post', root + '/progress', unfinished, stored);
+  validateSuccess('post', root + '/progress', unfinished, stored);
   expect(nativeSlots.size).toBe(1);
   const resumed = await auth(call.get(root + '/users/player/resumable')).expect(200);
-  validate('get', root + '/users/{userId}/resumable', undefined, resumed);
+  validateSuccess('get', root + '/users/{userId}/resumable', undefined, resumed);
   expect(resumed.body.game.record).toEqual(unfinished);
   const schema = compiled.openApi.paths[root + '/progress'].post.requestBody.content['application/json'].schema;
   expect(validateApiPayload(schema, { ...guest, moves: [] }, compiled.openApi)).not.toEqual([]);
