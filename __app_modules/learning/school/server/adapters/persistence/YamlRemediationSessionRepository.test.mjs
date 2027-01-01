@@ -45,6 +45,14 @@ describe('stored remediation offers', () => {
     expect(read(index)).toMatchObject({ extra, sessionIds: [session.sessionId, other.sessionId] });
     expect(await repository.listAvailable({ surface: 'schoolcalc', endpointId: 'DEVICE01' })).toEqual([session, other]);
   });
+  it('keeps the session and index modes on a new claim and offer', async () => {
+    await repository.createOffer(session);
+    for (const name of [file, index]) fs.chmodSync(name, 0o600);
+    await repository.claimAction({ sessionId: session.sessionId, clientSequence: 0,
+      payload: { action: 'start' }, payloadDigest: 'first', claimedAt: now });
+    await repository.createOffer(other);
+    for (const name of [file, index]) expect(fs.statSync(name).mode & 0o777).toBe(0o600);
+  });
   it('refuses a broken record or index before writing any offer', async () => {
     for (const source of ['items: [broken', '', 'null', 'false', '[]', '{}', 'sessionIds: [null]']) {
       fs.writeFileSync(file, source);

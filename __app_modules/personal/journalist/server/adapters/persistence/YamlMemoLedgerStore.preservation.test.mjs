@@ -44,6 +44,31 @@ it('refuses a damaged memo ledger on lookup and direct replacement without dropp
   expect(write).not.toHaveBeenCalled();
 });
 
+it('stops an unrelated input from expiring a saved receipt with a damaged start time', () => {
+  const ledger = new MemoLedger({ store, clock: () => Date.parse(startedAt), timezone: () => 'UTC' });
+  for (const damaged of [1, '1', '2026-02-31T05:00:00Z', ['2026-01-01']]) {
+    const text = yaml.dump({ inputs: { 'voice:old': { startedAt: damaged, saved: true } } });
+    fs.writeFileSync(file, text);
+    expect(() => ledger.mark(user, 'new', { saved: true })).toThrow(/ledger/i);
+    expect(fs.readFileSync(file, 'utf8')).toBe(text);
+  }
+});
+
+it('keeps quoted and unquoted receipt timestamps while expiring genuinely old inputs', () => {
+  const ledger = new MemoLedger({ store, clock: () => Date.parse(startedAt), timezone: () => 'UTC' });
+  fs.writeFileSync(file, `inputs:
+  voice:bare: { startedAt: 2026-03-04T07:00:00Z, saved: true }
+  voice:offset: { startedAt: '2026-03-05T09:30:00-08:00', saved: true }
+  voice:old: { startedAt: '2025-12-30T16:00:00Z', saved: true }
+`);
+  ledger.mark(user, 'new', { saved: true });
+  expect(store.read(user).inputs).toEqual({
+    'voice:bare': { startedAt: new Date('2026-03-04T07:00:00Z'), saved: true },
+    'voice:offset': { startedAt: '2026-03-05T09:30:00-08:00', saved: true },
+    'voice:new': { startedAt, saved: true },
+  });
+});
+
 it('stops quick input before work when the receipt lookup fails and recovers after repair', () => {
   const ledger = new MemoLedger({ store, clock: () => Date.parse(startedAt), timezone: () => 'UTC' });
   const write = vi.spyOn(dataService.user, 'write');

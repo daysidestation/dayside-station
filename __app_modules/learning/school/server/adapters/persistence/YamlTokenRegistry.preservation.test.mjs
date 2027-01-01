@@ -11,6 +11,10 @@ const card = {
   issuedAt: at, expiresAt: null, revokedAt: null,
 };
 const revoked = { ...card, revokedAt: at, useCount: 3, extension: { revision: 1 } };
+const expired = {
+  ...card, tokenClass: 'issue_document', subject: { sessionId: 'sample' },
+  issuedAt: '2000-01-01T00:00:00.000Z', expiresAt: '2000-01-03T00:00:00.000Z',
+};
 let root, file, registry;
 
 beforeEach(() => {
@@ -66,14 +70,30 @@ it('keeps a dangling link and accepts a claim only after the path is absent', as
 });
 
 it('keeps a damaged record bearing another token even when its expiry has passed', async () => {
-  const text = yaml.dump({ ...revoked, token: 'sch:OTHER', expiresAt: '2000-01-01T00:00:00.000Z' });
+  const text = yaml.dump({ ...expired, token: 'sch:OTHER' });
   fs.writeFileSync(file, text);
   expect(await registry.prune()).toEqual({ removed: 0, kept: 1 });
   expect(fs.readFileSync(file, 'utf8')).toBe(text);
 });
 
+it('prunes only an expiring token with a clear expiry after issuance', async () => {
+  for (const fields of [
+    { tokenClass: 'identify' }, { tokenClass: 'learning_action' }, { tokenClass: 'future_class' },
+    { expiresAt: 1 }, { expiresAt: '1' }, { expiresAt: '2000-02-31T00:00:00.000Z' },
+    { expiresAt: '1999-12-12T00:00:00.000Z' }, { issuedAt: null },
+  ]) {
+    const text = yaml.dump({ ...expired, ...fields });
+    fs.writeFileSync(file, text);
+    expect(await registry.prune(), JSON.stringify(fields)).toEqual({ removed: 0, kept: 1 });
+    expect(fs.readFileSync(file, 'utf8')).toBe(text);
+  }
+  fs.writeFileSync(file, yaml.dump(expired));
+  expect(await registry.prune()).toEqual({ removed: 1, kept: 0 });
+  expect(fs.existsSync(file)).toBe(false);
+});
+
 it('does not prune a now unreadable record on the strength of a previous walk', async () => {
-  const text = yaml.dump({ ...revoked, expiresAt: '2000-01-01T00:00:00.000Z' });
+  const text = yaml.dump(expired);
   fs.writeFileSync(file, text);
   await registry.liveAccessCodes();
   const spy = vi.spyOn(fs.promises, 'readFile').mockRejectedValue(Object.assign(new Error('denied'), { code: 'EACCES' }));

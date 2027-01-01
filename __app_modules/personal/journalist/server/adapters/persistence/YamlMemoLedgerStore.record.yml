@@ -2,14 +2,16 @@ version: 1
 id: journalist.memo-ledger
 compatibility: >-
   Keep the legacy memos map and owner fields when saving shared voice and typed
-  input receipts. Each current receipt has a startedAt timestamp. Retry updates
+  input receipts. Each current receipt has a startedAt timestamp. Quoted and
+  unquoted YAML dates are supported. Retry updates
   preserve existing progress, including whether the input was already saved.
 migration: >-
   Continue the user's apps/journalist/memo_ledger.yml without a bulk rewrite.
   QuickInputLedger owns expiration of old receipts and daily allowance rollover.
 recovery: >-
   A missing file permits the first input. A failed read or malformed receipt
-  blocks lookup and replacement before a retry can repeat work. Restore access
+  blocks lookup and replacement before a retry can repeat work. A number or a
+  short numeric string cannot establish that a receipt expired. Restore access
   or a verified ledger including saved flags, outcomes and usage before retrying.
   A failed storage write returns false to the intake service.
 test: __app_modules/personal/journalist/server/adapters/persistence/YamlMemoLedgerStore.preservation.test.mjs

@@ -1,6 +1,6 @@
 import path from 'node:path';
 import YAML from 'yaml';
-import { readTextFromPath, writeFileAtomic } from "#system/utils/FileIO.mjs";
+import { readTextFromPath, strictYamlExists, writeFileAtomic } from "#system/utils/FileIO.mjs";
 
 const ID_RE = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$/;
 const safe = (value) => typeof value === 'string' && ID_RE.test(value);
@@ -12,7 +12,7 @@ function readYaml(file, fallback, { forUpdate = false } = {}) {
   try {
     text = readTextFromPath(file);
   } catch (error) {
-    if (error.code === 'ENOENT') return fallback;
+    if (error.code === 'ENOENT' && (!forUpdate || !strictYamlExists(file))) return fallback;
     throw error;
   }
   const parsed = YAML.parse(text, { uniqueKeys: true });
@@ -22,7 +22,7 @@ function readYaml(file, fallback, { forUpdate = false } = {}) {
 }
 
 function writeAtomic(file, value) {
-  writeFileAtomic(file, YAML.stringify(value));
+  writeFileAtomic(file, YAML.stringify(value), { preserveMode: true });
 }
 
 /**

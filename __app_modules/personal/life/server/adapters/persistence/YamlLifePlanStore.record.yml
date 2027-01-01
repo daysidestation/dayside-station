@@ -4,6 +4,7 @@ compatibility: >-
   Preserve handwritten fields on the plan, its purpose and surviving rows.
   Match entities by ID and dependencies or events by their identifying fields.
   Repeated keys match in stored order. A removed row stays removed.
+  Keep a resource's zero current amount or threshold distinct from a missing one.
 migration: >-
   Keep <username>/lifeplan.yml. No rewrite is needed. Each save reads the
   current document before writing the supplied sections over it. Field values

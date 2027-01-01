@@ -157,12 +157,12 @@ export class YamlRemediationSessionRepository extends IRemediationSessionReposit
       // interrupted index save without rewriting the existing session.
       const index = indexOffer ? this.#loadIndex() : null;
       if (record.session && !(indexOffer && exists)) {
-        this.#io.save(this.#path(sessionId), record, { noRefs: true });
+        this.#io.save(this.#path(sessionId), record, { noRefs: true, preserveMode: true });
       }
       if (index && !index.sessionIds.includes(sessionId)) {
         index.sessionIds.push(sessionId);
         index.sessionIds.sort();
-        this.#io.save(this.#indexPath(), index, { noRefs: true });
+        this.#io.save(this.#indexPath(), index, { noRefs: true, preserveMode: true });
       }
       return result;
     });

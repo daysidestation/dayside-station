@@ -61,8 +61,8 @@ Who can call it? What crosses the wire? How will you prove it works and fails sa
 - Put the method, mounted path, operation ID, variants, access, request and response
   contracts in the owner's [contract file](../../../__app_modules/money/economy/api.contract.yml).
   Register a new owner in the [API manifest](../../../__contracts/api.manifest.yml).
-  Prefer a subject such as `/api/v1/economy/reviews`. A new address starting with `/admin` after the version
-  blocks the change. Existing method, address and operation identities are advisory
+  Prefer a subject such as `/api/v1/economy/reviews`. A new address starting with `/admin` or `/dev`
+  after the version blocks the change. Existing method, address and operation identities are advisory
   pending a caller, grant and alias review.
 - **Checks.** Both modes reconcile files and owners, expand variants and check the
   schema, IDs, permission references, address rules and disclosure decisions.
@@ -85,8 +85,9 @@ It grants no access and supplies no field validation.
 Test the [Agenda opt-in](../../../__backend/src/0_system/config/agenda-config.test.mjs)
 and [test a quoted boolean](../../../tests/isolated/composition/householdConfigWarnings.test.mjs).
 [Admin](../../../frontend/src/modules/Admin/Config/ConfigIndex.test.jsx) should identify the file and key, unrelated settings should still
-work, and the warning should clear on repair. Core settings can stop startup. A registered
-path alone provides no field validation. For saved user data, follow [Record](#record).
+work, and the warning should clear on repair. A damaged core setting can stop startup.
+Follow [authentication recovery](../../runbooks/installation.md#recover-authentication-settings)
+if the server cannot verify its sign-in configuration. A registered path alone provides no field validation. For saved user data, follow [Record](#record).
 
 ## Shared UI
 
@@ -140,7 +141,8 @@ intended background work. Correct the owner manifest when a reference is stale.
 ## Record
 
 A saved history, progress file or annotation needs a writer that can read old data safely.
-A new direct YAML writer must use an existing store or pair its source with a
+The preservation rule applies to durable data in any format. Reuse a store when possible.
+A new direct YAML, JSON or JSON Lines file writer must pair its source with a
 sibling `.record.yml`. Add the declaration's path to the
 [record index](../../../__contracts/records.yml). Follow [Finance annotations](../../../__app_modules/money/finance/server/adapters/persistence/YamlFinanceDatastore.record.yml)
 for the ID, version, compatibility, migration, recovery and test fields. In `cases`,
@@ -149,10 +151,13 @@ writer and assert what survives. The [Reading Log test](../../../tests/isolated/
 shows how to check an append to an older document.
 
 **Checks.** Governance checks new direct writes against the destination, verifies
-the declaration and looks for the writer and named cases in the test file.
+the declaration and looks for the writer and named cases in the test file. It rejects
+a strict read changed to a tolerant read of the same target in a declared writer.
+It can follow literal paths, local constants and common serializers. Computed paths,
+custom wrappers and formats such as binary files still need review. Check failure
+behavior at the storage boundary. A constant comparison proves nothing about saved data.
 
-Run the
-[preservation test](../../../tests/isolated/adapter/persistence/yaml/YamlFinanceDatastore.test.mjs).
+Run the [preservation test](../../../tests/isolated/adapter/persistence/yaml/YamlFinanceDatastore.test.mjs).
 Prove a legacy update preserves unknown fields and a malformed read leaves the original
 bytes untouched. Restore a verified copy before retrying. For `adapter-review`, trace
 the actual write first. A YAML reader's filename cannot establish ownership.

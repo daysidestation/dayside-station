@@ -117,7 +117,7 @@ The values to ask for:
 | `data/household/household.yml` | The household's name; the admin username (lowercase, no spaces). |
 | `data/users/<username>/profile.yml` | The same admin username; the name Dayside Station shows for the admin. |
 
-Do not create `data/system/config/auth.yml`; the server writes it on first boot.
+Leave `data/system/config/auth.yml` to the server on a new installation. It creates this file on first boot. If an existing station stops with an authentication configuration error, [recover its settings](#recover-authentication-settings).
 
 Use the starter files as they are rather than writing YAML from scratch. The admin pages at `/admin` are where configuration is meant to happen; they are still being finished, so credentials and some settings are still edited as files.
 
@@ -233,6 +233,15 @@ Any browser on the LAN can show a Dayside Station screen at a room route such as
 
 - **Port already in use.** Set another `DAYSIDE_PORT` in `.env` and run `docker compose up -d` again.
 - **A service shows in the integration list but does not work.** See the checks in the [integration checklist](install-integrations.md#confirming-dayside-sees-a-service); `hasAuth` only means the credential file exists.
+
+### Recover authentication settings
+
+Startup stops if it cannot read or verify the authentication settings, or if it finds `auth.yaml` alone or alongside `auth.yml`. **Do not delete or empty the file to force a restart.** A missing file triggers fresh defaults and a new signing secret.
+
+1. Run `docker compose stop dayside-station`. Verify the data mount and privately back up both versions if present. Keep their contents out of logs, tickets and Git.
+2. In `data/system/config/`, identify this station’s last working settings. If both files exist, compare them privately against a known good backup. Keep the station stopped if you cannot identify the correct version. Restore or rename the verified file to `auth.yml` and move any extra copy outside the data folder.
+3. Check that the file contains a YAML mapping. When present, `roles`, `household_roles`, `app_routes` and `jwt` must be mappings, and `jwt.secret` must be a string. Startup fills missing blocks and generates a secret if it is absent or the empty string. Preserve the original secret and access settings.
+4. Check that the service can read the file and save any repairs without widening permissions. Run `docker compose start dayside-station`, then [check health and the API](#5-start-and-wait-for-it-to-be-healthy).
 
 ## Help
 

@@ -79,6 +79,16 @@ describe('list creation and updates', () => {
     expect(store.createList('menus', 'sample')).toBe(true);
     expect(store.createList('menus', 'sample')).toBe(false);
   });
+  it('refuses to create a list over or beside an unavailable link', () => {
+    for (const ext of ['yml', 'yaml']) {
+      const file = path.join(menus, 'sample.' + ext);
+      fs.symlinkSync('absent.yml', file);
+      expect(() => store.createList('menus', 'sample')).toThrow(expect.objectContaining({ code: 'YAML_DANGLING_LINK' }));
+      expect(fs.readlinkSync(file)).toBe('absent.yml');
+      expect(fs.readdirSync(menus)).toEqual([path.basename(file)]);
+      fs.unlinkSync(file);
+    }
+  });
   it('keeps unrecognized document fields on a settings change without exposing them in the editor', () => {
     const file = path.join(menus, 'sample.yml');
     const stored = { extra: { layout: 'old' }, sections: [{ items: [{ label: 'Books', input: 'books:one', future: 7 }] }] };

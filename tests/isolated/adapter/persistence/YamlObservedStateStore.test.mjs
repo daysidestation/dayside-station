@@ -66,6 +66,38 @@ it('merges legacy tag spellings while preserving extra fields and first sighting
   });
 });
 
+it('merges unquoted YAML sightings by time across tag spellings when another tag is scanned', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nfc-chronology-'));
+  try {
+    const documents = new HouseholdYamlDocumentStore({ householdDirectory: root });
+    documents.save('triggers/sources', { desk: { modality: 'nfc', target: 'desk-tv', action: 'play' } });
+    fs.writeFileSync(path.join(root, 'triggers/nfc.observed.yml'), `04_F0_00_00:
+  first_seen: 2026-10-18T09:00:00Z
+  last_seen: 2026-10-18T11:00:00Z
+  count: 2
+  label: old
+04f00000:
+  first_seen: 2026-10-19T09:00:00Z
+  last_seen: 2026-10-19T11:00:00Z
+  count: 3
+  source: reader
+`);
+    const { tagRegistry } = createTriggerApiRouter({
+      deviceServices: { deviceService: {} }, wakeAndLoadService: {}, broadcast() {}, logger: {},
+      contentIdResolver: { resolve: id => ({ id }) }, loadFile: documents.load, saveFile: documents.save,
+      loadForUpdate: documents.loadForUpdate,
+    });
+    await tagRegistry.recordObserved('bb', '2026-10-20 10:00:00');
+    expect(documents.load('triggers/nfc.observed')).toEqual({
+      '04f00000': {
+        first_seen: new Date('2026-10-18T09:00:00Z'), last_seen: new Date('2026-10-19T11:00:00Z'),
+        count: 5, label: 'old', source: 'reader',
+      },
+      bb: { first_seen: '2026-10-20 10:00:00', last_seen: '2026-10-20 10:00:00', count: 1 },
+    });
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
 it('refuses to record over unreadable tag history even when a display cache exists', async () => {
   const io = fakeIO({ aa: { first_seen: 'then', last_seen: 'then', count: 3 } });
   let denied = false;

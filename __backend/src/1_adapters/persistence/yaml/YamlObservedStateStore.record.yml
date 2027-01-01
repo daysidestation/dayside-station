@@ -5,7 +5,8 @@ compatibility: >-
   Keep first_seen and additional fields when updating last_seen and count.
 migration: >-
   Fold separated and packed tag IDs onto their canonical keys, combining counts
-  and retaining the earliest first_seen. Keep the household file's existing
+  and retaining the earliest first_seen and latest last_seen by time, including
+  unquoted YAML timestamps. Keep the household file's existing
   .yaml or .yml extension.
 recovery: >-
   The trigger router reads the current document again before saving. A failed

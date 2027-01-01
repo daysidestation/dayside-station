@@ -18,6 +18,14 @@ import { canonicalizeNfcUid } from "../../../../../__capabilities/device-dispatc
 const validHistory = value => isRecord(value) && Object.values(value).every(row =>
   isRecord(row) && (row.count === undefined || (Number.isSafeInteger(row.count) && row.count >= 0)));
 
+// YAML can return Date objects for unquoted timestamps. The default sort
+// compares their weekday names. Keep the original values when merging.
+const sightingTime = value => value instanceof Date ? value.getTime() : Date.parse(value);
+function compareSightings(a, b) {
+  const elapsed = sightingTime(a) - sightingTime(b);
+  return Number.isFinite(elapsed) ? elapsed : String(a).localeCompare(String(b));
+}
+
 export class YamlObservedStateStore {
   #loadFile; #loadForUpdate; #saveFile; #path; #cache = null; #writeChain = Promise.resolve();
 
@@ -57,8 +65,8 @@ export class YamlObservedStateStore {
       // order decide, so neither sighting history is discarded.
       entries[key] = {
         ...prior, ...entry,
-        first_seen: [prior.first_seen, entry?.first_seen].filter(Boolean).sort()[0] ?? null,
-        last_seen: [prior.last_seen, entry?.last_seen].filter(Boolean).sort().pop() ?? null,
+        first_seen: [prior.first_seen, entry?.first_seen].filter(Boolean).sort(compareSightings)[0] ?? null,
+        last_seen: [prior.last_seen, entry?.last_seen].filter(Boolean).sort(compareSightings).pop() ?? null,
         count: (prior.count || 0) + (entry?.count || 0),
       };
     }

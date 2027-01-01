@@ -47,7 +47,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { isRecord } from '#system/utils/canonicalJson.mjs';
 import yaml from 'js-yaml';
 import { ITokenRegistry } from "../../application/ports/ITokenRegistry.mjs";
-import { TOKEN_PREFIX, isAccessCodeLive, isAccessCodeExpired } from "../../domain/sessions/tokens.mjs";
+import { TOKEN_CLASSES, TOKEN_PREFIX, isAccessCodeLive, isAccessCodeExpired } from "../../domain/sessions/tokens.mjs";
 import { normalizeAccessCode } from "../../domain/sessions/accessCode.mjs";
 import {
   deleteFileStrictAsync, getFileStatsAsync, getLinkStatsAsync, readDirectoryAsync, readTextFromPathAsync, writeBinaryAtomic,
@@ -85,6 +85,23 @@ function matchesRecord(raw, body) {
     && typeof raw.tokenClass === 'string' && raw.tokenClass.length > 0 && isRecord(raw.subject)
     && (!Object.hasOwn(raw, 'useCount') || (Number.isInteger(raw.useCount) && raw.useCount >= 0))
     && (!Object.hasOwn(raw, 'mountUses') || (isRecord(raw.mountUses) && Object.values(raw.mountUses).every(isRecord)));
+}
+
+// Pruning must not infer a date from a number or normalize an impossible
+// calendar day. Issued records use UTC ISO timestamps, with or without millis.
+function storedInstant(value) {
+  if (typeof value !== 'string') return NaN;
+  const ms = Date.parse(value);
+  if (!Number.isFinite(ms)) return NaN;
+  const iso = new Date(ms).toISOString();
+  return iso === value || iso.replace('.000Z', 'Z') === value ? ms : NaN;
+}
+
+function pastGrace(record, nowMs, graceMs) {
+  if (!TOKEN_CLASSES.includes(record.tokenClass)
+    || record.tokenClass === 'identify' || record.tokenClass === 'learning_action') return false;
+  const expires = storedInstant(record.expiresAt);
+  return expires > storedInstant(record.issuedAt) && nowMs - expires > graceMs;
 }
 
 /**
@@ -368,10 +385,7 @@ export class YamlTokenRegistry extends ITokenRegistry {
           const { raw } = reads[i];
           if (!matchesRecord(raw, name.slice(0, -'.yml'.length))) throw new Error('Invalid school token record');
           record = raw;
-          const expiresMs = Date.parse(raw?.expiresAt ?? '');
-          // Unparseable, corrupt, or unexpiring records are all KEPT: deletion
-          // is only ever justified by a timestamp that is legibly long past.
-          expired = prune && Number.isFinite(expiresMs) && nowMs - expiresMs > this.#graceMs;
+          expired = prune && pastGrace(raw, nowMs, this.#graceMs);
         } catch (err) {
           // Keeping an unreadable token is the safe answer — deletion needs a
           // legible timestamp — but a token record that cannot be read will be

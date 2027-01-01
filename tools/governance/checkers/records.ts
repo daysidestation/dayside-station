@@ -1,10 +1,12 @@
 import { Ajv } from 'ajv';
 import { posix } from 'node:path';
-import { traverseFast, type Node, type Statement } from '@babel/types';
+import { createRequire } from 'node:module';
+import { traverseFast, file, program, type CallExpression, type OptionalCallExpression, type Node, type Statement } from '@babel/types';
 import { load } from 'js-yaml';
 import type { Context, Outcome } from '../types.ts';
 import { packageResolver } from './capabilities.ts';
 import { statements } from './pilot-source.ts';
+import { readRegression } from './record-reads.ts';
 
 const registry = '__contracts/records.yml';
 const text = {type:'string',pattern:'\\S'};
@@ -103,17 +105,30 @@ function evidenceProblems(ctx: Context, writer: string, record: RecordContract) 
       if (value.type === 'AwaitExpression') return bound(value.argument);
       return member(value) && bound(value.object);
     }
+    if (node.type==='BlockStatement') {
+      const end=node.body.findIndex(stmt=>stmt.type==='ReturnStatement' || stmt.type==='ThrowStatement');
+      if (end!==-1) node={...node,body:node.body.slice(0,end+1)};
+    }
     traverseFast(node, item=>{
       if (item.type === 'VariableDeclarator' && item.id.type === 'Identifier' && bound(item.init)) bindings.add(item.id.name);
       if (item.type === 'AssignmentExpression' && item.left.type === 'Identifier' && bound(item.right)) bindings.add(item.left.name);
       if (item.type !== 'CallExpression' && item.type !== 'OptionalCallExpression') return;
       const {callee} = item;
-      if ((callee.type === 'Identifier' && imported.has(callee.name)) || (member(callee) && bound(callee.object)))
+      if ((callee.type === 'Identifier' && imported.has(callee.name)) || (member(callee) && bound(callee.object) &&
+        !['toString','valueOf','hasOwnProperty','constructor'].includes(name(callee))))
         exercised = true;
       if (!member(callee)) return;
       let root = callee.object;
       while (member(root)) root = root.object;
-      if ((root.type === 'CallExpression' && api(root.callee) === 'expect') || api(root) === 'assert') asserted = true;
+      if (['toBeDefined','toBeInstanceOf'].includes(name(callee))) return;
+      const actual = root.type === 'CallExpression' && api(root.callee) === 'expect' ? root.arguments[0] :
+        api(root) === 'assert' ? item.arguments[0] : undefined;
+      // A constant comparison can pass even after all the recovery logic is
+      // deleted. Require the assertion to inspect a value or execute a probe.
+      if (actual) traverseFast(actual, value=>{
+        if ((value.type==='Identifier' && !['undefined','NaN','Infinity'].includes(value.name)) ||
+          value.type==='CallExpression' || value.type==='OptionalCallExpression') asserted = true;
+      });
     });
     return exercised && asserted;
   }
@@ -136,18 +151,62 @@ function evidenceProblems(ctx: Context, writer: string, record: RecordContract) 
   return Object.entries(cases).flatMap(([role,title])=>{
     const found = titles.get(title)!;
     if (found.length !== 1) return [`Expected one active ${role} case named "${title}" in ${test}. Found ${found.length}.`];
-    return found[0] ? [] : [`The ${role} case "${title}" in ${test} needs a writer call and an assertion.`];
+    return found[0] ? [] : [`The ${role} case "${title}" in ${test} needs a writer call and an assertion on the result, refusal or stored data.`];
   });
 }
 
-function yamlPath(target?:Node):boolean {
-  if (target?.type==='LogicalExpression') return yamlPath(target.right);
-  if (target?.type==='ConditionalExpression') return yamlPath(target.consequent) || yamlPath(target.alternate);
-  if (target?.type==='CallExpression' && /^(join|resolve)$/.test(name(target.callee)))
-    return yamlPath(target.arguments.at(-1));
-  const suffix=target?.type==='StringLiteral' ? target.value :
-    target?.type==='TemplateLiteral' ? target.quasis.at(-1)?.value.raw : undefined;
-  return !!suffix && /\.ya?ml$/i.test(suffix);
+// Follow immutable bindings in their lexical scope. An unrelated serializer
+// and file write in the same module are only a review signal.
+type Scope = {
+  getBinding(name:string):{constant:boolean;path:{node:Node;scope:Scope}} | undefined;
+};
+type Visit = (path:{node:CallExpression | OptionalCallExpression; scope:Scope})=>void;
+const require = createRequire(import.meta.url);
+function fileEvidence(body:Statement[], imports:Map<string,string>, serializers:Set<string>):string|undefined {
+  const traverse:(file:Node, visitor:{CallExpression:Visit;OptionalCallExpression:Visit})=>void =
+    require('@babel/traverse').default;
+  function trace(node:Node|undefined, scope:Scope, target:boolean, depth=0):string|undefined {
+    if (!node || depth>10) return;
+    const next = (child?:Node) => trace(child,scope,target,depth+1);
+    if (node.type==='Identifier') {
+      const binding=scope.getBinding(node.name);
+      if (binding?.constant && binding.path.node.type==='VariableDeclarator' && binding.path.node.id.type==='Identifier')
+        return trace(binding.path.node.init ?? undefined,binding.path.scope,target,depth+1);
+    }
+    if (node.type==='LogicalExpression') return next(node.left) ?? next(node.right);
+    if (node.type==='ConditionalExpression') return next(node.consequent) ?? next(node.alternate);
+    if (node.type==='TSAsExpression') return next(node.expression);
+    if (node.type==='AwaitExpression') return next(node.argument);
+    if (node.type==='CallExpression' || node.type==='OptionalCallExpression') {
+      const method=name(node.callee);
+      if (target && /^(join|resolve)$/.test(method)) return next(node.arguments.at(-1));
+      if (target) return;
+      if (node.callee.type==='Identifier' && imports.get(method)==='dumpYaml') return 'YAML serialization';
+      if (node.callee.type==='MemberExpression' || node.callee.type==='OptionalMemberExpression') {
+        const receiver=name(node.callee.object);
+        if (serializers.has(receiver) && /^(dump|stringify)$/.test(method)) return 'YAML serialization';
+        if (receiver==='JSON' && method==='stringify') return 'JSON serialization';
+        if (receiver==='Buffer' && method==='from') return next(node.arguments[0]);
+      }
+    }
+    if (node.type==='BinaryExpression' && node.operator==='+')
+      return target ? next(node.right) : next(node.left) ?? next(node.right);
+    if (!target) return;
+    const suffix=node.type==='StringLiteral' ? node.value :
+      node.type==='TemplateLiteral' ? node.quasis.at(-1)?.value.raw : undefined;
+    if (suffix && /\.(?:ya?ml|jsonl?)$/i.test(suffix)) return 'a record file path';
+  }
+  let evidence:string|undefined;
+  const inspect:Visit = ({node,scope})=>{
+    const method=name(node.callee);
+    const actual=node.callee.type==='Identifier' ? imports.get(method) ?? method : method;
+    const rename=/^rename(?:Sync)?$/.test(actual);
+    if (!rename && actual!=='createWriteStream' && !fileWrite.test(actual)) return;
+    const proof=trace(node.arguments[rename?1:0],scope,true) ?? (fileWrite.test(actual) && trace(node.arguments[1],scope,false));
+    if (proof) evidence ??= method+'() at line '+node.loc?.start.line+' with '+proof;
+  };
+  traverse(file(program(body)), {CallExpression:inspect,OptionalCallExpression:inspect});
+  return evidence;
 }
 
 // Inspect call sites, including aliased imports. A helper can serve several
@@ -155,7 +214,7 @@ function yamlPath(target?:Node):boolean {
 export function yamlWrite(ctx:Context,path:string,directOnly=false):string|undefined {
   if (!/^(?:__app_modules|__capabilities|__backend\/src)\//.test(path) || !sourceFile.test(path) || omit.test(path)) return;
   const source=ctx.read(path);
-  if (!/write|save|append|atomic|replaceYa?ml/i.test(source) || !/ya?ml|writeAtomic|\bwrite\b/i.test(source)) return;
+  if (!/write|save|append|atomic|rename|replaceYa?ml/i.test(source) || !/ya?ml|json|writeAtomic|\bwrite\b/i.test(source)) return;
   const body=statements(ctx,path,source);
   const imports=new Map<string,string>();
   const serializers=new Set(['yaml','YAML']);
@@ -202,12 +261,15 @@ export function yamlWrite(ctx:Context,path:string,directOnly=false):string|undef
       }
       if (method==='dumpYaml' || method==='amendYamlText' || (serializers.has(receiver) && /^(dump|stringify)$/.test(method)))
         serializer ??= site;
-      if (fileWrite.test(method)) {
-        if (yamlPath(call.arguments[0])) direct ??= site+' with a YAML path';
+      if (fileWrite.test(method) || /^(?:createWriteStream|rename|renameSync)$/.test(method)) {
         file ??= site;
       }
     });
     if (direct) return direct;
+  }
+  if (file) {
+    const proof=fileEvidence(body,imports,serializers);
+    if (proof) return proof;
   }
   if (directOnly) return;
   for (const [alias,helper] of defaults) if (calls.has(alias)) return calls.get(alias)+' with '+helper+' as a default';
@@ -225,6 +287,11 @@ export function check(ctx:Context): Outcome[] {
   let candidates=0, declared=0;
   for (const path of ctx.files) {
     if (!/^(?:__app_modules|__capabilities|__backend)\//.test(path)) continue;
+    if (/\.records?\.ya?ml$/i.test(path) && !path.endsWith('.record.yml')) {
+      out.findings.push({subject:path,path,code:'record-name',message:'Unexpected record declaration filename.',
+        remedy:'Use <writer>.record.yml beside the writer and register its exact path.'});
+      continue;
+    }
     if (path.endsWith('.record.yml')) {
       out.discovered.push(path);
       const siblings=extensions.map(ext=>path.replace(/\.record\.yml$/,'.'+ext)).filter(file=>ctx.files.has(file));
@@ -257,8 +324,13 @@ export function check(ctx:Context): Outcome[] {
       const evidence=ctx.full || changed ? yamlWrite(ctx,path) : undefined;
       if (evidence) candidates++;
       const stripped = ctx.previous?.files.has(sibling) && !ctx.files.has(sibling);
-      if (!named && !evidence && !stripped) continue;
+      if (!named && !evidence && !stripped && !ctx.files.has(sibling)) continue;
       if (ctx.files.has(sibling)) {
+        if (changed && ctx.previous?.files.has(sibling)) {
+          const regression=readRegression(ctx,path);
+          if (regression) out.findings.push({subject:path,path,code:'unsafe-read',message:regression,
+            remedy:'Use a strict update read. Treat only confirmed absence as a new record and exercise recovery with unreadable input.'});
+        }
         if (evidence) declared++;
         continue;
       }
@@ -268,18 +340,18 @@ export function check(ctx:Context): Outcome[] {
         !(ctx.previous.files.has(path) && yamlWrite(ctx.previous,path,true));
       if (stripped || added) {
         out.findings.push({subject:path, path, code:'writer-contract',
-          message: stripped ? 'A writer lost its preservation contract.' : 'New direct YAML writer: '+evidence+'.',
+          message: stripped ? 'A writer lost its preservation contract.' : 'New direct record writer: '+evidence+'.',
           remedy:'Use an existing writer or declare compatibility, migration, recovery and tested cases in '+sibling+' and register it in '+registry+'.'});
         continue;
       }
       out.findings.push({subject:path,path,advisory:true,code:named?'adapter-review':'writer-review',
-        message:evidence ? 'Potential YAML writer without a declaration. Found '+evidence+'.' :
+        message:evidence ? 'Potential record writer without a declaration. Found '+evidence+'.' :
           'Potential YAML adapter without a record declaration.',
         remedy:'Trace the saved data to its owner. For durable records add '+sibling+' and a preservation test, then index the declaration in '+registry+'.'});
     }
   }
   out.limits!.push(ctx.full
-    ? `${candidates} potential YAML writer modules in applications, capabilities and backend src, ${declared} with sibling declarations. Static calls and serializer/file-write pairs cannot establish ownership or trace all wrappers.`
+    ? `${candidates} potential YAML or JSON writer modules in applications, capabilities and backend src, ${declared} with sibling declarations. Static calls and serializer/file-write pairs cannot establish ownership or trace all wrappers.`
     : 'Use --full for JavaScript and TypeScript write calls beyond conventionally named persistence adapters.');
   return [out];
 }

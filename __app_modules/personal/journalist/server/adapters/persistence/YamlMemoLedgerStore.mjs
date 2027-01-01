@@ -16,6 +16,15 @@ import { readJournalistRecord } from './readJournalistRecord.mjs';
 
 const RELATIVE_PATH = 'apps/journalist/memo_ledger';
 
+function validStart(value) {
+  // YAML can already have parsed an unquoted timestamp. For text, require
+  // a calendar day before trusting Date.parse, which even accepts "1".
+  if (value instanceof Date) return Number.isFinite(value.getTime());
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}(?:$|[ T]\d{2}:\d{2})/.test(value)) return false;
+  const day = value.slice(0, 10);
+  return Number.isFinite(Date.parse(value)) && new Date(day).toISOString().startsWith(day);
+}
+
 function validLedger(data) {
   if (!isRecord(data)) return false;
   if (Object.keys(data).length && !['memos', 'inputs', 'days'].some(key => Object.hasOwn(data, key))) return false;
@@ -24,7 +33,7 @@ function validLedger(data) {
   }
   // QuickInputLedger expires receipts by startedAt. A missing timestamp
   // would silently erase the receipt during an unrelated update.
-  if (!Object.values(data.inputs ?? {}).every(row => Number.isFinite(Date.parse(row.startedAt)))) return false;
+  if (!Object.values(data.inputs ?? {}).every(row => validStart(row.startedAt))) return false;
   return Object.values(data.days ?? {}).every(day =>
     (!Object.hasOwn(day, 'inputIds') || (Array.isArray(day.inputIds) && day.inputIds.every(id => typeof id === 'string')))
     && ['bytes', 'attempts'].every(key => !Object.hasOwn(day, key) || (Number.isFinite(day[key]) && day[key] >= 0)));

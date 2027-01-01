@@ -15,7 +15,7 @@ import { isDeepStrictEqual } from 'node:util';
 import YAML from 'yaml';
 import jsYaml from 'js-yaml';
 import {
-  readTextFromPath, resolveYamlPath, writeFileAtomic, getLinkStats,
+  readTextFromPath, resolveYamlPath, resolveYamlPathStrict, writeFileAtomic, getLinkStats,
   loadYamlSafe, loadYamlForUpdate,
   saveYaml,
   listYamlFiles,
@@ -187,7 +187,7 @@ export class YamlListDatastore extends IListStore {
     const listPath = this._getListPath(type, name, householdId);
 
     // Even a blank or unparseable file still owns its name.
-    if (resolveYamlPath(listPath)) return false;
+    if (resolveYamlPathStrict(listPath)) return false;
 
     // Ensure the type directory exists
     ensureDir(typeDir);

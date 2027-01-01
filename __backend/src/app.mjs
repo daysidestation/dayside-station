@@ -802,8 +802,8 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   });
   // A fresh install gets the default role map and a signing secret before the
   // gate is built, so the admin routes are never unmapped (public).
-  authService.ensureAuthenticationConfiguration();
-  const authConfig = withHomeAssistantBridgeAuthenticationConfiguration(withApprovalsAuthenticationConfiguration(withDeviceTrustAuthenticationConfiguration(withLocationAuthenticationConfiguration(withStateGatesAuthenticationConfiguration(dataService.system.read('config/auth') || {})))));
+  const installedAuth = authService.ensureAuthenticationConfiguration();
+  const authConfig = withHomeAssistantBridgeAuthenticationConfiguration(withApprovalsAuthenticationConfiguration(withDeviceTrustAuthenticationConfiguration(withLocationAuthenticationConfiguration(withStateGatesAuthenticationConfiguration(installedAuth)))));
   const jwtSecret = authConfig?.jwt?.secret || '';
   // Study links, game tickets and the like. Sign-ins keep the plain secret.
   const grantSecret = demo ? demo.grantSecret(jwtSecret) : jwtSecret;

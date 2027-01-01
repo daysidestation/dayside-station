@@ -71,6 +71,25 @@ describe('stored learning records', () => {
     expect(read(current)).toMatchObject({ extra, ...assignment });
     expect(read(history)).toMatchObject({ extra, history: [{ programs: ['hanon'], extra }, assignment] });
   });
+  it('keeps learner and household file modes through enrollment and assignment changes', () => {
+    for (const file of [learning, current, history]) fs.writeFileSync(file, '{}', { mode: 0o600 });
+    subject.enroll('learner', 'scales');
+    subject.putAssignment(assignment);
+    for (const file of [learning, current, history]) expect(fs.statSync(file).mode & 0o777).toBe(0o600);
+  });
+  it('refuses broken links without creating new learner or household records', () => {
+    fs.symlinkSync('absent.yml', learning);
+    expect(subject.getEnrollments('learner')).toEqual([]);
+    expect(() => subject.enroll('learner', 'scales')).toThrow(expect.objectContaining({ code: 'YAML_DANGLING_LINK' }));
+    expect(fs.readlinkSync(learning)).toBe('absent.yml');
+    for (const [file, neighbor] of [[current, history], [history, current]]) {
+      fs.symlinkSync('absent.yml', file);
+      expect(() => subject.putAssignment(assignment)).toThrow(expect.objectContaining({ code: 'YAML_DANGLING_LINK' }));
+      expect(fs.readlinkSync(file)).toBe('absent.yml');
+      expect(fs.existsSync(neighbor)).toBe(false);
+      fs.unlinkSync(file);
+    }
+  });
   it('refuses invalid learning or assignment files before replacing either assignment document', () => {
     for (const source of ['items: [broken', '[]', '', 'false', 'null']) {
       fs.writeFileSync(learning, source);

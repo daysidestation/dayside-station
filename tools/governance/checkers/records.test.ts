@@ -61,7 +61,10 @@ test('unrelated, skipped, empty or ambiguous preservation tests block either che
   const file='tests/unit/other.test.mjs';
   const unrelated = suite.replace(writer,dir+'Other.mjs');
   for (const source of [
-    '', unrelated, suite.replace("it('keeps", "it.skip('keeps"), suite.replace("it('keeps", "it.todo('keeps"),
+    '', unrelated,
+    suite.replace('expect(() => new Notes()', 'new Notes().toString(); expect(true).toBe(true); return; expect(() => new Notes()'),
+    suite.replace('expect(() => new Notes().save(null)).toThrow();','expect(new Notes().toString()).toBeDefined();'),
+    suite.replace("it('keeps", "it.skip('keeps"), suite.replace("it('keeps", "it.todo('keeps"),
     suite.replace('keeps old fields','changed title'), suite.replace('store.save','other.save'),
     suite.replace('new Notes().save(null)','null'), suite.replace('new Notes().save(null)','new Notes()'),
     suite.replace('expect(store.save({ extension: 1 })).toEqual({ extension: 1 });','store.save({});'),
@@ -163,7 +166,7 @@ test('full inspection finds YAML write calls regardless of directory, casing or 
   const out = run({...files, [writer]: 'saveYaml(path, data);'}, true);
   assert.deepEqual(out.discovered, [declaration]);
   assert.deepEqual(out.findings.map(issue=>issue.path).sort(), Object.keys(files).sort());
-  assert.ok(out.limits!.some(line=>line.includes((Object.keys(files).length+1)+' potential YAML writer modules')));
+  assert.ok(out.limits!.some(line=>line.includes((Object.keys(files).length+1)+' potential YAML or JSON writer modules')));
   for (const issue of out.findings) {
     assert.equal(issue.advisory, true);
     assert.equal(issue.code, 'writer-review');
@@ -200,7 +203,7 @@ test('a reader, import, comment, serializer or unrelated write alone does not es
     [folder+'read.mjs']: "import { saveYaml } from './files.mjs'; // saveYaml(path, value)\nloadYamlForUpdate(file, valid);",
     [folder+'other.mjs']: 'const hint = "writeYaml(path, data)"; parseYaml(value); output.writeAtomic(file, bytes);',
     [folder+'dump.mjs']: 'export function writeYaml() { return yaml.dump(data); }',
-    [folder+'strict.mjs']: 'store.readStrict(path); writeTextFileStrictAsync(file, JSON.stringify(doc));',
+    [folder+'strict.mjs']: 'store.readStrict(path); writeTextFileStrictAsync(file, text);',
     [folder+'demo.test.mjs']: 'saveYaml(file, data);',
     [folder+'fixtures/prepare.js']: 'writeYaml(file, data);',
   }, true);
@@ -237,4 +240,39 @@ test('new direct writers and removed declarations fail without turning a filenam
     assert.equal(inspect(data, dir+'YamlReader.mjs','loadYaml(file)').findings.filter(hard).length,0);
     assert.equal(inspect({},path,'writeFile(path, bytes); yaml.dump(item)').findings.filter(hard).length,0);
   }
+});
+
+test('a mere writer call paired with a constant comparison proves no preservation', () => {
+  for (const check of ['expect(true).toBe(true)', 'expect(1 + 1).toEqual(2)', 'assert.ok(true)', 'assert.equal("yes", "yes")']) {
+    const fake = suite.replace('expect(() => new Notes().save(null)).toThrow();', 'new Notes().read(); ' + check + ';');
+    assert.ok(run({[record.test]:fake}).findings.some(item=>item.code==='preservation-case'),check);
+  }
+});
+
+test('a record declaration with a near-miss suffix cannot vanish silently', () => {
+  for (const suffix of ['.record.yaml','.record.YML','.records.yml']) {
+    const path = dir + 'Other' + suffix;
+    assert.ok(run({[path]:'id: other'}).findings.some(f => f.path===path && !f.advisory));
+  }
+});
+
+test('a serialized record passed into a file writer is direct evidence even with a variable filename', () => {
+  const path = dir+'notes.mjs';
+  for (const code of [
+    "const file = 'notes.yml'; writeFileSync(file, yaml.dump(notes))",
+    "const file = 'notes.yaml'; writeFileSync(file, content)",
+    "import { stringify as encode } from 'yaml'; writeFileSync(file, encode(notes))",
+    "import y from 'js-yaml'; const text = y.dump(notes); writeTextFileStrict(file, text)",
+    "const file = 'notes.json'; writeFileSync(file, JSON.stringify(notes))",
+    "writeFileSync('notes.json', content)",
+    "writeTextFileStrictAsync(file, JSON.stringify(doc));",
+    "const file = 'notes.yml'; fs.promises.writeFile(root + '/' + file, content);",
+    "createWriteStream(path.join(root, 'notes.jsonl'))",
+    "renameSync(tmp, path.resolve(root, 'notes.yml'))",
+  ]) assert.ok(yamlWrite({root:'.',files:new Set([path]),read:()=>code,full:false}, path, true),code);
+  for (const code of [
+    'yaml.dump(notes); writeFileSync(file, bytes)',
+    "writeFileSync('readme.md', text); const other='notes.yml'",
+    "console.log(JSON.stringify(notes)); writeFileSync(file, bytes)",
+  ]) assert.equal(yamlWrite({root:'.',files:new Set([path]),read:()=>code,full:false},path,true),undefined,code);
 });

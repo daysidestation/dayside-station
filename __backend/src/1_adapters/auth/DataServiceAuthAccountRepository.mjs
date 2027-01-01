@@ -1,6 +1,7 @@
-import { IAuthAccountRepository } from '#apps/auth/ports/IAuthAccountRepository.mjs';
+import { isDeepStrictEqual } from 'node:util';
+import { IAuthAccountRepository, isAuthenticationConfiguration } from '#apps/auth/ports/IAuthAccountRepository.mjs';
 import { InfrastructureError } from '#system/utils/errors/index.mjs';
-import { getFileStats } from '#system/utils/FileIO.mjs';
+import { getFileStats, getLinkStatsIfPresent } from '#system/utils/FileIO.mjs';
 import { isAccessIdentifier } from '#domains/access/value-objects/Membership.mjs';
 import { DomainInvariantError } from '#domains/core/errors/index.mjs';
 
@@ -8,6 +9,8 @@ const credentialPath = id => {
   if (!isAccessIdentifier(id)) throw new Error('Invalid account ID');
   return `auth/accounts/${id}.yml`;
 };
+
+const configurationPath = 'config/auth';
 
 /** Maps the legacy DataService YAML layout to semantic authentication accounts. */
 export class DataServiceAuthAccountRepository extends IAuthAccountRepository {
@@ -157,12 +160,44 @@ export class DataServiceAuthAccountRepository extends IAuthAccountRepository {
   }
 
   ensureAuthenticationConfiguration(configuration) {
-    if (!this.#dataService.system.read('config/auth')) this.#dataService.system.write('config/auth', configuration);
+    const current = this.getAuthenticationConfiguration();
+    if (current !== null) return { configuration: current, created: false };
+    return { configuration: this.#writeConfiguration(configuration), created: true };
   }
 
-  saveAuthenticationConfiguration(configuration) { this.#dataService.system.write('config/auth', configuration); }
+  saveAuthenticationConfiguration(configuration, expected) {
+    const current = this.getAuthenticationConfiguration();
+    if (current === null || !isDeepStrictEqual(current, expected)) {
+      throw new InfrastructureError('Authentication configuration changed during startup', { code: 'store_unreadable' });
+    }
+    return this.#writeConfiguration(configuration);
+  }
 
-  getAuthenticationConfiguration() { return this.#dataService.system.read('config/auth'); }
+  #writeConfiguration(configuration) {
+    try {
+      if (isAuthenticationConfiguration(configuration, { complete: true })
+          && this.#dataService.system.write(configurationPath, configuration) === true) {
+        const stored = this.getAuthenticationConfiguration();
+        if (isDeepStrictEqual(stored, configuration)) return stored;
+      }
+    } catch { /* Keep settings and storage diagnostics out of errors. */ }
+    throw new InfrastructureError('Authentication configuration could not be saved', { code: 'store_unreadable' });
+  }
+
+  getAuthenticationConfiguration() {
+    const system = this.#dataService.system;
+    try {
+      // DataService uses exactly auth.yml. Some tools also recognize auth.yaml.
+      // Never create or repair one while the other could hold settings.
+      if (system.resolvePath && getLinkStatsIfPresent(system.resolvePath(configurationPath + '.yaml'))) {
+        throw new Error('Ambiguous authentication configuration');
+      }
+      const { found, value } = system.readStrictEntry(configurationPath);
+      if (found === false && value == null) return null;
+      if (found === true && isAuthenticationConfiguration(value)) return value;
+    } catch { /* YAML exceptions can include the source containing secrets. */ }
+    throw new InfrastructureError('Authentication configuration unavailable', { code: 'store_unreadable' });
+  }
 }
 
 export default DataServiceAuthAccountRepository;

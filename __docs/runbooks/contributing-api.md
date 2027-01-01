@@ -49,6 +49,30 @@ and need naming review. For new code, put media forwarding under the capability
 responsible for the content. Name the resource being checked so that service
 availability cannot be confused with personal health data.
 
+## Resolve ownership before choosing a path
+
+The registry describes the current installation. An existing path may be kept
+for compatibility. When adding functionality, first identify the durable record
+or external effect and trace it through the router, service, port and adapter.
+A thin application keeps its presentation. For example, Home Line starts a share
+from its screen, while Calling owns the call state.
+
+| Effect | Responsible area | Boundary to check |
+| --- | --- | --- |
+| Register, power or control hardware, change TV volume, manage screen sessions, set kiosk cooldowns or read battery and signal levels | Devices | Device Dispatch owns tag and trigger handling and sending to a screen. Bluetooth Controls owns controller pairing. |
+| Change roles, household membership privileges or administrator authority | IAM | Profile fields belong to household identity. |
+| Set connection details or credentials, restart the station, reset a demo or operate a virtual demo device | Backend | The capability that uses a connection owns its own actions. |
+| List jobs or trigger a scheduled run | Backend scheduler | The job's output determines the job owner. Harvested source records and current snapshots belong to Lifelog. Review a second application write separately. |
+| Relay media or send notifications | Content Catalog for media, Notifications for delivery across platforms | Keep the provider behind its adapter. |
+| Read weekly measures or per-app AI usage costs | Measures for weekly records, AI Gateway for metered AI usage | Trace the source of each value. |
+
+Check the [owner registry](../../__contracts/api.manifest.yml) before importing a module.
+Devices, AI Gateway, Feedback, Cost Ledger, Weather and Scanning are design destinations
+where a separate implementation may still be pending. Coordinate with the existing
+owner before extracting one. Naming a destination grants no authority. Choose a
+documentation area by where a visitor would look first. Reserve platform for
+operations with no visitor-facing subject.
+
 ## Change the owner and its declaration together
 
 1. Put the handler in the owner's router and call its application service. Compare
@@ -163,9 +187,11 @@ the missing files. Its generated tests are placeholders.
 
 - **Commit and push.** Governance compares tracked declarations with the registry.
   Both modes expand variants and validate the native schema, IDs, permission references,
-  access decisions and documentation. Both compare leading `/api/v1/admin`
+  access decisions and documentation. Both compare leading `/api/v1/admin` and `/api/v1/dev`
   addresses with the destination. A new method, identity or address fails
   `audience-first`. Existing identities stay visible for compatibility review.
+  Review vendor and hardware names, synonyms, duplicated effects and whether
+  the declared owner really controls the record. A schema cannot determine these.
   On a committed change, repeat the push check with
   `npm run api:contracts:baseline -- --ref HEAD --base origin/main` against the
   pre-change destination. For `unreviewed-permission-change`, inspect grants and

@@ -5,7 +5,8 @@ compatibility: >-
   school/runtime/remediation. Keep existing IDs and extra fields when adding an entry
   to _index.yml. Repeating an offer for the same learner and source retains its session.
 migration: >-
-  New files use the v1 session and index schemas. An older index with a sessionIds list
+  New files use the v1 session and index schemas. Updates retain file modes.
+  An older index with a sessionIds list
   and no schema can be extended on the next offer. Do not rebuild it from a single offer.
 recovery: >-
   A damaged or unreadable record or index stops offer creation. Repair access or restore

@@ -4,6 +4,7 @@ import path from 'node:path';
 import yaml from 'js-yaml';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { LifePlan } from '../../domain/entities/LifePlan.mjs';
+import { LifePlanOperations } from '../../application/LifePlanOperations.mjs';
 import { YamlLifePlanStore } from './YamlLifePlanStore.mjs';
 
 let root, file, store;
@@ -52,6 +53,16 @@ it('refuses to replace a plan damaged after load with an earlier snapshot', () =
     expect(() => store.save(user, { goals: [] }), text).toThrow();
     expect(fs.readFileSync(file, 'utf8')).toBe(text);
   }
+});
+
+it('keeps zero resource amounts and thresholds when changing the plan cadence', () => {
+  const dependency = { type: 'resource', resource: 'time', blocked_goal: 'sample', current: 0, threshold: 0 };
+  fs.writeFileSync(file, yaml.dump({ dependencies: [dependency] }));
+  const operations = new LifePlanOperations({ plans: store });
+  expect(operations.updateCadence(user, { unit: 'day' })).toBe(true);
+  expect(yaml.load(fs.readFileSync(file, 'utf8'))).toMatchObject({
+    dependencies: [dependency], cadence: { unit: 'day' },
+  });
 });
 
 it('refuses unreadable plans and dangling links while allowing a first save', () => {

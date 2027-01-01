@@ -6,11 +6,11 @@ compatibility: >-
   Check the supplied base timestamp before accepting an assignment.
 migration: >-
   No conversion. Missing learner, assignment and history files can start fresh.
-  History remains a mapping containing a history list.
+  History remains a mapping containing a history list. Updates retain file modes.
 recovery: >-
   Enrollments and checkpoints refuse a damaged learning file. Before writing the
   assignment or its history, read both mappings and validate the history list.
-  Repair access or restore verified copies. Compare the assignment and latest
+  Repair access or broken links, or restore verified copies. Compare the assignment and latest
   history row if a write failed between the two file replacements.
 test: __app_modules/learning/piano/server/adapters/persistence/YamlPianoLearningStore.test.mjs
 cases:
