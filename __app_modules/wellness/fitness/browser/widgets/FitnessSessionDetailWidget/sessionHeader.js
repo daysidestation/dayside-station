@@ -31,6 +31,11 @@ export function formatElapsed(durationMs) {
   return `${Math.floor(minutes / 60)}h${remainder ? ` ${remainder}m` : ''} elapsed`;
 }
 
+/** A rider's own minutes, as the session list writes them: "42m". Never "0m". */
+export function riderMinutes(durationMs) {
+  return `${Math.max(1, Math.round(durationMs / 60000))}m`;
+}
+
 export function measuredDurationMs(participant = {}) {
   if (Number.isFinite(participant.measuredDurationMs)) return participant.measuredDurationMs;
   return Object.values(participant.zone_minutes || participant.zoneMinutes || {})

@@ -1,10 +1,11 @@
 import React from 'react';
 import PropTypes from 'prop-types';
+import { riderMinutes } from './sessionHeader.js';
 
 /**
  * Right-box panel for a merged "group" (race-block) session detail. Fills the slot that
  * holds a video thumbnail for media sessions — for a stitched race group there's no thumb,
- * so we show who rode and how many blocks were sandwiched together. Also used for any
+ * so we show who rode and how many recordings were joined into it. Also used for any
  * session with riders but no video. The close / delete / add-memo controls come in as
  * `actions` (DetailActions), shared with the other right-box variants.
  */
@@ -35,13 +36,13 @@ export default function GroupSummaryPanel({
               />
               <span>{r.name}</span>
               {r.measuredDurationMs > 0 && (
-                <small>{Math.max(1, Math.round(r.measuredDurationMs / 60000))}m measured</small>
+                <small>{riderMinutes(r.measuredDurationMs)}</small>
               )}
             </div>
           ))}
         </div>
         {segmentCount > 1 && (
-          <div className="session-detail__summary-foot">{segmentCount} blocks · sandwiched</div>
+          <div className="session-detail__summary-foot">{segmentCount} parts joined</div>
         )}
       </div>
 
