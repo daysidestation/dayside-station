@@ -19,6 +19,7 @@ import { StaticAssetService } from '#apps/static-assets/StaticAssetService.mjs';
 import { IStaticImageRepository } from '#apps/static-assets/ports/IStaticImageRepository.mjs';
 import { readPrintOutcome } from '#domains/core/utils/printOutcome.mjs';
 import { ScreensQueryService } from '../../../__capabilities/screen-host/server/application/ScreensQueryService.mjs';
+import { observeOutcome } from '../../_lib/api-contract/observeOutcome.mjs';
 import { backendArea, logger } from './backendContractFixture.mjs';
 import { createPrintImagePolicy } from '#adapters/hardware/thermal-printer/printImagePolicy.mjs';
 
@@ -140,7 +141,7 @@ it('shows fleet and shutdown state only to an installation owner', async () => {
     picture: vi.fn((_id, _build, page) => (page === 'home' ? Buffer.from([0xff, 0xd8, 0xff]) : null)) };
   let checksReady = true;
   const fleet = '/api/v1/fleet', shutdown = '/api/v1/shutdown';
-  const { allowed, guard, complete } = await backendArea({ paths: [fleet, shutdown], count: 19, mount(app) {
+  const { as, allowed, guard, complete } = await backendArea({ paths: [fleet, shutdown], count: 19, mount(app) {
     app.use(fleet, createFleetRouter({ deviceRegistry, hardwareChecks, deviceCommands, hardwareManifests, screenChecks: () => (checksReady ? screenChecks : null), operatorOf: async () => operator }));
     app.use(shutdown, createShutdownRouter({ shutdownService }));
   } });
@@ -154,14 +155,27 @@ it('shows fleet and shutdown state only to an installation owner', async () => {
   const seen = fleet + '/{id}/screen-checks', picture = seen + '/{build}/{page}', at = fleet + '/den-tv/screen-checks';
   await guard('installation.fleet.read', client => client.get(at), { account: 'owner', spies: [screenChecks.results], without: ['installation.shutdown.read'] });
   await guard('installation.fleet.read', client => client.get(at + '/a1/home'), { account: 'owner', spies: [screenChecks.picture], without: ['installation.shutdown.read'] });
-  expect((await allowed('owner', 'get', seen, { at })).body.runs[0].build).toBe('a1');
-  expect((await allowed('owner', 'get', picture, { at: at + '/a1/home' })).headers['content-type']).toContain('image/jpeg');
+  for (const method of ['get', 'head']) {
+    for (const [route, path, prefix] of [[seen, at, 'fleet.screen-checks'], [picture, at + '/a1/home', 'fleet.screen-checks.picture']]) {
+      const id = prefix + '.' + method;
+      screenChecks.results.mockClear();
+      screenChecks.picture.mockClear();
+      observeOutcome(id, 'invalid-context', await as(null)[method](path).expect(401));
+      observeOutcome(id, 'denied', await as('member')[method](path).expect(403));
+      expect(screenChecks.results).not.toHaveBeenCalled();
+      expect(screenChecks.picture).not.toHaveBeenCalled();
+      const answer = await allowed('owner', method, route, { at: path, head: false });
+      if (method === 'head') expect(answer.text ?? '').toBe('');
+      else if (route === seen) expect(answer.body.runs[0].build).toBe('a1');
+      else expect(answer.headers['content-type']).toContain('image/jpeg');
+      observeOutcome(id, 'positive', answer);
+      checksReady = false;
+      observeOutcome(id, 'unavailable', await allowed('owner', method, route, { at: path, status: 503, head: false }));
+      checksReady = true;
+    }
+  }
   await allowed('owner', 'get', picture, { at: at + '/a1/other', status: 404 });
   await allowed('owner', 'get', seen, { at: fleet + '/a.b/screen-checks', status: 404 });
-  checksReady = false;
-  await allowed('owner', 'get', seen, { at, status: 503 });
-  await allowed('owner', 'get', picture, { at: at + '/a1/home', status: 503 });
-  checksReady = true;
   const answer = state => request => request.send({ state });
   await guard('installation.fleet.write', client => client.post(fleet + '/checks/start'), { account: 'owner', spies: [saveChecks], without: ['installation.fleet.read'] });
   await allowed('owner', 'post', fleet + '/checks/{id}', { at: fleet + '/checks/sample-bike', build: answer('passed'), status: 409 });

@@ -119,6 +119,29 @@ Look up `homeline.share.start` for `positive: [201]`, `denied: [403]` and
 `invalid-context: [401]`. Include [additional applicable scenarios](api-contract-playbook.md#operation-evidence-and-ci)
 such as a conditional prerequisite or an unavailable upstream.
 
+## Verify what the tests covered
+
+For an example with both GET and HEAD, follow the [screen reports and pictures](../../tests/isolated/composition/backendContract.hardware.test.mjs).
+The test submits each request to the mounted router. It checks that neither
+reader runs for a signed-out or denied caller. It also checks the response when
+the service is unavailable. Each method and path records its own four outcomes.
+
+To list gaps for a committed revision, fetch the full history, then run the
+[scenario report](../../scripts/access/operation-evidence-report.mjs) from that checkout.
+
+```sh
+node scripts/access/operation-evidence-report.mjs --ref "$(git rev-parse HEAD)" > /tmp/mounted-scenarios.json
+```
+
+`allocated` counts scenarios with a named test. `historicalResiduals` lists gaps
+carried forward from the original inventory. Resolve entries in `unallocated`
+by exercising the real route and registering the assertion. Without a result
+artifact every outcome is unobserved. To count verified results, add
+`--artifact "$work/api-evidence.json"` using the trusted Architecture artifact
+from that same commit. Check its native completion and exit status as well.
+To include the governance report, add `--full --base "$(git rev-parse HEAD^)"`
+or use the full SHA from before your change for a multi-commit comparison.
+
 ## Reconcile a new route with its contract
 
 On Linux, follow the [disposable capture steps](api-contract-playbook.md#1-capture-the-installed-surface)

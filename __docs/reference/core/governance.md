@@ -149,7 +149,9 @@ writer and assert what survives. The [Reading Log test](../../../tests/isolated/
 shows how to check an append to an older document.
 
 **Checks.** Governance checks new direct writes against the destination, verifies
-the declaration and looks for the writer and named cases in the test file. Run the
+the declaration and looks for the writer and named cases in the test file.
+
+Run the
 [preservation test](../../../tests/isolated/adapter/persistence/yaml/YamlFinanceDatastore.test.mjs).
 Prove a legacy update preserves unknown fields and a malformed read leaves the original
 bytes untouched. Restore a verified copy before retrying. For `adapter-review`, trace
@@ -203,7 +205,7 @@ and service identities before changing a grant.
 
 **Checks.** Run `npm run test:file -- tests/isolated/api/access/liveTopics.test.mjs`.
 A missing permission needs a reviewed rule or a corrected caller. Check dynamic names and
-firmware separately. Prove both allowed and denied delivery under the intended
+firmware separately. [Trace a family without a visible listener](../iam/live-updates.md#trace-a-family-without-a-visible-listener). Prove both allowed and denied delivery under the intended
 [live enforcement settings](../iam/live-updates.md). A repository mode never switches runtime authorization.
 
 ## Check your change
@@ -220,7 +222,9 @@ npm run governance -- --staged
 
 Run `npm run governance:examples` to exercise the examples together. It needs the
 root, frontend and backend dependencies and temporary loopback access. It uses
-fixtures and leaves household files and installed devices alone.
+fixtures and leaves household files and installed devices alone. It runs each indexed
+record suite and verifies that both named cases passed exactly once in the declared file.
+Check [installed scenario evidence](../../runbooks/contributing-api.md#verify-what-the-tests-covered) separately.
 
 The first command reads the working tree including new, nonignored files. Full mode widens
 the import, event and record scans. JSON includes every finding and

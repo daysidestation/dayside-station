@@ -1,6 +1,40 @@
 {
   "tests": [
     {
+      "id": "fleet.screen-checks",
+      "dimensions": [
+        [
+          "get",
+          "head",
+          "picture.get",
+          "picture.head"
+        ]
+      ],
+      "file": "tests/isolated/composition/backendContract.hardware.test.mjs",
+      "fullName": "shows fleet and shutdown state only to an installation owner",
+      "assembly": "Fleet router with the installation access policy and synthetic screen checks",
+      "cases": {
+        "positive": [
+          200
+        ],
+        "denied": [
+          403
+        ],
+        "invalid-context": [
+          401
+        ],
+        "unavailable": [
+          503
+        ]
+      },
+      "descriptions": {
+        "positive": "Installation owner reads the report or picture with the fleet read grant.",
+        "denied": "A member cannot read the report or picture. Neither service runs.",
+        "invalid-context": "No session. Neither service runs.",
+        "unavailable": "Screen checks are unavailable to an authorized reader."
+      }
+    },
+    {
       "id": "cli.device",
       "dimensions": [
         [
