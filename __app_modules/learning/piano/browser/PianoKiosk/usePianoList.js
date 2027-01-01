@@ -26,7 +26,17 @@ export function usePianoList(path, select = (r) => r?.items ?? [], { alwaysReval
   const [data, setData] = useState(cached ? cached.items : (path ? null : []));
   const [error, setError] = useState(null);
 
+  const [attempt, setAttempt] = useState(0);
+  const [refreshing, setRefreshing] = useState(false);
+  const reload = () => {
+    setError(null);
+    if (!cache.has(path)) setData(null);
+    setAttempt(n => n + 1);
+  };
+
   useEffect(() => {
+    setError(null);
+    setRefreshing(false);
     if (!path) { setData([]); return undefined; }
     let cancelled = false;
     const l1 = cache.get(path);
@@ -34,6 +44,7 @@ export function usePianoList(path, select = (r) => r?.items ?? [], { alwaysReval
     const l1Fresh = !alwaysRevalidate && l1 && Date.now() - l1.at < TTL_MS;
 
     const revalidate = async (prevSig) => {
+      setRefreshing(prevSig !== undefined);
       try {
         const res = await DaysideAPI(path);
         if (cancelled) return;
@@ -45,11 +56,13 @@ export function usePianoList(path, select = (r) => r?.items ?? [], { alwaysReval
         // Invalidate the UI only when the server's items differ from what's shown.
         if (sig !== prevSig) {
           setData(items);
-          getLogger().child({ component: 'piano-list' }).debug('piano.list-revalidated', { path, changed: prevSig !== undefined });
+          getLogger().child({ component: 'piano-list' }).debug('piano.list-revalidated', { changed: prevSig !== undefined });
         }
       } catch (err) {
-        if (!cancelled) { setError(err.message); if (!cache.get(path)) setData([]); }
-        getLogger().child({ component: 'piano-list' }).warn('piano.list-failed', { path, error: err.message });
+        if (!cancelled) { setError(err?.message || 'Unavailable'); if (!cache.get(path)) setData([]); }
+        getLogger().child({ component: 'piano-list' }).warn('piano.list-failed');
+      } finally {
+        if (!cancelled) setRefreshing(false);
       }
     };
 
@@ -71,8 +84,8 @@ export function usePianoList(path, select = (r) => r?.items ?? [], { alwaysReval
     })();
 
     return () => { cancelled = true; };
-  }, [path]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [path, attempt, alwaysRevalidate]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  return { data, loading: data === null, error };
+  return { data, loading: data === null, error, refreshing, reload, known: !!cached };
 }
 export default usePianoList;

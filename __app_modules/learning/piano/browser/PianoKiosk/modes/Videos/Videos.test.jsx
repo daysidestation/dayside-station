@@ -171,3 +171,17 @@ describe('Videos mode', () => {
     expect(api).toHaveBeenCalledWith('api/v1/piano/courses/1/playable?userId=guest');
   });
 });
+
+it('retries the deep-linked lecture and settles a missing match', async () => {
+  let attempts = 0;
+  api.mockImplementation(async path => {
+    if (!path.includes('/playable')) return {};
+    if (!attempts++) throw new Error('private');
+    return { items: [{ id: 'plex:other' }] };
+  });
+  renderVideos(null, '/videos/sample/plex:42');
+  expect((await screen.findByRole('alert')).textContent).not.toContain('private');
+  fireEvent.click(screen.getByText('Retry'));
+  expect(await screen.findByText(/This lecture can’t be played/)).toBeTruthy();
+  expect(screen.getByText('Back')).toBeTruthy();
+});

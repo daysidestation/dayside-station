@@ -21,6 +21,7 @@ export function useCourseTabPolicy(videos, courseId, userPolicy) {
   const tabs = useMemo(() => resolveTabPolicies(videos), [videos]);
   const policyTabs = useMemo(() => tabsCarryingPolicy(tabs), [tabs]);
   const [items, setItems] = useState({});
+  const [failed, setFailed] = useState(false);
 
   // Which collections must be fetched before this course's membership is known?
   // Empty when config alone already settles it (every policy tab returned a
@@ -28,31 +29,39 @@ export function useCourseTabPolicy(videos, courseId, userPolicy) {
   const pending = useMemo(() => {
     if (!courseId) return [];
     const undecided = policyTabs.filter((t) => tabOwnsCourse(t, courseId, items) === null);
-    return [...new Set(undecided.flatMap((t) => t.collections))];
+    return [...new Set(undecided.flatMap((t) => t.collections.filter(c => !items[c])))];
   }, [policyTabs, courseId, items]);
 
   const pendingKey = pending.join(',');
   useEffect(() => {
-    if (!pendingKey) return undefined;
+    if (!pendingKey || failed) return undefined;
     let cancelled = false;
     Promise.all(
       pendingKey.split(',').map((c) =>
         DaysideAPI(listPath(c))
           .then((r) => [c, (r?.items ?? []).map((it) => it?.id).filter(Boolean)])
-          // A failed lookup resolves to "no members", i.e. not a member, i.e.
-          // no speed control. Failing closed beats failing open here.
-          .catch(() => [c, []]),
+          .catch(() => [c, null]),
       ),
     ).then((pairs) => {
-      if (!cancelled) setItems((m) => ({ ...m, ...Object.fromEntries(pairs) }));
+      if (cancelled) return;
+      const resolved = pairs.filter(([, ids]) => ids !== null);
+      setItems(m => ({ ...m, ...Object.fromEntries(resolved) }));
+      setFailed(resolved.length !== pairs.length);
     });
     return () => { cancelled = true; };
-  }, [pendingKey]);
+  }, [pendingKey, failed]);
 
-  return useMemo(
-    () => resolveEffectivePolicy(userPolicy, tabs, courseId, items),
-    [userPolicy, tabs, courseId, items],
-  );
+  const policy = resolveEffectivePolicy(userPolicy, tabs, courseId, items);
+  // Until membership is confirmed, keep the conservative permission. Only
+  // viewers who could receive the control need space for its late arrival.
+  const canChangeSpeed = userPolicy.allowSpeed && policyTabs.some(t =>
+    t.allowSpeed && (t.collections.length || tabOwnsCourse(t, courseId, items)));
+  return {
+    ...policy,
+    speedLookup: canChangeSpeed ? {
+      loading: !!pendingKey && !failed, failed, retry: () => setFailed(false),
+    } : null,
+  };
 }
 
 export default useCourseTabPolicy;

@@ -54,3 +54,14 @@ describe('useResolvedMediaEl', () => {
     expect(result.current.timedOut).toBe(false); // must NOT have latched timedOut
   });
 });
+
+it('starts the media timeout only after the player code commits', () => {
+  const ready = { current: false };
+  const ref = { current: null };
+  const { result } = renderHook(() => useResolvedMediaEl(ref, 8000, ready));
+  act(() => { vi.advanceTimersByTime(11000); });
+  expect(result.current.timedOut).toBe(false);
+  ready.current = true;
+  act(() => { vi.advanceTimersByTime(8100); });
+  expect(result.current.timedOut).toBe(true);
+});
