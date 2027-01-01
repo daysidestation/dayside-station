@@ -199,6 +199,8 @@ logged and left. Nothing retries.
 # household/piano/config.yml
 gameAccess:
   disabledFor: [learner-id]
+  allow:                      # optional: the games such a player is still offered
+    learner-id: [chess-live]
 ```
 
 Not a lock: it says the games are not for this player and renders no route to unlock.
@@ -295,7 +297,27 @@ the cumulative it already held; past that it is sealed and a fresh one starts.
 
 Only time inside a mounted match. The gate is unmetered: a child struggling at a scale must
 not lose game minutes to the scale. The picker, every other mode, and the gate itself never
-open a session.
+open a session. Neither does a game with a friend.
+
+### A game with a friend
+
+*Chess with a friend* (`chess-live`) uses no game time. Its registry entry says `social: true`, and a host never
+meters a social game, warns about time during it, or closes it when the time is spent. The school lock and the
+exercise before the match stand as for any other game; the exercise is the one for ordinary chess (`gateAs`).
+
+- **The switch to the computer is ordinary chess.** *Play the computer instead* moves to `/games/chess` in place of
+  `/games/chess-live`, so the meter, a supervised screen's server and a reload all see the game that is being played.
+  The clock starts at the switch, and with no time left the time-up screen shows. The next match is also against the
+  computer.
+- **The exercise is not asked for twice.** The navigation carries the mark that this player has paid for this match. A
+  supervised screen takes the page away while it checks the new game, and the mark outlives that. It is read once and
+  removed, so a reload asks for the exercise again, and so does the next match.
+- **The switch is offered only to a player who is offered ordinary chess** ([Games off](#games-off-gameaccessdisabledfor)
+  with an `allow` list can keep one and not the other).
+- **On a supervised screen** the server skips the time check for a social game and no other check
+  (`mayStartPianoGame.mjs`).
+
+The rules of the game itself are in [live chess](../gaming/live-chess.md).
 
 ### Idle
 
@@ -1075,8 +1097,8 @@ the game; the board is saved on the way out and resumes the next day from the se
 (resume window `resume_max_days`, default 3).
 
 **The office screen keeps the same allowance** (`PianoVisualizer`): one meter per player at the
-keys (a guest as `guest`), counted while a game runs (never the challenge, never Sheet Music
-practice), a played key counting as presence. Time up there shows the same time-up screen, saying
+keys (a guest as `guest`), counted while a game runs (never the challenge, Sheet Music
+practice or a game with a friend), a played key counting as presence. Time up there shows the same time-up screen, saying
 to hold the lowest and highest keys to go back.
 
 `gameLimit.source` is a switch between two server-owned balance models.
@@ -1235,6 +1257,7 @@ settles across 4am produce two files.
 | Early-pass HTTP seam and shared reads (tile and lock) | `__app_modules/learning/piano/browser/PianoKiosk/earlyPass.js` |
 | School verdict plus the pass | `__app_modules/learning/piano/browser/PianoKiosk/useSchoolGameAccess.js` |
 | Crash boundary (`onCrash`) | `__app_modules/learning/piano/browser/game-platform/host/GameBoundary.jsx` |
+| Which games are social, for the server | `shared/contracts/games/socialGames.mjs` · `__app_modules/learning/piano/server/application/mayStartPianoGame.mjs` |
 | The client meter | `__app_modules/learning/piano/browser/PianoKiosk/useGameBudgetMeter.js` |
 | The shared activity signal | `__app_modules/learning/piano/browser/PianoKiosk/activitySignal.js` |
 | Kiosk device identity | `__app_modules/learning/piano/browser/PianoKiosk/kioskDeviceIdentity.js` |

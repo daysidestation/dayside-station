@@ -144,6 +144,10 @@ The test for the design: a made-up activity plugs in, and no line of the gatheri
 
 ## Where it lives
 
+No code holds a gathering as a whole. Each activity keeps its own people, seats and screens, by its own rules. In chess,
+the player at the piano offers the game and whoever joins takes the other seat; a game whose player stays away ends; and
+after a restart the piano hands the game back.
+
 | Piece | Entry point |
 |---|---|
 | Calls, and what is open during one | [`__capabilities/calling/`](../../../__capabilities/calling/) |

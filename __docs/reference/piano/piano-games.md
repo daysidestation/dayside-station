@@ -289,7 +289,7 @@ Maps game IDs to their label, icon, status, family, host flags and lazy componen
 | `checkers` | Piano Checkers | `addressed-board` | `exerciseGate` |
 | `sheet-music` | Sheet Music | `practice` | `practice`, `ownsEdgeHold` |
 | `tiles-2048` | 2048 | `bound-action` | `exerciseGate`, `showsGameBudget` |
-| `chess-live` | Chess with a friend | `addressed-board` | `exerciseGate`, `gateAs: chess`, `officeHidden` |
+| `chess-live` | Chess with a friend | `addressed-board` | `exerciseGate`, `gateAs: chess`, `social`, `officeHidden` |
 
 Order matters: it is the launcher's key order. `exerciseGate` puts the configured
 match boundary in front of the game on every host.

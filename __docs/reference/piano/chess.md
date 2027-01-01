@@ -29,14 +29,15 @@ identical for both; only the rim labels change.
 
 ### Chess with a friend
 
-A second Games tile, **Chess with a friend** (`chess-live`), plays a child on the kids' tablet
-instead of the computer: the piano offers a game, the child taps their picture on the tablet and
-Joins, and the server holds the board. It is this same screen (`PianoChessGame` with `live`, mounted
+A second Games tile, **Chess with a friend** (`chess-live`), plays somebody on the kids' tablet
+or in any browser instead of the computer: the piano offers a game, the other player joins it, and the
+server holds the board. It is this same screen (`PianoChessGame` with `live`, mounted
 by `PianoLiveChess.jsx`): the same board, chords and rails, with the partner in the opponent slot,
 **Resign** in place of New game, and no best move or takeback. While nobody has joined, a waiting
-card offers **Play the computer instead** in place (no second gate). It is gated like Chess
-(`gateAs: 'chess'`) and counts toward game time and the board-game day (the server's receipt goes to
-the match gate), never the ladder, the archive or the resume slot. Not on the office launcher
+card offers **Play the computer instead**, which opens ordinary Chess with no second exercise, for a
+player who is offered it. It is gated like Chess (`gateAs: 'chess'`) and counts toward the board-game
+day (the server's receipt goes to the match gate), never game time, the ladder, the archive or the
+resume slot. Not on the office launcher
 (`officeHidden`). The rules, routes and counting are in
 [live chess](../gaming/live-chess.md).
 
