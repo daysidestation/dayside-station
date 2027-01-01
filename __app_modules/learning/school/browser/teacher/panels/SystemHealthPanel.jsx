@@ -72,17 +72,18 @@ export default function SystemHealthPanel({ kids = [] }) {
   const periodList = useMemo(() => (Array.isArray(periods.data) ? periods.data : []), [periods.data]);
   const [learnerId, setLearnerId] = useState(kids[0]?.id ?? null);
   const [periodId, setPeriodId] = useState(null);
-  // Kids/periods often arrive after this component mounts (they're fetched
-  // by the workspace shell / this panel's own read) — pick a default the
-  // moment each becomes available, rather than only on first mount.
-  useEffect(() => { if (!learnerId && kids.length) setLearnerId(kids[0].id); }, [kids, learnerId]);
+  // Keep a valid choice across refreshes. When a list returns without that
+  // choice, use its default before issuing another versions read.
+  const hasLearner = kids.some(kid => kid.id === learnerId);
+  const hasPeriod = periodList.some(period => period.periodId === periodId);
   useEffect(() => {
-    if (!periodId && periodList.length) setPeriodId(currentPeriodId(periodList));
-  }, [periodId, periodList]);
+    if (!hasLearner && kids.length) setLearnerId(kids[0].id);
+  }, [kids, hasLearner]);
+  useEffect(() => {
+    if (!hasPeriod && periodList.length) setPeriodId(currentPeriodId(periodList));
+  }, [periodList, hasPeriod]);
 
-  const canReadVersions = Boolean(learnerId && periodId)
-    && kids.some(kid => kid.id === learnerId)
-    && periodList.some(period => period.periodId === periodId);
+  const canReadVersions = Boolean(learnerId && periodId) && hasLearner && hasPeriod;
   // `{versions: [...]}` always has the `versions` key, even when the array
   // is empty — never treated as usePanelFetch's 'empty' state (that would
   // route an empty read through PanelFrame's generic empty copy instead of
