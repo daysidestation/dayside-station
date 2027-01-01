@@ -1845,10 +1845,19 @@
   font-size: clamp(0.8rem, 3.5cqi, 1.1rem);
 }
 .school-keypad .school-selfservice__status:has(> :only-child:empty) { display: none; }
-.school-keypad .school-selfservice__screen-off { width: min(100%, 16rem); margin: 0; min-width: 0; font-size: 0.9rem; }
+// As wide as the pad and as tall as a key: the outline, where the keys are filled, is what
+// says it is not one of them.
+.school-keypad .school-selfservice__screen-off {
+  width: 100%; margin: 0.35rem 0 0; min-width: 0;
+  min-height: clamp(44px, 8.8vh, 70px);
+  gap: 0.7rem; border-width: 2px; border-radius: 14px;
+  color: var(--school-fg);
+  font-size: clamp(1rem, 5.2cqi, 1.3rem);
+}
+.school-keypad .school-selfservice__screen-off-icon { font-size: 1.4em; }
 .school-keypad .school-selfservice__screen-off-status:empty { display: none; }
 .school-keypad__scan { width: 100%; }
-.school-keypad__power { display: grid; justify-items: center; width: 100%; }
+.school-keypad__power { display: grid; justify-items: center; box-sizing: border-box; width: 100%; padding-inline: 0.2rem; }
 .school-keypad__checking { margin: 0; color: var(--ds-text-mid); text-align: center; }
 .school-keypad__checking.is-waiting { color: var(--school-fg); font-weight: 650; }
 @container school-keypad (max-width: 24rem) {
@@ -3115,7 +3124,7 @@
     transition: border-color 400ms ease, background-color 400ms ease;
   }
   &--personal-rewards &__row {
-    grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.5fr) clamp(4.5rem, 13cqi, 8rem) max-content;
+    grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.75fr) clamp(4.5rem, 13cqi, 8rem) max-content;
   }
   &__rail {
     --portrait-size: min(clamp(3rem, 14vh, 9.5rem), 18cqi);
@@ -3153,8 +3162,9 @@
     border-color: var(--school-board-done);
     background: color-mix(in srgb, var(--school-board-done) 22%, var(--school-surface));
   }
-  // FOUR PARTITIONS, time widening left to right: who · today · coins ·
-  // the days. Each is a column with its own number INSIDE it. The old card
+  // FIVE PARTITIONS, time widening left to right: who · how many are left ·
+  // the discs · coins · the days. The two in the middle are one grid cell
+  // (`__day`), split by `__today`. The old card
   // stacked a count, the rings and a strip of discs in one right-hand block,
   // so the count sat away from the discs it counted and a busy day made the
   // strip longer, not taller.
@@ -3171,6 +3181,7 @@
     // below), so it has to be a size container.
     container-type: size;
     justify-content: center;
+    padding: 0;
   }
   &__days { justify-content: center; }
   // Discs, one per ASSIGNMENT, each wearing its subject's icon off the wall,
@@ -3360,24 +3371,32 @@
     opacity: 0.75; letter-spacing: 0.03em;
     font-variant-numeric: tabular-nums;
   }
-  // The count and the pins, side by side, across the whole day box (stretch,
-  // not shrink-to-fit: the pins room is an inline-size container and has no
-  // intrinsic width of its own to lend the row).
+  // The count and the pins, each in its own partition, across the whole day
+  // box. The count's width is a share of the box, never its content, so the
+  // divider stands at one place on every card.
   &__today {
-    align-self: stretch;
-    display: flex; align-items: center; justify-content: center; gap: clamp(0.35rem, 1cqi, 1rem);
+    align-self: stretch; flex: 1 1 auto; min-height: 0;
+    display: grid; grid-template-columns: minmax(0, 30%) minmax(0, 1fr);
   }
-  // What is left beside the count. An INLINE-size container: the pins' `cqw`
-  // measures this room, so a two-digit count or a 9–10 pin day cannot push
-  // the base row out of the card, while their `cqh` still resolves against
-  // the day box (inline-size containment leaves the block axis alone).
+  &__count {
+    min-width: 0;
+    display: grid; place-items: center;
+    padding: 0 clamp(0.2rem, 0.5vw, 0.5rem);
+    text-align: center;
+  }
+  // The pins' partition. An INLINE-size container: the pins' `cqw` measures
+  // this room inside its padding, so a 9–10 pin day cannot push the base row
+  // over the divider, while their `cqh` still resolves against the day box
+  // (inline-size containment leaves the block axis alone).
   &__pins-room {
-    flex: 1 1 0; min-width: 0;
+    min-width: 0;
     container-type: inline-size;
-    // Against the count, not centred in the room: the number and its discs
-    // are one fact, and on a wide card a centred room stranded the count.
-    display: flex; justify-content: flex-start;
+    padding: 0 clamp(0.4rem, 0.9vw, 0.8rem);
+    display: flex; align-items: center; justify-content: center;
+    // Only optional work: no count, so the discs have the whole box.
+    &:only-child { grid-column: 1 / -1; }
   }
+  &__count + &__pins-room { border-left: 1px solid var(--school-border); }
   &__day-tally {
     flex: 0 0 auto;
     min-width: 2.1rem;

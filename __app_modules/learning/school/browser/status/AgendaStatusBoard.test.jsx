@@ -1164,9 +1164,9 @@ describe('the four partitions', () => {
     expect([...rows].map((row) => row.querySelectorAll('.school-status-board__pill').length)).toEqual([3, 4]);
     expect(day.contains(count)).toBe(true);
     expect(count.parentElement.firstElementChild).toBe(count);
-    // The pins sit in their own room beside the count, so their width is
-    // measured against what is LEFT after the count, not the whole cell.
-    const room = count.parentElement.nextElementSibling;
+    // Two partitions, the count's and the pins'.
+    const partition = count.closest('.school-status-board__count');
+    const room = partition.nextElementSibling;
     expect(count.parentElement).toHaveTextContent('Left');
     expect(room).toHaveClass('school-status-board__pins-room');
     expect(room.firstElementChild).toBe(day.querySelector('.school-status-board__pins'));
@@ -1373,22 +1373,24 @@ describe('the four partitions', () => {
   // CSS rules asserted (jsdom cannot see layout). The pins size their disc
   // from `cqw`; inside the day cell that measured the whole cell, so the big
   // count beside the pins pushed a wide day out of the card. The room is an
-  // INLINE-size container: `cqw` measures what is left after the count, while
+  // INLINE-size container: `cqw` measures the pins' own partition, while
   // `cqh` still resolves against the day cell (a size container).
   it('sizes the pins against the room left beside the count, not the whole cell', () => {
     const room = styleRule('.school-status-board__pins-room');
-    expect(room).toContain('flex: 1 1 0');
     expect(room).toContain('min-width: 0');
     expect(room).toContain('container-type: inline-size');
     expect(styleRule('.school-status-board__today')).toContain('align-self: stretch');
     expect(styleRule('.school-status-board__day')).toContain('container-type: size');
   });
 
-  // From the live render at 1920x1080: the pins centred in their room left
-  // the count stranded far from its discs, and the day squares sat at their
-  // 18px cap in a cell twice their width.
-  it('keeps the pins against their count, and grows the day squares with the card', () => {
-    expect(styleRule('.school-status-board__pins-room')).toContain('justify-content: flex-start');
+  // From the wall, 2027-01-01: the number and the discs read as one clump
+  // against the left edge. Each has its partition, and is centred in it.
+  it('gives the count and the pins a partition each, and grows the day squares with the card', () => {
+    expect(styleRule('.school-status-board__today')).toContain('grid-template-columns: minmax(0, 30%) minmax(0, 1fr)');
+    expect(styleRule('.school-status-board__count + .school-status-board__pins-room')).toContain('border-left: 1px solid');
+    expect(styleRule('.school-status-board__count')).toContain('place-items: center');
+    expect(styleRule('.school-status-board__pins-room')).toContain('align-items: center');
+    expect(styleRule('.school-status-board__pins-room')).toContain('justify-content: center');
     expect(styleRule('.school-status-board__two-weeks')).toContain('--grid-cell: clamp(10px, min(2.6vh, 1.6vw), 28px)');
   });
 
