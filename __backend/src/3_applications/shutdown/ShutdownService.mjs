@@ -190,7 +190,11 @@ export class ShutdownService {
   start() {
     if (this.#cancelSchedule) return;
     if (typeof this.#scheduleEvery !== 'function') return;
-    const seconds = Number(this.#policy()?.reconcileSeconds);
+    // The timer reconciles already saved locks even when the policy cannot
+    // be read. New activations still require a successful policy read.
+    let seconds;
+    try { seconds = Number(this.#policy()?.reconcileSeconds); }
+    catch { this.#logger.warn?.('shutdown.reconcile_interval.unavailable', { fallbackSeconds: 5 }); }
     const intervalMs = (Number.isFinite(seconds) && seconds >= 1 && seconds <= 60 ? seconds : 5) * 1000;
     void this.reconcile().catch((error) => this.#logger.warn?.('shutdown.reconcile_failed', { error: error.message }));
     this.#cancelSchedule = this.#scheduleEvery(intervalMs, () => this.reconcile().catch((error) => this.#logger.warn?.('shutdown.reconcile_failed', { error: error.message })));

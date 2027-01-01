@@ -260,6 +260,9 @@ describe('economy Admin API', () => {
     const sw = (await http.post('/a/waiting/switches').send({ spending_paused: true }).expect(200)).body;
     expect(sw).toMatchObject({ spending_paused: true, _by: 'admin:grown-up' });
     await http.post('/a/waiting/switches').send({}).expect(400);
+    await http.post('/a/waiting/switches').send({ spending_paused: false, unknown: true }).expect(400);
+    const travel = await http.post('/a/waiting/switches').send({ travel: true }).expect(200);
+    expect(travel.body).toMatchObject({ travel: true, spending_paused: true, _by: 'admin:grown-up' });
     expect((await http.post('/a/waiting/cash-in').send({ person: 'kid-one', usd: 2 }).expect(409)).body.code).toBe('PRECONDITION');
     bootStore = 'journal';
     const ci = (await http.post('/a/waiting/cash-in').send({ person: 'kid-one', usd: 2 }).expect(200)).body;

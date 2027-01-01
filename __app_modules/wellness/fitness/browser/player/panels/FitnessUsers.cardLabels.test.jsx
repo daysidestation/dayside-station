@@ -98,7 +98,7 @@ describe('FitnessUsers card labels', () => {
     expect(item.querySelector('.rpm-device-rider').textContent).toBe('Rider B');
   });
 
-  it('says "No rider" on an unclaimed RPM circle', async () => {
+  it('invites a tap on a bike with nobody on it', async () => {
     testState.context = context({
       rpmDevices: [{ deviceId: '7001', cadence: 0, type: 'cadence', isActive: true, lastSeen: Date.now() }],
       equipment: [{ name: 'Blue Bike', id: 'blue-bike', type: 'bike', cadence: 7001 }],
@@ -106,7 +106,7 @@ describe('FitnessUsers card labels', () => {
     const { container } = render(<FitnessUsersList />);
     await waitFor(() => expect(container.querySelector('.rpm-device-item')).toBeTruthy());
     expect(container.querySelector('.rpm-device-name').textContent).toBe('Blue Bike');
-    expect(container.querySelector('.rpm-device-rider').textContent).toBe('No rider');
+    expect(container.querySelector('.rpm-device-rider').textContent).toBe('Tap to choose');
   });
 });
 
@@ -118,7 +118,8 @@ it('keeps live rider BPM in degraded coverage and replaces only stale data with 
   const roster = () => <HardwareContext.Provider value={{ report }}><FitnessUsersList /></HardwareContext.Provider>;
   const { container, rerender } = render(roster());
   await waitFor(() => expect(container.querySelector('.device-value')?.textContent).toBe('120'));
-  expect(container.querySelector('.hw-warning').textContent).toBe('1 of 2 receivers working');
+  // The warning floats over the video (HardwareAlert): it takes no room here.
+  expect(container.textContent).not.toContain('receivers working');
   device.lastSeen = Date.now() - 8000;
   rerender(roster());
   expect(container.querySelector('.hw-loss').textContent).toBe('—No signal · 8s');

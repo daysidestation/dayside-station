@@ -261,19 +261,6 @@
   }
 
   // Lives at the end of the measured row — it used to sit under the close button.
-  &__session-id {
-    margin-left: auto;
-    font-size: 0.55rem;
-    opacity: 0.3;
-    color: #fff;
-    background: none;
-    cursor: pointer;
-
-    &:active {
-      opacity: 0.8;
-    }
-  }
-
   &__thumb-desc {
     position: absolute;
     bottom: 0;
@@ -480,7 +467,7 @@
     font-size: 0.65rem;
     text-transform: uppercase;
     letter-spacing: 0.08em;
-    color: rgba(255, 255, 255, 0.4);
+    color: rgba(255, 255, 255, 0.55);
   }
 
   &__summary-elapsed {
@@ -521,25 +508,28 @@
     }
 
     small {
-      font-size: 0.55rem;
-      color: rgba(255, 255, 255, 0.45);
+      font-size: 0.62rem;
+      color: rgba(255, 255, 255, 0.55);
       white-space: nowrap;
     }
   }
 
   &__summary-foot {
     font-size: 0.62rem;
-    color: rgba(255, 255, 255, 0.35);
-    letter-spacing: 0.03em;
+    color: rgba(255, 255, 255, 0.55);
   }
 
   &__measured-row {
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
-    gap: 0.3rem 0.75rem;
-    color: rgba(255, 255, 255, 0.5);
-    font-size: 0.65rem;
+    gap: 0.3rem 0.9rem;
+    color: rgba(255, 255, 255, 0.55);
+    font-size: 0.75rem;
+
+    &:empty { display: none; }
+
+    b { font-weight: 500; color: rgba(255, 255, 255, 0.8); }
   }
 
   // The stack's vertical marks (TimelineOverlay): one SVG behind the chart,

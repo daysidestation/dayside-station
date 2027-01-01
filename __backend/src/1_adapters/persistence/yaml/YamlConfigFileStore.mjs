@@ -18,7 +18,8 @@
  */
 import path from 'node:path';
 import yaml from 'js-yaml';
-import { fileExists, getStats, readDirectory, readTextFromPath, writeFileAtomic } from '#system/utils/FileIO.mjs';
+import { decodeConfigYaml } from '#system/utils/appConfigValidation.mjs';
+import { fileExists, getLinkStatsIfPresent, getStats, readDirectory, readTextFromPath, writeFileAtomic } from '#system/utils/FileIO.mjs';
 
 /** Matches the dump options the admin services already used. */
 const DUMP_OPTS = { indent: 2, lineWidth: -1, noRefs: true, sortKeys: false };
@@ -70,7 +71,7 @@ export class YamlConfigFileStore {
 
   /** Raw text, or null when absent. Callers that want YAML use readYaml. */
   readText(absPath) {
-    if (!fileExists(absPath)) return null;
+    if (!getLinkStatsIfPresent(absPath)) return null;
     return readTextFromPath(absPath);
   }
 
@@ -84,7 +85,7 @@ export class YamlConfigFileStore {
   readYaml(absPath, fallback = {}) {
     const raw = this.readText(absPath);
     if (raw === null) return fallback;
-    return yaml.load(raw) ?? fallback;
+    return decodeConfigYaml(raw);
   }
 
   /** Write text, creating the parent directory. Atomic: a full replacement
@@ -92,7 +93,7 @@ export class YamlConfigFileStore {
    *  store owns config files that something else is always reading. */
   writeText(absPath, contents) {
     this.assertWritable(absPath);
-    writeFileAtomic(absPath, contents);
+    writeFileAtomic(absPath, contents, { preserveMode: true });
     return absPath;
   }
 

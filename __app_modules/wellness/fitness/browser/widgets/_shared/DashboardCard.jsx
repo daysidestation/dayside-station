@@ -3,9 +3,10 @@ import { Paper, Text, Group } from '@mantine/core';
 import "./DashboardCard.scss";
 import Skeleton from '@/lib/ui/Skeleton.jsx';
 
-export function DashboardCard({ title, icon, children, className = '', onClick }) {
+export function DashboardCard({ title, icon, children, className = '', onClick, innerRef }) {
   return (
     <Paper
+      ref={innerRef}
       className={`dashboard-card ${className}`}
       p="md"
       radius="md"

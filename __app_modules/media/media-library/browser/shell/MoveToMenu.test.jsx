@@ -105,7 +105,7 @@ describe('MoveToMenu', () => {
     const local = createLocalSessionController({ clientId: 'me', sessionControls: { storage: null } });
     render(
       <MantineProvider>
-        <FleetContext.Provider value={{ devices: house, store, identity: { deviceId: 'browser:me' } }}>
+        <FleetContext.Provider value={{ devices: house, statesKnown: true, store, identity: { deviceId: 'browser:me' } }}>
           <LocalSessionContext.Provider value={{ controller: local }}>
             <DispatchContext.Provider value={{ recordLocal: vi.fn(), resolveLocal: vi.fn() }}>
               <MoveToMenu sourceId="kitchen" title="x" />
@@ -123,7 +123,7 @@ describe('MoveToMenu', () => {
       { id: 'den', name: 'Den TV', content_control: {} },
       { id: 'speaker-red', name: 'Red Headset', type: 'speaker', fleet: true },
     ], { contentId: 'plex:1', title: 'Arrival', format: 'video' });
-    expect(await screen.findByTestId('move-to-den')).toBeInTheDocument();
+    expect(await screen.findByTestId('move-to-den')).toHaveTextContent('Den TV · Not reporting');
     expect(screen.queryByTestId('move-to-speaker-red')).toBeNull();
   });
 

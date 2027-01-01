@@ -3,7 +3,7 @@
  * Isolated real-component/styles sidebar, menu, and ceremony geometry checks.
  * No backend or hardware connection: all context data is synthetic and every
  * network request is confined to this ephemeral loopback fixture server.
- * Run: node tests/_infrastructure/harnesses/fitness-sidebar-layout.mjs [chromium|firefox] [--integration-only] [--only=roster,trend,untrusted,menu,toast,home,transition,integration] [--out-dir <dir>]
+ * Run: node tests/_infrastructure/harnesses/fitness-sidebar-layout.mjs [chromium|firefox] [--integration-only] [--only=roster,trend,untrusted,menu,toast,home,transition,integration,equipment] [--out-dir <dir>]
  * --only runs just the named sections (cheap targeted checks); the default runs all of them.
  * Screenshots and geometry.json go to a fresh per-run directory under the OS temp dir
  * (fitness-harness-XXXXXX) unless --out-dir or FITNESS_HARNESS_OUT_DIR names one.
@@ -11,7 +11,7 @@
  * Requires the selected Playwright browser to be installed.
  */
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
@@ -20,6 +20,7 @@ import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { chromium, firefox } from 'playwright';
 import { verifyIntegration } from './fitness-integration-checks.mjs';
+import { verifyEquipment } from './fitness-equipment-checks.mjs';
 
 const repo = join(dirname(fileURLToPath(import.meta.url)), '../../..');
 const frontendRequire = createRequire(join(repo, 'frontend/package.json'));
@@ -62,8 +63,9 @@ import { FixtureContext } from './__app_modules/wellness/fitness/browser/context
 window.fixtureRenderCount = 0;
 const fixtureMedia = document.createElement('video');
 const root = createRoot(document.getElementById('root'));
-import { installIntegration } from './tests/_infrastructure/harnesses/fitness-integration-fixture.jsx';
+import { installIntegration, installEquipment } from './tests/_infrastructure/harnesses/fitness-integration-fixture.jsx';
 installIntegration(root, FixtureContext);
+installEquipment(root, FixtureContext);
 window.renderFixture = ({ count = 5, width = 300, height = 650, rpm = 0, zones = 1, inactive = false, menu = null, people = 0, achievement = false, home = false, gov = false, media = false, ticks = 0, untrusted = [] }) => {
   const zoneIds = ['cool', 'active', 'warm', 'hot', 'fire'];
   const devices = Array.from({ length: count }, (_, i) => ({
@@ -123,7 +125,7 @@ const bundle = await build({
   stdin: { contents: entry, loader: 'jsx', resolveDir: repo, sourcefile: 'fitness-fixture.jsx' },
   jsx: 'automatic', bundle: true, write: false, outdir: '/fixture', format: 'iife',
   nodePaths: [join(repo, 'frontend/node_modules')],
-  alias: { '@': join(repo, 'frontend/src'), react: join(repo, 'frontend/node_modules/react'), 'react-dom': join(repo, 'frontend/node_modules/react-dom') },
+  alias: { '@shared-contracts': join(repo, 'shared/contracts'), '@': join(repo, 'frontend/src'), react: join(repo, 'frontend/node_modules/react'), 'react-dom': join(repo, 'frontend/node_modules/react-dom') },
   define: { 'process.env.NODE_ENV': '"development"', 'import.meta.env.MODE': '"test"' },
   loader: { '.woff': 'dataurl', '.woff2': 'dataurl', '.png': 'dataurl', '.svg': 'dataurl', '.jpg': 'dataurl' },
   logLevel: 'silent',
@@ -132,17 +134,31 @@ const bundle = await build({
     builder.onLoad({filter:/.*/,namespace:'module-menu'},()=>({contents:'export default () => null;'}));
     builder.onResolve({ filter: /FitnessContext\.jsx$/ }, () => ({ path: 'fixture-context', namespace: 'fixture' }));
     builder.onLoad({ filter: /.*/, namespace: 'fixture' }, () => ({
-      contents: "import React from 'react'; export const FixtureContext = React.createContext({}); export const useFitnessContext = () => React.useContext(FixtureContext);",
+      contents: "import React from 'react'; export const FixtureContext = React.createContext({}); export const useFitnessContext = () => React.useContext(FixtureContext); export const useFitnessSelector = select => select(React.useContext(FixtureContext)); export const shallowEqualSelection = Object.is;",
       resolveDir: join(repo, 'frontend'),
     }));
     builder.onResolve({ filter: /identity\/useIdentity\.js$/ }, () => ({ path: 'fixture-identity', namespace: 'identity' }));
     builder.onLoad({ filter: /.*/, namespace: 'identity' }, () => ({ contents:
       'const identity = { registerAdmin: () => new Promise(() => {}), clearUnlock: () => {}, unlockState: "idle", unlockedUser: null }; export const useIdentity = () => identity; export const useOptionalIdentity = () => identity;' }));
+    // The audio mix lives on the server: here a level is what was last pressed, and each press is kept.
+    builder.onResolve({ filter: /useContentLevel\.js$/ }, () => ({path:'fixture-level',namespace:'level'}));
+    builder.onLoad({filter:/.*/,namespace:'level'},()=>({resolveDir:join(repo,'frontend'),contents:`
+      import { useState } from 'react';
+      const press = p => (window.levelPresses ||= []).push(p);
+      export const useContentLevel = channel => {
+        const [level, setLevel] = useState(50), [over, setOver] = useState(0);
+        return { level, over, audible: level > 0, muted: level === 0, channelLevel: level, content: { assetId: channel, selector: 'fixture:' + channel, trimDb: 0, label: 'Example Show' },
+          set: async value => { press({ channel, level: value }); setLevel(value); setOver(0); return { ok: true }; },
+          setOver: async db => { press({ channel, over: db }); setOver(db); return { ok: true }; } };
+      };
+      export default useContentLevel;`}));
     builder.onResolve({ filter: /logging\/singleton\.js$/ }, () => ({path:'fixture-singleton',namespace:'singleton'}));
     builder.onLoad({filter:/.*/,namespace:'singleton'},()=>({contents:'export const getChildLogger = () => ({info:()=>{},debug:()=>{},warn:()=>{},error:()=>{},sampled:()=>{}});'}));
     builder.onResolve({ filter: /logging\/Logger\.js$/ }, () => ({ path: 'fixture-logger', namespace: 'logger' }));
     builder.onLoad({ filter: /.*/, namespace: 'logger' }, () => ({ contents:
-      'const noop = () => {}; const capture = (event, data) => { (window.fixtureEvents ||= []).push({event,data}); }; const logger = { child: () => logger, debug: noop, info: capture, warn: capture, error: capture, sampled: noop }; export default () => logger; export const getLogger = () => logger; export const getRecentEvents = () => []; export const flushLogs = async () => {};' }));
+      'const noop = () => {}; const capture = (event, data) => { (window.fixtureEvents ||= []).push({event,data}); }; const logger = { child: () => logger, debug: noop, info: capture, warn: capture, error: capture, sampled: noop }; export default () => logger; export const getLogger = () => logger; export const getRecentEvents = () => []; export const flushLogs = async () => {}; export const getConfig = () => ({}); export const getLogDeviceId = () => "fixture";' }));
+    // Vite's `?raw`: the file's text.
+    builder.onLoad({ filter: /./ }, ({ path, suffix }) => suffix === '?raw' ? { contents: readFileSync(path, 'utf8'), loader: 'text' } : undefined);
     builder.onLoad({ filter: /\.scss$/ }, async ({ path }) => ({
       contents: (await sass.compileAsync(path, { logger: sass.Logger.silent, loadPaths: [join(repo, 'frontend/node_modules')] })).css,
       loader: 'css', resolveDir: dirname(path),
@@ -153,7 +169,7 @@ const js = bundle.outputFiles.find(file => file.path.endsWith('.js')).text;
 const css = bundle.outputFiles.find(file => file.path.endsWith('.css')).text;
 const server = createServer((req, res) => {
   if (req.url === '/api/v1/fitness') { res.setHeader('Content-Type','application/json'); res.end(JSON.stringify({fitness:{content:{nav_items:[{name:'Fixture',type:'collection',target:{collection_id:'fixture'}}]}}})); }
-  else if (req.url === '/api/v1/list/plex/fixture') { res.setHeader('Content-Type','application/json'); res.end(JSON.stringify({items:Array.from({length:35},(_,i)=>({id:'show-'+i,label:'Workout '+i,image:'/fixture.svg',play:{plex:'show-'+i}}))})); }
+  else if (req.url === '/api/v1/fitness/menu/fixture') { res.setHeader('Content-Type','application/json'); res.end(JSON.stringify({items:Array.from({length:35},(_,i)=>({id:'show-'+i,label:'Workout '+i,image:'/fixture.svg',play:{plex:'show-'+i}}))})); }
   else if (req.url === '/bundle.js') { res.setHeader('Content-Type', 'application/javascript'); res.end(js); }
   else if (req.url === '/bundle.css') { res.setHeader('Content-Type', 'text/css'); res.end(css); }
   else if (req.url === '/') { res.setHeader('Content-Type', 'text/html'); res.end('<!doctype html><html><head><link rel="stylesheet" href="/bundle.css"></head><body style="margin:0;background:#111"><div id="root"></div><script src="/bundle.js"></script></body></html>'); }
@@ -207,7 +223,6 @@ try {
           const cards = [...document.querySelectorAll('.fitness-device.heart-rate')];
           const grid = document.querySelector('.device-grid');
           const rect = el => el.getBoundingClientRect();
-          const rows = new Map();
           let currentZone = null;
           const grouping = [];
           for(const wrapper of grid.querySelectorAll('.device-wrapper')) {
@@ -216,10 +231,6 @@ try {
             const card=wrapper.querySelector('.fitness-device.heart-rate');
             if(card) grouping.push(card.classList.contains('zone-'+currentZone));
           }
-          for (const el of document.querySelectorAll('.rpm-device-avatar')) {
-            const r = rect(el); const key = Math.round(r.top);
-            rows.set(key, [...(rows.get(key)||[]), r]);
-          }
           const rpmGroup = document.querySelector('.rpm-devices');
           const pinned = document.querySelector('.fitness-devices-pinned');
           const mediaPanel = document.querySelector('.fitness-sidebar-media');
@@ -227,18 +238,20 @@ try {
           return { grouping, room:list.clientHeight, scroll:list.scrollHeight,
             rpmInList: !!list.querySelector('.rpm-group-container'),
             pinned: pinned ? rect(pinned).toJSON() : null, listRect: rect(list).toJSON(),
+            listZoom: parseFloat(getComputedStyle(document.querySelector('.fitness-devices-content')).zoom),
+            pinnedZoom: pinned ? parseFloat(getComputedStyle(pinned).zoom) : 1,
             mediaGap: rect(mediaPanel).top - visibleBottom,
             height: parseFloat(grid.style.getPropertyValue('--rider-card-height')),
             cardHeights: cards.map(el=>rect(el).height),
             bottom:Math.max(...[...grid.children].map(el=>rect(el).bottom)) - rect(list).top,
-            rpmRows:[...rows.values()].map(row=>({count:row.length, width:row[0].width, center:(row[0].left+row.at(-1).right)/2, expected:(rect(rpmGroup).left+rect(rpmGroup).right)/2})),
+            rpmRows:[...document.querySelectorAll('.rpm-device-item')].map(item=>{ const circle=rect(item.querySelector('.rpm-device-avatar')), label=rect(item.querySelector('.rpm-device-label')); return {top:circle.top, bottom:circle.bottom, width:circle.width, left:circle.left-rect(rpmGroup).left, labelGap:label.left-circle.right, labelOver:label.right-rect(rpmGroup).right}; }),
             clipped:cards.some(el=> { const r=rect(el); return [...el.querySelectorAll('.device-stats,.card-avatar')].some(child=>rect(child).right>r.right+1 || rect(child).bottom>r.bottom+1); }),
             units:[...document.querySelectorAll('.device-unit,.device-name')].map(el=>parseFloat(getComputedStyle(el).fontSize)) };
         });
         assert.ok(geometry.grouping.every(Boolean),'coherent zone headings: '+JSON.stringify(geometry));
         assert.ok(!geometry.clipped, JSON.stringify({options,geometry}));
         assert.ok(geometry.units.every(size=>size>=14), '14px floor');
-        assert.ok(geometry.cardHeights.every(h=>h>=63.5 && Math.abs(h-geometry.height)<0.5), JSON.stringify({options,geometry}));
+        assert.ok(geometry.cardHeights.every(h=>h>=63.5*geometry.listZoom && Math.abs(h-geometry.height*geometry.listZoom)<0.5), JSON.stringify({options,geometry}));
         if(count===1) assert.ok(geometry.height<=132,'single rider height cap');
         assert.ok(geometry.mediaGap>=7.5,'gap above the camera panel: '+JSON.stringify({options,mediaGap:geometry.mediaGap}));
         assert.ok(!geometry.rpmInList,'RPM never inside the scrolling list');
@@ -252,9 +265,12 @@ try {
           // floor() loses <1px per card; fractional header heights add up to ~1px more.
           assert.ok(geometry.room-geometry.bottom<=count+3,'fill fitting multi-rider room: '+JSON.stringify({options,geometry}));
         }
-        for (const row of geometry.rpmRows) {
-          assert.ok(Math.abs(row.center-row.expected)<1, JSON.stringify({options,row}));
-          assert.ok(Math.abs(row.width-46)<1, 'RPM diameter');
+        // One bike a row: the circle at the left edge, its name and rider beside it. A crowded sidebar draws the whole block smaller.
+        assert.equal(geometry.rpmRows.length, rpm, 'a row for each bike');
+        for (const [i, row] of geometry.rpmRows.entries()) {
+          assert.ok(Math.abs(row.left)<1 && row.labelGap>=8*geometry.pinnedZoom && row.labelOver<=0.5, JSON.stringify({options,row}));
+          assert.ok(Math.abs(row.width-46*geometry.pinnedZoom)<1, 'RPM diameter: '+JSON.stringify({options,row,zoom:geometry.pinnedZoom}));
+          if(i>0) assert.ok(row.top>=geometry.rpmRows[i-1].bottom, 'bike circles never overlap: '+JSON.stringify({options,rows:geometry.rpmRows}));
         }
         evidence.push({viewport,...options,...geometry});
       }
@@ -266,7 +282,7 @@ try {
         const root=document.querySelector('.fitness-sidebar-menu');
         const body=root.querySelector('.sidebar-menu-content');
         const rect=el=>el.getBoundingClientRect().toJSON();
-        const controls=[...root.querySelectorAll('.settings-stack button, .settings-stack input')].map(el=>{const t=el.closest('label')||el;return {name:el.getAttribute('aria-label')||el.textContent.trim(),top:rect(t).top,bottom:rect(t).bottom,height:rect(t).height};});
+        const controls=[...root.querySelectorAll('.settings-stack button, .settings-stack input')].map(el=>{const t=el.closest('label')||el;return {group:el.closest('section')?.getAttribute('aria-label'),name:el.getAttribute('aria-label')||el.textContent.trim(),top:rect(t).top,bottom:rect(t).bottom,height:rect(t).height};});
         const overflow=body.scrollHeight-body.clientHeight;
         body.scrollTop=0;
         const firstTop=controls.length?rect(root.querySelector('.settings-stack button, .settings-stack input')).top:null;
@@ -286,9 +302,11 @@ try {
         assert.ok(geometry.labels.every(label=>label.width>=label.scrollWidth),'normal controls untruncated: '+JSON.stringify(geometry));
         assert.ok(geometry.controls.every(c=>c.height>=40),'touch targets: '+JSON.stringify(geometry.controls));
         if(viewport.height>=777) {
-          // Kiosk height and up: everything fits without scrolling, in the lower 60%.
+          // Kiosk height and up: everything fits without scrolling, with Sound (reached for
+          // most in a workout) nearest Close, in the lower half (settings-menu.md).
           assert.ok(geometry.overflow<=0,'settings fit unscrolled: '+geometry.overflow);
-          assert.ok(geometry.controls.every(c=>c.top>=geometry.root.top+geometry.root.height*0.35),'controls in the lower band: '+JSON.stringify(geometry.controls));
+          const sound=geometry.controls.filter(c=>c.group==='Sound');
+          assert.ok(sound.length>0 && geometry.controls.at(-1).group==='Sound' && sound.every(c=>c.top>=geometry.root.top+geometry.root.height*0.5),'Sound in the lower half: '+JSON.stringify(geometry.controls));
         } else {
           assert.ok(geometry.firstTopAtScrollTop0>=geometry.body.top-1,'top of a short stack stays reachable by scroll');
         }
@@ -400,6 +418,7 @@ try {
   }
   }
   if (has('integration')) await verifyIntegration(page, evidence, engine, outDir);
+  if (has('equipment')) await verifyEquipment(page, evidence, engine, outDir);
   assert.deepEqual(errors,[]);
   const {writeFile}=await import('node:fs/promises');
   await writeFile(artifact('geometry.json'),JSON.stringify(evidence,null,2));

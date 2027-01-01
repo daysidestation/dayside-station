@@ -708,6 +708,9 @@ only way in: nothing here is offered to the page bridge or the WebSocket.
 | GET | `/debug/info` | | `device`, `model`, `sdkInt`, `elapsedRealtimeMs` |
 | GET | `/debug/screenshot` | | `image/png` bytes of the WebView's own drawing when the web kiosk is in front; on a native-home build, otherwise, of the Dayside window in front (the home, the kid space, the phone screens), through `WindowCapture` (PixelCopy). A game or another app in front answers 409 `game_in_front` / `not_in_front` |
 | POST | `/debug/eval` | `{js, timeoutMs?}` | `{result}`: the script's value from the live page, as JSON |
+| POST | `/debug/touch` | `{from:{x,y}, to?:{x,y}, ms?, page?}` | A finger on the Dayside screen in front. `x` and `y` go from 0 to 1, of the window, or of its web page with `page`. With `to` it moves there in `ms` |
+| POST | `/debug/keys` | `{key}` or `{text}` | A key, or words, typed on the Dayside screen in front |
+| POST | `/debug/notes` | `{notes:[{note, at?, ms?, velocity?}]}` | `{notes}`: played into the app as if from the piano, and all let go again |
 | GET | `/debug/html` | | `{html}` of the current document |
 | GET | `/debug/fps` | `?ms=1000` | `{fps, frames, ms, visible}` sampled in the live page |
 | POST | `/debug/exec` | `{cmd, timeoutMs?}` | `{exitCode, stdout, stderr, stdoutTruncated, stderrTruncated, timedOut, ms}` |
@@ -720,6 +723,7 @@ Errors, beyond `401` and a malformed body's `400`:
 | Route | Status | `error` | When |
 |---|---|---|---|
 | screenshot, eval, html, fps | 501 | `unsupported` | The build has no `webview-host` |
+| touch, keys | 409 | `not_in_front`, `no_page_in_front`, `left_the_front` | No Dayside screen takes it, or it went away during the gesture |
 | screenshot, eval, html, fps | 409 | `no_kiosk_activity` | The kiosk has no window |
 | screenshot | 500 | `capture_failed` | The capture threw, or is not a PNG |
 | eval, html, fps | 408 | `timeout` | The page did not answer in time |

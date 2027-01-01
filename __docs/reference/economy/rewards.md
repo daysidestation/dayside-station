@@ -54,6 +54,13 @@ Skyline Invaders, Reflex Ball, Chess, Checkers, Connect Four, 2048, Tetris and t
 Medallion contests, one for each tier. The number of available Gems follows
 the enabled contests. Winners use the contest's own scoring and tie breakers.
 
+A game needs a saved, comparable result to qualify for a contest. In **Admin →
+Economy → Gems**, a parent can schedule Tetris for the next Monday. Earlier
+household rules stay intact. A finished game contributes its score, while a game
+interrupted by the time limit does not. Pausing a contest removes sign-off from
+the inactive rule. Enabling it again restores the last active rule’s sign-off
+setting, falling back to the contest default when no earlier award exists.
+
 | Stone | Color | Default Gold | Count with 14 contests |
 | --- | --- | ---: | ---: |
 | Diamond | Cyan | 6 | 1 |

@@ -2,9 +2,12 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import yaml from 'js-yaml';
 import { IAdminConfigStore } from '#apps/admin/ports/IAdminConfigStore.mjs';
-import { HOUSEHOLD_APP_CONFIGS } from '#shared/contracts/householdConfig.mjs';
+import { isRecord } from '#system/utils/canonicalJson.mjs';
+import { appConfigProblem, decodeConfigYaml } from '#system/utils/appConfigValidation.mjs';
+import { HOUSEHOLD_APP_CONFIGS, HOUSEHOLD_APP_CONFIG_ADMIN_ACCESS as access } from '#shared/contracts/householdConfig.mjs';
 import {
   fileExists,
+  getLinkStatsIfPresent,
   getStats,
   readDirectory,
   readTextFromPath,
@@ -17,15 +20,49 @@ const ADMIN_ID_TO_APP = {
   media: 'media-app', entropy: 'entropy', piano: 'piano', 'text-editions': 'text-editions',
   'demo-station': 'demo-station',
 };
+function decision(rel) {
+  if (!rel || !Object.hasOwn(access, rel) || !/^[a-z0-9-]+(?:\/[a-z0-9-]+)+$/.test(rel) || rel.startsWith('auth/')) return 'none';
+  return access[rel];
+}
+
 export const APP_CONFIGS = Object.freeze(Object.fromEntries(
-  Object.entries(ADMIN_ID_TO_APP).map(([adminId, appName]) => [adminId, `household/${HOUSEHOLD_APP_CONFIGS[appName]}.yml`]),
+  Object.entries(ADMIN_ID_TO_APP)
+    .filter(([, app]) => decision(HOUSEHOLD_APP_CONFIGS[app]) === 'write')
+    .map(([id, app]) => [id, `household/${HOUSEHOLD_APP_CONFIGS[app]}.yml`]),
 ));
 const bothExtensions = rel => [`household/${rel}.yml`, `household/${rel}.yaml`];
-export const EDITABLE_CONFIG_FILES = Object.freeze([
-  ...Object.values(HOUSEHOLD_APP_CONFIGS).flatMap(bothExtensions),
+const appByPath = new Map(Object.entries(HOUSEHOLD_APP_CONFIGS)
+  .flatMap(([app, rel]) => bothExtensions(rel).map(file => [file, app])));
+const mappingOwners = new Map([
+  ...appByPath,
+  ['household/integrations.yml', 'integrations'],
+  ['system/config/services.yml', 'services'],
+]);
+function documentProblem(configPath, value) {
+  const owner = mappingOwners.get(configPath);
+  return owner && appConfigProblem(owner, value, { raw: true });
+}
+
+function formProblem(configPath, raw) {
+  let value;
+  try { value = decodeConfigYaml(raw); }
+  catch { return { key: '$', remedy: 'Repair this file in the YAML editor before saving a form.' }; }
+  // Adding a sibling to a root reference turns it into an ordinary mapping.
+  if (isRecord(value) && Object.keys(value).length === 1 && Object.hasOwn(value, '$ref')) {
+    return { key: '$ref', remedy: 'Use the YAML editor to change a referenced document.' };
+  }
+  return documentProblem(configPath, value);
+}
+
+const browserFiles = mode => Object.freeze([
+  ...Object.values(HOUSEHOLD_APP_CONFIGS)
+    .filter(rel => decision(rel) === 'write' || (mode === 'read' && decision(rel) === 'read'))
+    .flatMap(bothExtensions),
   'household/integrations.yml', 'household/media/content-prefixes.yml',
   'household/triggers/bindings/keyboard.yml',
 ]);
+export const READABLE_CONFIG_FILES = browserFiles('read');
+export const EDITABLE_CONFIG_FILES = browserFiles('write');
 const EDITABLE_DIRECTORIES = ['system/config'];
 const MASKED_DIRECTORIES = ['system/auth', 'household/auth'];
 // The server's auth config lives in an editable directory but holds the
@@ -37,9 +74,9 @@ function isMasked(relativePath) {
   return MASKED_FILES.includes(relativePath)
     || MASKED_DIRECTORIES.some(directory => relativePath === directory || relativePath.startsWith(`${directory}/`));
 }
-function isAllowed(relativePath) {
+function isAllowed(relativePath, files) {
   return EDITABLE_DIRECTORIES.some(directory => relativePath === directory || relativePath.startsWith(`${directory}/`))
-    || EDITABLE_CONFIG_FILES.includes(relativePath);
+    || files.includes(relativePath);
 }
 const revisionOf = raw => createHash('sha256').update(raw).digest('hex');
 const hasRevisionPrecondition = content => Object.hasOwn(content || {}, 'expectedRevision')
@@ -72,14 +109,14 @@ export class YamlAdminConfigStore extends IAdminConfigStore {
 
   #readTextRecord(configPath) {
     const absolutePath = this.#resolve(configPath);
-    if (!absolutePath || !fileExists(absolutePath)) return null;
+    if (!absolutePath || !getLinkStatsIfPresent(absolutePath)) return null;
     const raw = readTextFromPath(absolutePath);
     return { raw, revision: revisionOf(raw), ...this.#metadata(absolutePath) };
   }
 
   #readYaml(configPath, fallback) {
     const record = this.#readTextRecord(configPath);
-    return record ? (yaml.load(record.raw) ?? fallback) : fallback;
+    return record ? (decodeConfigYaml(record.raw) ?? fallback) : fallback;
   }
 
   #writeText(configPath, raw, precondition = null) {
@@ -89,8 +126,20 @@ export class YamlAdminConfigStore extends IAdminConfigStore {
     if (precondition) {
       const current = this.#readTextRecord(configPath);
       if ((current?.revision ?? null) !== precondition.expectedRevision) return { kind: 'conflict' };
+      // Both registered suffixes address one setting. A create must observe
+      // absence of both, including dangling links that still own a name.
+      if (!current && appByPath.has(configPath)) {
+        const sibling = absolutePath.replace(/\.ya?ml$/, configPath.endsWith('.yml') ? '.yaml' : '.yml');
+        if (getLinkStatsIfPresent(sibling)) return { kind: 'conflict' };
+      }
+      // A form may have initialized from an empty projection after a read
+      // failure. Allow an explicit raw repair with the matching revision.
+      if (current && precondition.raw === undefined) {
+        const problem = formProblem(configPath, current.raw);
+        if (problem) return { kind: 'invalid_config', problem };
+      }
     }
-    writeFileAtomic(absolutePath, raw);
+    writeFileAtomic(absolutePath, raw, { preserveMode: true });
     return {
       ...this.#metadata(absolutePath),
       ...(precondition ? { revision: revisionOf(raw) } : {}),
@@ -101,16 +150,19 @@ export class YamlAdminConfigStore extends IAdminConfigStore {
     return this.#writeText(configPath, yaml.dump(value, DUMP_OPTS));
   }
 
-  #encode(content, messages) {
-    const { raw, parsed } = content || {};
+  #encode(content, configPath) {
+    let { raw, parsed } = content || {};
     if (raw === undefined && parsed === undefined) return { kind: 'empty' };
-    if (raw !== undefined) {
-      try { yaml.load(raw); }
-      catch (error) { return { kind: 'invalid_yaml', error, message: messages.invalid }; }
-      return { kind: 'encoded', raw };
+    if (raw === undefined) {
+      try { raw = yaml.dump(parsed, DUMP_OPTS); }
+      catch (error) { return { kind: 'dump_failed', error }; }
     }
-    try { return { kind: 'encoded', raw: yaml.dump(parsed, DUMP_OPTS) }; }
-    catch (error) { return { kind: 'dump_failed', error, message: messages.dump }; }
+    // Validate exactly what would be persisted, without expanding references.
+    try { parsed = decodeConfigYaml(raw); }
+    catch (error) { return { kind: 'invalid_yaml', error }; }
+    const problem = documentProblem(configPath, parsed);
+    if (problem) return { kind: 'invalid_config', problem };
+    return { kind: 'encoded', raw };
   }
 
   listManagedAppConfigs() {
@@ -122,52 +174,60 @@ export class YamlAdminConfigStore extends IAdminConfigStore {
 
   readManagedAppConfig(appId) {
     const configPath = APP_CONFIGS[appId];
-    if (!configPath) return { kind: 'unknown_app' };
+    if (!Object.hasOwn(APP_CONFIGS, appId)) return { kind: 'unknown_app' };
     const record = this.#readTextRecord(configPath);
     if (!record) return { kind: 'missing', appId, configPath };
     let parsed = null;
-    try { parsed = yaml.load(record.raw); } catch { /* malformed stored YAML remains editable as raw */ }
+    try { parsed = decodeConfigYaml(record.raw); } catch { /* malformed stored YAML remains editable as raw */ }
     return { kind: 'found', appId, configPath, ...record, parsed };
   }
 
   writeManagedAppConfig(appId, content) {
     const configPath = APP_CONFIGS[appId];
-    if (!configPath) return { kind: 'unknown_app' };
+    if (!Object.hasOwn(APP_CONFIGS, appId)) return { kind: 'unknown_app' };
     if (!hasRevisionPrecondition(content)) {
       return { kind: 'precondition_required', appId, configPath };
     }
-    const encoded = this.#encode(content, { invalid: 'Invalid YAML', dump: 'Invalid YAML' });
+    const encoded = this.#encode(content, configPath);
     if (encoded.kind !== 'encoded') return { ...encoded, appId, configPath };
-    const metadata = this.#writeConfig(configPath, encoded.raw, { expectedRevision: content.expectedRevision });
-    if (metadata?.kind === 'conflict') return { kind: 'conflict', appId, configPath };
+    const metadata = this.#writeConfig(configPath, encoded.raw, content);
+    if (metadata?.kind) return { ...metadata, appId, configPath };
     return metadata
       ? { kind: 'written', appId, configPath, raw: encoded.raw, ...metadata }
       : { kind: 'directory_missing', appId, configPath };
   }
 
-  #editorAddress(documentId) {
+  #editorAddress(documentId, files) {
     if (!documentId) return { kind: 'path_required' };
     if (!/\.ya?ml$/i.test(documentId)) return { kind: 'not_yaml' };
     const relativePath = this.#normalizeDocumentId(documentId);
     if (relativePath === null) return { kind: 'path_traversal', path: documentId };
     if (isMasked(relativePath)) return { kind: 'masked', path: relativePath };
-    if (!isAllowed(relativePath)) return { kind: 'not_allowed', path: relativePath };
+    if (!isAllowed(relativePath, files)) return { kind: 'not_allowed', path: relativePath };
     return { kind: 'allowed', path: relativePath };
   }
 
+  listConfigWarnings() {
+    // Reporting an issue must never introduce a new editor address.
+    return (this.#configService?.getConfigWarnings?.() ?? []).map(warning => ({
+      ...warning,
+      path: warning.path.replace(/^household-[^/]+\//, 'household-*/'),
+    }));
+  }
+
   listEditableDocuments() {
-    return this.#listDocuments({ directories: LISTED_DIRECTORIES, files: EDITABLE_CONFIG_FILES.filter(file => !isMasked(file)) })
+    return this.#listDocuments({ directories: LISTED_DIRECTORIES, files: READABLE_CONFIG_FILES.filter(file => !isMasked(file)) })
       .map(document => ({ ...document, masked: isMasked(document.path) }));
   }
 
   readEditableDocument(documentId) {
-    const address = this.#editorAddress(documentId);
+    const address = this.#editorAddress(documentId, READABLE_CONFIG_FILES);
     if (address.kind !== 'allowed') return address;
     const record = this.#readTextRecord(address.path);
     if (!record) return { kind: 'missing', path: address.path };
     let parsed = null;
     let parseError = null;
-    try { parsed = yaml.load(record.raw); } catch (error) { parseError = error; }
+    try { parsed = decodeConfigYaml(record.raw); } catch (error) { parseError = error; }
     return {
       kind: 'found', path: address.path, name: path.basename(address.path),
       ...record, parsed, parseError,
@@ -175,15 +235,15 @@ export class YamlAdminConfigStore extends IAdminConfigStore {
   }
 
   writeEditableDocument(documentId, content) {
-    const address = this.#editorAddress(documentId);
+    const address = this.#editorAddress(documentId, EDITABLE_CONFIG_FILES);
     if (address.kind !== 'allowed') return address;
     if (!hasRevisionPrecondition(content)) {
       return { kind: 'precondition_required', path: address.path };
     }
-    const encoded = this.#encode(content, { invalid: 'Invalid YAML syntax', dump: 'Failed to serialize object to YAML' });
+    const encoded = this.#encode(content, address.path);
     if (encoded.kind !== 'encoded') return { ...encoded, path: address.path };
-    const receipt = this.#writeText(address.path, encoded.raw, { expectedRevision: content.expectedRevision });
-    if (receipt.kind === 'conflict') return { kind: 'conflict', path: address.path };
+    const receipt = this.#writeText(address.path, encoded.raw, content);
+    if (receipt.kind) return { ...receipt, path: address.path };
     return { kind: 'written', path: address.path, raw: encoded.raw, ...receipt };
   }
 
@@ -209,22 +269,24 @@ export class YamlAdminConfigStore extends IAdminConfigStore {
   writeHousehold(value) { return this.#writePeople('household/household.yml', value); }
   readMemberProfile(username) {
     const record = this.#readTextRecord(`users/${username}/profile.yml`);
-    return record ? (yaml.load(record.raw) ?? {}) : null;
+    return record ? (decodeConfigYaml(record.raw) ?? {}) : null;
   }
   writeMemberProfile(username, value) { return this.#writePeople(`users/${username}/profile.yml`, value); }
   readMemberLogin(username) {
     const record = this.#readTextRecord(`users/${username}/account/login.yml`)
       ?? this.#readTextRecord(`users/${username}/auth/login.yml`); // legacy fallback
-    return record ? (yaml.load(record.raw) ?? {}) : null;
+    return record ? (decodeConfigYaml(record.raw) ?? {}) : null;
   }
   readDevices() { return this.#readYaml('household/hardware/devices.yml', {}).devices || {}; }
   // Replaces the `devices:` map only. devices.yml carries other top-level
   // settings (`daysideHost`, read by app.mjs), and writing `{ devices }` alone
   // deleted them on every admin device create, update or delete.
   writeDevices(devices) {
-    const current = this.#readYaml('household/hardware/devices.yml', {});
-    const rest = current && typeof current === 'object' && !Array.isArray(current) ? current : {};
-    const result = this.#writeYaml('household/hardware/devices.yml', { ...rest, devices });
+    const configPath = 'household/hardware/devices.yml';
+    const current = this.#readTextRecord(configPath);
+    const saved = current ? decodeConfigYaml(current.raw) : {};
+    if (appConfigProblem('devices', saved)) throw new Error('Repair devices.yml before editing devices.');
+    const result = this.#writeYaml(configPath, { ...saved, devices });
     this.#configService?.noteStationOverrides?.(devices);
     return result;
   }

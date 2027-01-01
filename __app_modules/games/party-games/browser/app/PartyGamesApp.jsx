@@ -6,6 +6,8 @@ import {contentReturnUrl} from '../../../../../__capabilities/screen-host/browse
 import {participantSessionAttachment} from '../participants/participantSessionAttachment.js';
 import React, { useContext, useReducer, useEffect, useLayoutEffect, useState, useCallback, useMemo, useRef } from 'react';
 import { useWebSocketStatus, useWebSocketSubscription } from '@/hooks/useWebSocket.js';
+import { DataSlot } from '@/lib/ui/DataSlot.jsx';
+import { SkeletonText } from '@/lib/ui/Skeleton.jsx';
 import { flowReducer, initialFlowState } from "./flowReducer.js";
 import { fetchSession } from "../../../../../__capabilities/gaming/browser/platform/api/sessionClient.js";
 import { fetchBoot, createSession, canResumeSavedSession } from "./sessionClient.js";
@@ -29,6 +31,21 @@ import { AudioCueEngine } from "../effects/AudioCueEngine.js";
 import PartyStage from "../../../../../__capabilities/gaming/browser/platform/ui/PartyStage.jsx";
 import GameButton from "../../../../../__capabilities/gaming/browser/platform/ui/GameButton.jsx";
 import CompanionPanel from "../../../../../__capabilities/gaming/browser/platform/ui/CompanionPanel.jsx";
+
+export function PartyGamesShape({ count = 4 }) {
+  return (
+    <div className="party-games__sets" aria-hidden="true">
+      <TitleCard title="Party Games" subtitle={<SkeletonText width="10ch" center />} />
+      {Array.from({ length: count }, (_, i) => (
+        <div className="party-games__set-card" key={i}>
+          <strong><SkeletonText width="9ch" /></strong>
+          <SkeletonText width="85%" />
+          <SkeletonText width="50%" />
+        </div>
+      ))}
+    </div>
+  );
+}
 
 // Corner QR the host scans to open the mobile companion for this session.
 // Uses the existing /api/v1/qrcode SVG endpoint — no client QR library.
@@ -426,7 +443,10 @@ export default function PartyGamesApp({ dismiss, clear, definitionId, param, app
       }}>Retry</GameButton><GameButton tone="quiet" onClick={exit}>Exit</GameButton></div></div>}
       {!connected && <div className="party-games__ws-warn" role="status"><strong>Controllers offline</strong><span>{isBoard ? 'Host controls are unavailable. Reconnecting…' : 'Keyboard and on-screen controls still work.'}</span></div>}
 
-      {flow.phase === 'loading' && <TitleCard title="Party Games" subtitle="Loading…" />}
+      {flow.phase === 'loading' && !flow.error && (
+        <DataSlot name="Party Games" outcome="loading" placeholder={PartyGamesShape}
+          role="status" aria-label="Loading Party Games" style={{ flex: 1 }} />
+      )}
 
       {flow.phase === 'set-picker' && (
         <div className="party-games__sets">

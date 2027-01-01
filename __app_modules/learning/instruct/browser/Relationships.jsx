@@ -12,7 +12,7 @@ const prompts = { ready: 'start', active: 'pause', paused: 'resume' };
 
 const labels = {
   identify: 'Learner', enrollment: 'Enrollment', schedule: 'Schedule', progress: 'Progress',
-  grade: 'Grading eligibility', activity: 'Lesson status', direct: 'Direction',
+  dropIn: 'Automatic connection for eligible calls', grade: 'Grading eligibility', activity: 'Lesson status', direct: 'Direction',
 };
 // What still holds after a change that did not go through.
 const unchanged = {

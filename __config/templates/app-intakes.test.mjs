@@ -114,7 +114,8 @@ it('reads only explicitly selected Entropy datasets and does no provider work', 
   const projection = value => new EntropyConfigProjection({ configService: { getAppConfig: () => null, getHouseholdAppConfig: () => value } });
   const service = new EntropyService({ entropyReader, configProjection: projection(config), logger });
   await service.getReport('owner');
-  expect(readLatestObservation).toHaveBeenCalledWith('owner', 'weight', expect.objectContaining({ dataSource: 'lifelog' }));
+  expect(readLatestObservation).toHaveBeenCalledExactlyOnceWith('owner', 'weight',
+    expect.objectContaining({ dataSource: 'lifelog' }), expect.any(Map));
   expect(entropyReader.readMetricCount).not.toHaveBeenCalled();
   readLatestObservation.mockClear();
   await new EntropyService({ entropyReader, configProjection: projection({ sources: {} }), logger }).getReport('owner');

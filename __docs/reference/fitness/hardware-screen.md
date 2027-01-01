@@ -6,10 +6,13 @@ Code: `__app_modules/wellness/fitness/browser/hardware/`.
 ## Where it opens
 
 - **Settings** on the Fitness Apps screen, and **Settings** in the player.
-- The receiver warning above the riders.
+- The message over the picture during a workout (`HardwareAlert`), shown only while something is wrong.
 - A notice on Home, shown only while something is wrong.
 
-It covers the whole screen. A playing video stays mounted behind it, and closing it returns the focus to where it was
+The message sits at the top centre: the top corners hold the flip controls and, in fullscreen, the record button. It
+never takes room from the riders. Receivers come first, because losing one loses heart rates; then any other fault.
+
+The hardware screen covers the whole screen. A playing video stays mounted behind it, and closing it returns the focus to where it was
 opened. Touch, the arrow keys, Enter and Back all work.
 
 ## What it says

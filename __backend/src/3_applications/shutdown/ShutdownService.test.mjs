@@ -542,3 +542,23 @@ test('an unacknowledged desired lock raises an incident',async()=>{
  for(const at of [20000,25000,30000]){now=at;await idle.reconcile(now);}
  assert.deepEqual(quiet,[]);
 });
+
+test('a broken policy cannot stop reconciliation of a saved lockdown or authorize a new activation', async () => {
+  const f = fakes();
+  const intervals = [];
+  let broken = false;
+  const service = new ShutdownService({
+    repo: f.repo, notifier: f.notifier, portal: f.portal, clock: { now: () => 2_000 },
+    getPolicy() { if (broken) throw new Error('bad policy'); return policy(); },
+    scheduleEvery(ms) { intervals.push(ms); return () => {}; }, logger: {},
+  });
+  await service.activate({ readerId: 'reader', tagUid: 'sample', now: 1_000 });
+  broken = true;
+  service.start();
+  await service.reconcile();
+  assert.deepEqual(intervals, [5_000]);
+  assert.equal((await service.status('school:portal')).locked, true);
+  await assert.rejects(service.activate({ readerId: 'reader', tagUid: 'sample' }), /bad policy/);
+  assert.equal(f.saved.length, 1);
+  service.dispose();
+});

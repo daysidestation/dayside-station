@@ -507,7 +507,9 @@ export class GovernanceEngine {
     const guests = new Set(this._latestInputs?.guestIds || []);
     // A reward episode is the claimer's alone: no other rider is ever picked.
     const claimer = this._rewardClaimerId();
-    return base.filter(id => !guests.has(id) && (!claimer || id === claimer));
+    // Somebody took this person off the machine: no challenge puts them back.
+    return base.filter(id => !guests.has(id) && (!claimer || id === claimer)
+      && !this.session?.isRiderReleased?.(equipmentId, id));
   }
 
   /**
@@ -1840,14 +1842,6 @@ export class GovernanceEngine {
   }
 
   /**
-   * @deprecated Governance is now tick-driven via ZoneProfileStore.
-   * This method exists only for backwards compatibility if called directly.
-   */
-  _evaluateFromTreasureBox() {
-    this.evaluate();
-  }
-
-  /**
    * Notify governance of a zone change for immediate evaluation.
    * Debounces rapid changes to prevent thrashing.
    *
@@ -2783,10 +2777,9 @@ export class GovernanceEngine {
       const active = this.challengeState?.activeChallenge;
       if (!active || active.type !== 'cycle' || !active.manualTrigger) return;
       // Reconcile a changed standing claim in the early-exit (no-media) path as well.
-      const _claimManual = this._latestInputs?.equipmentRiderMap?.[active.equipment];
-      if (_claimManual && _claimManual !== active.rider) {
-        // swapCycleRider self-gates on non-terminal state; let it decide.
-        this.swapCycleRider(_claimManual, { force: true });
+      if (this._reconcileCycleRider()) {
+        this._updateGlobalState();
+        return;
       }
       const filtered = this._filteredCadenceFor(active.equipment, this._now());
       const equipmentRpm = filtered.rpm;
@@ -3093,15 +3086,7 @@ export class GovernanceEngine {
     // Reconcile a changed standing claim: a physical re-press at any non-terminal
     // point in the challenge reassigns the active cycle rider (force = bypass
     // cooldown) so a tired rider can tag-team out.
-    const _activeCycle = this.challengeState?.activeChallenge;
-    if (_activeCycle && _activeCycle.type === 'cycle') {
-      const _claim = this._latestInputs?.equipmentRiderMap?.[_activeCycle.equipment];
-      if (_claim && _claim !== _activeCycle.rider) {
-        // Tag-team: honor a rider-change press at any non-terminal point in the
-        // challenge (swapCycleRider self-gates). force = bypass cooldown.
-        this.swapCycleRider(_claim, { force: true });
-      }
-    }
+    if (this.challengeState?.activeChallenge?.type === 'cycle') this._reconcileCycleRider();
     this._evaluateChallenges(activePolicy, activeParticipants, userZoneMap, zoneRankMap, zoneInfoMap, totalCount, evalContext, allSatisfied);
 
     // Once an activity requirement is latched, keep a low-rate clock running
@@ -3231,11 +3216,11 @@ export class GovernanceEngine {
   }
 
   /**
-   * The unattended policy switched on or off. On stand-down an ordinary
-   * challenge in progress carries on (the restored policy still schedules
-   * it). Anything else ends, recorded as cancelled — never silently dropped.
+   * End the challenge in progress, recorded as cancelled — never silently
+   * dropped. On an unattended stand-down an ordinary challenge carries on
+   * (the restored policy still schedules it).
    */
-  _endChallengeForPolicySwitch(reason) {
+  _cancelActiveChallenge(reason) {
     const active = this.challengeState.activeChallenge;
     if (!active) return;
     if (reason === 'unattended_stood_down' && this._keepableActiveChallenge()) return;
@@ -3319,7 +3304,7 @@ export class GovernanceEngine {
         // An ordinary challenge in progress (a cycle ride, a zone push)
         // carries on under the restored policy; a kids-alone one ends with
         // its policy, recorded as cancelled.
-        this._endChallengeForPolicySwitch('unattended_stood_down');
+        this._cancelActiveChallenge('unattended_stood_down');
         this.challengeState.nextChallenge = null;
         this.challengeState.nextChallengeAt = null;
         this.challengeState.nextChallengeRemainingMs = null;
@@ -3349,7 +3334,7 @@ export class GovernanceEngine {
         contentId: state.mediaId,
         endedChallengeId: this.challengeState.activeChallenge?.id ?? null,
       });
-      this._endChallengeForPolicySwitch('unattended_engaged');
+      this._cancelActiveChallenge('unattended_engaged');
       this.challengeState.nextChallenge = null;
       this.challengeState.nextChallengeAt = null;
       this.challengeState.nextChallengeRemainingMs = null;
@@ -4812,6 +4797,29 @@ export class GovernanceEngine {
     return true;
   }
 
+  /**
+   * Follow a change of rider on the active cycle challenge's machine. Someone
+   * new on it takes the challenge over (tag-team; swapCycleRider self-gates,
+   * force = bypass cooldown). Its rider taken off with nobody in their place
+   * ends it: there is no one left to ask. Returns true when it ended.
+   */
+  _reconcileCycleRider() {
+    const active = this.challengeState.activeChallenge;
+    const claim = this._latestInputs?.equipmentRiderMap?.[active.equipment];
+    if (claim) {
+      if (claim !== active.rider) this.swapCycleRider(claim, { force: true });
+      return false;
+    }
+    if (active.status !== 'pending' || !this.session?.isRiderReleased?.(active.equipment, active.rider)) return false;
+    const config = this.policies.find(p => p.id === active.policyId)?.challenges?.find(c => c.id === active.configId);
+    this._cancelActiveChallenge('rider_released');
+    const delay = this._pickIntervalMs(config?.intervalRangeSeconds || [60, 60]);
+    this.challengeState.nextChallenge = null;
+    this.challengeState.nextChallengeAt = this._now() + delay;
+    this.challengeState.nextChallengeRemainingMs = delay;
+    return true;
+  }
+
   _evaluateCycleChallenge(active, ctx) {
     // Stash the latest baseReqSatisfiedForRider so the snapshot can publish it
     // for the HR-zone indicator. Recorded BEFORE the terminal-status guard so
@@ -5348,7 +5356,7 @@ export class GovernanceEngine {
 
     if (!challengeConfig) {
       // Never a silent drop: a pending challenge ends on the record.
-      this._endChallengeForPolicySwitch('policy_has_no_challenges');
+      this._cancelActiveChallenge('policy_has_no_challenges');
       this.challengeState.nextChallenge = null;
       this.challengeState.nextChallengeAt = null;
       this.challengeState.nextChallengeRemainingMs = null;

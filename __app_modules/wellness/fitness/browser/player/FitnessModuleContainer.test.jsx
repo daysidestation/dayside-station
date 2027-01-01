@@ -15,8 +15,8 @@ import { decide } from '../../../../../__capabilities/screen-host/portable/runti
 vi.mock("../context/FitnessContext.jsx", () => ({
   useOptionalFitnessContext: () => moduleHarness.context,
 }));
-const moduleHarness = vi.hoisted(() => ({ guard: null, context: {}, load: vi.fn() }));
-afterEach(() => { cleanup(); moduleHarness.guard = null; moduleHarness.context = {}; moduleHarness.load.mockClear(); });
+const moduleHarness = vi.hoisted(() => ({ guard: null, context: {}, manifest: {}, load: vi.fn() }));
+afterEach(() => { cleanup(); moduleHarness.guard = null; moduleHarness.context = {}; moduleHarness.manifest = {}; moduleHarness.load.mockClear(); });
 vi.mock("../index.js", () => ({
   getModule(id) {
     moduleHarness.load(id);
@@ -31,7 +31,7 @@ vi.mock("../index.js", () => ({
       </div>;
     };
   },
-  getModuleManifest: () => ({}),
+  getModuleManifest: () => moduleHarness.manifest,
 }));
 vi.mock("./FitnessModuleErrorBoundary.jsx", () => ({
   default: ({ children }) => children,
@@ -307,4 +307,14 @@ it('leaves the current module and queue alone if a later School video fails afte
   expect(request.play).not.toHaveBeenCalled();
   expect(await modules.launchSchool(request)).toBe('ready');
   expect(request.play).toHaveBeenCalledExactlyOnceWith({segments}, [{id:'10'}, {id:'20'}]);
+});
+
+it('gives the whole area to a module that asks for it, and the usual gutter to the rest', () => {
+  const box = () => document.querySelector('.fitness-module-container');
+  render(<FitnessModuleContainer moduleId="emulator" />);
+  expect(box().classList.contains('is-full-bleed')).toBe(false);
+  cleanup();
+  moduleHarness.manifest = { fullBleed: true };
+  render(<FitnessModuleContainer moduleId="emulator" />);
+  expect(box().classList.contains('is-full-bleed')).toBe(true);
 });

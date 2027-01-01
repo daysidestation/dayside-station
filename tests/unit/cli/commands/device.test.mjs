@@ -208,3 +208,15 @@ it('lists the hardware each device can see, and says in words why an interface c
   const refused = await run('hardware', { fetch: async () => Response.json({ ok: false, error: 'operator_required' }, { status: 401 }) });
   expect(refused.err).toMatchObject({ error: 'operator_required', message: expect.stringContaining('DSCLI_KEY_FILE') });
 });
+
+it('works a screen as a person would, and refuses what is incomplete before it asks', async () => {
+  const sent = [];
+  const on = (line, allowWrite = true) => run(line, { allowWrite, fetch: async (url, { body }) => { sent.push(JSON.parse(body)); return Response.json({ ok: true, state: 'done', result: { touched: 'x' } }); } });
+  for (const line of ['touch den-tv', 'touch den-tv Play --at 0.5,0.5', 'touch den-tv --at 5,5', 'key den-tv', 'notes den-tv C4', 'screen den-tv dim', 'test']) expect([line, (await on(line)).exitCode]).toEqual([line, 2]);
+  expect((await on('touch den-tv Play', false)).err.error).toBe('allow_write_required');
+  expect(sent).toEqual([]);
+  for (const line of ['touch den-tv Play --hold 800', 'touch den-tv --at 0.5,1 --to 0.5,0', 'notes den-tv 60+64,72', 'screen den-tv off', 'page den-tv']) await on(line);
+  expect(sent.map(({ action, params }) => [action, params])).toEqual([
+    ['touch', { name: 'Play', ms: 800 }], ['touch', { at: { x: 0.5, y: 1 }, to: { x: 0.5, y: 0 } }],
+    ['notes', { notes: [{ note: 60, ms: 450 }, { note: 64, ms: 450 }, { note: 72, at: 600, ms: 450 }] }], ['screen-off', undefined], ['page', {}]]);
+});

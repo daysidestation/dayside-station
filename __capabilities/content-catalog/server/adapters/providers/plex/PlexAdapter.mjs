@@ -1081,7 +1081,9 @@ export class PlexAdapter {
       const show = await showFacts;
       const seasonCount = show?.count ?? null;
       const inheritedKind = seasonKind ?? kindLabelIn(show?.labels);
+      const playlistKinds = path.startsWith('/playlists/') ? await this.#playlistKinds(items) : null;
       return this._toContainerItems(items, {
+        playlistKinds,
         ...(episodeCount ? { episodeCount } : {}),
         ...(seasonCount ? { seasonCount } : {}),
         ...(inheritedKind ? { inheritedKind } : {}),
@@ -1321,6 +1323,32 @@ export class PlexAdapter {
     }
   }
 
+  // A playlist can mix shows. Resolve each distinct parent once, in bounded
+  // multi-key requests like PlexContentFacts. Missing labels and a failed read
+  // are different: only the latter leaves the kind uncertain.
+  async #playlistKinds(items) {
+    const episodes = items.filter(item => item.type === 'episode' && !kindLabelIn(item.Label));
+    const keys = [...new Set(episodes.flatMap(item => [item.parentRatingKey, item.grandparentRatingKey])
+      .map(String).filter(key => /^\d+$/.test(key)))];
+    const labels = new Map();
+    for (let i = 0; i < keys.length; i += 50) {
+      try {
+        const result = await this.client.getMetadata(keys.slice(i, i + 50).join(','), { deadline: SERIES_COUNT_DEADLINE_MS });
+        for (const row of result?.MediaContainer?.Metadata ?? []) labels.set(String(row.ratingKey), kindLabelIn(row.Label));
+      } catch (error) {
+        this.logger.warn?.('plex.playlist.labels-unavailable', { error: error.message });
+      }
+    }
+    return new Map(episodes.map(item => {
+      const season = String(item.parentRatingKey);
+      const show = String(item.grandparentRatingKey);
+      const inheritedKind = labels.get(season) ?? labels.get(show);
+      const kindUnread = (item.parentRatingKey != null && !labels.has(season))
+        || (!labels.get(season) && item.grandparentRatingKey != null && !labels.has(show));
+      return [item, { inheritedKind, kindUnread }];
+    }));
+  }
+
   /**
    * Playable types (episodes, tracks, movies, clips) get the full conversion —
    * duration, episode number and other playback metadata; the rest are listable.
@@ -1330,7 +1358,8 @@ export class PlexAdapter {
     const playableTypes = ['episode', 'track', 'movie', 'clip'];
     return items.map(item => {
       if (item?.ratingKey == null && typeof item?.fastKey === 'string') return this._toFilterItem(item);
-      return playableTypes.includes(item.type) ? this._toPlayableItem(item, opts) : this._toListableItem(item, opts);
+      const kind = opts.playlistKinds?.get(item);
+      return playableTypes.includes(item.type) ? this._toPlayableItem(item, kind ? { ...opts, ...kind } : opts) : this._toListableItem(item, opts);
     });
   }
 

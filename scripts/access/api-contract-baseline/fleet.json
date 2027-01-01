@@ -65,6 +65,19 @@
     "authority": null
   },
   {
+    "id": "cli.device.key",
+    "resourceType": "operator-command",
+    "scope": "system",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"local-operator-cli","channel":"cli","operation":"dscli device key","variant":"","operationId":"cli.device.key"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
+    "serviceId": "fleet",
+    "authority": null
+  },
+  {
     "id": "cli.device.keys",
     "resourceType": "operator-command",
     "scope": "system",
@@ -104,6 +117,19 @@
     "authority": null
   },
   {
+    "id": "cli.device.notes",
+    "resourceType": "operator-command",
+    "scope": "system",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"local-operator-cli","channel":"cli","operation":"dscli device notes","variant":"","operationId":"cli.device.notes"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
+    "serviceId": "fleet",
+    "authority": null
+  },
+  {
     "id": "cli.device.off",
     "resourceType": "operator-command",
     "scope": "system",
@@ -130,6 +156,32 @@
     "authority": null
   },
   {
+    "id": "cli.device.open",
+    "resourceType": "operator-command",
+    "scope": "system",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"local-operator-cli","channel":"cli","operation":"dscli device open","variant":"","operationId":"cli.device.open"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
+    "serviceId": "fleet",
+    "authority": null
+  },
+  {
+    "id": "cli.device.page",
+    "resourceType": "operator-command",
+    "scope": "system",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"local-operator-cli","channel":"cli","operation":"dscli device page","variant":"","operationId":"cli.device.page"}
+    ],
+    "sensitive": true,
+    "effects": ["read"],
+    "serviceId": "fleet",
+    "authority": null
+  },
+  {
     "id": "cli.device.peripherals",
     "resourceType": "operator-command",
     "scope": "system",
@@ -139,6 +191,19 @@
     ],
     "sensitive": true,
     "effects": ["read"],
+    "serviceId": "fleet",
+    "authority": null
+  },
+  {
+    "id": "cli.device.reboot",
+    "resourceType": "operator-command",
+    "scope": "system",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"local-operator-cli","channel":"cli","operation":"dscli device reboot","variant":"","operationId":"cli.device.reboot"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
     "serviceId": "fleet",
     "authority": null
   },
@@ -162,6 +227,19 @@
     "defaultRoles": [],
     "operations": [
       {"surfaceId":"local-operator-cli","channel":"cli","operation":"dscli device restart","variant":"","operationId":"cli.device.restart"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
+    "serviceId": "fleet",
+    "authority": null
+  },
+  {
+    "id": "cli.device.screen",
+    "resourceType": "operator-command",
+    "scope": "system",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"local-operator-cli","channel":"cli","operation":"dscli device screen","variant":"","operationId":"cli.device.screen"}
     ],
     "sensitive": true,
     "effects": ["read","write","execute"],
@@ -230,6 +308,45 @@
     ],
     "sensitive": true,
     "effects": ["read"],
+    "serviceId": "fleet",
+    "authority": null
+  },
+  {
+    "id": "cli.device.test",
+    "resourceType": "operator-command",
+    "scope": "system",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"local-operator-cli","channel":"cli","operation":"dscli device test","variant":"","operationId":"cli.device.test"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
+    "serviceId": "fleet",
+    "authority": null
+  },
+  {
+    "id": "cli.device.touch",
+    "resourceType": "operator-command",
+    "scope": "system",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"local-operator-cli","channel":"cli","operation":"dscli device touch","variant":"","operationId":"cli.device.touch"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
+    "serviceId": "fleet",
+    "authority": null
+  },
+  {
+    "id": "cli.device.type",
+    "resourceType": "operator-command",
+    "scope": "system",
+    "defaultRoles": [],
+    "operations": [
+      {"surfaceId":"local-operator-cli","channel":"cli","operation":"dscli device type","variant":"","operationId":"cli.device.type"}
+    ],
+    "sensitive": true,
+    "effects": ["read","write","execute"],
     "serviceId": "fleet",
     "authority": null
   },

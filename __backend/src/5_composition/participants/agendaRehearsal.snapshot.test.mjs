@@ -32,7 +32,7 @@ import path from 'node:path';
 import yaml from 'js-yaml';
 import { EmbeddedListCodec } from '../../../../__capabilities/content-catalog/server/list-codec.mjs';
 import { ListMenuProjector } from '../../../../__capabilities/content-catalog/server/list-menu-projector.mjs';
-import { ParticipantConsumerRegistry } from '../../../../__capabilities/content-catalog/server/participant-launch.mjs';
+import { ItemTypeRegistry } from '../../../../__capabilities/content-catalog/server/participant-launch.mjs';
 import { PeopleDirectory } from '../../../../__capabilities/household-identity/server/public.mjs';
 import { YamlNamedGuestStore } from '../../../../__capabilities/household-identity/server/adapters/index.mjs';
 import { PARAMETER_SCHEMA_VERSION, settingsOf as partyGamesSettingsOf } from '../../../../__app_modules/games/party-games/portable/parameters.mjs';
@@ -156,7 +156,7 @@ describe.skipIf(!SNAPSHOT)('legacy-file retirement rehearsal on a snapshot', () 
       householdDirectory: { userIds: () => users, userProfile: () => null },
       guestStore: new YamlNamedGuestStore({ pathForHousehold: () => path.join(household, 'identity', 'named-guests.yml') }),
     });
-    const registry = new ParticipantConsumerRegistry();
+    const registry = new ItemTypeRegistry();
     const bound = new Map();
     for (const consumer of consumers.values()) {
       registry.register({ consumer: fakeConsumer(consumer, consumer.appIds) });

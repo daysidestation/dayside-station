@@ -33,7 +33,7 @@ export class YamlConfigFileService {
   listFiles() {
     const files = this.configStore.listEditableDocuments();
     this.logger.info?.('admin.config.files.listed', { count: files.length });
-    return { files, count: files.length };
+    return { files, count: files.length, warnings: this.configStore.listConfigWarnings() };
   }
 
   readFile(rawPath) {
@@ -43,7 +43,7 @@ export class YamlConfigFileService {
       throw new NotFoundError('File not found', undefined, { path: result.path, code: 'NOT_FOUND' });
     }
     if (result.parseError) {
-      this.logger.info?.('admin.config.file.read.parse_warning', { path: result.path, error: result.parseError.message });
+      this.logger.info?.('admin.config.file.read.parse_warning', { path: result.path, line: result.parseError.mark?.line });
     }
     const { kind: _kind, parseError: _parseError, ...record } = result;
     this.logger.info?.('admin.config.file.read', { path: record.path, size: record.size });
@@ -61,6 +61,9 @@ export class YamlConfigFileService {
     }
     if (result.kind === 'empty') {
       throw new ValidationError('Request body must include either "raw" (YAML string) or "parsed" (object)', { code: 'EMPTY_BODY' });
+    }
+    if (result.kind === 'invalid_config') {
+      throw new ValidationError(result.problem.remedy, { field: result.problem.key, code: 'INVALID_CONFIG' });
     }
     if (result.kind === 'invalid_yaml') {
       throw new ValidationError('Invalid YAML syntax', {

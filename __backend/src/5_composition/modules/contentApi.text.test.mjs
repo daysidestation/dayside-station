@@ -71,6 +71,7 @@ beforeAll(() => {
   log = logger();
   const { routers } = createApiRouters({ registry, dataPath: data, mediaBasePath: media, configService, mediaProgressMemory: null, menuMemoryRepository: { load: () => ({}), save: () => {} }, logger: log });
   app = express();
+  app.use('/item', express.json(), routers.item);
   app.use('/text', routers.text);
 });
 
@@ -173,4 +174,10 @@ describe('/text/item over the real registry', () => {
   it('no anchor read failed against the household tree', () => {
     expect(log.warn).not.toHaveBeenCalledWith('text.anchor.load-failed', expect.anything());
   });
+});
+
+it('serves catalog items and records menu selections through the composed item router', async () => {
+  const response = await request(app).get('/item/readalong/poetry/remedy/01').expect(200);
+  expect(response.body.title).toBe('The Peace of Wild Things');
+  await request(app).post('/item/menu-log').send({ assetId: 'readalong:poetry/remedy/01' }).expect(200);
 });

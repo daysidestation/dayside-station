@@ -17,13 +17,20 @@
   letter-spacing: 0.06em;
   position: sticky;
   top: 0;
-  background: rgba(26, 26, 46, 0.97);
+  background: #282828; // the panel's own grey, solid: rows pass under it
   z-index: 10;
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
 }
 
 .dashboard-card--workouts > .mantine-Stack-root > div:first-child > .session-date-header {
   padding-top: 0;
+}
+
+// The list fades out above the panel's bottom edge; the padding lets the last row scroll clear of the fade.
+.dashboard-card--workouts > .mantine-Stack-root {
+  padding-bottom: 32px;
+  scroll-padding: 32px 0; // the date header covers the top, the fade the bottom (read by useHomePadNav)
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 32px), transparent);
 }
 
 // --- Session Row ---

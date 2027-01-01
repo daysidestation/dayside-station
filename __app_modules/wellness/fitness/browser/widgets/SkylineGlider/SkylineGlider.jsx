@@ -646,7 +646,7 @@ export default function SkylineGlider() {
       if(effect.type==='assign-rider'){
         const chosen=ctx?.equipment?.find(e=>e.id===effect.equipmentId)||equipment;
         if(!chosen)return;
-        fitnessSessionInstance?.setEquipmentRider?.(chosen.id,effect.riderId);
+        fitnessSessionInstance?.setEquipmentRider?.(chosen.id,effect.riderId,{source:'game'});
         setPreferredEquipmentId(chosen.id);
         setControllerSelection({equipment:chosen,riderId:effect.riderId});
         setPendingStart({equipmentId:chosen.id,userId:effect.riderId});

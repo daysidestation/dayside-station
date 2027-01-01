@@ -447,7 +447,9 @@ export const FitnessProvider = ({ children, fitnessConfiguration, fitnessPlayQue
   const fitnessSessionRef = useRef(null);
   if (fitnessSessionRef.current === null) {
     // The kiosk keeps riders' zone trust across a reload (zoneTrustLocalStore).
-    fitnessSessionRef.current = new FitnessSession(undefined, { zoneTrustStorage: browserZoneTrustStorage() });
+    fitnessSessionRef.current = new FitnessSession(undefined, {
+      zoneTrustStorage: browserZoneTrustStorage(), riderChoiceStorage: browserZoneTrustStorage(),
+    });
   }
   const usersConfigRef = useRef({});
   

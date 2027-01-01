@@ -6,7 +6,7 @@
  */
 
 import { configSchema } from './configSchema.mjs';
-import { toFolderName } from './configLoader.mjs';
+import { toFolderName } from '../utils/householdDirs.mjs';
 
 /**
  * Error thrown when config validation fails.
@@ -73,7 +73,8 @@ export function validateConfig(config, dataDir) {
 
   // Cross-reference: household users exist
   for (const [hid, household] of Object.entries(config.households ?? {})) {
-    for (const username of household.users ?? []) {
+    if (!Array.isArray(household.users)) continue; // Already reported by validateObject
+    for (const username of household.users) {
       if (!config.users?.[username]) {
         errors.push({
           path: `households.${hid}.users`,
@@ -86,7 +87,7 @@ export function validateConfig(config, dataDir) {
 
   // Cross-reference: household head is in users list
   for (const [hid, household] of Object.entries(config.households ?? {})) {
-    if (household.head && household.users && !household.users.includes(household.head)) {
+    if (household.head && Array.isArray(household.users) && !household.users.includes(household.head)) {
       errors.push({
         path: `households.${hid}.head`,
         message: `head '${household.head}' is not in users list`,

@@ -56,7 +56,7 @@ export function isAllowedHomeAssistantCall(domain, service, data) {
  * Create home automation router
  * @param {Object} config
  * @param {Object} config.homeAutomationService - Semantic legacy home-control operations
- * @param {Function} [config.getEntropyReport] - Semantic current-household entropy operation
+ * @param {Function} [config.getEntropyReport] - Read the signed-in member’s entropy report
  * @param {Object} [config.eventAggregationService] - Event aggregation service
  * @param {Object} [config.callHomeAssistantService] - Use case wrapping
  *   `haGateway.callService` for the /ha/call and /ha/script/:scriptId
@@ -172,9 +172,9 @@ export function createHomeAutomationRouter(config) {
     if (!homeAutomationService.isRemoteExecutionAvailable()) {
       return res.status(503).json({ error: 'Remote command not configured (Remote exec adapter required)' });
     }
-    const { cmd } = { ...req.body, ...req.query };
+    const cmd = req.body?.cmd;
 
-    if (!cmd) {
+    if (typeof cmd !== 'string' || !cmd.trim()) {
       return res.status(400).json({ error: 'Command required' });
     }
 
@@ -218,7 +218,21 @@ export function createHomeAutomationRouter(config) {
     if (!getEntropyReport) {
       return res.status(503).json({ error: 'Entropy service not configured' });
     }
-    const report = await getEntropyReport();
+    const identity = req.authIdentity;
+    let username;
+    if (identity) {
+      if (identity.actor?.kind === 'account' && identity.householdId === req.householdId) {
+        username = identity.membership?.storageKey;
+      }
+    } else if (!req.scope && !req.householdBinding?.isolated && !req.screen) {
+      // Legacy sessions use the verified token subject as the storage key.
+      username = req.user?.sub;
+    }
+    res.set('Cache-Control', 'private, no-store');
+    // In Warn mode an admitted request may have no personal data source.
+    const report = username
+      ? await getEntropyReport(username)
+      : { items: [], summary: { green: 0, yellow: 0, red: 0 } };
     res.json(report);
   }));
 

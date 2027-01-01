@@ -122,7 +122,7 @@ it('shows and curates art only for a caller holding the matching household grant
     curate,
   ], reached, isAdmin);
   expect(readFileSync(join(work, 'metadata.yaml'), 'utf8')).toContain('hidden: true');
-  expect(history.recordShown).toHaveBeenCalledWith('den-frame', pictures[0].id);
+  expect(history.recordShown).toHaveBeenCalledWith(JSON.stringify(['home', 'den-frame']), pictures[0].id);
 
   const admin = [
     { op: `GET ${works}`, url: works + '?source=../../outside', status: 400 },

@@ -156,7 +156,7 @@ Episode cards report wall-clock elapsed time (`elapsedMs`) and each participant'
 | **FitnessShow** | `player/FitnessShow.jsx` | Show/season browser. Chooses the initial incomplete season, preserves explicit season selections, and builds the episode play queue |
 | **FitnessPlayer** | `player/FitnessPlayer.jsx` | Video player. Manages play queue, video element, playback controls. Enforces governance lock (pause/mute when locked) |
 | **FitnessPlayerOverlay** | `player/FitnessPlayerOverlay.jsx` | Overlay UI shown during governance lock. Displays participant zones, target requirements, countdown timers |
-| **FitnessSidebar** | `player/FitnessSidebar.jsx` | Side panel showing user avatars, HR readings, zone colors, coin counts |
+| **FitnessSidebar** | `player/FitnessSidebar.jsx` | Side panel showing user avatars, HR readings, zone colors, coin counts. Tapping the ring meter shows or hides the workout chart, a small card in the top right of the video that starts hidden |
 | **FitnessChart** | `widgets/FitnessChart/FitnessChart.jsx` | Real-time race chart (SVG) showing cumulative coin progress per participant. A thin context reader feeds a memoised `FitnessChartView`; `chartLiveInputs.js` hands the view new inputs only on a new timeline tick or a drawn roster change (identity, zone colour, activity), and throttles the legend's live HR to 1 Hz, because the context re-renders far more often than the chart changes |
 | **FitnessModuleContainer** | `player/FitnessModuleContainer.jsx` | Hosts the fitness modules (chart, session browser, vibration monitor, pose detection, games) |
 | **FitnessNavbar** | `nav/FitnessNavbar.jsx` | Navigation bar with content categories |
@@ -1285,8 +1285,9 @@ Monday 04:00 local through the next Monday 04:00, matching
 current bar even though Sunday is less than seven days old.
 
 Bar height is rings against that person's best of the four weeks. Each bar has
-its ring count above it and its Monday below it as a day-month date ("19 Oct",
-`dayLabel`; no slash for a child to misread), both bold at 13–17px in a solid
+its ring count above it and its Monday below it, with the month on the first bar
+and again only where it changes ("7 Dec, 14, 21, 28", `weekLabels`; no slash for a
+child to misread), both bold at 13–17px in a solid
 grey, and cyan for the current week. The current week is marked by that cyan
 text and its full-brightness fill (past weeks' fills are darkened with
 `brightness(0.62)`), never by an outlined box. Green, yellow, orange, and red
@@ -1333,10 +1334,10 @@ retried every 15 s. On a personal screen that may not read the family's rewards,
 the rail is a coin that opens that rider's own. `momentum.silver` logs what the
 rail showed whenever it changes. Back and Close sit at the bottom right of every
 rewards page, where a child can reach them. A person
-without a wallet gets no rail at all: the card (`is-walletless`) spans only the
-first three rows, so its panel ends at its bars, and the bars and dates stay on
-the shared baseline. With the economy off, or the read failing, there are no
-rails and the ring bars stand alone.
+without a wallet gets an empty foot, so every card ends level. With the economy
+off, or the read failing, there are no feet and the ring bars stand alone. The rail
+has two rows, the coin's and the gems', held even with no gems, so coins stay level
+across the cards. Gems stay on one row and get smaller past what fits.
 
 A badge on the avatar offers the child's reward episode of the day
 (`GET /api/v1/fitness/reward-episodes?childIds=`) and opens its flow.
@@ -1348,6 +1349,19 @@ head count the widget passes as `--cols`) with floors: name and hero 18–24px,
 week counts and dates 13–17px, coin and gem 26–40px, counts 20–28px. When five
 columns cannot fit everything, the bars give up height first. The widget pads its own panel 10–12px
 (`.screen-widget:has(> .fitness-momentum)`), not the theme's 16px.
+
+The sessions card is the panel's direct child: a wrapper around it would stop it
+giving up its own box and stop the list scrolling.
+A row opens on `click`, so a finger that drags the list opens nothing. The list's
+`scroll-padding` is what its date header and bottom fade cover; `useHomePadNav` reads it
+to bring a gamepad's row fully into view.
+
+The app fills its window, so the player's shape follows it. `normalLayout`
+(`player/normalLayoutFooter.js`) keeps at least 12% of the height for the footer and
+shrinks the video in a wide, short window.
+
+`tests/_infrastructure/harnesses/fitness-home-layout.mjs` measures the cards, the
+list, the Bank door and the window in a real browser.
 
 ### Leaving the player → the session just finished
 

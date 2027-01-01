@@ -5,7 +5,7 @@ import path from 'node:path';
 import { ListMenuProjector } from '../../../../../__capabilities/content-catalog/server/list-menu-projector.mjs';
 import { AgendaLaunchRefCodec } from '../adapters/AgendaLaunchRefCodec.mjs';
 import { AgendaMenuProjector } from './AgendaMenuProjector.mjs';
-import { ParticipantConsumerRegistry } from '../../../../../__capabilities/content-catalog/server/participant-launch.mjs';
+import { ItemTypeRegistry } from '../../../../../__capabilities/content-catalog/server/participant-launch.mjs';
 import { ConsumerRegistryItemTypes } from '../adapters/itemTypes/ConsumerRegistryItemTypes.mjs';
 import { agendaLaunchWiring } from '../testing/launchWiring.mjs';
 import { createSeriesRuntime, seriesPlain, writeSeriesFile } from '../testing/seriesRuntime.mjs';
@@ -45,7 +45,7 @@ beforeEach(() => {
   install('first', 'First');
   install('second', 'Second');
   const codec = new AgendaLaunchRefCodec();
-  const registry = new ParticipantConsumerRegistry();
+  const registry = new ItemTypeRegistry();
   registry.register({ consumer: fakeItemType });
   const catalog = new ConsumerRegistryItemTypes({ registry });
   const directory = { resolve: async () => ({ active: true, display: { name: 'Parent 1', avatar: null } }) };

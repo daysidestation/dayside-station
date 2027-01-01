@@ -150,7 +150,7 @@ export function createMarketRuntime({ configService, logger = console, eventBus 
     admin = { router: createUnavailableAdminRouter(error.message), read: null, settings: null, corrections: null, bind() {} };
   }
 
-  const router = createMarketRouter({ reviewMember, market, money, savings, intents, bank, ledger, jobs, getMigration: () => migration, approverCheck, chores, logger: log });
+  const router = createMarketRouter({ ledgerStore: () => admin.read?.ledgerStore(), reviewMember, market, money, savings, intents, bank, ledger, jobs, getMigration: () => migration, approverCheck, chores, logger: log });
 
   return {
     store, ledger, market, money, chores, savings, intents, bank, jobs, quotes, getConfig, router, arcadeGrants,

@@ -45,7 +45,7 @@ export function reportPlaybackFullscreen(on) {
 
 /**
  * A remote asks for fullscreen on or off; false when no app offers it here. Otherwise
- * the app's own answer when it gives one ('applied', or why not, e.g. 'layout'), else true.
+ * the app's own answer when it gives one ('applied', or why not, e.g. 'study'), else true.
  */
 export function requestPlaybackFullscreen(on) {
   if (!handler || typeof on !== 'boolean') return false;

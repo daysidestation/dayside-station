@@ -2200,7 +2200,7 @@ operations:
   stability: "experimental"
   sandbox: {"support": "example-only", "reason": "Running it changes a household ledger or bank state; the committed example uses invented records."}
   http:
-    description: "Create child confirmation intent for parent cash-in as signed admin. Requires signed administrator identity; actor is taken from the session."
+    description: "Require the journal ledger and create a child confirmation intent for parent cash-in as signed admin. Requires signed administrator identity; actor is taken from the session."
     security: [{"session": []}, {"sessionCookie": []}]
     responses:
       "200": {"description": "Successful response", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/MarketIntent"}, "examples": {"sample": {"value": {"id": "intent_fixture", "owner": "kid", "action": "cash-in", "details": {"usd": 5}, "quote": null, "parties": ["kid"], "confirmed": [], "state": "open", "createdAt": "2026-11-25T20:00:00.000Z", "expiresAt": "2026-11-25T20:01:00.000Z", "createdByParent": "admin:parent"}}}}}}
@@ -2296,7 +2296,7 @@ operations:
   action: "admin.economy.write"
   access: protected
   registeredDispatch: {"owner": "economy", "kind": "command", "effectTarget": "admin.economy.write"}
-  documentation: {"resource": "bank-switches", "group": "Economy Admin", "title": "Pause or resume spending", "summary": "Set spending_paused to stop or allow spending in the family bank. Cash-in is not affected. Requires the household admin.economy.write grant."}
+  documentation: {"resource": "bank-switches", "group": "Economy Admin", "title": "Change bank switches", "summary": "Set one or more boolean household switches, including spending_paused, travel, illness and switches named by rules. Cash-in is not affected. Requires the household admin.economy.write grant."}
   publication: {"visibility": "withheld", "reason": "Verify that spends are refused while paused on a disposable ledger before release."}
   stability: "experimental"
   sandbox: {"support": "example-only", "reason": "Running it changes a household ledger or bank state; the committed example uses invented records."}
@@ -2309,8 +2309,8 @@ operations:
       "403": *response2
       "500": *response3
       "503": *response8
-      "400": {"description": "Service refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error", "code"]}, "examples": {"BAD_REQUEST": {"value": {"error": "spending_paused (true or false) is required", "code": "BAD_REQUEST"}}}}}}
-    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"spending_paused": {"type": "boolean"}}, "required": ["spending_paused"]}, "examples": {"sample": {"value": {"spending_paused": true}}}}}}
+      "400": {"description": "Service refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error", "code"]}, "examples": {"BAD_REQUEST": {"value": {"error": "Switches are spending_paused, travel, illness, each true or false.", "code": "BAD_REQUEST"}}}}}}
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"spending_paused": {"type": "boolean"}, "travel": {"type": "boolean"}, "illness": {"type": "boolean"}}, "minProperties": 1, "additionalProperties": {"type": "boolean"}}, "examples": {"sample": {"value": {"spending_paused": true}}}}}}
 - surfaceId: "http.economy"
   channel: http
   operation: "POST /api/v1/economy/market/grants"
@@ -2454,7 +2454,7 @@ operations:
   stability: "experimental"
   sandbox: {"support": "example-only", "reason": "Running it changes a household ledger or bank state; the committed example uses invented records."}
   http:
-    description: "Create child confirmation intent for parent cash-in. The parent intent must identify the same signed account within ten minutes."
+    description: "Require the journal ledger and create a child confirmation intent for parent cash-in. The parent intent must identify the same signed account within ten minutes."
     security: [{"session": []}, {"sessionCookie": []}]
     responses:
       "200": {"description": "Successful response", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/MarketIntent"}, "examples": {"sample": {"value": {"id": "intent_fixture", "owner": "kid", "action": "cash-in", "details": {"usd": 5}, "quote": null, "parties": ["kid"], "confirmed": [], "state": "open", "createdAt": "2026-11-25T20:00:00.000Z", "expiresAt": "2026-11-25T20:01:00.000Z", "createdByParent": "parent"}}}}}}
@@ -2464,6 +2464,7 @@ operations:
       "503": *response6
       "400": {"description": "Service refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error", "code"]}, "examples": {"BAD_AMOUNT": {"value": {"error": "usd must be positive", "code": "BAD_AMOUNT"}}}}}}
       "404": *response36
+      "409": {"description": "Service refusal", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error", "code"]}, "examples": {"PRECONDITION": {"value": {"error": "cash-in needs the ledger on the journal; until the ledger switch the children's coins are in the per-user ledgers", "code": "PRECONDITION"}}}}}}
     parameters:
     - {"name": "parentIntentId", "in": "query", "schema": {"type": "string"}, "example": "intent_parent", "required": false}
     requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"person": {"type": "string"}, "usd": {"anyOf": [{"type": "number"}, {"type": "string"}]}, "parentIntentId": {"type": "string"}}, "required": ["person", "usd"]}, "examples": {"sample": {"value": {"person": "kid", "usd": 5, "parentIntentId": "intent_parent"}}}}}}

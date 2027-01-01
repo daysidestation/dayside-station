@@ -554,26 +554,27 @@ surface or a second facet.
 **There is no fallback.** An app not in this registry has no config: reads
 resolve to `null` rather than degrading to a flat file, and writes refuse
 with a `NotFoundError` rather than silently creating a file nothing else will
-ever read back. Adding an app's config is exactly one edit — a line in this
-map — because everything else derives from it:
+ever read back. Declare its location here, then separately decide whether Admin should see it.
 
 | Consumer | What it derives |
 |---|---|
 | `configLoader.loadHouseholdApps` | the app union built at boot |
 | `ConfigService.#resolveHouseholdAppConfigPath` | read AND write path resolution |
 | `APP_CONFIGS` in `1_adapters/persistence/yaml/YamlAdminConfigStore.mjs` | the admin per-app editor |
-| `EDITABLE_CONFIG_FILES` in the same file | the admin YAML browser allowlist |
+| `READABLE_CONFIG_FILES` and `EDITABLE_CONFIG_FILES` | paths approved for listing, reading and writing |
 | `frontend/src/modules/Admin/utils/adminConfigPaths.js` | the admin UI's fetch paths |
 
 It lives in `shared/` rather than `0_system/config/` because `3_applications/`
 may not import `#system/config/*` (rule `apps-no-config-internals`), and a
 naming contract is not config internals — no logic, no I/O.
 
-**It is a security boundary.** Because `EDITABLE_CONFIG_FILES` derives from it, adding
-an entry grants the admin YAML browser read/write on that file. Never register
-a path under an auth directory. (`system/auth`, `household/auth` and
-`system/config/auth.yml` are masked before the allowlist is asked, so a mask
-still wins — but do not rely on that as the only defence.)
+**Review editor access separately.** In the same module, set
+`HOUSEHOLD_APP_CONFIG_ADMIN_ACCESS` for the exact extensionless path to
+`none`, `read` or `write`. A missing or unknown value denies access. A new
+registration or rename cannot expose an unapproved path. Write includes
+read. Both extensions share this decision. Keep secrets out of these files.
+The auth directories and system auth file remain masked. The dedicated
+per-app editor requires explicit membership and write access.
 
 **The admin per-app editor's IDs are not always the registry's app names.**
 `ADMIN_ID_TO_APP` in `YamlAdminConfigStore.mjs` maps them. Two differ: the admin ID
@@ -606,6 +607,34 @@ Configs that are NOT in the registry, deliberately:
   dedicated admin write surface (`HouseholdAdminService`, including device
   CRUD) instead of the generic YAML browser.
 
+### Recovering from a settings warning
+
+Open **Admin → System → Config** with installation settings read access.
+The warning names the file, the failed check's key when known and the repair.
+A syntax error includes the parser's line and column when available.
+Named household folders appear as `household-*/`. The report omits values,
+reference targets and parser excerpts. An entry in this report grants no file access.
+
+A registered household app file must contain a YAML mapping. An empty file,
+a date or a list at the root is invalid. The loader also checks selected fields
+used at startup, including the Agenda switches and Fitness users, selectors
+and equipment. Other keys pass through unchanged. For example, if
+`household/agendas/config.yml` has `enabled: "false"`, replace the string
+with the boolean `enabled: false`. A missing app file can use an existing
+legacy `apps/` setting unless the app requires the registered location.
+A damaged registered file suppresses that fallback. Other apps stay loaded.
+
+The warning reflects the last load. Repair the original file, keeping references
+and unknown keys. The YAML editor requires the revision it read. When a
+structured editor cannot read the existing document, use the raw editor for
+an explicit repair if you have write access. Reload registered settings with
+`POST /api/v1/system/reload` or restart the station. Restart to pick up changes
+to legacy files, system settings or services assembled only at startup.
+
+Malformed core system and household documents stop startup. A missing
+profile for a listed member or a head outside the roster also fails validation.
+Check the reported source and membership before restarting.
+
 ### Referencing another YAML (`$ref`)
 
 A household app config can hand a piece of itself to another file. A mapping
@@ -624,8 +653,8 @@ continue_watching:
 - A `$ref` beside other keys is left as written; nothing is merged.
 - Every target must stay inside the household folder.
 
-Each failure costs that one setting, never the whole load: the mapping
-resolves to `null` and a warning is logged.
+A failed reference resolves to `null` and appears in Admin. Sibling settings
+remain available. A root reference must resolve to a mapping.
 
 | Case | Warning |
 |---|---|
@@ -635,9 +664,9 @@ resolves to `null` and a warning is logged.
 | More than 8 levels deep | `config.ref.too_deep` |
 | Missing, unreadable or empty file | `config.ref.unreadable` |
 
-Symlinks are not resolved before the folder check. A writer that saves a loaded
-config back to disk (the notifications config repository does) writes the
-referenced file's content inline and loses the `$ref`.
+The folder check uses paths without resolving symlinks. Edit the original
+YAML to preserve references. The notification form preserves other sections
+and refuses to replace a referenced `quiet_hours` or `cooldowns` section.
 
 Refs apply to household app configs: the ones `configLoader.loadHouseholdApps`
 loads at boot and `ConfigService.reloadHouseholdAppConfig` reloads on

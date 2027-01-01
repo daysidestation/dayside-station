@@ -7,11 +7,11 @@
  * frontend kept its own hand-typed copy of those paths, which is the copy most
  * likely to drift — it is a different allowlist from the backend's APP_CONFIGS,
  * so it did not follow backend renames. Everything here computes from the
- * registry instead: adding an app to the registry is the only edit needed.
+ * registry and checks the independent Admin policy for its path.
  *
  * Mirrors `AppsConfigService.ADMIN_ID_TO_APP` on the backend.
  */
-import { HOUSEHOLD_APP_CONFIGS } from '../../../../../shared/contracts/householdConfig.mjs';
+import { HOUSEHOLD_APP_CONFIGS, HOUSEHOLD_APP_CONFIG_ADMIN_ACCESS as access } from '../../../../../shared/contracts/householdConfig.mjs';
 
 /**
  * Admin friendly ID → registered app name. Only two IDs differ from the app
@@ -40,7 +40,10 @@ export const ADMIN_ID_TO_APP = Object.freeze({
  */
 export function configPath(app) {
   const relPath = HOUSEHOLD_APP_CONFIGS[app];
-  if (!relPath) throw new Error(`Unregistered household app config: ${app}`);
+  if (!Object.hasOwn(HOUSEHOLD_APP_CONFIGS, app)) throw new Error(`Unregistered household app config: ${app}`);
+  if (!Object.hasOwn(access, relPath) || !['read', 'write'].includes(access[relPath])) {
+    throw new Error(`Household config unavailable in Admin: ${app}`);
+  }
   return `household/${relPath}.yml`;
 }
 

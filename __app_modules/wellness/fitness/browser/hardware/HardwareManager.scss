@@ -13,7 +13,7 @@ $dim: #979797;
   &:focus-visible { outline: 3px solid $blue; outline-offset: 2px; }
 }
 
-.hw-widget, .hw-notice, .hw-warning button {
+.hw-widget, .hw-notice, .hw-alert button {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -41,10 +41,19 @@ $dim: #979797;
   box-shadow: 0 4px 16px #000a;
   svg { color: $amber; }
 }
-.hw-warning {
-  flex: 0 0 50px;
-  margin: 0 8px;
-  button { width: 100%; justify-content: center; color: $amber; }
+// Over the picture, top centre: the top corners hold the flip controls (a
+// quarter of the width each) and, in fullscreen, the record button. It never
+// takes room from the riders. Under the lock panel (60) and the time-is-up cover (90).
+.hw-alert {
+  position: absolute;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 55;
+  max-width: 46%;
+  pointer-events: none;
+  button { max-width: 100%; color: $amber; pointer-events: auto; box-shadow: 0 4px 16px #000a; }
+  svg { flex: none; }
   span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
 .hw-loss {

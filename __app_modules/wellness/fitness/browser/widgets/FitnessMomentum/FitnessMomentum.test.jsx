@@ -45,7 +45,7 @@ function FitnessMomentum() {
   return <FitnessRewardsContext.Provider value={{ view, loading: !standings }}><Momentum /></FitnessRewardsContext.Provider>;
 }
 
-import Momentum, { dayLabel } from "./FitnessMomentum.jsx";
+import Momentum, { dayLabel, weekLabels } from "./FitnessMomentum.jsx";
 
 describe('FitnessMomentum', () => {
   beforeEach(() => { standings = STANDINGS; sessionsPayload = { sessions, total: 1 }; localStorage.clear(); });
@@ -58,17 +58,19 @@ describe('FitnessMomentum', () => {
     expect(rail.getAttribute('aria-label')).toBe('Dad: 27 silver. Open weekly rewards');
   });
 
-  it('a card without a wallet has no empty rail; its panel ends at the bars', () => {
+  it('a card without a wallet keeps an empty foot, so every card ends level', () => {
     standings = { mode: 'live', learners: [STANDINGS.learners[0]] };
     const [dad, other] = render(<FitnessMomentum />).container.querySelectorAll('.fitness-momentum__card');
-    expect(dad.classList.contains('is-walletless')).toBe(false);
-    expect(other.classList.contains('is-walletless')).toBe(true);
-    expect(other.querySelector('.fitness-momentum__rail')).toBeNull();
-    expect([...other.children].map((el) => el.className.split(' ')[0])).toEqual(['fitness-momentum__who', 'fitness-momentum__hero', 'fitness-momentum__weeks']);
-    // The walletless card spans only the who/hero/bars rows of the shared grid,
-    // so its bars stay on the row's baseline and nothing is drawn under them.
-    const css = readFileSync(new URL('./FitnessMomentum.scss', import.meta.url), 'utf8');
-    expect(css).toMatch(/&\.is-walletless \{[^}]*grid-row: 1 \/ 4;/);
+    expect(dad.querySelector('button.fitness-momentum__rail')).not.toBeNull();
+    const foot = other.querySelector('.fitness-momentum__rail');
+    expect(foot.classList.contains('is-empty')).toBe(true);
+    expect(foot.tagName).toBe('SPAN');
+    expect(foot.textContent).toBe('');
+  });
+
+  it('has no feet at all when nobody has a wallet', () => {
+    standings = { mode: 'live', learners: [] };
+    expect(render(<FitnessMomentum />).container.querySelector('.fitness-momentum__rail')).toBeNull();
   });
 
   it('opens the Rewards Board from the rail', () => {
@@ -93,7 +95,7 @@ describe('FitnessMomentum', () => {
     expect(other.querySelector('.fitness-momentum__hero').textContent).toBe('0');
   });
 
-  it('each bar has its ring count above and its Monday as "19 Oct" below; the current week is marked', () => {
+  it('each bar has its ring count above and its Monday below; the current week is marked', () => {
     const { container } = render(<FitnessMomentum />);
     const dad = container.querySelectorAll('.fitness-momentum__card')[0];
     const tops = [...dad.querySelectorAll('.fitness-momentum__weektop')];
@@ -104,7 +106,8 @@ describe('FitnessMomentum', () => {
     expect(tops.at(-1).classList.contains('is-current')).toBe(true);
     expect(labels.at(-1).classList.contains('is-current')).toBe(true);
     expect(tops.slice(0, -1).some((t) => t.classList.contains('is-current'))).toBe(false);
-    expect(labels.every((l) => /^\d{1,2} [A-Z][a-z]{2}$/.test(l.textContent))).toBe(true);
+    expect(labels[0].textContent).toMatch(/^\d{1,2} [A-Z][a-z]{2}$/);
+    expect(labels.every((l) => /^\d{1,2}( [A-Z][a-z]{2})?$/.test(l.textContent))).toBe(true);
     // No outlined box: the bar itself carries no current-week mark.
     expect(container.querySelector('.fitness-momentum__weekbar.is-current')).toBeNull();
   });
@@ -112,6 +115,13 @@ describe('FitnessMomentum', () => {
   it('dayLabel writes day then month, no slash', () => {
     expect(dayLabel(new Date(2026, 9, 19).getTime())).toBe('19 Oct');
     expect(dayLabel(0)).toBe('');
+  });
+
+  it('writes the month once, and again only where it changes', () => {
+    const weeks = (...days) => days.map(([m, d]) => ({ startMs: new Date(2026, m, d, 4).getTime() }));
+    expect(weekLabels(weeks([11, 7], [11, 14], [11, 21], [11, 28]))).toEqual(['7 Dec', '14', '21', '28']);
+    expect(weekLabels(weeks([10, 23], [10, 30], [11, 7], [11, 14]))).toEqual(['23 Nov', '30', '7 Dec', '14']);
+    expect(weekLabels([{}, {}])).toEqual(['', '']);
   });
 
   it('has no rail buttons when standings are missing or the economy is off', () => {
@@ -216,7 +226,6 @@ describe('FitnessMomentum stylesheet', () => {
 
 // The slots of every card, in order, with what fills them stripped away: what decides the layout.
 const slots = (container) => [...container.querySelectorAll('.fitness-momentum__card')].map((card) => ({
-  walletless: card.classList.contains('is-walletless'),
   rows: [...card.children].map((el) => el.className.split(' ')[0]),
   weeks: card.querySelectorAll('.fitness-momentum__weekcol').length,
   foot: card.querySelector('.fitness-momentum__rail .fitness-momentum__silver') ? 'coin' : null,
@@ -231,8 +240,8 @@ describe('FitnessMomentum — nothing moves when the reads land', () => {
     const loading = render(<FitnessMomentum />);
     const before = slots(loading.container);
     expect(before).toEqual([
-      { walletless: false, rows: ['fitness-momentum__who', 'fitness-momentum__hero', 'fitness-momentum__weeks', 'fitness-momentum__rail'], weeks: 4, foot: 'coin' },
-      { walletless: false, rows: ['fitness-momentum__who', 'fitness-momentum__hero', 'fitness-momentum__weeks', 'fitness-momentum__rail'], weeks: 4, foot: 'coin' },
+      { rows: ['fitness-momentum__who', 'fitness-momentum__hero', 'fitness-momentum__weeks', 'fitness-momentum__rail'], weeks: 4, foot: 'coin' },
+      { rows: ['fitness-momentum__who', 'fitness-momentum__hero', 'fitness-momentum__weeks', 'fitness-momentum__rail'], weeks: 4, foot: 'coin' },
     ]);
     // Solid placeholders: no shimmer, no skeleton pulse, no live button yet.
     expect(loading.container.querySelector('.skeleton, .shimmer')).toBeNull();

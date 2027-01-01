@@ -314,6 +314,114 @@ permissions:
   callerKinds: [service]
   surfaces: [service]
   proof: [service]
+- id: cli.device.page
+  label: 'Command line: read what a screen''s page says'
+  serviceId: fleet
+  resourceType: operator-command
+  scope: system
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read]
+  callerKinds: [service]
+  surfaces: [service]
+  proof: [service]
+- id: cli.device.touch
+  label: 'Command line: touch a screen'
+  serviceId: fleet
+  resourceType: operator-command
+  scope: system
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read, write, execute]
+  callerKinds: [service]
+  surfaces: [service]
+  proof: [service]
+- id: cli.device.key
+  label: 'Command line: press a key on a screen'
+  serviceId: fleet
+  resourceType: operator-command
+  scope: system
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read, write, execute]
+  callerKinds: [service]
+  surfaces: [service]
+  proof: [service]
+- id: cli.device.type
+  label: 'Command line: type on a screen'
+  serviceId: fleet
+  resourceType: operator-command
+  scope: system
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read, write, execute]
+  callerKinds: [service]
+  surfaces: [service]
+  proof: [service]
+- id: cli.device.notes
+  label: 'Command line: play notes into a piano screen'
+  serviceId: fleet
+  resourceType: operator-command
+  scope: system
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read, write, execute]
+  callerKinds: [service]
+  surfaces: [service]
+  proof: [service]
+- id: cli.device.open
+  label: 'Command line: open a page on a screen'
+  serviceId: fleet
+  resourceType: operator-command
+  scope: system
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read, write, execute]
+  callerKinds: [service]
+  surfaces: [service]
+  proof: [service]
+- id: cli.device.screen
+  label: 'Command line: turn a display on or off'
+  serviceId: fleet
+  resourceType: operator-command
+  scope: system
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read, write, execute]
+  callerKinds: [service]
+  surfaces: [service]
+  proof: [service]
+- id: cli.device.reboot
+  label: 'Command line: restart a device'
+  serviceId: fleet
+  resourceType: operator-command
+  scope: system
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read, write, execute]
+  callerKinds: [service]
+  surfaces: [service]
+  proof: [service]
+- id: cli.device.test
+  label: 'Command line: run a test on real devices'
+  serviceId: fleet
+  resourceType: operator-command
+  scope: system
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read, write, execute]
+  callerKinds: [service]
+  surfaces: [service]
+  proof: [service]
 - id: cli.device.show-page
   label: "Command line: bring a device's page to the front"
   serviceId: fleet
@@ -2264,6 +2372,447 @@ operations:
     support: unavailable
     reason: A local command that reads or changes installation data or a running station; no sandbox adapter
       runs it.
+- operationId: cli.device.page
+  surfaceId: local-operator-cli
+  channel: cli
+  operation: 'dscli device page'
+  variant: ''
+  access: protected
+  action: cli.device.page
+  registeredDispatch:
+    owner: device
+    kind: data
+    projectionId: cli.device.page.result
+    workloadAuthority: delegated-cli
+    source: tools/cli/commands/device.mjs
+  documentation:
+    resource: command.device.page
+    group: 'dscli: device'
+    title: 'Read what is on a screen''s page'
+    summary: 'Lists the words on the page in front and what can be pressed on it, with places. --has lists the words of what a selector shows. It works through the station; a scoped installation refuses a DSCLI_BACKEND_URL override. The station requires the device-operator key (DSCLI_KEY_FILE), which is sent only over https or to this computer itself. On a scoped installation the local operator key must authorize this named command, which has no default grant; other installations check no grant here.'
+    cli:
+      arguments:
+      - name: id
+        type: string
+        required: true
+      - name: --has
+        type: string
+        required: false
+      exits:
+      - code: 0
+        meaning: Result printed.
+      - code: 1
+        meaning: Device not found, the station refused or could not complete it, or the scoped-access check refused.
+      - code: 2
+        meaning: 'Usage error: missing or invalid arguments.'
+      - code: 4
+        meaning: Station unreachable.
+  publication:
+    visibility: withheld
+    reason: Withheld until the privacy of its output is reviewed and it is run on a test installation.
+  stability: experimental
+  sandbox:
+    support: unavailable
+    reason: A local command that reads or changes installation data or a running station; no sandbox adapter runs it.
+- operationId: cli.device.touch
+  surfaceId: local-operator-cli
+  channel: cli
+  operation: 'dscli device touch'
+  variant: ''
+  access: protected
+  action: cli.device.touch
+  registeredDispatch:
+    owner: device
+    kind: command
+    effectTarget: cli.device.touch
+    workloadAuthority: delegated-cli
+    source: tools/cli/commands/device.mjs
+  documentation:
+    resource: command.device.touch
+    group: 'dscli: device'
+    title: 'Touch a screen'
+    summary: 'Presses what has the given words, or what --css names, or the place --at; --to makes it a swipe and --hold a long press. A touch reaches the Dayside screen in front and no other app. It is refused while somebody is using the screen, unless --interrupt is given. Requires --allow-write. It works through the station; a scoped installation refuses a DSCLI_BACKEND_URL override. The station requires the device-operator key (DSCLI_KEY_FILE), which is sent only over https or to this computer itself. On a scoped installation the local operator key must authorize this named command, which has no default grant; other installations check no grant here.'
+    cli:
+      arguments:
+      - name: id
+        type: string
+        required: true
+      - name: words
+        type: string
+        required: false
+      - name: --css
+        type: string
+        required: false
+      - name: --at
+        type: string
+        required: false
+      - name: --to
+        type: string
+        required: false
+      - name: --hold
+        type: integer
+        required: false
+      - name: --allow-write
+        type: boolean
+        required: true
+      - name: --interrupt
+        type: boolean
+        required: false
+      exits:
+      - code: 0
+        meaning: Result printed.
+      - code: 1
+        meaning: Device not found, the station refused or could not complete it, or the scoped-access check refused.
+      - code: 2
+        meaning: 'Usage error: missing or invalid arguments.'
+      - code: 4
+        meaning: Station unreachable.
+  publication:
+    visibility: withheld
+    reason: Withheld until the privacy of its output is reviewed and it is run on a test installation.
+  stability: experimental
+  sandbox:
+    support: unavailable
+    reason: A local command that reads or changes installation data or a running station; no sandbox adapter runs it.
+- operationId: cli.device.key
+  surfaceId: local-operator-cli
+  channel: cli
+  operation: 'dscli device key'
+  variant: ''
+  access: protected
+  action: cli.device.key
+  registeredDispatch:
+    owner: device
+    kind: command
+    effectTarget: cli.device.key
+    workloadAuthority: delegated-cli
+    source: tools/cli/commands/device.mjs
+  documentation:
+    resource: command.device.key
+    group: 'dscli: device'
+    title: 'Press a key on a screen'
+    summary: 'Presses one named key, such as enter or back, on the Dayside screen in front. It is refused while somebody is using the screen, unless --interrupt is given. Requires --allow-write. It works through the station; a scoped installation refuses a DSCLI_BACKEND_URL override. The station requires the device-operator key (DSCLI_KEY_FILE), which is sent only over https or to this computer itself. On a scoped installation the local operator key must authorize this named command, which has no default grant; other installations check no grant here.'
+    cli:
+      arguments:
+      - name: id
+        type: string
+        required: true
+      - name: key
+        type: string
+        required: true
+      - name: --allow-write
+        type: boolean
+        required: true
+      - name: --interrupt
+        type: boolean
+        required: false
+      exits:
+      - code: 0
+        meaning: Result printed.
+      - code: 1
+        meaning: Device not found, the station refused or could not complete it, or the scoped-access check refused.
+      - code: 2
+        meaning: 'Usage error: missing or invalid arguments.'
+      - code: 4
+        meaning: Station unreachable.
+  publication:
+    visibility: withheld
+    reason: Withheld until the privacy of its output is reviewed and it is run on a test installation.
+  stability: experimental
+  sandbox:
+    support: unavailable
+    reason: A local command that reads or changes installation data or a running station; no sandbox adapter runs it.
+- operationId: cli.device.type
+  surfaceId: local-operator-cli
+  channel: cli
+  operation: 'dscli device type'
+  variant: ''
+  access: protected
+  action: cli.device.type
+  registeredDispatch:
+    owner: device
+    kind: command
+    effectTarget: cli.device.type
+    workloadAuthority: delegated-cli
+    source: tools/cli/commands/device.mjs
+  documentation:
+    resource: command.device.type
+    group: 'dscli: device'
+    title: 'Type on a screen'
+    summary: 'Types the given words on the Dayside screen in front. It is refused while somebody is using the screen, unless --interrupt is given. Requires --allow-write. It works through the station; a scoped installation refuses a DSCLI_BACKEND_URL override. The station requires the device-operator key (DSCLI_KEY_FILE), which is sent only over https or to this computer itself. On a scoped installation the local operator key must authorize this named command, which has no default grant; other installations check no grant here.'
+    cli:
+      arguments:
+      - name: id
+        type: string
+        required: true
+      - name: text
+        type: string
+        required: true
+      - name: --allow-write
+        type: boolean
+        required: true
+      - name: --interrupt
+        type: boolean
+        required: false
+      exits:
+      - code: 0
+        meaning: Result printed.
+      - code: 1
+        meaning: Device not found, the station refused or could not complete it, or the scoped-access check refused.
+      - code: 2
+        meaning: 'Usage error: missing or invalid arguments.'
+      - code: 4
+        meaning: Station unreachable.
+  publication:
+    visibility: withheld
+    reason: Withheld until the privacy of its output is reviewed and it is run on a test installation.
+  stability: experimental
+  sandbox:
+    support: unavailable
+    reason: A local command that reads or changes installation data or a running station; no sandbox adapter runs it.
+- operationId: cli.device.notes
+  surfaceId: local-operator-cli
+  channel: cli
+  operation: 'dscli device notes'
+  variant: ''
+  access: protected
+  action: cli.device.notes
+  registeredDispatch:
+    owner: device
+    kind: command
+    effectTarget: cli.device.notes
+    workloadAuthority: delegated-cli
+    source: tools/cli/commands/device.mjs
+  documentation:
+    resource: command.device.notes
+    group: 'dscli: device'
+    title: 'Play notes into a piano screen'
+    summary: 'Plays the given chords and notes into the app as if from the piano, and lets them all go again. It is refused while somebody is using the screen, unless --interrupt is given. Requires --allow-write. It works through the station; a scoped installation refuses a DSCLI_BACKEND_URL override. The station requires the device-operator key (DSCLI_KEY_FILE), which is sent only over https or to this computer itself. On a scoped installation the local operator key must authorize this named command, which has no default grant; other installations check no grant here.'
+    cli:
+      arguments:
+      - name: id
+        type: string
+        required: true
+      - name: notes
+        type: string
+        required: true
+      - name: --allow-write
+        type: boolean
+        required: true
+      - name: --interrupt
+        type: boolean
+        required: false
+      exits:
+      - code: 0
+        meaning: Result printed.
+      - code: 1
+        meaning: Device not found, the station refused or could not complete it, or the scoped-access check refused.
+      - code: 2
+        meaning: 'Usage error: missing or invalid arguments.'
+      - code: 4
+        meaning: Station unreachable.
+  publication:
+    visibility: withheld
+    reason: Withheld until the privacy of its output is reviewed and it is run on a test installation.
+  stability: experimental
+  sandbox:
+    support: unavailable
+    reason: A local command that reads or changes installation data or a running station; no sandbox adapter runs it.
+- operationId: cli.device.open
+  surfaceId: local-operator-cli
+  channel: cli
+  operation: 'dscli device open'
+  variant: ''
+  access: protected
+  action: cli.device.open
+  registeredDispatch:
+    owner: device
+    kind: command
+    effectTarget: cli.device.open
+    workloadAuthority: delegated-cli
+    source: tools/cli/commands/device.mjs
+  documentation:
+    resource: command.device.open
+    group: 'dscli: device'
+    title: 'Open a page on a screen'
+    summary: 'Opens a page of this station on the device. Pages elsewhere are refused. It is refused while somebody is using the screen, unless --interrupt is given. Requires --allow-write. It works through the station; a scoped installation refuses a DSCLI_BACKEND_URL override. The station requires the device-operator key (DSCLI_KEY_FILE), which is sent only over https or to this computer itself. On a scoped installation the local operator key must authorize this named command, which has no default grant; other installations check no grant here.'
+    cli:
+      arguments:
+      - name: id
+        type: string
+        required: true
+      - name: path
+        type: string
+        required: true
+      - name: --allow-write
+        type: boolean
+        required: true
+      - name: --interrupt
+        type: boolean
+        required: false
+      exits:
+      - code: 0
+        meaning: Result printed.
+      - code: 1
+        meaning: Device not found, the station refused or could not complete it, or the scoped-access check refused.
+      - code: 2
+        meaning: 'Usage error: missing or invalid arguments.'
+      - code: 4
+        meaning: Station unreachable.
+  publication:
+    visibility: withheld
+    reason: Withheld until the privacy of its output is reviewed and it is run on a test installation.
+  stability: experimental
+  sandbox:
+    support: unavailable
+    reason: A local command that reads or changes installation data or a running station; no sandbox adapter runs it.
+- operationId: cli.device.screen
+  surfaceId: local-operator-cli
+  channel: cli
+  operation: 'dscli device screen'
+  variant: ''
+  access: protected
+  action: cli.device.screen
+  registeredDispatch:
+    owner: device
+    kind: command
+    effectTarget: cli.device.screen
+    workloadAuthority: delegated-cli
+    source: tools/cli/commands/device.mjs
+  documentation:
+    resource: command.device.screen
+    group: 'dscli: device'
+    title: 'Turn a display on or off'
+    summary: 'Turns the display of the device on or off; the device itself stays on. Off is refused while somebody is using it, unless --interrupt is given. Requires --allow-write. It works through the station; a scoped installation refuses a DSCLI_BACKEND_URL override. The station requires the device-operator key (DSCLI_KEY_FILE), which is sent only over https or to this computer itself. On a scoped installation the local operator key must authorize this named command, which has no default grant; other installations check no grant here.'
+    cli:
+      arguments:
+      - name: id
+        type: string
+        required: true
+      - name: state
+        type: string
+        required: true
+      - name: --allow-write
+        type: boolean
+        required: true
+      - name: --interrupt
+        type: boolean
+        required: false
+      exits:
+      - code: 0
+        meaning: Result printed.
+      - code: 1
+        meaning: Device not found, the station refused or could not complete it, or the scoped-access check refused.
+      - code: 2
+        meaning: 'Usage error: missing or invalid arguments.'
+      - code: 4
+        meaning: Station unreachable.
+  publication:
+    visibility: withheld
+    reason: Withheld until the privacy of its output is reviewed and it is run on a test installation.
+  stability: experimental
+  sandbox:
+    support: unavailable
+    reason: A local command that reads or changes installation data or a running station; no sandbox adapter runs it.
+- operationId: cli.device.reboot
+  surfaceId: local-operator-cli
+  channel: cli
+  operation: 'dscli device reboot'
+  variant: ''
+  access: protected
+  action: cli.device.reboot
+  registeredDispatch:
+    owner: device
+    kind: command
+    effectTarget: cli.device.reboot
+    workloadAuthority: delegated-cli
+    source: tools/cli/commands/device.mjs
+  documentation:
+    resource: command.device.reboot
+    group: 'dscli: device'
+    title: 'Restart a device'
+    summary: 'Restarts the whole device, not only its app. It is refused while somebody is using the screen, unless --interrupt is given. Requires --allow-write. It works through the station; a scoped installation refuses a DSCLI_BACKEND_URL override. The station requires the device-operator key (DSCLI_KEY_FILE), which is sent only over https or to this computer itself. On a scoped installation the local operator key must authorize this named command, which has no default grant; other installations check no grant here.'
+    cli:
+      arguments:
+      - name: id
+        type: string
+        required: true
+      - name: --allow-write
+        type: boolean
+        required: true
+      - name: --interrupt
+        type: boolean
+        required: false
+      exits:
+      - code: 0
+        meaning: Result printed.
+      - code: 1
+        meaning: Device not found, the station refused or could not complete it, or the scoped-access check refused.
+      - code: 2
+        meaning: 'Usage error: missing or invalid arguments.'
+      - code: 4
+        meaning: Station unreachable.
+  publication:
+    visibility: withheld
+    reason: Withheld until the privacy of its output is reviewed and it is run on a test installation.
+  stability: experimental
+  sandbox:
+    support: unavailable
+    reason: A local command that reads or changes installation data or a running station; no sandbox adapter runs it.
+- operationId: cli.device.test
+  surfaceId: local-operator-cli
+  channel: cli
+  operation: 'dscli device test'
+  variant: ''
+  access: protected
+  action: cli.device.test
+  registeredDispatch:
+    owner: device
+    kind: command
+    effectTarget: cli.device.test
+    workloadAuthority: delegated-cli
+    source: tools/cli/commands/device.mjs
+  documentation:
+    resource: command.device.test
+    group: 'dscli: device'
+    title: 'Run a test on the real devices'
+    summary: 'Runs one test file against real devices through the station, with a browser on this computer where the test asks for one, and prints each step. Failures leave pictures in --out. It changes what the devices do. It is refused while somebody is using the screen, unless --interrupt is given. Requires --allow-write. It works through the station; a scoped installation refuses a DSCLI_BACKEND_URL override. The station requires the device-operator key (DSCLI_KEY_FILE), which is sent only over https or to this computer itself. On a scoped installation the local operator key must authorize this named command, which has no default grant; other installations check no grant here.'
+    cli:
+      arguments:
+      - name: file
+        type: string
+        required: true
+      - name: --set
+        type: string
+        required: false
+      - name: --out
+        type: string
+        required: false
+      - name: --headed
+        type: boolean
+        required: false
+      - name: --allow-write
+        type: boolean
+        required: true
+      - name: --interrupt
+        type: boolean
+        required: false
+      exits:
+      - code: 0
+        meaning: Result printed.
+      - code: 1
+        meaning: A step of the test failed, or the scoped-access check refused.
+      - code: 2
+        meaning: 'Usage error: missing or invalid arguments.'
+      - code: 4
+        meaning: Station unreachable.
+  publication:
+    visibility: withheld
+    reason: Withheld until the privacy of its output is reviewed and it is run on a test installation.
+  stability: experimental
+  sandbox:
+    support: unavailable
+    reason: A local command that reads or changes installation data or a running station; no sandbox adapter runs it.
 - operationId: cli.device.show-page
   surfaceId: local-operator-cli
   channel: cli

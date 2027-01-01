@@ -34,4 +34,18 @@ describe('LayoutManager vertical stacking (session detail)', () => {
     expect(y.top).toBeLessThan(y.low);
     expect(y.solo).toBe(200);
   });
+
+  it.each(['vertical', 'horizontal'])('keeps the higher score first when both faces are held at the top limit (%s)', (collisionAxis) => {
+    // Both line ends are above the top limit (40 + 20), so both clamp to the same height. The lower
+    // score ended a little further left, and must not win the tie on that.
+    const manager = new LayoutManager({
+      bounds: { width: 845, height: 309, margin },
+      avatarRadius: 20,
+      options: { minSpacing: 4, maxDisplacement: 100, collisionAxis },
+    });
+    const { elements } = manager.layout([avatar('second', 698, 55), avatar('first', 702, 30)]);
+    const at = Object.fromEntries(elements.map((e) => [e.id, { x: e.x + (e.offsetX || 0), y: e.y + (e.offsetY || 0) }]));
+    if (collisionAxis === 'vertical') expect(at.first.y).toBeLessThan(at.second.y);
+    else expect(at.first.x).toBeGreaterThan(at.second.x);
+  });
 });

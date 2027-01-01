@@ -10,8 +10,8 @@ import { SecureCallIdentityIssuer } from './adapters/SecureCallIdentityIssuer.mj
  *   service behind /api/v1/device/:id/volume; when given, the server holds the TV volume
  *   around a call (duck to 5, restore on end or TV heartbeat loss).
  * @param {{list:Function, put:Function, remove:Function}} [deps.volumeHoldStore] durable
- *   held records (YamlCallVolumeHoldStore); a hold left by the previous process is
- *   restored at boot.
+ *   held records (YamlCallVolumeHoldStore); a recent hold left by the previous
+ *   process is restored at boot, an older one is dropped.
  */
 export function createCallLease({ deviceService, wakeAndLoadService, volumeService = null, volumeHoldStore = null, deviceOf, kinds, notify, logger, clock, scheduler }) {
   // Event-driven module: a boot line tells an idle week from one it never started.
@@ -20,7 +20,7 @@ export function createCallLease({ deviceService, wakeAndLoadService, volumeServi
     ? new CallVolumeHold({ volume: volumeService, logger, clock, scheduler, store: volumeHoldStore })
     : null;
   // No call survives a restart (leases live in memory), so any held record on
-  // disk belongs to a call that is gone: put its level back now.
+  // disk belongs to a call that is gone: put a recent one's level back now.
   void volumeHold?.restoreLeftovers();
   return new CallLeaseService({ deviceService, wakeAndLoadService, logger, clock, scheduler, volumeHold, deviceOf, kinds, notify,
     media: new DirectCallMedia(), identityIssuer: new SecureCallIdentityIssuer() });

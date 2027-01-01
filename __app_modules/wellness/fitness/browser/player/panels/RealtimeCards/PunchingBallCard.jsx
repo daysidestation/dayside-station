@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { EquipmentReading } from "../../RiderEquipment.jsx";
 import PropTypes from 'prop-types';
 import { BaseRealtimeCard } from "./BaseRealtimeCard.jsx";
-import { UserPicker } from "./StepMatCard.jsx";
+import EquipmentPicker from "../../overlays/EquipmentPicker.jsx";
 import getLogger from '@/lib/logging/Logger.js';
 import { DaysideMediaPath } from '@/lib/api.mjs';
 import { PunchingBallGlyph } from "../../../shared/EquipmentGlyph.jsx";
@@ -70,7 +70,7 @@ function ForceBar({ last, peak }) {
 
 ForceBar.propTypes = { last: PropTypes.number, peak: PropTypes.number };
 
-export function PunchingBallCard({ compact = false, equipment, snapshot, participants = [], assignedUserId, onAssign }) {
+export function PunchingBallCard({ compact = false, equipment, snapshot, people, assignedUserId, onAssign }) {
   const [pickerOpen, setPickerOpen] = useState(false);
   const name = equipment?.name || snapshot.deviceName || 'Punching Ball';
   const device = { deviceId: snapshot.equipmentId, lastSeen: snapshot.lastSeenAt };
@@ -139,18 +139,16 @@ export function PunchingBallCard({ compact = false, equipment, snapshot, partici
           </div>
         </BaseRealtimeCard>
       )}
-      <UserPicker
-        open={pickerOpen}
-        participants={participants}
+      {pickerOpen && <EquipmentPicker
+        title="Who is punching?"
+        groups={people}
         currentUserId={assignedUserId}
         onAssign={(userId) => {
           logger.info('assignment-changed', { fromUserId: assignedUserId || null, toUserId: userId || null });
           onAssign?.(userId);
         }}
         onClose={closePicker}
-        title="Who is punching?"
-        dialogLabel="Choose who is punching"
-      />
+      />}
     </>
   );
 }
@@ -159,7 +157,7 @@ PunchingBallCard.propTypes = {
   compact: PropTypes.bool,
   equipment: PropTypes.object,
   snapshot: PropTypes.object.isRequired,
-  participants: PropTypes.array,
+  people: PropTypes.array,
   assignedUserId: PropTypes.string,
   onAssign: PropTypes.func,
 };

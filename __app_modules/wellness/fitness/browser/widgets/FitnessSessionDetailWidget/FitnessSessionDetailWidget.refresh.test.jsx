@@ -77,7 +77,7 @@ describe('FitnessSessionDetailWidget — refresh when its list row changes', () 
     await waitFor(() => expect(container.querySelector('.session-detail__header')).not.toBeNull());
     expect(container.textContent).toContain('1:00pm – 3:45pm');
     expect(container.textContent).toContain('2h 45m elapsed');
-    expect(container.textContent).toContain('Test Rider 41m measured');
+    expect(container.textContent).toContain('Test Rider 41m');
     expect(container.textContent).toMatch(/Check the transcript.*fixture/);
   });
 
@@ -173,11 +173,11 @@ describe('FitnessSessionDetailWidget — refresh when its list row changes', () 
 
     expect(container.querySelector('.session-detail--skeleton')).toBeNull();
     expect(container.querySelector('.session-detail--stale .session-detail__header')).not.toBeNull();
-    expect(container.textContent).toContain(ID);
+    expect(container.textContent).toContain('Thu, May 28');
 
     resolveFetch({ ok: true, json: async () => ({ sessionId: '20260601080000', summary: { voiceMemos: [] }, timeline: {} }) });
     await waitFor(() => expect(container.querySelector('.session-detail--stale')).toBeNull());
-    expect(container.textContent).toContain('20260601080000');
+    expect(container.textContent).toContain('Mon, Jun 1');
   });
 
   it('first load shows the layout skeleton (header, chart, lanes)', () => {
@@ -228,7 +228,7 @@ describe('FitnessSessionDetailWidget — refresh when its list row changes', () 
     expect(container.textContent).toContain('Sonic & Sega All Stars Racing');
     expect(container.textContent).toContain('2293');
     expect(container.textContent).toContain('We finished the egg cup.');
-    expect(container.textContent).toContain('Test Rider 39m measured');
+    expect(container.textContent).toContain('Test Rider 39m');
     expect(container.textContent).toContain('3:34pm – 4:17pm');
     expect(container.querySelector('.session-detail__chart .session-detail__skeleton-plot')).not.toBeNull();
     expect(container.querySelectorAll('.session-detail__skeleton-lane')).toHaveLength(1);

@@ -2,6 +2,7 @@ import { androidToken } from './androidCredentials.mjs';
 import { IDeviceRemoteAdministrationGateway } from '#apps/admin/ports/IDeviceRemoteAdministrationGateway.mjs';
 import { DaysideAndroidRestClient } from './DaysideAndroidRestClient.mjs';
 import { DeviceRemoteGatewayError } from './DeviceRemoteGatewayError.mjs';
+import { lookScript } from './pageHands.mjs';
 
 export const DAYSIDE_ANDROID_PROVIDER = 'dayside-android';
 
@@ -71,10 +72,22 @@ const SETTING_TYPES = Object.freeze({
   number: 'number', float: 'number', double: 'number',
 });
 
+/** Why a touch had nothing to land on. */
+const NOT_TOUCHED = Object.freeze({
+  not_found: 'Nothing on the page has that name',
+  several: 'More than one thing on the page fits that name',
+  bad_selector: 'That is not a CSS selector',
+  off: 'It is on the page, but switched off',
+  covered: 'Something lies over it',
+  out_of_view: 'It cannot be brought into view',
+});
+
 /** The device's 409 words, as an operator would say them. */
 const CONFLICT_WORDS = Object.freeze({
   no_kiosk_activity: 'the kiosk window is not open',
   not_in_foreground: 'the kiosk is not in front',
+  no_page_in_front: 'no page is in front',
+  left_the_front: 'the screen changed before the gesture ended',
   update_in_progress: 'an update is already running',
   not_ready: 'the device is not ready yet',
   game_in_front: 'a game (RetroArch) is in front, and only Dayside Station\'s own screens can be captured',
@@ -193,6 +206,50 @@ export class DaysideAndroidRemoteAdministrationAdapter extends IDeviceRemoteAdmi
       fail('Device did not return a PNG screenshot', 'INVALID_RESPONSE');
     }
     return { buffer, contentType: 'image/png', capturedAt: new Date().toISOString() };
+  }
+
+  async readPage(deviceId, { has } = {}) {
+    const page = await this.#look(this.#target(deviceId), has ? { has } : {});
+    if (page?.error === 'bad_selector') fail(NOT_TOUCHED.bad_selector, 'NOT_TOUCHED');
+    if (!Array.isArray(page?.controls)) fail('Device returned an unreadable page', 'INVALID_RESPONSE');
+    return page;
+  }
+
+  async #look(target, what) {
+    return this.#data(await target.client.post('/debug/eval', { js: lookScript(what) }, { timeout: 15_000 }))?.result;
+  }
+
+  async useHands(deviceId, what, params) {
+    const target = this.#target(deviceId);
+    if (what === 'touch') {
+      const { name, css, at, to, ms } = params;
+      const rest = { ...(to && { to }), ...(ms && { ms }) };
+      // A bare position is on the whole screen, so it also works where no page is, such as a native home.
+      if (at) {
+        this.#data(await target.client.post('/debug/touch', { from: at, ...rest }, { timeout: 20_000 }));
+        return { touched: at };
+      }
+      const found = await this.#look(target, css ? { css } : { wanted: name });
+      if (!found || found.error) {
+        const names = found?.names?.length ? `. ${found.error === 'several' ? 'These do' : 'On the page'}: ${found.names.join(' | ')}` : '';
+        fail(`${NOT_TOUCHED[found?.error] ?? 'The page could not be read'}${names}`, 'NOT_TOUCHED');
+      }
+      this.#data(await target.client.post('/debug/touch', { from: { x: found.x, y: found.y }, page: true, ...rest }, { timeout: 20_000 }));
+      return { touched: found.name };
+    }
+    if (what === 'key') {
+      this.#data(await target.client.post('/debug/keys', params));
+      return { pressed: params.key ?? 'text' };
+    }
+    if (what === 'notes') return { notes: this.#data(await target.client.post('/debug/notes', params, { timeout: 40_000 })).notes };
+    if (what === 'open') {
+      const home = new URL(this.#data(await target.client.get('/kiosk/status')).startUrl);
+      const url = new URL(params.path, home);
+      if (url.origin !== home.origin) fail('Only a page of this station can be opened', 'INVALID_ACTION');
+      this.#data(await target.client.post('/kiosk/load', { url: url.href }, { timeout: LOAD_TIMEOUT_MS }));
+      return { opened: url.pathname + url.search };
+    }
+    return fail('Remote action is not supported', 'INVALID_ACTION');
   }
 
   /**

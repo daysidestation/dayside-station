@@ -14,6 +14,11 @@ vi.mock('./ControllersOverlay.jsx', () => ({
     document.body,
   ) : null),
 }));
+vi.mock('../overlays/EquipmentSheet.jsx', () => ({
+  __esModule: true,
+  default: ({ onClose }) => createPortal(
+    <div data-testid="equipment-sheet"><button onClick={onClose}>Close equipment</button></div>, document.body),
+}));
 // The menu's own gamepad hook: record whether it is active.
 const gamepad = { active: null };
 vi.mock('../../lib/useGamepadKeys.js', () => ({
@@ -77,5 +82,22 @@ describe('FitnessSidebarMenu — Controllers', () => {
     fireEvent.click(inside);
     act(() => vi.advanceTimersByTime(5001));
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('opens the equipment list, stays open under it, and takes focus back', () => {
+    vi.useFakeTimers();
+    const onClose = vi.fn();
+    renderMenu(onClose);
+    const opener = screen.getByRole('button', { name: 'Equipment' });
+    fireEvent.click(opener);
+    expect(gamepad.active).toBe(false);
+    fireEvent.keyDown(screen.getByTestId('equipment-sheet'), { key: 'Escape' });
+    act(() => { vi.advanceTimersByTime(6000); });
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Close equipment' }));
+    expect(screen.queryByTestId('equipment-sheet')).toBeNull();
+    expect(document.activeElement).toBe(opener);
+    act(() => { vi.advanceTimersByTime(6000); });
+    expect(onClose).toHaveBeenCalledOnce();
   });
 });

@@ -12,19 +12,29 @@
  *   write lands still ends on the pre-call level;
  * - a new call on a device whose restore is still in flight waits for it, and
  *   if that restore did not land (or an earlier hold was never released), the
- *   new call inherits the earlier pre-call level instead of reading 5;
+ *   new call inherits the earlier pre-call level instead of reading 5, as long
+ *   as that hold is recent;
  * - a release names its call, so a late release of an old call never restores
  *   over a newer one.
  *
  * Volume reads and writes go through the device fleet service (the same one
  * behind /api/v1/device/:id/volume), so caps and boosts still apply.
  *
+ * A hold is recent for 10 minutes after its call was last known alive (the
+ * duck, then each TV heartbeat). After that the room has moved on, and putting
+ * the level back would startle whoever is in it: the record is dropped with no
+ * volume write (homeline.volume.hold_expired), at boot and when a new call
+ * finds it. An unknown age counts as old. Nothing retries a failed restore on
+ * a timer.
+ *
  * Across a backend restart: each ducked record {deviceId, preCallVolume,
- * callId, heldAt} is also written to an optional durable store and deleted
+ * callId, heldAt} is also written to an optional durable store, refreshed with
+ * lastAliveAt at most once a minute while the TV heartbeats, and deleted
  * when its restore is confirmed. The call itself cannot survive a restart (its
  * lease lives only in memory), so a record still in the store at boot belongs
- * to a call that is already gone: the constructor loads it as an unconfirmed
- * hold and restoreLeftovers() puts its level back (reason 'boot-leftover').
+ * to a call that is already gone: the constructor loads a recent one as an
+ * unconfirmed hold and restoreLeftovers() puts its level back (reason
+ * 'boot-leftover').
  * A new call on that device follows the same rule as after an unconfirmed
  * restore: it waits for the boot restore and inherits the leftover level
  * rather than reading 5.
@@ -34,11 +44,18 @@ export const HOMELINE_DUCK_LEVEL = 5;
 export const HOMELINE_VOLUME_FALLBACK_LEVEL = 50;
 export const HOMELINE_VOLUME_TOLERANCE = 2;
 export const HOMELINE_VOLUME_HEARTBEAT_LOSS_MS = 60_000;
+export const HOMELINE_VOLUME_HOLD_MAX_AGE_MS = 10 * 60_000;
+export const HOMELINE_VOLUME_ALIVE_PERSIST_MS = 60_000;
 
 // Writes come from here, not the deprecated HTTP route: no route warning.
 const IN_PROCESS = Object.freeze({ viaLegacyRoute: false });
 // A tablet with 18 steps reads back up to 5.6 away from what was written.
 const toleranceOf = state => Math.max(HOMELINE_VOLUME_TOLERANCE, Number(state?.result?.maxIndex) > 0 ? 100 / Number(state.result.maxIndex) : 0);
+// When the hold's call was last known alive, or null when nothing readable says.
+const lastAliveOf = (...stamps) => {
+  const known = stamps.filter(Number.isFinite);
+  return known.length ? Math.max(...known) : null;
+};
 const nearDuck = (level, tolerance) => Number.isFinite(level) && Math.abs(level - HOMELINE_DUCK_LEVEL) <= tolerance;
 
 export class CallVolumeHold {
@@ -63,7 +80,7 @@ export class CallVolumeHold {
   }
 
   /**
-   * Put back the level of every hold a previous process left behind. The
+   * Put back the level of every recent hold a previous process left behind. The
    * calls they belonged to ended with that process. Resolves when every
    * leftover's restore has landed or failed.
    */
@@ -103,6 +120,10 @@ export class CallVolumeHold {
     const record = this.#records.get(deviceId);
     if (!record || record.callId !== callId || record.state !== 'holding') return;
     record.lastHeartbeatAt = this.#clock.now();
+    // A long call must still look recent to a restart, without a write per beat.
+    if (record.ducked && record.lastHeartbeatAt - record.persistedAt >= HOMELINE_VOLUME_ALIVE_PERSIST_MS) {
+      this.#persist(record);
+    }
   }
 
   /** Put the pre-call level back. A release for another (older) call is ignored. */
@@ -130,17 +151,38 @@ export class CallVolumeHold {
       if (!entry?.deviceId || !entry.callId || this.#records.has(entry.deviceId)) continue;
       const preCallVolume = Number.isFinite(Number(entry.preCallVolume)) && entry.preCallVolume !== null
         ? Number(entry.preCallVolume) : null;
-      this.#records.set(entry.deviceId, { deviceId: entry.deviceId, callId: entry.callId, preCallVolume,
+      const record = { deviceId: entry.deviceId, callId: entry.callId, preCallVolume,
         state: 'holding', ducked: true, ducking: Promise.resolve(), restoring: null, leftover: true,
-        heldAt: entry.heldAt ?? null, lastHeartbeatAt: this.#clock.now(), cancelWatchdog: null });
+        heldAt: entry.heldAt ?? null, lastHeartbeatAt: lastAliveOf(entry.heldAt, entry.lastAliveAt),
+        cancelWatchdog: null };
+      if (this.#isRecent(record)) this.#records.set(entry.deviceId, record);
+      else this.#expire(record, 'boot');
     }
+  }
+
+  // A time ahead of the clock by more than the window is as unreadable as none.
+  #isRecent(record) {
+    return record.lastHeartbeatAt !== null
+      && Math.abs(this.#clock.now() - record.lastHeartbeatAt) <= HOMELINE_VOLUME_HOLD_MAX_AGE_MS;
+  }
+
+  // Too old to put back: forget it without touching the TV.
+  #expire(record, during) {
+    this.#logger.info?.('homeline.volume.hold_expired', { deviceId: record.deviceId, callId: record.callId,
+      ageMs: record.lastHeartbeatAt === null ? null : this.#clock.now() - record.lastHeartbeatAt,
+      preCallVolume: record.preCallVolume, during });
+    this.#unpersist(record);
   }
 
   #persist(record) {
     if (!this.#store) return;
+    const now = this.#clock.now();
+    const alive = record.heldAt !== undefined;
+    record.heldAt ??= now;
+    record.persistedAt = now;
     try {
       this.#store.put({ deviceId: record.deviceId, preCallVolume: record.preCallVolume,
-        callId: record.callId, heldAt: this.#clock.now() });
+        callId: record.callId, heldAt: record.heldAt, ...(alive && { lastAliveAt: now }) });
     } catch (error) {
       this.#logger.warn?.('homeline.volume.store_failed', { op: 'put', deviceId: record.deviceId,
         callId: record.callId, error: error.message });
@@ -160,8 +202,11 @@ export class CallVolumeHold {
     // A previous call's restore must land before this call reads or ducks.
     if (previous?.ducking) await previous.ducking;
     if (previous?.restoring) await previous.restoring;
-    const inherited = previous && previous.confirmed !== true && previous.state !== 'unsupported'
-      ? previous.preCallVolume : null;
+    let inherited = null;
+    if (previous && previous.confirmed !== true && previous.state !== 'unsupported') {
+      if (this.#isRecent(previous)) inherited = previous.preCallVolume;
+      else this.#expire(previous, 'new-call');
+    }
 
     let reading = null; let source = 'read'; let tolerance = HOMELINE_VOLUME_TOLERANCE;
     try {

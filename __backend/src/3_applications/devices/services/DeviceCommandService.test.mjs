@@ -100,6 +100,31 @@ it('works a screen the station calls itself, by its own names', async () => {
   expect(await on('restart')).toEqual({ state: 'failed', error: 'no answer' });
 });
 
+it('lends a person\'s hands to one operator at a time, never over somebody\'s use', async () => {
+  Object.assign(remote, { useHands: vi.fn(async () => ({ touched: 'Play' })), readPage: vi.fn(async () => ({ controls: [] })) });
+  const on = (action, params, by = 'service:test') => service.run({ deviceId: 'tablet', action, params, by });
+  lastUse.mockResolvedValue('playback');
+  expect((await on('touch', { name: 'Play' })).state).toBe('in_use');
+  expect((await on('page')).state).toBe('done');
+  lastUse.mockResolvedValue(null);
+  expect(await on('touch', { name: 'Play', extra: 1 })).toEqual({ state: 'done', result: { touched: 'Play' } });
+  expect(remote.useHands).toHaveBeenLastCalledWith('tablet', 'touch', { name: 'Play' });
+  // Their own touches count as use now. They go on, and nobody else may.
+  lastUse.mockResolvedValue('playback');
+  expect((await on('notes', { notes: [{ note: 60, ms: 200 }] })).state).toBe('done');
+  expect((await on('touch', { name: 'Play' }, 'account:2')).state).toBe('in_use');
+  expect((await on('reload')).state).toBe('in_use');
+  vi.setSystemTime(Date.now() + 301_000);
+  expect((await on('key', { key: 'enter' })).state).toBe('in_use');
+});
+
+it.each([['touch', {}], ['touch', { name: 'a', css: 'b' }], ['touch', { at: { x: 2, y: 0 } }], ['key', {}], ['notes', { notes: [{ note: 200 }] }],
+  ['open', { path: 'https://elsewhere.example/' }], ['open', { path: '//elsewhere.example' }]])('does not send a %s that makes no sense: %j', async (action, params) => {
+  remote.useHands = vi.fn();
+  expect((await service.run({ deviceId: 'tablet', action, params })).state).toBe('failed');
+  expect(remote.useHands).not.toHaveBeenCalled();
+});
+
 it('answers what is attached to a station from its last report, without asking the station', async () => {
   const attached = { host: 'den-tv', online: false, equipment: [{ key: 'display:HDMI-A-1', name: 'Projector' }] };
   service = new DeviceCommandService({ reports, lastUse, equipment: id => (id === 'den-tv' ? attached : null) });

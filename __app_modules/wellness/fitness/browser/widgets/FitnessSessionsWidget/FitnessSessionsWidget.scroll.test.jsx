@@ -60,4 +60,9 @@ describe('FitnessSessionsWidget — selected row scroll', () => {
     act(() => { rerender(tree({ sessions: { sessions: [row('s1'), row('s2')] } })); });
     expect(scrolled).toEqual(['s1']);
   });
+
+  it('the card is the panel\'s direct child, so it gives up its own box and can scroll', () => {
+    const { container } = render(tree({ sessions: { sessions: [row('s1')] } }));
+    expect(container.querySelector('.dashboard-card--workouts.screen-surface').parentElement).toBe(container);
+  });
 });

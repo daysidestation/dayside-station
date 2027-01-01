@@ -2,8 +2,7 @@ import { Launch } from '../../../domain/launch/Launch.mjs';
 import { ScopeLanes } from './ScopeLanes.mjs';
 
 /**
- * ILaunchRepository in memory: for tests, and the default of the old-name
- * ParticipantLaunchService (kept one phase). The installed server uses RuntimeLaunchRepository.
+ * ILaunchRepository in memory for tests. The installed server uses RuntimeLaunchRepository.
  */
 export class MemoryLaunchRepository {
   #records = new Map();

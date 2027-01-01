@@ -456,9 +456,21 @@ plays at the screen's everyday volume.
   before the duck never ducks at all.
 - **One record per device.** A call that starts while the previous call's
   restore is in flight waits for it. If that restore did not land, or an older
-  hold was never released, and the TV now reads about 5, the new call inherits
-  the earlier pre-call level rather than taking 5. A release names its call, so
+  hold was never released, and the TV now reads about 5 (or cannot be read), the
+  new call inherits the earlier pre-call level rather than taking 5, provided
+  that hold is recent. A release names its call, so
   a late release of an old call never restores over a newer one.
+- **Age limit.** A hold is recent for 10 minutes
+  (`HOMELINE_VOLUME_HOLD_MAX_AGE_MS`) after its call was last known alive: the
+  duck, then each TV heartbeat. An older hold is never put back. At boot, or
+  when a new call finds it, the record is dropped with no volume write and
+  logged as `homeline.volume.hold_expired` `{ deviceId, callId, ageMs,
+  preCallVolume, during }` (`during`: `boot` or `new-call`), and the new call
+  takes the TV's present level as its pre-call level. A record whose age is
+  missing or unreadable counts as old (`ageMs: null`).
+- **Failed restore.** A call that ends while the TV is off keeps its record.
+  Nothing retries it on a timer; only a restart or a new call within the age
+  limit uses it. The TV can therefore stay at 5 until someone turns it up.
 - **Page reload.** TV heartbeats (every 5 s) keep the hold; a reloaded page that
   rejoins and resumes heartbeating within 60 s keeps the TV ducked while the call
   continues. The lease's own 20 s participant-stale rule still applies: a reload
@@ -468,10 +480,12 @@ plays at the screen's everyday volume.
   re-taken, so the TV stays at its full pre-call level for the rest of that call.
 - **Backend restart.** Each ducked hold `{ deviceId, preCallVolume, callId,
   heldAt }` is also written to the household data file
-  `homeline/volume-holds.yml` (`server/adapters/YamlHomelineVolumeHoldStore.mjs`)
-  before the duck write, and removed only when its restore is confirmed. No
+  `homeline/volume-holds.yml` (`server/adapters/YamlCallVolumeHoldStore.mjs`)
+  before the duck write, and removed when its restore is confirmed or it
+  expires. While the TV heartbeats, `lastAliveAt` is added at most once a
+  minute, so a long call that is live at the restart still counts as recent. No
   call survives a restart (leases live in memory), so a record still on disk at
-  boot belongs to a call that is gone: the server restores it at once with the
+  boot belongs to a call that is gone: the server restores a recent one at once with the
   same confirming read and logs, `reason: 'boot-leftover'` (boot count in
   `homeline.volume.leftovers`). A boot restore that does not land keeps the
   record, and a new call on that device follows the one-record rule above: it

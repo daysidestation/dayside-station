@@ -2,7 +2,7 @@ import React from 'react';
 import { render, screen, fireEvent, cleanup, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { observation, tick, riderSignal } from './evidence.js';
-import { HardwareNotice, HardwareProvider, HardwareWidget, ReceiverWarning } from './HardwareManager.jsx';
+import { HardwareNotice, HardwareProvider, HardwareWidget, HardwareAlert } from './HardwareManager.jsx';
 import { station } from './testStation.js';
 import { DeviceManager } from '../hooks/fitness/DeviceManager.js';
 
@@ -54,7 +54,7 @@ const usual = (path, body) => ({ ok: true, json: async () => path.includes('hist
 
 it('opens from the warning and gives the place back without remounting the player', async () => {
   vi.stubGlobal('fetch', vi.fn(async path => usual(path, station())));
-  render(<HardwareProvider><video /><ReceiverWarning /></HardwareProvider>);
+  render(<HardwareProvider><video /><HardwareAlert /></HardwareProvider>);
   const video = document.querySelector('video');
   video.currentTime = 42;
   const warning = (await screen.findByText(WARNING)).closest('button');
@@ -73,7 +73,7 @@ it('opens from the warning and gives the place back without remounting the playe
 
 it('opens a device from its socket and closes it from the list', async () => {
   vi.stubGlobal('fetch', vi.fn(async path => usual(path, station())));
-  render(<HardwareProvider><ReceiverWarning /></HardwareProvider>);
+  render(<HardwareProvider><HardwareAlert /></HardwareProvider>);
   fireEvent.click(await screen.findByText(WARNING));
   const row = () => document.querySelector('[data-slot=camera]');
   expect(row().getAttribute('aria-expanded')).toBe('false');
@@ -92,7 +92,7 @@ it('checks everything once, says what changed, and closes on lost access', async
     return usual(path, body, init);
   });
   vi.stubGlobal('fetch', fetch);
-  render(<HardwareProvider><ReceiverWarning /></HardwareProvider>);
+  render(<HardwareProvider><HardwareAlert /></HardwareProvider>);
   fireEvent.click(await screen.findByText(WARNING));
   fireEvent.click(screen.getByText('Check again'));
   fireEvent.click(screen.getByText('Checking…'));
@@ -109,9 +109,10 @@ it('checks everything once, says what changed, and closes on lost access', async
 it('shows a notice only while something is wrong', async () => {
   let body = station({ fixed: true });
   vi.stubGlobal('fetch', vi.fn(async path => usual(path, body)));
-  const { unmount } = render(<HardwareProvider><HardwareWidget /><HardwareNotice /></HardwareProvider>);
+  const { unmount } = render(<HardwareProvider><HardwareWidget /><HardwareNotice /><HardwareAlert /></HardwareProvider>);
   await screen.findByText('Working');
   expect(document.querySelector('.hw-notice')).toBeNull();
+  expect(document.querySelector('.hw-alert button')).toBeNull();
   unmount();
   body = station();
   render(<HardwareProvider><HardwareWidget /><HardwareNotice /></HardwareProvider>);
@@ -128,7 +129,7 @@ it('keeps the history it has when a later read fails', async () => {
       : { ok: true, json: async () => ({ history: [{ at: 1000, packets: 77 }], events: [] }) };
   });
   vi.stubGlobal('fetch', fetch);
-  render(<HardwareProvider><ReceiverWarning /></HardwareProvider>);
+  render(<HardwareProvider><HardwareAlert /></HardwareProvider>);
   fireEvent.click(await screen.findByText(WARNING));
   fireEvent.click(screen.getByText('Technical details'));
   await screen.findByText('77');
@@ -152,7 +153,7 @@ it('asks once more against the latest report when the first one was already old'
     body = station({ revision: 'a.3', fixed: true });
     return { ok: true, json: async () => ({ id: 'one', state: 'verified' }) };
   }));
-  render(<HardwareProvider><ReceiverWarning /></HardwareProvider>);
+  render(<HardwareProvider><HardwareAlert /></HardwareProvider>);
   fireEvent.click(await screen.findByText(WARNING));
   fireEvent.click(screen.getByText('Check again'));
   await screen.findByText('Yellow receiver is working now.');
@@ -161,7 +162,7 @@ it('asks once more against the latest report when the first one was already old'
 
 it('answers a refused check at once and frees the button', async () => {
   vi.stubGlobal('fetch', vi.fn(async path => path.endsWith('/check') ? { ok: false, status: 429 } : usual(path, station())));
-  render(<HardwareProvider><ReceiverWarning /></HardwareProvider>);
+  render(<HardwareProvider><HardwareAlert /></HardwareProvider>);
   fireEvent.click(await screen.findByText(WARNING));
   fireEvent.click(screen.getByText('Check again'));
   await screen.findByText('Checked a moment ago. Wait a little and try again.');

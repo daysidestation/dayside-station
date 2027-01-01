@@ -265,6 +265,13 @@ window. Transport stalls retain their existing cadence hold/freeze behavior. The
 recovery timer belongs to the active challenge rather than its rider, so swapping
 riders cannot restart it.
 
+**Rider changes.** Each evaluation compares the challenge with who is on the
+machine. Somebody else on it takes the challenge over. Somebody taken off it with
+nobody in their place ends it neutrally: `cancelled`, reason `rider_released`, and
+the next challenge is scheduled as usual. A person taken off a machine is not picked
+for that machine again until they are put back. See
+[people on equipment](./equipment-people.md).
+
 `FitnessSession.getEquipmentCadence` uses finite packet `lastSeen` for freshness,
 falling back to `lastSignificantActivity` only when packet time is unavailable.
 Repeated fresh zero-RPM packets remain connected and still produce normal effort
@@ -304,7 +311,7 @@ With nobody picked, the face is the step-mat glyph and a solid full-width
 **"Who's stepping? — Tap to pick"** strip (48 px, the touch minimum) sits under
 the numbers, so the picker is discoverable from the bike. A plain tap anywhere on
 the card (or Enter/Space) opens the picker; with a rider picked, the face is
-their photo and the same tap opens the picker to change them or Unassign. The
+their photo and the same tap opens the picker to change them or take them off. The
 picker also exposes “Release mat”; holding the card is a shortcut to the same
 confirmation. Release preserves all totals and temporarily disengages continuous
 mat governance. The next physical step re-engages it; this is not a

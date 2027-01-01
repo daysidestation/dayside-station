@@ -36,8 +36,8 @@ import { createNeutralStreamRouter } from '../../../__capabilities/content-catal
 import { createTextRouter } from '../../../__capabilities/content-catalog/server/api/text.mjs';
 import { createParticipantLaunchesRouter } from '../../../__capabilities/content-catalog/server/api/participantLaunches.mjs';
 import { ComposePresentationUseCase } from '../../../__capabilities/playback/server/application/usecases/ComposePresentationUseCase.mjs';
-import { ParticipantLaunchService } from '../../../__capabilities/content-catalog/server/application/participants/ParticipantLaunchService.mjs';
-import { ParticipantConsumerRegistry } from '../../../__capabilities/content-catalog/server/application/participants/ParticipantConsumerRegistry.mjs';
+import { LaunchContext } from '../../../__capabilities/content-catalog/server/application/participants/LaunchContext.mjs';
+import { ItemTypeRegistry } from '../../../__capabilities/content-catalog/server/application/participants/ItemTypeRegistry.mjs';
 import { MemoryLaunchRepository } from '../../../__capabilities/content-catalog/server/application/participants/launch/MemoryLaunchRepository.mjs';
 import { createContentTargetResolver, createParticipantTargetResolver } from '#composition/participants/targetResolver.mjs';
 import { UpdateContentProgress } from '../../../__capabilities/playback/server/application/usecases/UpdateContentProgress.mjs';
@@ -154,7 +154,7 @@ export async function contentAgendaFixture({ reviewBaseline = false } = {}) {
     begin: async ({ snapshot }) => ready(snapshot), resume: async ({ snapshot }) => ready(snapshot),
     findResumable: async ({ receipts }) => receipts.map(r => ({ launch_id: r.launch_id, runtime_ref: r.runtime_ref, label: 'Sample launch' })),
   };
-  const registry = new ParticipantConsumerRegistry();
+  const registry = new ItemTypeRegistry();
   registry.register({ consumer });
   const launchRepository = new MemoryLaunchRepository();
   let launchTime = clock().getTime();
@@ -164,7 +164,7 @@ export async function contentAgendaFixture({ reviewBaseline = false } = {}) {
       participantActionDescriptor: async () => ({ participantConsumer: target.participantConsumer }) },
     authorize: async () => true,
   });
-  const launchService = new ParticipantLaunchService({ registry, repository: launchRepository, clock: () => new Date(launchTime++), logger: {},
+  const launchService = new LaunchContext({ registry, repository: launchRepository, clock: () => new Date(launchTime++), logger: {},
     resolveDirectTarget: createParticipantTargetResolver({ apps: { sample: () => target }, resolveContent }),
     providers: [{ id: 'agenda', authorizeAccess: async () => ({ scope_key: 'fixture' }),
       resolve: async () => ({ scope: { provider: 'agenda', id: 'fixture', revision: 1 },

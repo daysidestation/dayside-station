@@ -109,7 +109,7 @@ describe('Equipment in rider cards', () => {
     fireEvent.pointerDown(ball(), { pointerType: 'touch' });
     fireEvent.pointerUp(ball(), { pointerType: 'touch' });
     fireEvent.click(ball());
-    fireEvent.click(screen.getByText('Unassign'));
+    fireEvent.click(screen.getByText(/^Take .* off$/));
     refresh();
     expect(document.activeElement).toBe(ball());
     expect(container.querySelector('.fitness-devices-pinned .punching-ball-card')).toBeTruthy();
@@ -179,5 +179,41 @@ describe('Equipment in rider cards', () => {
     expect(observe).toHaveBeenCalledWith(pinned);
     expect(Number(pinned.style.zoom)).toBe(1);
     expect(container.querySelector('.rider-equipment')).toBeNull();
+  });
+
+  it('takes somebody off a bike from their own card, and puts somebody else on from the pinned row', () => {
+    const { container, ctx, refresh, hrPicker } = setup({ count: 2 });
+    fireEvent.click(screen.getByRole('button', { name: 'Blue Bike: Person 0, 82 RPM. Tap to change' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Take Person 0 off' }));
+    expect(ctx.assignEquipmentUser).toHaveBeenLastCalledWith('bike', null);
+    refresh();
+    fireEvent.click(screen.getByRole('button', { name: 'Blue Bike: Nobody, 82 RPM. Tap to choose' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Person 1' }));
+    expect(ctx.assignEquipmentUser).toHaveBeenLastCalledWith('bike', 'p1');
+    refresh();
+    expect(container.querySelector('.rpm-device-item')).toBeNull();
+    expect(screen.getByRole('button', { name: /Blue Bike: Person 1/ })).toBeTruthy();
+    expect(hrPicker).not.toHaveBeenCalled();
+  });
+
+  it('puts a person with no strap on the jump rope', () => {
+    const { ctx, refresh } = setup();
+    ctx.equipment.push({ id: 'rope', name: 'Jump Rope', type: 'jumprope', ble: '12:34' });
+    ctx.rpmDevices = [...ctx.rpmDevices, { deviceId: '12:34', type: 'jumprope', cadence: 0 }];
+    ctx.equipment = [...ctx.equipment];
+    ctx.usersConfigRaw = { primary: [{ id: 'rider_z', name: 'Rider Z' }] };
+    refresh();
+    fireEvent.click(screen.getByRole('button', { name: /^Jump Rope: Nobody/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Rider Z' }));
+    expect(ctx.assignEquipmentUser).toHaveBeenCalledExactlyOnceWith('rope', 'rider_z');
+  });
+
+  it('keeps keyboard focus on a bike that moves to another card, before the context updates', () => {
+    setup({ count: 2 });
+    const bike = screen.getByRole('button', { name: /^Blue Bike: Person 0/ });
+    bike.focus();
+    fireEvent.click(bike);
+    fireEvent.click(screen.getByRole('button', { name: 'Person 1' }));
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: /^Blue Bike: Person 1/ }));
   });
 });

@@ -369,7 +369,9 @@ export class LayoutManager {
 
     const out = new Map();
     for (const cluster of clusters) {
-      const members = [...cluster].sort((a, b) => cy(a) - cy(b));
+      // By the TRUE line-end height: two ends above the top limit clamp to the same
+      // height, and the lower score must not win that tie by ending further left.
+      const members = [...cluster].sort((a, b) => a.y - b.y);
       const want = members.map(cy);
       const ys = [...want];
       for (let i = 1; i < ys.length; i++) ys[i] = Math.max(ys[i], ys[i - 1] + gap);
@@ -397,12 +399,9 @@ export class LayoutManager {
     const minDist = this.avatarRadius * 2; // Minimum distance between centers
     const maxDisplacement = this.options.maxDisplacement; // Cap collision displacement
 
-    // Sort by Y ascending (top/higher avatars first - they have priority)
-    const sorted = [...avatars].sort((a, b) => {
-      const ay = a.y + (a._clampOffsetY || 0);
-      const by = b.y + (b._clampOffsetY || 0);
-      return ay - by;
-    });
+    // Sort by true Y ascending (top/higher avatars first - they have priority). Clamped
+    // heights tie at the plot's edges; true heights keep the real order there.
+    const sorted = [...avatars].sort((a, b) => a.y - b.y);
 
     // Track final positions (x offset from original position)
     const offsets = sorted.map(a => ({

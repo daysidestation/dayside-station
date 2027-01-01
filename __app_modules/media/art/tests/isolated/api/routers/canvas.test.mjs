@@ -104,7 +104,7 @@ describe('Canvas API', () => {
         .send({ deviceId: 'living-room-tv' });
 
       expect(res.status).toBe(200);
-      expect(mockCanvasService.stopRotation).toHaveBeenCalledWith('living-room-tv');
+      expect(mockCanvasService.stopRotation).toHaveBeenCalledWith('living-room-tv', 'test-household');
     });
   });
 });

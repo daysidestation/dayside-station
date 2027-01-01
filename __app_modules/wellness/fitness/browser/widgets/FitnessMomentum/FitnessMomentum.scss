@@ -72,9 +72,8 @@
 
   // The cards share four rows (who, hero, bars, foot) through subgrid, so every
   // card's hero, bars and foot line up across the panel: the tallest foot sets
-  // the row. A card without a purse spans only the first three rows, so it ends
-  // at its bars (no dead foot) and its bars keep the shared baseline; with no
-  // purse anywhere the foot row is empty and takes no height.
+  // the row. A card without a purse keeps an empty foot, so the row of cards has
+  // one bottom edge; with no purse anywhere the foot row is empty and takes no height.
   &__cards {
     flex: 1 1 auto;
     min-height: 0;
@@ -94,6 +93,9 @@
     grid-row: 1 / -1;
     display: grid;
     grid-template-rows: subgrid;
+    // Without this the one column grows to the week labels' full width and pushes
+    // the bars and the foot out through the card's right edge.
+    grid-template-columns: minmax(0, 1fr);
     row-gap: 4px;
     justify-items: center;
     min-width: 0;
@@ -101,7 +103,6 @@
     padding: 6px 4px 0;
     border-radius: 10px;
     background: rgba(255, 255, 255, 0.05);
-    &.is-walletless { grid-row: 1 / 4; }
   }
 
   // Avatar with the name as a tag over its lower edge.
@@ -210,11 +211,11 @@
   &__rail {
     justify-self: stretch;
     align-self: stretch;
+    // Two rows, the coin's and the gems', held even with no gems: coins stay level across the cards.
     display: flex;
-    flex-wrap: wrap;
+    flex-direction: column;
     align-items: center;
-    align-content: center;
-    gap: 4px 10px;
+    gap: 4px;
     min-width: 0;
     margin: 0 -4px;
     padding: 4px 5px 5px;
@@ -225,11 +226,11 @@
     color: inherit;
     font-family: inherit;
     cursor: pointer;
-    justify-content: center;
     --momentum-icon: clamp(26px, calc(var(--col) * 0.2), 40px);
     --momentum-count: clamp(20px, calc(var(--col) * 0.14), 28px);
   }
-  &__rail:active, &__gems-chip:active { background: rgba(255, 255, 255, 0.12); }
+  &__rail.is-empty { cursor: default; }
+  &__rail:not(.is-empty):active, &__gems-chip:active { background: rgba(255, 255, 255, 0.12); }
   &__silver {
     flex: none;
     display: inline-flex;
@@ -244,12 +245,12 @@
   &__onway { display: inline-flex; align-items: center; gap: 2px; color: #7fdfce; font-size: 0.8em; }
   // Full size when won, smaller while only leading.
   &__gems {
-    min-width: 0;
     display: flex;
-    flex-wrap: wrap;
     justify-content: center;
-    gap: 2px 4px;
-    font-size: var(--momentum-icon);
+    gap: 4px;
+    height: var(--momentum-icon);
+    // One row however many are won: past what fits, they get smaller.
+    font-size: min(var(--momentum-icon), calc((var(--col) - 14px) / max(var(--gems, 1), 1) - 4px));
     line-height: 1;
     align-items: center;
     > span { display: grid; place-items: center; height: 1em; }

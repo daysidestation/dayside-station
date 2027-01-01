@@ -14,7 +14,7 @@ import { createHash } from 'crypto';
 import { YamlConfigFileService } from '#apps/admin/YamlConfigFileService.mjs';
 import { EDITABLE_CONFIG_FILES as ALLOWED_FILES } from '#adapters/persistence/yaml/YamlAdminConfigStore.mjs';
 import { YamlAdminConfigStore } from '#adapters/persistence/yaml/YamlAdminConfigStore.mjs';
-import { HOUSEHOLD_APP_CONFIGS } from '#shared/contracts/householdConfig.mjs';
+import { HOUSEHOLD_APP_CONFIGS, HOUSEHOLD_APP_CONFIG_ADMIN_ACCESS as access } from '#shared/contracts/householdConfig.mjs';
 
 let tmpRoot;      // parent of the data root (used to plant an outside file)
 let dataRoot;     // the service's data root
@@ -331,8 +331,9 @@ describe('YamlConfigFileService — .yaml registry entries are allowlisted (task
   // leave this passing against a path that no longer exists.
   const sampleRel = HOUSEHOLD_APP_CONFIGS.fitness;   // 'fitness/config'
 
-  it('allowlists BOTH extensions for every registry entry', () => {
+  it('allowlists BOTH extensions for every approved file', () => {
     for (const rel of Object.values(HOUSEHOLD_APP_CONFIGS)) {
+      if (access[rel] !== 'write') continue;
       expect(ALLOWED_FILES).toContain(`household/${rel}.yml`);
       expect(ALLOWED_FILES).toContain(`household/${rel}.yaml`);
     }
@@ -390,4 +391,35 @@ describe('YamlConfigFileService — integrations.yml allowlist (I3)', () => {
     expect(res.ok).toBe(true);
     expect(service.readFile('household/integrations.yml').parsed).toEqual({ plex: { enabled: false } });
   });
+});
+
+
+it('denies unapproved registrations and keeps read-only documents unchanged', async () => {
+  const { vi } = await import('vitest');
+  const policy = '#shared/contracts/householdConfig.mjs';
+  vi.resetModules();
+  vi.doMock(policy, () => ({
+    HOUSEHOLD_APP_CONFIGS: { sample: 'sample/config', added: 'other/config', hidden: 'auth/plex', finance: 'new/path' },
+    HOUSEHOLD_APP_CONFIG_ADMIN_ACCESS: { 'sample/config': 'read', 'auth/plex': 'write', 'finance/config': 'write' },
+  }));
+  try {
+    const { YamlAdminConfigStore: Store, APP_CONFIGS } = await import('#adapters/persistence/yaml/YamlAdminConfigStore.mjs');
+    const store = new Store({dataRoot});
+    const sample = 'household/sample/config.yml';
+    write(sample, 'enabled: true\n');
+    expect(store.readEditableDocument(sample).kind).toBe('found');
+    expect(store.listEditableDocuments().map(file => file.path)).toContain(sample);
+    expect(store.writeEditableDocument(sample, {raw:'{}'}).kind).toBe('not_allowed');
+    expect(fs.readFileSync(path.join(dataRoot,sample),'utf8')).toBe('enabled: true\n');
+    expect(APP_CONFIGS.finance).toBeUndefined();
+    for (const rel of ['other/config','new/path']) {
+      expect(store.readEditableDocument('household/'+rel+'.yml').kind).toBe('not_allowed');
+      expect(store.writeEditableDocument('household/'+rel+'.yaml', {}).kind).toBe('not_allowed');
+    }
+    expect(store.readEditableDocument('household/auth/plex.yml').kind).toBe('masked');
+    expect(store.writeEditableDocument('household/auth/plex.yml', {}).kind).toBe('masked');
+  } finally {
+    vi.doUnmock(policy);
+    vi.resetModules();
+  }
 });

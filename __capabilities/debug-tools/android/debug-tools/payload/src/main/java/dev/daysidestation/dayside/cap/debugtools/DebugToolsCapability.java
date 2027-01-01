@@ -75,6 +75,8 @@ public final class DebugToolsCapability implements Capability {
     /** How long past the sampling time /debug/fps waits for the page's answer. */
     volatile long fpsGraceMs = 3000;
 
+    private volatile Hands hands = new Hands();
+    void useHandsForTest(Hands h) { hands = h; }
     void useSpeechForTest(Speech s) { speech = s; }
     void useSoundForTest(Sound s) { sound = s; }
     /** How a sound URL's redirects are looked up. Null with a test's own player: nothing is fetched then. */
@@ -211,6 +213,23 @@ public final class DebugToolsCapability implements Capability {
                 record("debug.eval", "info", new JSONObject().put("outcome", outcome)
                         .put("ms", System.currentTimeMillis() - t0).put("resultChars", chars));
             }
+        });
+
+        // A test's finger, keyboard and piano. What was typed is never written to a log.
+        router.route("POST", "/debug/touch", req -> {
+            try { hands.touch(Requests.body(req)); } catch (Hands.Refused why) { return Router.Response.json(409, Replies.err(why.getMessage())); }
+            ring("debug.touch");
+            return Router.Response.json(200, Replies.ok());
+        });
+        router.route("POST", "/debug/keys", req -> {
+            try { hands.keys(Requests.body(req)); } catch (Hands.Refused why) { return Router.Response.json(409, Replies.err(why.getMessage())); }
+            ring("debug.keys");
+            return Router.Response.json(200, Replies.ok());
+        });
+        router.route("POST", "/debug/notes", req -> {
+            int count = hands.play(Requests.body(req), core.notes());
+            record("debug.notes", "info", new JSONObject().put("notes", count));
+            return Router.Response.json(200, Replies.ok().put("notes", count));
         });
 
         router.route("GET", "/debug/html", req -> {

@@ -29,7 +29,7 @@ import {createInstalledPrintableSheets} from '#composition/modules/printableShee
 import {createInstalledWeeklyMeasures} from '#composition/modules/weeklyMeasures.mjs';
 import { createArtContentRuntime } from '../../__app_modules/media/art/server/composition/installed-runtime.mjs';
 import { createArtAdminService } from '../../__app_modules/media/art/server/composition/admin-runtime.mjs';
-import { createCanvasImageUseCase } from '../../__app_modules/media/art/server/composition/canvas-runtime.mjs';
+import { createCanvasRuntime } from '../../__app_modules/media/art/server/composition/canvas-runtime.mjs';
 import { createArtScreenPresets } from '../../__app_modules/media/art/server/composition/screen-presets.mjs';
 import { createSchoolLearnerDirectory } from '../../__app_modules/learning/school/server/composition/learner-directory.mjs';
 import { restrictedInstructionSession } from '#api/middleware/restrictedInstructionSession.mjs';
@@ -355,7 +355,7 @@ import { createDemoReset } from './5_composition/demoReset.mjs';
 import { createDemoDirectorRouter } from './5_composition/demoDirector.mjs';
 import { createVirtualHardware } from './5_composition/virtualHardware.mjs';
 import { createAdminRecheck, createStarterLibraryStation, installedStarterLibraryRouter, starterLibrarySettings } from '#composition/starterLibrary.mjs';
-import { createRelayInputPolicy } from '#composition/modules/relayInputs.mjs';
+import { createRelayInputPolicy, readRelayInputConfig } from '#composition/modules/relayInputs.mjs';
 import { createPressureMatRelay } from '#apps/hardware/pressureMatRelay.mjs';
 import { PressureMatOperations } from '#apps/hardware/PressureMatOperations.mjs';
 import { PressureMatAdapter } from '#adapters/hardware/pressure-mat/index.mjs';
@@ -415,7 +415,6 @@ import { createSchedulingRouter } from "./4_api/v1/routers/scheduling.mjs";
 import { createNewsReporterRouter } from "../../__app_modules/media/newsreporter/server/api.mjs";
 
 // Canvas domain
-import { createCanvasRouter } from '../../__app_modules/media/art/server/api/canvas.mjs';
 
 
 
@@ -608,7 +607,6 @@ import { NotificationConfigService } from "./3_applications/notification/Notific
 import { YamlNotificationConfigRepository } from '#adapters/notification/YamlNotificationConfigRepository.mjs';
 
 import { createConfigRouter } from "./4_api/v1/routers/config.mjs";
-import { createItemRouter } from "./4_api/v1/routers/item.mjs";
 
 
 
@@ -1440,9 +1438,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   });
 
   const acceptsRelay = createRelayInputPolicy(configService);
-  const scalesConfig = configService.getHouseholdAppConfig(householdId, 'scales')
-    || configService.reloadHouseholdAppConfig?.(householdId, 'scales')
-    || {};
+  const scalesConfig = readRelayInputConfig(configService, householdId, 'scales');
   if (acceptsRelay(scalesConfig)) createFoodScaleRelay({
     relayGateway: new FoodScaleFirmwareGateway({
       eventBus,
@@ -1457,9 +1453,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   // derived occupancy, and press/release events. Voltage is deliberately kept
   // as voltage: the textile response is nonlinear and is not a calibrated
   // scale. See __platforms/esp32/targets/pressure-mat-relay.
-  const pressureMatConfig = configService.getHouseholdAppConfig(householdId, 'pressure-mats')
-    || configService.reloadHouseholdAppConfig?.(householdId, 'pressure-mats')
-    || {};
+  const pressureMatConfig = readRelayInputConfig(configService, householdId, 'pressure-mats');
   const pressureMatAdapter = new PressureMatAdapter({
     eventBus,
     config: acceptsRelay(pressureMatConfig) ? pressureMatConfig : {},
@@ -1478,9 +1472,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   // history/omr/<reader-id>/. The relay reports WHICH POSITIONS WERE MARKED and
   // nothing more — scoring is the consuming app's job, since the mapping from
   // columns to answers is form-specific. See __platforms/esp32/targets/omr-relay.
-  const omrReadersConfig = configService.getHouseholdAppConfig(householdId, 'omr-readers')
-    || configService.reloadHouseholdAppConfig?.(householdId, 'omr-readers')
-    || {};
+  const omrReadersConfig = readRelayInputConfig(configService, householdId, 'omr-readers');
   if (acceptsRelay(omrReadersConfig)) createOmrRelay({
     relayGateway: new OmrFirmwareGateway({
       eventBus,
@@ -1516,9 +1508,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   // stream (source: 'obd-relay') whenever the car is on home WiFi and
   // re-broadcasts on the `automotive` topic; a decoupled persister writes
   // trips + snapshots to history/automotive/. See __platforms/esp32/targets/obd-relay.
-  const vehiclesRelayConfig = configService.getHouseholdAppConfig(householdId, 'vehicles')
-    || configService.reloadHouseholdAppConfig?.(householdId, 'vehicles')
-    || {};
+  const vehiclesRelayConfig = readRelayInputConfig(configService, householdId, 'vehicles');
   if (acceptsRelay(vehiclesRelayConfig)) installAutomotiveRelay({ eventBus, vehiclesRelayConfig, configService, householdId, relayHistoryRoot, relayDayLog, rootLogger });
 
   // Content barcode input (now produced by the shared food-scale/content-barcode
@@ -2138,16 +2128,6 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   // All DDD routers are collected here and mounted under /api/v1
   // Route names can be changed in api.mjs without affecting this file
 
-  // Create unified item router (new item-centric API)
-  // Resolve menu memory path from configService (bootstrap resolves config values)
-  const menuMemoryPath = configService.getHouseholdPath('media/menu-memory');
-  const itemRouter = createItemRouter({
-    registry: contentRegistry,
-    contentQueryService: contentServices.contentQueryService,
-    menuMemoryPath,
-    logger: rootLogger.child({ module: 'item-api' })
-  });
-
   const v1Routers = {
     // Location capability: phone ingest (POST /location/points), places, timeline.
     location: locationModule.router,
@@ -2161,7 +2141,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
       logger: rootLogger.child({ module: 'pressure-mat-api' }),
     }),
     // New unified item API
-    item: itemRouter,
+    item: contentRouters.item,
     // Legacy content domain routers (to be deprecated)
     content: contentRouters.content,
     proxy: contentRouters.proxy,
@@ -4193,7 +4173,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     logger: rootLogger.child({ app: 'homeline', module: 'homeline-api' }),
   });
 
-  const barcodeRelayConfig = configService.getHouseholdAppConfig(householdId, 'barcode-relay') || {};
+  const barcodeRelayConfig = readRelayInputConfig(configService, householdId, 'barcode-relay');
   const barcodeRelayInstances = barcodeRelayConfig.relays || {};
 
   // Scan-enriched food logging: the DURABLE observation ledger. Every scale signal — a
@@ -4552,7 +4532,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
     }
     return configService.getHouseholdAppConfig?.(householdId, 'shutdown') || {};
   };
-  const shutdownConfig = readShutdownConfig();
+  const shutdownConfig = configService.getHouseholdAppConfig(householdId, 'shutdown') ?? {};
   const portal = createPortalInputLock({
     configService, householdId, deviceId:'portal', httpClient:axios,
     logger: rootLogger.child({ module: 'shutdown-portal' }),
@@ -5926,12 +5906,9 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
     logger: rootLogger.child({ module: 'newsreporter-api' })
   });
 
-  // Canvas router for art display. The content registry stores the configured
-  // root on Express; translate it into the image-use-case contract here.
-  const canvasBasePath = app.get('canvasBasePath');
-  v1Routers.canvas = createCanvasRouter({
-    canvasService: null,
-    getCanvasImage: createCanvasImageUseCase(canvasBasePath),
+  v1Routers.canvas = createCanvasRuntime({
+    registry: contentRegistry, canvasBasePath: app.get('canvasBasePath'),
+    server, clock: new NodeAsyncScheduler(), logger: rootLogger.child({ module: 'canvas' }),
   });
   if (starterLibrary) {
     v1Routers.canvas = [starterLibrary.starterAssetAliases.canvas, v1Routers.canvas];

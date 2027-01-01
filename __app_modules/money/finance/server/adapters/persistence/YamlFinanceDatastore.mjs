@@ -18,17 +18,19 @@ import { InfrastructureError } from '#system/utils/errors/index.mjs';
 import { ValidationError } from '#domains/core/errors/index.mjs';
 import {
   ensureDir,
+  getLinkStatsIfPresent,
   dirExists,
   fileExists,
   listDirsMatching,
   loadYaml,
   loadYamlSafe,
-  resolveYamlPath,
   saveYaml,
   yamlExists
 } from '#system/utils/FileIO.mjs';
 
-const isPlainObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+/** A YAML date parses to a Date and !!binary to a Uint8Array: objects, but not maps. */
+const isPlainObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value)
+  && [Object.prototype, null].includes(Object.getPrototypeOf(value));
 
 /** A memo is text, an empty value, or an object carrying memo and/or effectiveDate. */
 const isMemoEntry = (entry) => entry === null || typeof entry === 'string' || typeof entry === 'number' || isPlainObject(entry);
@@ -113,7 +115,7 @@ export class YamlFinanceDatastore extends IFinanceStore {
     let resolved;
     let value;
     try {
-      resolved = resolveYamlPath(basePath);
+      resolved = [basePath + '.yml', basePath + '.yaml'].find(file => getLinkStatsIfPresent(file));
       if (!resolved) return { found: false, value: undefined };
       value = loadYaml(resolved);
     } catch (err) {
@@ -129,7 +131,7 @@ export class YamlFinanceDatastore extends IFinanceStore {
         file: name
       });
     }
-    return { found: true, value };
+    return { found: true, value, resolved };
   }
 
   // ==========================================================================
@@ -324,13 +326,20 @@ export class YamlFinanceDatastore extends IFinanceStore {
    */
   saveMemo(transactionId, memo, householdId) {
     const filePath = path.join(this.getBasePath(householdId), 'transaction.memos');
-    const { found, value } = this.#readAnnotations(filePath, {
+    const { found, value, resolved } = this.#readAnnotations(filePath, {
       describe: 'a map of transaction IDs to memos',
       isValid: isMemoMap
     });
     const memos = found ? value : {};
-    memos[transactionId] = memo;
-    this.#writeData(filePath, memos);
+    // The editor replaces the two fields it owns, including clearing a date.
+    const previous = memos[transactionId];
+    const extra = isPlainObject(previous) ? { ...previous } : {};
+    delete extra.memo;
+    delete extra.effectiveDate;
+    const updated = Object.keys(extra).length
+      ? { ...extra, ...(isPlainObject(memo) ? memo : { memo }) }
+      : memo;
+    this.#writeData(resolved ?? filePath, { ...memos, [transactionId]: updated });
   }
 
   /**
@@ -378,7 +387,7 @@ export class YamlFinanceDatastore extends IFinanceStore {
    * @param {string} [householdId]
    */
   savePairs(pairs, householdId) {
-    const filePath = path.join(this.getBasePath(householdId), 'transaction.pairs');
+    const { filePath } = this.#readPairsForWrite(householdId);
     this.#writeData(filePath, pairs);
   }
 
@@ -410,11 +419,11 @@ export class YamlFinanceDatastore extends IFinanceStore {
   /** @private */
   #readPairsForWrite(householdId) {
     const filePath = path.join(this.getBasePath(householdId), 'transaction.pairs');
-    const { found, value } = this.#readAnnotations(filePath, {
+    const { found, value, resolved } = this.#readAnnotations(filePath, {
       describe: 'a list of debit and credit pairs',
       isValid: isPairList
     });
-    return { filePath, pairs: found ? value : [] };
+    return { filePath: resolved ?? filePath, pairs: found ? value : [] };
   }
 
   // ==========================================================================
@@ -448,7 +457,10 @@ export class YamlFinanceDatastore extends IFinanceStore {
    */
   saveCategorizationSettled(map, householdId) {
     const filePath = path.join(this.getBasePath(householdId), 'categorization.settled');
-    this.#writeData(filePath, map);
+    const { resolved } = this.#readAnnotations(filePath, {
+      describe: 'a map of transaction IDs to categories', isValid: isPlainObject
+    });
+    this.#writeData(resolved ?? filePath, map);
   }
 
   // ==========================================================================

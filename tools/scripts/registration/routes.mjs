@@ -27,6 +27,13 @@ function reviewed(path, operations) {
   const row = rows[0];
   const template = templates.get(row?.browserEntry?.render);
   const entry = row?.browserEntry;
+  if (rows.length === 1 && typeof entry?.render === 'string'
+      && (!template || browserRenderPolicy(entry.render) === null)) {
+    throw new Error('Unapproved SPA renderer ' + JSON.stringify(entry.render) + ' for ' + path
+      + '. For a new renderer, request review of the shell template in tools/scripts/registration/routes.mjs'
+      + ' and the matching access policy in __backend/src/5_composition/access/browserEntryContract.mjs.'
+      + ' Align frontend/api.contract.yml with the reviewed wrapper and access requirements.');
+  }
   if (rows.length !== 1 || !template || row.variant !== ''
       || browserRenderPolicy(entry.render) !== row.surfaceId || !validBrowserEntryMetadata(row)
       || Object.keys(entry).some(key => !['render','proof','scope','resourceType','retainRegistration'].includes(key))

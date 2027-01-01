@@ -12,11 +12,11 @@ describe('GroupSummaryPanel', () => {
     expect(container.querySelectorAll('.session-detail__summary-rider').length).toBe(3);
   });
 
-  it('shows the sandwiched-blocks footer only when more than one block', () => {
+  it('shows the joined-parts footer only when there is more than one part', () => {
     const { queryByText, rerender } = render(<GroupSummaryPanel riders={riders} segmentCount={6} />);
-    expect(queryByText(/6 blocks/)).toBeTruthy();
+    expect(queryByText(/6 parts joined/)).toBeTruthy();
     rerender(<GroupSummaryPanel riders={riders} segmentCount={1} />);
-    expect(queryByText(/blocks/)).toBeNull();
+    expect(queryByText(/parts/)).toBeNull();
   });
 
   it('shows elapsed episode time and measured time per rider', () => {
@@ -29,8 +29,8 @@ describe('GroupSummaryPanel', () => {
     );
 
     expect(getByText('2h 53m elapsed')).toBeTruthy();
-    expect(getByText('42m measured')).toBeTruthy();
-    expect(getByText('17m measured')).toBeTruthy();
+    expect(getByText('42m')).toBeTruthy();
+    expect(getByText('17m')).toBeTruthy();
   });
 
   it('wires the close / delete / memo affordances', () => {

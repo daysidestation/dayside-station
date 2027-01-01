@@ -339,19 +339,6 @@ export function VerbPic({ verb }) {
   return null;
 }
 
-/**
- * Where the scanner is: an arrow pointing off the screen toward the physical
- * reader (`side`: below, left or right), bouncing toward it.
- */
-export function ScannerArrow({ side = 'below' }) {
-  const rot = { below: 0, left: 90, right: -90 }[side] ?? 0;
-  return (
-    <svg className={`bank-pic bank-pic--arrow is-${side}`} viewBox="0 0 60 80" aria-hidden="true" style={{ transform: `rotate(${rot}deg)` }}>
-      <path d="M22 4 L38 4 L38 44 L54 44 L30 76 L6 44 L22 44 Z" fill="#7cc4ff" stroke="#1b3550" strokeWidth="3" strokeLinejoin="round" />
-    </svg>
-  );
-}
-
 function Car() {
   return (
     <svg className="bank-pic" viewBox="0 0 100 100" aria-hidden="true">

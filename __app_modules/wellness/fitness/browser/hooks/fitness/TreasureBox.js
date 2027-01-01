@@ -910,46 +910,12 @@ export class FitnessTreasureBox {
   }
 
   /**
-   * DEPRECATED: getUserRingsTimeSeries removed (Priority 5)
-   * Chart now uses main timeline directly via getSeries('user:X:rings_total')
-   * This method is kept for backward compatibility but returns empty array.
-   * @deprecated Use getSeries('user:X:rings_total') from FitnessTimeline instead
-   * @param {string} userId - The user slug/id
-   * @returns {number[]} - Empty array (deprecated)
-   */
-  getUserRingsTimeSeries(_userId) {
-    getLogger().warn('treasurebox.deprecated_method_called', { method: 'getUserRingsTimeSeries' });
-    return [];
-  }
-
-  /**
    * Get the cumulative total timeline (all users combined).
    * @returns {number[]} - Array of cumulative total ring values
    */
   getCumulativeTimeline() {
     return [...this._timeline.cumulative];
   }
-
-  /**
-   * DEPRECATED: Governance callback removed.
-   * Governance now reads zone state from ZoneProfileStore on tick boundaries.
-   * Keeping method stub for backward compatibility.
-   *
-   * @param {Function|null} callback
-   * @deprecated
-   */
-  setGovernanceCallback(callback) {
-    // No-op: Governance callback removed - now tick-driven via ZoneProfileStore
-    if (callback) {
-      getLogger().warn('treasurebox.governance_callback_deprecated', {
-        message: 'Governance now reads from ZoneProfileStore on tick boundaries'
-      });
-    }
-  }
-
-  // REMOVED: _notifyGovernance() - no longer needed
-  // Governance now runs on tick boundaries via session._collectTimelineTick()
-  // and reads stable zone state from ZoneProfileStore
 
   /**
    * Get real-time interval progress for a user.

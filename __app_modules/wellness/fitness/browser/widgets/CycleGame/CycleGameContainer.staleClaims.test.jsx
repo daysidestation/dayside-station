@@ -9,7 +9,7 @@ import { render, fireEvent, act } from '@testing-library/react';
 // ── mocks (mirrors CycleGameContainer.parked.test.jsx) ────────────────────
 const logSpy = vi.hoisted(() => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn(), sampled: vi.fn() }));
 vi.mock('@/lib/logging/Logger.js', () => ({
-  default: () => ({ child: () => logSpy })
+  default: () => ({ ...logSpy, child: () => logSpy })
 }));
 
 let mockCtx;
@@ -18,6 +18,7 @@ vi.mock("../../context/FitnessContext.jsx", () => ({
 }));
 
 
+import { FitnessSession } from "../../hooks/fitness/FitnessSession.js";
 import CycleGameContainer from "./CycleGameContainer.jsx";
 
 // "Race my best" is opt-in (2026-11-10): these tests are about the rival, so
@@ -33,6 +34,7 @@ const GO_HOLD_MS = 800;
 
 let rpmByBike;
 let claims;
+let riderCalls = [];
 
 function makeCtx() {
   return {
@@ -49,7 +51,7 @@ function makeCtx() {
     },
     fitnessSessionInstance: {
       getEquipmentRider: (id) => claims[id] || null,
-      setEquipmentRider: (id, userId) => { if (userId) claims[id] = userId; else delete claims[id]; },
+      setEquipmentRider: (id, userId, options) => { riderCalls.push([id, userId, options]); if (userId) claims[id] = userId; else delete claims[id]; },
       getEquipmentCadence: (id) => ({ rpm: rpmByBike[id] ?? 0, connected: true })
     },
     getUserVitals: () => null,
@@ -68,6 +70,7 @@ describe('CycleGameContainer — stale rider claims clear themselves', () => {
 
   beforeEach(() => {
     rpmByBike = {};
+    riderCalls = [];
     claims = { bike_b: 'user_1' };
     mockCtx = makeCtx();
     Object.values(logSpy).forEach((fn) => fn.mockClear());
@@ -98,6 +101,7 @@ describe('CycleGameContainer — stale rider claims clear themselves', () => {
     const view = render(<CycleGameContainer />);
     idleFor(31);
     expect(claims.bike_b).toBeUndefined();
+    expect(riderCalls).toEqual([['bike_b', null, { source: 'auto-clear' }]]);
     expect(cleared()).toEqual([{ equipmentId: 'bike_b', userId: 'user_1', idleMs: expect.any(Number) }]);
     expect(cleared()[0].idleMs).toBeGreaterThan(30 * MIN);
     expect(logsOf('info', 'cycle_game.rider_unassigned')).toEqual([
@@ -112,6 +116,20 @@ describe('CycleGameContainer — stale rider claims clear themselves', () => {
     idleFor(29);
     expect(claims.bike_b).toBe('user_1');
     expect(cleared()).toEqual([]);
+  });
+
+  it('leaves somebody put on by touch for the day, and clears one put on by a button (real session)', () => {
+    const session = new FitnessSession();
+    session.setEquipmentCatalog(mockCtx.equipment);
+    session.setEquipmentUser('bike_b', 'user_1');
+    session.setEquipmentRider('tricycle', 'user_2', { source: 'selector' });
+    mockCtx.fitnessSessionInstance = session;
+    render(<CycleGameContainer />);
+    idleFor(31);
+    expect(session.getEquipmentRider('bike_b')).toBe('user_1');
+    expect(session.getEquipmentRider('tricycle')).toBeNull();
+    expect(cleared().map((c) => c.equipmentId)).toEqual(['tricycle']);
+    session.destroy();
   });
 
   it('pedalling counts as activity: idle is measured from the last turn of the pedals', () => {

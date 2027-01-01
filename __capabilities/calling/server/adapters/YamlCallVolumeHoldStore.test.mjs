@@ -28,4 +28,13 @@ describe('YamlCallVolumeHoldStore', () => {
     expect(storeAt(root).list()).toEqual([{ deviceId: 'den', preCallVolume: null, callId: 'c9', heldAt: 2000 }]);
     expect(fs.existsSync(path.join(root, 'homeline/volume-holds.yml'))).toBe(true);
   });
+
+  it('keeps the sign of life of a running call', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dayside-homeline-hold-'));
+    roots.push(root);
+    storeAt(root).put({ deviceId: 'tv', preCallVolume: 12, callId: 'c1', heldAt: 1000, lastAliveAt: 61_000 });
+    expect(storeAt(root).list()).toEqual([
+      { deviceId: 'tv', preCallVolume: 12, callId: 'c1', heldAt: 1000, lastAliveAt: 61_000 },
+    ]);
+  });
 });

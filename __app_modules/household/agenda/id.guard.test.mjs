@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
  * and `portable/AgendaContentId.mjs`. On 2026-12-13 three hand-built spellings
  * of one id disagreed and every launch of the evening failed; this keeps a
  * fourth from appearing. The whole repo is scanned, tests, platforms,
- * shared code and CLIs included; only installed, built and tool folders
+ * shared code and CLIs included; only the ignored root _deleteme archive and installed, built and tool folders
  * (`node_modules`, `dist`, `build`, `coverage`, dot-folders) are skipped.
  */
 const root = path.dirname(fileURLToPath(import.meta.url));
@@ -93,7 +93,7 @@ function sourceFiles(folder, relative) {
   if (!existsSync(folder)) return [];
   const files = [];
   for (const name of readdirSync(folder).sort()) {
-    if (skipped(name)) continue;
+    if (skipped(name) || (folder === repo && name === '_deleteme')) continue;
     const full = path.join(folder, name);
     const rel = `${relative}/${name}`;
     if (statSync(full).isDirectory()) files.push(...sourceFiles(full, rel));
@@ -158,6 +158,7 @@ describe('no agenda id is built by hand', () => {
 
   it('scans the whole repo, tests, platforms, shared code and CLIs included', () => {
     expect(files.length).toBeGreaterThan(1000);
+    expect(files.some(file => file.startsWith('_deleteme/'))).toBe(false);
     const folders = new Set(files.map((file) => file.split('/')[0]));
     for (const folder of ['__app_modules', '__capabilities', '__backend', 'frontend', 'tests', '__platforms', 'shared', 'tools']) {
       expect(folders).toContain(folder);

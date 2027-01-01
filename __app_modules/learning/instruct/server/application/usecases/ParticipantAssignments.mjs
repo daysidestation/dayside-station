@@ -68,7 +68,8 @@ export class ParticipantAssignments {
         const state = session?.state ?? entry.state;
         const prompt = host === 'school' && activity.provider === 'instruct.prompt';
         const media = session && canWrite && !checking && await this.sessions.calls?.project(ctx, session);
-        assignments.push({ ...media, assignmentId, title, position, effectiveDate, state, guidance,
+        assignments.push({ ...media, ...(session && this.sessions.guardianPresent?.(session.sessionId) && { guardianPresent: true }),
+          assignmentId, title, position, effectiveDate, state, guidance,
           ...(prompt && { instructions: activity.config.instructions }) });
         if (!prompt || !session || session.mode === 'independent' || targetFor(householdId, run)?.discipline !== 'instruct'
             || !plan.activities.every(item => item.provider === 'instruct.prompt')) continue;

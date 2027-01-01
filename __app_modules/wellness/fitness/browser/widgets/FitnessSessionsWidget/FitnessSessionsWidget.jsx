@@ -69,10 +69,10 @@ function formatClock(timestamp, timezone) {
 
 // ─── Sessions Card ─────────────────────────────────────────
 
-function SessionsCard({ sessions, onSessionClick, selectedSessionId }) {
+function SessionsCard({ sessions, onSessionClick, selectedSessionId, innerRef }) {
   if (!sessions || sessions.length === 0) {
     return (
-      <DashboardCard title="Recent Sessions" className="dashboard-card--workouts screen-surface">
+      <DashboardCard title="Recent Sessions" className="dashboard-card--workouts screen-surface" innerRef={innerRef}>
         <Text c="dimmed" ta="center" py="md">No recent sessions</Text>
       </DashboardCard>
     );
@@ -92,7 +92,7 @@ function SessionsCard({ sessions, onSessionClick, selectedSessionId }) {
   for (const g of groups) g.sessions.reverse();
 
   return (
-    <DashboardCard title={null} className="dashboard-card--workouts screen-surface">
+    <DashboardCard title={null} className="dashboard-card--workouts screen-surface" innerRef={innerRef}>
       <Stack gap={4}>
         {groups.map((group) => (
           <div key={group.date} data-date={group.date}>
@@ -117,9 +117,9 @@ function SessionsCard({ sessions, onSessionClick, selectedSessionId }) {
                   style={bgUrl ? { backgroundImage: `url(${bgUrl})` } : undefined}
                   /* A pad stop on the home view (useHomePadNav): focusable, pressed as a tap. */
                   data-pad-target=""
-                  data-pad-activate="pointerdown"
                   tabIndex={-1}
-                  onPointerDown={() => onSessionClick?.(s.sessionId)}
+                  /* On click, not pointerdown: a finger that lands here may be scrolling the list. */
+                  onClick={() => onSessionClick?.(s.sessionId)}
                 >
                   <div className="session-row__top">
                     {pm?.grandparentId ? (
@@ -446,12 +446,12 @@ export default function FitnessSessionsWidget() {
   }, [scrollToDate, sessions, handleSessionClick, setScrollToDate]);
 
   return (
-    <div ref={containerRef}>
-      <SessionsCard
-        sessions={sessions}
-        onSessionClick={handleSessionClick}
-        selectedSessionId={selectedSessionId}
-      />
-    </div>
+    // The card is the panel's direct child: that is what gives up its own box and gets a height to scroll in.
+    <SessionsCard
+      innerRef={containerRef}
+      sessions={sessions}
+      onSessionClick={handleSessionClick}
+      selectedSessionId={selectedSessionId}
+    />
   );
 }

@@ -7,6 +7,7 @@ import { FIT_MODES, getPlaybackFit, setPlaybackFit, subscribePlaybackFit } from 
 import FeedbackOverlay from '@/modules/Feedback/FeedbackOverlay.jsx';
 import { HardwareWidget, useHardware } from '../../hardware/HardwareManager.jsx';
 import ControllersOverlay from "./ControllersOverlay.jsx";
+import EquipmentSheet from "../overlays/EquipmentSheet.jsx";
 import GuestPicker from "./GuestPicker.jsx";
 import hardReload from "../../lib/hardReload.js";
 import "../FitnessSidebar.scss";
@@ -36,6 +37,7 @@ const Glyph = ({ d }) => (
 );
 const GLYPHS = {
   stop: ['M7 6h10a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1z'],
+  bike: ['M9 16a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0z', 'M22 16a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0z', 'M5.5 16L9 9h6l3.5 7M9 9l3.5 7L15 9M15 9l-1-3h2.5M7.5 6.5h3'],
   pad: ['M7 7h10a5 5 0 0 1 0 10H7A5 5 0 0 1 7 7z', 'M7 10v4M5 12h4M16 11h.01M18 13h.01'],
   chat: ['M4 5h16v11H9l-5 4z'],
   reload: ['M20 12a8 8 0 1 1-2.3-5.6', 'M20 4v5h-5'],
@@ -92,6 +94,10 @@ const FitnessSidebarMenu = ({
   const [controllersOpen, setControllersOpen] = React.useState(false);
   const controllersOpenRef = React.useRef(false);
   controllersOpenRef.current = controllersOpen;
+  const [equipmentOpen, setEquipmentOpen] = React.useState(false);
+  const equipmentOpenRef = React.useRef(false);
+  equipmentOpenRef.current = equipmentOpen;
+  const equipmentButtonRef = React.useRef(null);
   const controllersButtonRef = React.useRef(null);
   const [confirmEndSession, setConfirmEndSession] = React.useState(false);
     const [mediaElement, setMediaElement] = React.useState(() => playerRef?.current?.getMediaElement?.() || null);
@@ -139,7 +145,7 @@ const FitnessSidebarMenu = ({
     if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
     closeTimerRef.current = setTimeout(() => {
       closeTimerRef.current = null;
-      if (!focusWithinRef.current && !feedbackOpenRef.current && !controllersOpenRef.current && !mixerOpenRef.current && !hardwareOpenRef.current) onClose?.();
+      if (!focusWithinRef.current && !feedbackOpenRef.current && !controllersOpenRef.current && !equipmentOpenRef.current && !mixerOpenRef.current && !hardwareOpenRef.current) onClose?.();
     }, MENU_IDLE_CLOSE_MS);
   }, [onClose]);
 
@@ -250,14 +256,21 @@ const FitnessSidebarMenu = ({
       <section className="menu-section menu-group" aria-label="Session">
         <div className="menu-group-label" aria-hidden="true">Session</div>
         {endSessionError && <div className="menu-item-subtext fitness-sidebar-end-session-error" role="alert">{endSessionError}</div>}
-        {activeSessionId && onEndSession && (
-          <button type="button" className="menu-item action-item danger"
-            onClick={() => { setConfirmEndSession(true); ackSelection('end-session'); }}
-            disabled={endingSession} aria-label="End current fitness session"
-            title="End the current session so it won't auto-merge with the next workout">
-            <Glyph d={GLYPHS.stop} />{endingSession ? 'Ending…' : 'End Session'}
+        {/* One row for both: the menu has to fit the kiosk without scrolling. */}
+        <div className="settings-tools">
+          {activeSessionId && onEndSession && (
+            <button type="button" className="menu-item action-item danger"
+              onClick={() => { setConfirmEndSession(true); ackSelection('end-session'); }}
+              disabled={endingSession} aria-label="End current fitness session"
+              title="End the current session so it won't auto-merge with the next workout">
+              <Glyph d={GLYPHS.stop} /><span className="tool-label">{endingSession ? 'Ending…' : 'End Session'}</span>
+            </button>
+          )}
+          <button type="button" ref={equipmentButtonRef} className="menu-item" aria-label="Equipment"
+            title="Who is on each machine today" onClick={() => setEquipmentOpen(true)}>
+            <Glyph d={GLYPHS.bike} /><span className="tool-label">Equipment</span>
           </button>
-        )}
+        </div>
         <HardwareWidget />
         <div className="settings-tools">
           <button type="button" ref={controllersButtonRef} className="menu-item" aria-label="Controllers" onClick={() => setControllersOpen(true)}>
@@ -354,6 +367,7 @@ const FitnessSidebarMenu = ({
       <FeedbackOverlay open={feedbackOpen} app="fitness" onClose={() => { setFeedbackOpen(false); scheduleIdleClose(); }}
         onPauseMusic={onFeedbackPauseMusic} onResumeMusic={onFeedbackResumeMusic} />
       <ControllersOverlay open={controllersOpen} onClose={closeControllers} />
+      {equipmentOpen && <EquipmentSheet onClose={closeEquipment} />}
     </div>
   );
 
@@ -365,8 +379,15 @@ const FitnessSidebarMenu = ({
   // after Feedback, unless the user touches it again.
   const closeControllers = () => {
     setControllersOpen(false);
+    returnFocusTo(controllersButtonRef);
+  };
+  const closeEquipment = () => {
+    setEquipmentOpen(false);
+    returnFocusTo(equipmentButtonRef);
+  };
+  const returnFocusTo = (opener) => {
     programmaticFocusRef.current = true;
-    controllersButtonRef.current?.focus?.({ preventScroll: true });
+    opener.current?.focus?.({ preventScroll: true });
     programmaticFocusRef.current = false;
     focusWithinRef.current = false;
     scheduleIdleClose();
@@ -391,6 +412,7 @@ const FitnessSidebarMenu = ({
     rootInteractionHandlers.onKeyDown(event);
     if (feedbackOpenRef.current) return; // the feedback dialog owns its keys
     if (controllersOpenRef.current) return; // the controllers overlay owns its keys
+    if (equipmentOpenRef.current) return; // and so does the equipment list
     if (event.key === 'Escape') {
       event.preventDefault();
       if (confirmEndSession) setConfirmEndSession(false);
@@ -415,7 +437,7 @@ const FitnessSidebarMenu = ({
       target.focus();
     }
   };
-  useGamepadKeys(!controllersOpen && !hardwareOpen, (key) => {
+  useGamepadKeys(!controllersOpen && !equipmentOpen && !hardwareOpen, (key) => {
     const root = rootRef.current;
     if (!root) return;
     const active = root.contains(document.activeElement) ? document.activeElement : closeRef.current;

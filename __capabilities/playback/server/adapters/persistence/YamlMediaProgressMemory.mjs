@@ -8,13 +8,13 @@ import {
   listYamlFiles,
   dirExists,
   listDirs,
-  resolveYamlPath,
+  getLinkStatsIfPresent,
   getStats
 } from '#system/utils/FileIO.mjs';
 import { IMediaProgressMemory } from "../../application/ports/IMediaProgressMemory.mjs";
 import { retireLegacySpot, seedLegacySpot } from "../../domain/services/mediaSpots.mjs";
 import { InfrastructureError } from '#system/utils/errors/index.mjs';
-import { validateCanonicalSchema, readCanonicalFields, LEGACY_TO_CANONICAL } from "./mediaProgressSchema.mjs";
+import { validateCanonicalSchema, readCanonicalFields, CANONICAL_FIELDS, LEGACY_FIELDS, LEGACY_TO_CANONICAL } from "./mediaProgressSchema.mjs";
 
 function dehydrateMediaProgress(state) {
   const record = {
@@ -45,7 +45,20 @@ function dehydrateMediaProgress(state) {
 // real file. Those are stale forks, never a namespace of their own.
 const CONFLICTED_COPY = /conflicted copy/i;
 
-const isMapping = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+// A YAML date parses to a Date and !!binary to a Uint8Array: objects, but not mappings.
+const isMapping = (value) => value !== null && typeof value === 'object' && !Array.isArray(value)
+  && [Object.prototype, null].includes(Object.getPrototypeOf(value));
+
+// Writers spread these maps or restore them from undo. Empty rows and absent
+// optional maps are legitimate. Dates inside the records are legitimate too.
+const optionalMap = value => value == null || isMapping(value);
+const isProgressRow = row => optionalMap(row) && optionalMap(row?.spots)
+  && Object.values(row?.spots ?? {}).every(optionalMap);
+const canAmend = row => isProgressRow(row) && optionalMap(row?.studyUndo) && isProgressRow(row?.studyUndo?.before);
+
+// A normal player report replaces playback fields and retires undo, but
+// cannot discard extensions belonging to other writers.
+const playbackFields = new Set([...CANONICAL_FIELDS, ...LEGACY_FIELDS, 'contentId', 'studyUndo', 'studyVerse']);
 
 /**
  * YAML-based media progress persistence
@@ -63,10 +76,8 @@ export class YamlMediaProgressMemory extends IMediaProgressMemory {
       });
     this.basePath = config.basePath;
     this.mediaKeyResolver = config.mediaKeyResolver || null;
-    // mtime-keyed parse cache: storagePath -> { mtimeMs, data }.
-    // loadYamlSafe (fs.readFileSync + yaml.load) is otherwise uncached, so hot
-    // paths re-parsed the same file repeatedly. mtime keying picks up app writes
-    // AND external (Dropbox-synced) edits; writes invalidate explicitly.
+    // Reuse a parsed document for display while its file signature matches.
+    // A sync replacement may retain the previous file's modification time.
     this._readCache = new Map();
   }
 
@@ -97,15 +108,18 @@ export class YamlMediaProgressMemory extends IMediaProgressMemory {
    */
   _load(storagePath) {
     const basePath = this._getBasePath(storagePath);
-    const resolvedPath = resolveYamlPath(basePath);
-    if (!resolvedPath) {
+    // The base path already has its extension. A dangling symlink is a
+    // present, unreadable record and must not be replaced by an empty one.
+    const link = getLinkStatsIfPresent(basePath);
+    if (!link) {
       // No file on disk: drop any stale cache entry.
       this._readCache.delete(storagePath);
       return { data: {}, corrupt: null, file: null };
     }
-    const mtimeMs = getStats(resolvedPath)?.mtimeMs ?? 0;
+    const stat = link.isSymbolicLink() ? getStats(basePath) : link;
+    const signature = stat && [stat.dev, stat.ino, stat.ctimeMs, stat.mtimeMs, stat.size].join(':');
     const cached = this._readCache.get(storagePath);
-    if (cached && cached.mtimeMs === mtimeMs) return cached;
+    if (signature && cached?.signature === signature) return cached;
 
     let value;
     let corrupt = null;
@@ -119,7 +133,7 @@ export class YamlMediaProgressMemory extends IMediaProgressMemory {
     if (corrupt) {
       console.error('[YamlMediaProgressMemory] progress namespace is unusable; writes to it are refused', { storagePath, reason: corrupt });
     }
-    const entry = { mtimeMs, data: corrupt ? {} : value, corrupt, file: resolvedPath };
+    const entry = { signature, data: corrupt ? {} : value, corrupt, file: basePath };
     this._readCache.set(storagePath, entry);
     return entry;
   }
@@ -138,14 +152,20 @@ export class YamlMediaProgressMemory extends IMediaProgressMemory {
    * Read a namespace before amending it. Throws when the stored document could
    * not be read as a mapping, so one item's report never replaces the rest.
    * @param {string} storagePath
+   * @param {string} contentId
    * @returns {Object}
    */
-  _readForWrite(storagePath) {
+  _readForWrite(storagePath, contentId) {
+    // A sync replacement can retain both mtime and size. Only display reads
+    // may use cached data. Every mutation checks the file as it exists now.
+    this._readCache.delete(storagePath);
     const entry = this._load(storagePath);
-    if (entry.corrupt) {
-      throw new InfrastructureError(`Progress namespace ${storagePath} was not changed: ${entry.corrupt}`, {
+    if (entry.corrupt || !canAmend(entry.data[contentId])) {
+      const reason = entry.corrupt || `invalid record, spots or undo for ${contentId}`;
+      throw new InfrastructureError(`Progress namespace ${storagePath} was not changed: ${reason}`, {
         code: 'PROGRESS_NAMESPACE_CORRUPT',
-        storagePath
+        storagePath,
+        contentId
       });
     }
     return entry.data;
@@ -165,7 +185,7 @@ export class YamlMediaProgressMemory extends IMediaProgressMemory {
     // sync write). A reader (or the sync client) never sees a half file either.
     // A failed write throws from here with the cache untouched, so the cache
     // still equals the disk.
-    saveYamlToPathAtomic(filePath, data);
+    saveYamlToPathAtomic(filePath, data, { preserveMode: true });
     // Invalidate so the next read reloads (the in-process mtime may not advance
     // within the same millisecond as this write).
     this._readCache.delete(storagePath);
@@ -233,8 +253,8 @@ export class YamlMediaProgressMemory extends IMediaProgressMemory {
   // Synchronous read/modify/write keeps an arriving player report from
   // interleaving with a manual mark. A normal playback write retires its undo.
   updateStudyProgress(contentId, storagePath, update) {
-    const data = this._readForWrite(storagePath);
-    const next = update(data[contentId] ?? null);
+    const data = this._readForWrite(storagePath, contentId);
+    const next = update(structuredClone(data[contentId] ?? null));
     if (next === undefined) return false;
     const changed = { ...data };
     if (next === null) delete changed[contentId];
@@ -253,7 +273,7 @@ export class YamlMediaProgressMemory extends IMediaProgressMemory {
    * @returns {Promise<void>}
    */
   async saveProgress(state, storagePath, reportedDevice = undefined) {
-    const data = this._readForWrite(storagePath);
+    const data = this._readForWrite(storagePath, state.contentId);
     // Keep YAML's canonical record mapping at its persistence boundary.
     const { contentId, ...rest } = dehydrateMediaProgress(state);
 
@@ -301,7 +321,8 @@ export class YamlMediaProgressMemory extends IMediaProgressMemory {
 
     this._backupBeforeConversion(storagePath, previous);
     // A new document: the cached one changes only once this write has landed.
-    this._writeFile(storagePath, { ...data, [contentId]: rest });
+    const extensions = Object.fromEntries(Object.entries(previous ?? {}).filter(([key]) => !playbackFields.has(key)));
+    this._writeFile(storagePath, { ...data, [contentId]: { ...extensions, ...rest } });
   }
 
   /**
@@ -316,10 +337,10 @@ export class YamlMediaProgressMemory extends IMediaProgressMemory {
    * @returns {Promise<boolean>} whether anything was written
    */
   async updateSpots(contentId, storagePath, update) {
-    const data = this._readForWrite(storagePath);
+    const data = this._readForWrite(storagePath, contentId);
     const record = data[contentId];
-    if (!record || typeof record !== 'object') return false;
-    const next = update({ spots: { ...(record.spots || {}) }, lastDevice: record.lastDevice ?? null });
+    if (!record) return false;
+    const next = update({ spots: structuredClone(record.spots ?? {}), lastDevice: record.lastDevice ?? null });
     if (!next) return false;
     const written = { ...record, spots: next.spots };
     if (next.lastDevice !== undefined) written.lastDevice = next.lastDevice;
@@ -391,7 +412,7 @@ export class YamlMediaProgressMemory extends IMediaProgressMemory {
 
   /**
    * Every progress record in every namespace, with the namespace it lives in.
-   * Reads go through the mtime parse cache, so repeated household-list reads
+   * Reads go through the parse cache, so repeated household-list reads
    * cost a stat per file once warm. Dropbox conflicted copies are skipped.
    * @returns {Promise<Array<{namespaceId: string, progress: MediaProgress}>>}
    */
@@ -410,7 +431,7 @@ export class YamlMediaProgressMemory extends IMediaProgressMemory {
     for (const namespaceId of namespaces) {
       const data = this._readFile(namespaceId);
       for (const [contentId, stateData] of Object.entries(data || {})) {
-        if (!stateData || typeof stateData !== 'object') continue;
+        if (!isMapping(stateData)) continue;
         out.push({ namespaceId, progress: this._toDomainEntity(contentId, stateData) });
       }
     }

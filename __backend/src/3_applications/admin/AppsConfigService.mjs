@@ -64,6 +64,9 @@ export class AppsConfigService {
     if (result.kind === 'empty') {
       throw new ValidationError('Must provide either "raw" or "parsed"', { code: 'EMPTY_BODY' });
     }
+    if (result.kind === 'invalid_config') {
+      throw new ValidationError(result.problem.remedy, { field: result.problem.key, code: 'INVALID_CONFIG' });
+    }
     if (result.kind === 'invalid_yaml') {
       throw new ValidationError('Invalid YAML', {
         code: 'INVALID_YAML', details: { message: result.error.message, mark: result.error.mark },

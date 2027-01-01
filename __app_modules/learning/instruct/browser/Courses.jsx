@@ -208,7 +208,8 @@ function ActivityStatus({ api, sessionId, onDenied }) {
       if (frame.type === 'snapshot' && frame.sessionId === sessionId) {
         setMedia(frame.media);
         setGuide(frame.guidance ? frame : null);
-        setText('Activity ' + frame.activity + ' of ' + frame.total + ' · ' + frame.state);
+        setText('Activity ' + frame.activity + ' of ' + frame.total + ' · ' + frame.state
+          + (frame.guardianPresent ? ' · Guardian present' : ''));
         if (tap.current?.refused) {
           settle(!frame.guidance ? 'Guidance is no longer available for this lesson. Nothing happened.'
             : frame.revision !== tap.current.revision ? 'The lesson changed before your tap arrived. Nothing happened. Check the status and try again.'

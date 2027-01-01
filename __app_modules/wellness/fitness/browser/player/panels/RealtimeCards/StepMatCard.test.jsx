@@ -23,7 +23,7 @@ describe('StepMatCard', () => {
     render(<StepMatCard
       equipment={{ id: 'step_mat', name: 'Step Mat' }}
       snapshot={snapshot}
-      participants={[{ id: 'user_2', displayLabel: 'User_2' }]}
+      people={[{ label: 'Working out now', people: [{ id: 'user_2', name: 'User_2' }] }]}
       onAssign={onAssign}
     />);
     expect(screen.getByText('36')).toBeTruthy();
@@ -54,7 +54,7 @@ describe('StepMatCard', () => {
     const card = screen.getByRole('button', { name: /42 steps, 5 stomps/i });
     card.focus();
     fireEvent.keyDown(card, { key: 'Enter' });
-    expect(screen.getByRole('dialog', { name: 'Choose who is stepping' })).toBeTruthy();
+    expect(screen.getByRole('dialog', { name: 'Who is stepping?' })).toBeTruthy();
     const close = screen.getByRole('button', { name: 'Close' });
     expect(document.activeElement).toBe(close);
     fireEvent.keyDown(close, { key: 'Tab', shiftKey: true });
@@ -80,19 +80,19 @@ describe('StepMatCard', () => {
 
   it('a plain tap on an unpicked card opens the picker', () => {
     render(<StepMatCard equipment={{ name: 'Step Mat' }} snapshot={snapshot}
-      participants={[{ id: 'user_2', displayLabel: 'User_2' }]} />);
+      people={[{ label: 'Working out now', people: [{ id: 'user_2', name: 'User_2' }] }]} />);
     const card = screen.getByRole('button', { name: /who.s stepping/i });
     fireEvent.pointerDown(card);
     fireEvent.pointerUp(card);
     fireEvent.click(card);
-    expect(screen.getByRole('dialog', { name: 'Choose who is stepping' })).toBeTruthy();
+    expect(screen.getByRole('dialog', { name: 'Who is stepping?' })).toBeTruthy();
   });
 
   it('shows the picked rider; tapping the face opens the picker to change or release them', () => {
     const onAssign = vi.fn();
     const { container } = render(
       <StepMatCard equipment={{ id: 'step_mat', name: 'Step Mat' }} snapshot={snapshot} assignedUserId="user_2"
-        participants={[{ id: 'user_2', displayLabel: 'User_2' }]} onAssign={onAssign} />
+        people={[{ label: 'Working out now', people: [{ id: 'user_2', name: 'User_2' }] }]} onAssign={onAssign} />
     );
     expect(container.querySelector('.step-mat-card__who')).toBeNull();
     const photo = container.querySelector('.step-mat-card__face img');
@@ -100,8 +100,8 @@ describe('StepMatCard', () => {
     fireEvent.pointerDown(photo);
     fireEvent.pointerUp(photo);
     fireEvent.click(photo);
-    expect(screen.getByRole('dialog', { name: 'Choose who is stepping' })).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Unassign' }));
+    expect(screen.getByRole('dialog', { name: 'Who is stepping?' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Take User_2 off' }));
     expect(onAssign).toHaveBeenCalledWith(null);
   });
 

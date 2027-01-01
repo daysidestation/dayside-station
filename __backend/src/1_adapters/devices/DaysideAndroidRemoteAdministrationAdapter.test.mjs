@@ -456,6 +456,27 @@ describe('DaysideAndroidRemoteAdministrationAdapter', () => {
     });
   });
 
+  describe('useHands', () => {
+    it('finds a thing by its words and puts a finger on it', async () => {
+      const { adapter, calls } = build({ 'POST /debug/eval': json({ result: { name: 'Play', x: 0.5, y: 0.25 } }) });
+      expect(await adapter.useHands('tablet', 'touch', { name: 'Play', ms: 800 })).toEqual({ touched: 'Play' });
+      expect(lastCall(calls)).toMatchObject({ route: '/debug/touch', body: { from: { x: 0.5, y: 0.25 }, page: true, ms: 800 } });
+    });
+
+    it('touches nothing when the page has no such thing, and says what it has', async () => {
+      const { adapter, calls } = build({ 'POST /debug/eval': json({ result: { error: 'not_found', names: ['Stop'] } }) });
+      await expect(adapter.useHands('tablet', 'touch', { name: 'Play' })).rejects.toThrow('Nothing on the page has that name. On the page: Stop');
+      expect(calls.some(call => call.route === '/debug/touch')).toBe(false);
+    });
+
+    it('opens pages of the station only', async () => {
+      const { adapter, calls } = build({ 'GET /kiosk/status': json({ startUrl: 'https://dayside.test/screen' }) });
+      expect(await adapter.useHands('tablet', 'open', { path: '/piano/games' })).toEqual({ opened: '/piano/games' });
+      expect(lastCall(calls).body).toEqual({ url: 'https://dayside.test/piano/games' });
+      await expect(adapter.useHands('tablet', 'open', { path: '/\\elsewhere.example/' })).rejects.toThrow(/this station/);
+    });
+  });
+
   describe('readStatus', () => {
     const table = {
       'GET /kiosk/status': json({

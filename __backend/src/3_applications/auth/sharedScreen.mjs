@@ -44,8 +44,8 @@ const media = {
 
 const home = {
   view: [
-    'GET /home/weather', 'GET /home/entropy', 'GET /home/status', 'GET /home/events',
-    'GET /home-automation/weather', 'GET /home-automation/entropy', 'GET /home-automation/status', 'GET /home-automation/events',
+    'GET /home/weather', 'GET /home/status', 'GET /home/events',
+    'GET /home-automation/weather', 'GET /home-automation/status', 'GET /home-automation/events',
     'GET /household/roster', 'GET /entitlements', 'GET /entropy', 'GET /entropy/:source',
   ],
   act: ['GET /home/keyboard{/:keyboard_id}', 'GET /home-automation/keyboard{/:keyboard_id}',

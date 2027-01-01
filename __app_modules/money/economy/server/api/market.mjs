@@ -1,3 +1,4 @@
+import { startCashIn, updateSwitches } from './parentActions.mjs';
 import express from 'express';
 import { isReviewAction } from '../../portable/reviewActions.mjs';
 import { asyncHandler, errorHandlerMiddleware } from '#system/http/middleware/index.mjs';
@@ -51,6 +52,7 @@ export const STATUS = {
   NOT_PARENT: 403, NOT_CONFIRMED: 403, BAD_CODE: 403, PRINT_FAILED: 502, ALREADY_REDEEMED: 409, VOIDED: 409, EXPIRED: 409,
   HOLD_PERIOD: 409, LOCKED: 409, BAD_AMOUNT: 400, INVESTING_OFF: 409, CASH_OUT_OFF: 409, CASH_IN_OFF: 409, POOLS_OFF: 409,
   NEEDS_AGREEMENT: 409, NOT_A_MEMBER: 409, NOT_A_CONSUMER: 403, UNKNOWN_ACTION: 400, BAD_REQUEST: 400,
+  PRECONDITION: 409,
   NO_APPROVAL: 404, UNKNOWN_TXN: 404, AMBIGUOUS_TXN: 409, UNKNOWN_ENTITLEMENT: 404, NOT_YOURS: 403,
   NOT_PRINTABLE: 409, NOT_REPRINTABLE: 409, NOT_REFUNDABLE: 409, NOT_REVERSIBLE: 409, PARTIAL_DUPLICATE: 409, BAD_RULE: 400,
   NO_CHORE: 404, NOT_TODAY: 409, CHORES_OFF: 409, ALREADY_PAID: 409,
@@ -77,15 +79,6 @@ function validArcadeQuote(quote) {
   return Number.isFinite(expiry) && new Date(expiry).toISOString() === quote.expiresAt;
 }
 
-/** The household switches, plus any a rule in the config asks about. */
-function switchNames(config, names = new Set(['spending_paused', 'travel', 'illness'])) {
-  for (const [key, value] of Object.entries(config ?? {})) {
-    if (key === 'switch' && typeof value === 'string') names.add(value);
-    else if (value && typeof value === 'object') switchNames(value, names);
-  }
-  return names;
-}
-
 const route = (fn) => asyncHandler(async (req, res) => {
   try {
     res.json(await fn(req));
@@ -96,7 +89,7 @@ const route = (fn) => asyncHandler(async (req, res) => {
   }
 });
 
-export function createMarketRouter({ market, money, savings, intents, bank, ledger, jobs, getMigration = () => null, approverCheck, chores = null, reviewMember = () => false, logger = console }) {
+export function createMarketRouter({ market, money, savings, intents, bank, ledger, jobs, ledgerStore, getMigration = () => null, approverCheck, chores = null, reviewMember = () => false, logger = console }) {
   const router = express.Router();
 
   // Scoped activity routes are already bound to this verified storage key.
@@ -253,9 +246,7 @@ export function createMarketRouter({ market, money, savings, intents, bank, ledg
   router.post('/parent/redeem', route(async (req) => { const p = await requireParent(req); return money.redeem({ token: req.body?.token, parent: p }); }));
   router.post('/parent/cash-in', route(async (req) => {
     const p = await requireParent(req);
-    const { person, usd } = req.body || {};
-    if (!(Number(usd) > 0)) throw new HttpRefusal('BAD_AMOUNT', 'usd must be positive');
-    return intents.create({ owner: person, action: 'cash-in', details: { usd: Number(usd) }, createdByParent: p });
+    return startCashIn({ intents, ledgerStore, parent: p }, req.body || {});
   }));
   router.post('/parent/free-grant', route(async (req) => {
     const p = await requireParent(req);
@@ -265,13 +256,7 @@ export function createMarketRouter({ market, money, savings, intents, bank, ledg
   router.post('/parent/switches', route(async (req) => {
     const p = await requireParent(req);
     const { parentIntentId, ...sw } = req.body || {};
-    const known = switchNames(ledger.config().config);
-    if (!Object.keys(sw).length || Object.entries(sw).some(([name, value]) => !known.has(name) || typeof value !== 'boolean')) {
-      throw new HttpRefusal('BAD_REQUEST', `Switches are ${[...known].join(', ')}, each true or false.`);
-    }
-    const next = await ledger.store.updateState('switches', (s) => ({ ...s, ...sw, _by: p, _at: new Date().toISOString() }));
-    logger.info?.('economy.switches.changed', { by: p, switches: sw });
-    return next;
+    return updateSwitches({ ledger, parent: p, logger }, sw);
   }));
   router.post('/parent/reverse/:txnId', route(async (req) => { const p = await requireParent(req); return ledger.reverse(req.params.txnId, { authorizedBy: { kind: 'parent', person: p }, note: req.body?.note || null, person: req.body?.person || null, ref: req.body?.ref || null }); }));
   router.post('/parent/reprint/:id', route(async (req) => { const p = await requireParent(req); return money.reprint(req.params.id, { parent: p }); }));

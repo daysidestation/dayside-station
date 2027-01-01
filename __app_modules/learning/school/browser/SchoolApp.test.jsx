@@ -286,6 +286,20 @@ beforeEach(() => {
   certificationMock.mockReset().mockResolvedValue({ ok: true, status: 200, data: [] });
 });
 
+it('holds the learner list without exposing the home controls until the roster succeeds', async () => {
+  const roster = Promise.withResolvers();
+  schoolApi.roster.mockReturnValueOnce(roster.promise);
+  const { container } = render(<SchoolApp mode="open" />);
+  const faces = container.querySelector('.school-startup .school-rail__faces[aria-hidden="true"]');
+  expect(faces?.querySelector('.ds-skeleton')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /^catalog/i })).toBeNull();
+  roster.resolve({ ok: false, status: 503 });
+  expect(await screen.findByRole('alert')).toHaveTextContent('Could not load the learner list');
+  expect(faces).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+  expect(await screen.findByRole('button', { name: /^catalog/i })).toBeEnabled();
+});
+
 describe('authored learning Catalog', () => {
   it('opens a generic Catalog hierarchy and asks who is studying before tracked work', async () => {
     learningCatalogsMock.mockResolvedValue({ ok: true, status: 200, data: {

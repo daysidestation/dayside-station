@@ -14,6 +14,7 @@
 // from the fleet as it is now: an aim at a screen that left a settled fleet is
 // let go (logged `search.destination-stale`), never shown by id. Until the
 // fleet answers the aim is named as it stands, since row ▶ still sends there.
+import { reportingLabel } from '../fleet/reportingLabel.js';
 import { findPlace } from '../fleet/findDevice.js';
 import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { PlainButton } from "../shared/PlainButton.jsx";
@@ -101,7 +102,7 @@ function DestinationIcon({ current, size = 18 }) {
  *   `returnFocusRef`: where focus goes when the list closes (else the control).
  */
 export function DestinationControl({
-  stacked = false, controlRef = null, open: openProp, onOpenChange, returnFocusRef = null,
+  pageItem = null, stacked = false, controlRef = null, open: openProp, onOpenChange, returnFocusRef = null,
 } = {}) {
   const aim = useContext(CastTargetContext);
   const fleet = useContext(FleetContext);
@@ -150,7 +151,8 @@ export function DestinationControl({
       </span>
     );
   }
-  const said = current.reading ? READING : `Plays on ${current.label}`;
+  const label = reportingLabel(current.label, fleet, current.targetIds);
+  const said = current.reading ? READING : `Plays on ${label}`;
   const spoken = `${said}. Change where things play`;
   const control = (
     <PlainButton
@@ -176,7 +178,7 @@ export function DestinationControl({
       <DestinationIcon current={current} />
       <span className="media-destination-control-text">
         <span className="media-destination-control-lead">Plays on </span>
-        <span className="media-destination-control-name">{current.reading ? <SkeletonText width="8ch" /> : current.label}</span>
+        <span className="media-destination-control-name">{current.reading ? <SkeletonText width="8ch" /> : label}</span>
       </span>
       <IconChevronDown className="media-destination-control-caret" size={16} stroke={2} aria-hidden />
     </PlainButton>
@@ -190,6 +192,7 @@ export function DestinationControl({
         checkedId={current.checkedId}
         onPick={(ids) => choose(ids)}
         heading="Plays on"
+        pageItem={pageItem}
         via="header"
         returnFocusRef={returnFocusRef ?? ownRef}
       />

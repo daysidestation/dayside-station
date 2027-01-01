@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { CallVolumeHold, HOMELINE_DUCK_LEVEL, HOMELINE_VOLUME_HEARTBEAT_LOSS_MS } from './CallVolumeHold.mjs';
+import { CallVolumeHold, HOMELINE_DUCK_LEVEL, HOMELINE_VOLUME_HEARTBEAT_LOSS_MS,
+  HOMELINE_VOLUME_HOLD_MAX_AGE_MS } from './CallVolumeHold.mjs';
 
 const deferred = () => { let resolve; const promise = new Promise(yes => { resolve = yes; }); return { promise, resolve }; };
 const flush = async () => { for (let i = 0; i < 20; i += 1) await Promise.resolve(); };
@@ -352,5 +353,99 @@ describe('CallVolumeHold across a backend restart', () => {
     await hold.restoreLeftovers();
     expect(tv.writes).toEqual([5]); // no restore over the live call
     expect(store.records.get('tv')).toMatchObject({ callId: 'c2', preCallVolume: 12 });
+  });
+});
+
+describe('CallVolumeHold: an old hold is dropped, never put back', () => {
+  const MINUTE = 60_000;
+  const NOW = 13 * 60 * MINUTE;
+  const leftover = stamps => ({ deviceId: 'tv', preCallVolume: 50, callId: 'c-old', ...stamps });
+  const expired = (logger, fields) => expect(logger.info).toHaveBeenCalledWith('homeline.volume.hold_expired',
+    expect.objectContaining({ deviceId: 'tv', callId: 'c-old', ...fields }));
+
+  it('counts a hold as recent for 10 minutes', () => {
+    expect(HOMELINE_VOLUME_HOLD_MAX_AGE_MS).toBe(10 * MINUTE);
+  });
+
+  it('at boot drops a 12 hour old leftover with no volume write and logs its age', async () => {
+    const tv = fakeTv(5);
+    const store = memoryStore([leftover({ heldAt: NOW - 12 * 60 * MINUTE })]);
+    const { hold, logger } = make(tv, { store, now: NOW });
+    await hold.restoreLeftovers();
+    expect(tv.writes).toEqual([]);
+    expect(store.records.size).toBe(0);
+    expect(hold.held('tv')).toBeNull();
+    expired(logger, { ageMs: 12 * 60 * MINUTE, during: 'boot' });
+  });
+
+  it.each([
+    ['missing', {}],
+    ['null', { heldAt: null }],
+    ['unreadable', { heldAt: 'yesterday', lastAliveAt: 'now' }],
+    ['far in the future', { heldAt: NOW + 60 * MINUTE }],
+  ])('treats a hold whose age is %s as old', async (_label, stamps) => {
+    const tv = fakeTv(5);
+    const store = memoryStore([leftover(stamps)]);
+    const { hold, logger } = make(tv, { store, now: NOW });
+    await hold.restoreLeftovers();
+    expect(tv.writes).toEqual([]);
+    expect(store.records.size).toBe(0);
+    expired(logger, { during: 'boot' });
+  });
+
+  it('after a boot drop a new call reads the present level, not the dropped one', async () => {
+    const tv = fakeTv(5);
+    const store = memoryStore([leftover({ heldAt: NOW - 11 * MINUTE })]);
+    const { hold } = make(tv, { store, now: NOW });
+    await hold.hold({ deviceId: 'tv', callId: 'c2' });
+    expect(hold.held('tv').preCallVolume).toBe(5);
+    await hold.release({ deviceId: 'tv', callId: 'c2', reason: 'hangup' });
+    expect(tv.level).toBe(5);
+  });
+
+  it('a call longer than 10 minutes that was live at the restart is still put back', async () => {
+    const store = memoryStore();
+    const before = make(fakeTv(12), { store, now: NOW });
+    await before.hold.hold({ deviceId: 'tv', callId: 'c1' });
+    for (let i = 0; i < 360; i += 1) { // 30 minutes of 5 s heartbeats
+      await before.advance(5_000);
+      before.hold.heartbeat({ deviceId: 'tv', callId: 'c1' });
+    }
+    expect(store.records.get('tv')).toMatchObject({ heldAt: NOW, lastAliveAt: NOW + 30 * MINUTE });
+    expect(store.put).toHaveBeenCalledTimes(31); // the duck, then once a minute
+    const tv = fakeTv(5);
+    const after = make(tv, { store, now: NOW + 31 * MINUTE });
+    await after.hold.restoreLeftovers();
+    expect(tv.writes).toEqual([12]);
+  });
+
+  it('a call that ends while the TV is off never raises the volume from a much later call', async () => {
+    const tv = fakeTv(50);
+    const store = memoryStore();
+    const { hold, logger, advance } = make(tv, { store, now: NOW });
+    await hold.hold({ deviceId: 'tv', callId: 'c-old' });
+    tv.volume.volume.mockImplementationOnce(async () => { throw new Error('tv off'); });
+    await hold.release({ deviceId: 'tv', callId: 'c-old', reason: 'hangup' });
+    await advance(12 * 60 * MINUTE);
+    expect(tv.writes).toEqual([5]); // nothing retries on its own
+    await hold.hold({ deviceId: 'tv', callId: 'c2' });
+    expect(hold.held('tv').preCallVolume).toBe(5);
+    await hold.release({ deviceId: 'tv', callId: 'c2', reason: 'hangup' });
+    expect(tv.level).toBe(5);
+    expect(store.records.size).toBe(0);
+    expired(logger, { during: 'new-call', ageMs: 12 * 60 * MINUTE });
+  });
+
+  it('drops the expired record from the store even when the new call ends before its duck', async () => {
+    const tv = fakeTv(50);
+    const store = memoryStore();
+    const { hold, advance } = make(tv, { store, now: NOW });
+    await hold.hold({ deviceId: 'tv', callId: 'c-old' });
+    tv.volume.volume.mockImplementationOnce(async () => { throw new Error('tv off'); });
+    await hold.release({ deviceId: 'tv', callId: 'c-old', reason: 'hangup' });
+    await advance(11 * MINUTE);
+    const ducking = hold.hold({ deviceId: 'tv', callId: 'c2' });
+    await Promise.all([ducking, hold.release({ deviceId: 'tv', callId: 'c2', reason: 'hangup' })]);
+    expect(store.records.size).toBe(0);
   });
 });

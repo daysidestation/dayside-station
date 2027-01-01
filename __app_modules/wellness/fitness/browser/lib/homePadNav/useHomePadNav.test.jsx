@@ -251,6 +251,19 @@ describe('useHomePadNav — the garage home view by pad', () => {
     delete Element.prototype.scrollIntoView;
   });
 
+  it('a list that covers its edges (scroll-padding) shows the whole row clear of them', () => {
+    render(<Home><List /></Home>);
+    const list = document.querySelector('.pad-list');
+    list.style.scrollPaddingBottom = '32px';
+    const rows = [...document.querySelectorAll('.pad-row')];
+    fireEvent.pointerDown(rows[1]);
+    key('ArrowDown');
+    list.scrollTop = 0; // rows are drawn at fixed places here: measure the next step alone
+    key('ArrowDown');
+    expect(document.activeElement).toBe(rows[2]);
+    expect(list.scrollTop).toBe(82); // 50px past the list, and the 32px it covers
+  });
+
   describe('gamepad', () => {
     let frames;
     let pads;

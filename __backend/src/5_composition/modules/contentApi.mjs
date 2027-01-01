@@ -1,3 +1,4 @@
+import { createItemRouter } from '#api/v1/routers/item.mjs';
 import { createCatalogProxyServices } from "../../../../__capabilities/content-catalog/server/composition/proxy-services.mjs";
 import { createContentQueryRouter } from '../../../../__capabilities/content-catalog/server/composition/api-context.mjs';
 import { createPlaybackQueueRouter } from '../../../../__capabilities/playback/server/composition/content-api.mjs';
@@ -146,6 +147,7 @@ export function createApiRouters(config) {
       // GET /playback-settings, POST /playback-settings/choice: the settings context layer.
       ...(playbackSettings ? { playbackSettings: createPlaybackSettingsRouter({ ...playbackSettings, viewerForRequest, logger }) } : {}),
       library: libraryRouter,
+      item: createItemRouter({ itemService, logger }),
       list: createListRouter({ browseCatalog, listBrowse, viewerForRequest, recordMenuSelection: itemService.recordMenuSelection.bind(itemService), mediaDescriber, logger }),
       siblings: createSiblingsRouter({ siblingsService, contentIdResolver, logger }),
       queue: createPlaybackQueueRouter({ contentIdResolver, contentCatalog, mediaProgressMemory, surroundStore, surroundEnforceOrder, sequenceStore, dataPath, configService, mediaDescriber, openTitles, logger }),

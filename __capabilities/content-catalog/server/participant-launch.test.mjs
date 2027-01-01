@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { it, expect } from 'vitest';
-import { ParticipantConsumerRegistry } from './participant-launch.mjs';
+import { ItemTypeRegistry } from './participant-launch.mjs';
 
 it('exposes application contract typedefs through the owner entry', () => {
   const entry = readFileSync(new URL('./participant-launch.mjs', import.meta.url), 'utf8');
@@ -9,5 +9,5 @@ it('exposes application contract typedefs through the owner entry', () => {
     expect(entry).toContain(`@typedef {import('./application/participants/ParticipantPorts.mjs').${name}} ${name}`);
     expect(ports).toMatch(new RegExp(`\\}\\s+${name}(?:\\s|$)`));
   }
-  expect(typeof ParticipantConsumerRegistry).toBe('function');
+  expect(typeof ItemTypeRegistry).toBe('function');
 });

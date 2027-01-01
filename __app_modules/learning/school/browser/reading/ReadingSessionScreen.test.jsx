@@ -95,6 +95,40 @@ describe('ReadingSessionScreen', () => {
     expect(container).toBeEmptyDOMElement();
   });
 
+  it('holds the shelf through a learner switch and ignores a late summary for the previous learner', async () => {
+    const previous = Promise.withResolvers();
+    const next = Promise.withResolvers();
+    vi.stubGlobal('fetch', stubFetch({ summary: previous.promise }));
+    const { container } = render(<ReadingSessionScreen />);
+    await deliver({ event: 'session-open', learnerId: 'user_5' });
+    const pendingShelf = () => container.querySelector('.reading-session__recent[aria-hidden="true"]');
+    expect(pendingShelf()?.querySelector('.reading-session__recent-cover .ds-skeleton')).toBeInTheDocument();
+    expect(screen.getByTestId('reading-prompt')).toBeInTheDocument();
+
+    vi.stubGlobal('fetch', stubFetch({ summary: next.promise }));
+    await deliver({ event: 'session-open', learnerId: 'user_6' });
+    await act(async () => previous.resolve(SUMMARY));
+    expect(pendingShelf()).toBeInTheDocument();
+    expect(screen.queryByText('Corduroy')).toBeNull();
+    await act(async () => next.resolve({ ...SUMMARY, learnerId: 'user_6', displayName: 'Next', recentDays: [] }));
+    expect(screen.getByText('Next')).toBeInTheDocument();
+    expect(screen.getByTestId('reading-recent')).toBeInTheDocument();
+    expect(pendingShelf()).toBeNull();
+  });
+
+  it('ends the shelf wait on a failed summary and keeps the book prompt usable', async () => {
+    vi.stubGlobal('fetch', stubFetch({ summary: null }));
+    const { container } = render(<ReadingSessionScreen />);
+    await deliver({ event: 'session-open', learnerId: 'user_5' });
+    expect(screen.getByRole('alert')).toHaveTextContent(/recent stories/i);
+    expect(screen.getByTestId('reading-prompt')).toBeInTheDocument();
+    expect(container.querySelector('.ds-slot--loading')).toBeNull();
+    vi.stubGlobal('fetch', stubFetch());
+    await act(async () => screen.getByRole('button', { name: 'Retry' }).click());
+    expect(screen.getByTestId('reading-recent')).toHaveTextContent('Corduroy');
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
   it('open: the child sees themselves, the question and recent history', async () => {
     render(<ReadingSessionScreen />);
     await deliver({ event: 'session-open', learnerId: 'user_5', location: 'livingroom' });

@@ -40,7 +40,8 @@ export function createDeviceCommands({ reports, configService, readHeld, readCon
   return new DeviceCommandService({ reports, logger,
     equipment: id => names?.equipment(configService.getDefaultHouseholdId(), id) ?? null,
     isRemote: id => configService.getDeviceConfig?.(id)?.content_control?.provider === 'dayside-android',
-    remote: { performAction: (...args) => android().performAction(...args), getScreenshot: id => android().getScreenshot(id) },
+    remote: { performAction: (...args) => android().performAction(...args), getScreenshot: id => android().getScreenshot(id),
+      readPage: (...args) => android().readPage(...args), useHands: (...args) => android().useHands(...args) },
     nowPlaying: readHeld,
     app: { controls: readControls, run: (deviceId, { by, ...what }) => sessions.activity(deviceId, { ...what, commandId: randomUUID(), origin: { kind: 'device', id: by } }) },
     lastUse: base ? createDeviceUseLog(createLogStoreQuery({ baseUrl: base, timeoutMs: 5_000 })) : unread });

@@ -18,11 +18,12 @@ import { getPlaybackFit, setPlaybackFit } from '../../../../../../__capabilities
 const props = () => { video.set = vi.fn(); video.setOver = vi.fn(); video.musicSet = vi.fn(); return { onClose: vi.fn(), visibility: {}, onToggleVisibility: vi.fn(), playerRef: { current: { getMediaElement: () => ({}) } }, activeSessionId: 'session', onEndSession: vi.fn() }; };
 afterEach(() => { vi.useRealTimers(); ctx.value = {}; video.content = null; video.over = 0; video.level = 50; });
 describe('Settings primary controls and interaction', () => {
-  it('three groups, top to bottom: Session (End, tools), Screen (Picture, Webcam, Treasure Box), Sound (This show, Music, All channels), then Close', () => {
+  it('three groups, top to bottom: Session (End, Equipment, tools), Screen (Picture, Webcam, Treasure Box), Sound (This show, Music, All channels), then Close', () => {
     const { container } = render(<FitnessSidebarMenu {...props()} />);
     const order = [
       screen.getByRole('region', { name: 'Session' }),
       screen.getByRole('button', { name: /End current/ }),
+      screen.getByRole('button', { name: 'Equipment' }),
       screen.getByRole('button', { name: 'Controllers' }),
       screen.getByRole('button', { name: 'Send feedback' }),
       screen.getByRole('button', { name: /Hard-reload/ }),
@@ -70,12 +71,12 @@ describe('Settings primary controls and interaction', () => {
     render(<FitnessSidebarMenu {...props()} appMode="browse" />);
     expect(screen.queryByRole('group', { name: 'Picture' })).toBeNull();
   });
-  it('the tools are one row of three: each button stacks its glyph over a short label', () => {
+  it('the tools are two rows of tiles: each button stacks its glyph over a short label', () => {
     const { container } = render(<FitnessSidebarMenu {...props()} />);
-    const buttons = [...container.querySelectorAll('.settings-tools > button')];
-    expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual(['Controllers', 'Send feedback', 'Hard-reload the app (bypasses cache)']);
-    expect(buttons.map((b) => b.querySelector('.tool-label')?.textContent)).toEqual(['Controllers', 'Feedback', 'Reload']);
-    for (const b of buttons) expect(b.querySelector('svg.menu-glyph')?.getAttribute('aria-hidden')).toBe('true');
+    const rows = [...container.querySelectorAll('.settings-tools')].map((row) => [...row.querySelectorAll(':scope > button')]);
+    expect(rows.map((row) => row.map((b) => b.querySelector('.tool-label')?.textContent)))
+      .toEqual([['End Session', 'Equipment'], ['Controllers', 'Feedback', 'Reload']]);
+    for (const b of rows.flat()) expect(b.querySelector('svg.menu-glyph')?.getAttribute('aria-hidden')).toBe('true');
   });
   it('focuses Close on open without holding the menu open', () => {
     vi.useFakeTimers(); const p = props(); render(<FitnessSidebarMenu {...p} />);

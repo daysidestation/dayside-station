@@ -18,4 +18,5 @@ export default function FitnessBank({ fitnessContext, ...props }) {
   );
 }
 
-export const manifest = bankManifest;
+// The Bank paints its own background, so it takes the whole area beside the menu.
+export const manifest = { ...bankManifest, fullBleed: true };

@@ -101,7 +101,7 @@ async function fixture() {
         next();
       });
       const router = createHomeAutomationRouter({ homeAutomationService, eventAggregationService: events,
-        getEntropyReport: () => entropy.getReport('admin'),
+        getEntropyReport: key => entropy.getReport(key),
         callHomeAssistantService: new CallHomeAssistantService({ haGateway, logger }),
         readHomeAssistantEntity: new ReadHomeAssistantEntity({ haGateway }), logger });
       app.use('/api/v1/home', router);
@@ -263,4 +263,19 @@ it('falls through on invalid TV states for both aliases and both methods without
     }
   }
   expect(f.effects).toEqual(before);
+});
+
+it('takes remote commands only from the body on both aliases', async () => {
+  const f = await fixture();
+  for (const prefix of ['/api/v1/home', '/api/v1/home-automation']) {
+    const path = prefix + '/cmd';
+    const before = f.effects.length;
+    await f.invoke('post', path + '?cmd=ignored', path, undefined, 400);
+    await f.invoke('post', path, path, { cmd: ['invalid'] }, 400);
+    await f.invoke('post', path + '?cmd=ignored', path, { cmd: 'fixture-body' });
+    expect(f.effects.slice(before)).toEqual([{ command: 'fixture-body' }]);
+    const operation = f.compiled.openApi.paths[path].post;
+    expect(operation.requestBody.required).toBe(true);
+    expect(operation.parameters ?? []).toEqual([]);
+  }
 });

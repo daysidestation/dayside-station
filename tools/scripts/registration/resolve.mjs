@@ -123,7 +123,7 @@ const dataModes = new Set(['none', 'self', 'host', 'mixed']);
 // Whatever waits for data declares where it comes from and the shape it holds
 // meanwhile. The entries that did not when the rule began are listed in one file,
 // and an entry that complies must leave the list.
-function checkHydration(part, name, field) {
+function checkHydration(part, name, field, placeholderDebt) {
   const sources = part.dataSources ?? part.inputs ?? [];
   if (!dataModes.has(part.data)) throw new Error(field + '.data must be none, self, host or mixed');
   if (part.data === 'host' && part.inputs && !sources.length) throw new Error(field + '.data host needs a source');
@@ -133,8 +133,8 @@ function checkHydration(part, name, field) {
   // One the applet container loads always needs a shape: its code arrives later than the launch.
   const immediate = part.appContainer === false && part.waitsFor?.length === 0;
   const missing = part.data !== 'none' && !part.placeholder && !immediate;
-  if (missing && !PLACEHOLDER_DEBT.has(name)) throw new Error(field + ' waits for data and declares no placeholder');
-  if (!missing && PLACEHOLDER_DEBT.has(name)) throw new Error(field + ' has left the debt: remove "' + name + '" from placeholder-debt.mjs');
+  if (missing && !placeholderDebt.has(name)) throw new Error(field + ' waits for data and declares no placeholder');
+  if (!missing && placeholderDebt.has(name)) throw new Error(field + ' has left the debt: remove "' + name + '" from placeholder-debt.mjs');
 }
 
 function deriveCoverage(experiences, features, fields) {
@@ -173,7 +173,7 @@ function deriveCoverage(experiences, features, fields) {
   }
 }
 
-export function resolve(records, {reserved, exports: allowed}) {
+export function resolve(records, {reserved, exports: allowed, placeholderDebt = PLACEHOLDER_DEBT}) {
   const owners = new Map(), featureIds = new Map(), fields = new Map();
   const launches = new Map(), fitnessAliases = new Map(), widgets = new Map(), homes = new Map();
   const features = new Map(), experiences = [];
@@ -211,7 +211,7 @@ export function resolve(records, {reserved, exports: allowed}) {
           if (!modes.has(mode)) throw new Error(field + '.launch.modes ' + mode);
       }
       if (app.widget) claim(widgets, app.widget.key, field + '.widget.key');
-      for (const role of ['launch', 'widget']) if (app[role]) checkHydration(app[role], app.id + ' ' + role, field + '.' + role);
+      for (const role of ['launch', 'widget']) if (app[role]) checkHydration(app[role], app.id + ' ' + role, field + '.' + role, placeholderDebt);
       resolveEntries(app, path, field, allowed);
       experiences.push(app);
     }

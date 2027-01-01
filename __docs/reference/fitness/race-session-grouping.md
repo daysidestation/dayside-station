@@ -54,7 +54,7 @@ Ghost competitors (participant ids prefixed `ghost:`) are replay reference lines
 
 - `__app_modules/wellness/fitness/browser/lib/activities/fitnessActivityRegistry.js` — maps activity `type` → `{ label:(n)=>"N races", accent, Poster (inline SVG, no asset import), overlayKey }` for the four game types; `primaryActivity()` picks the highest-count activity. Posters are inline `currentColor` SVG (matching `SportIcon.jsx`); the accent is applied via inline `color`.
 - **List card** (`FitnessSessionsWidget`): `sessionDisplay.js` resolves the title and the poster. The title is the video's, else the Strava name, else the activity label (`"{N} races"`), else "Workout".
-- **Detail** (`FitnessSessionDetailWidget` + `FitnessTimeline`): `timelineOverlay.js` (pure) maps compressed-axis ms → x via the chart's tick formula; race bands render as translucent accent rects under the HR lanes, seams as dashed full-height dividers on top. Header title/poster come from the registry; `dateStr` prefers `sessionData.date` so `group:` ids don't break date derivation.
+- **Detail** (`FitnessSessionDetailWidget` + `FitnessTimeline`): `timelineOverlay.js` (pure) maps compressed-axis ms → x via the chart's tick formula; race bands render as translucent accent rects under the HR lanes, seams as dashed full-height dividers on top. A gap of a minute or more is named on the time axis (`7m gap`). Clock times (videos, challenges, games) go through `epochToAxisMs`, which uses each segment's `sourceStartMs` and `offsetMs`, so a mark after a gap is not drawn late by the length of the gap. Header title/poster come from the registry; `dateStr` prefers `sessionData.date` so `group:` ids don't break date derivation.
 
 ## Limits
 

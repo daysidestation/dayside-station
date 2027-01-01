@@ -2,6 +2,7 @@ import { StationApp } from '../../../../__capabilities/screen-host/browser/stati
 import {MyLessons} from '../../../../frontend/src/composition/learning.jsx';
 import { SubmitButton } from '#frontend/lib/ui/SubmitButton.jsx';
 import { ErrorState, StateMessage } from '#frontend/lib/ui/states.jsx';
+import { SchoolRosterLoading } from './SchoolRosterLoading.jsx';
 import { useSchoolCatalog } from './runtime/useSchoolCatalog.js';
 import { useLanguageApi } from './runtime/useSchoolFeatureApi.js';
 import { SchoolActivityFrame } from './portal/SchoolActivityFrame.jsx';
@@ -1264,6 +1265,7 @@ function SchoolShell({ clear, mode = null, idleTimeoutSeconds = null, screenOffT
               </SubmitButton>
             </>
           ) : <p role="status">Opening School…</p>}
+          {status !== 'error' && <SchoolRosterLoading />}
         </StateMessage>
       </SchoolActivityFrame>
     </div>;

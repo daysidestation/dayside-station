@@ -1,19 +1,16 @@
-/**
- * The admin YAML browser's file allowlist must cover every registered app
- * config. A file missing from it 403s with no error, no log, and no other
- * signal — the file just becomes uneditable. That failure mode already shipped
- * once (3 of 11 files covered), which is why this list is derived from the
- * registry and why this test guards the derivation.
- */
-import { EDITABLE_CONFIG_FILES } from '#adapters/persistence/yaml/YamlAdminConfigStore.mjs';
-import { HOUSEHOLD_APP_CONFIGS } from '#shared/contracts/householdConfig.mjs';
+import { APP_CONFIGS, EDITABLE_CONFIG_FILES, READABLE_CONFIG_FILES } from '#adapters/persistence/yaml/YamlAdminConfigStore.mjs';
+import { HOUSEHOLD_APP_CONFIGS, HOUSEHOLD_APP_CONFIG_ADMIN_ACCESS as access } from '#shared/contracts/householdConfig.mjs';
 
 describe('admin YAML browser allowlist', () => {
-  it('covers EVERY registered app config — no app is silently 403ed', () => {
-    const missing = Object.entries(HOUSEHOLD_APP_CONFIGS)
-      .map(([app, rel]) => [app, `household/${rel}.yml`])
-      .filter(([, file]) => !EDITABLE_CONFIG_FILES.includes(file));
-    expect(missing).toEqual([]);
+  it('limits read and write to the separately approved file addresses', () => {
+    const approved = mode => Object.values(HOUSEHOLD_APP_CONFIGS)
+      .filter(rel => access[rel] === 'write' || (mode === 'read' && access[rel] === 'read'))
+      .flatMap(rel => ['household/'+rel+'.yml', 'household/'+rel+'.yaml']);
+    const extra = ['household/integrations.yml','household/media/content-prefixes.yml','household/triggers/bindings/keyboard.yml'];
+    expect(EDITABLE_CONFIG_FILES).toEqual([...approved('write'), ...extra]);
+    expect(READABLE_CONFIG_FILES).toEqual([...approved('read'), ...extra]);
+    expect(Object.keys(APP_CONFIGS)).toHaveLength(9);
+    for (const path of Object.values(APP_CONFIGS)) expect(EDITABLE_CONFIG_FILES).toContain(path);
   });
 
   it('still allows the root-level files that are not app configs', () => {

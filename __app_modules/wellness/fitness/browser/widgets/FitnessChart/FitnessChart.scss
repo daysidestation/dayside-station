@@ -183,6 +183,12 @@
     }
   }
 
+  // Sized like the time labels it sits among.
+  .race-chart__gap-label text {
+    font-size: 11px;
+    font-weight: 600;
+  }
+
   .race-chart__avatar-fo {
     overflow: visible;
     pointer-events: none;

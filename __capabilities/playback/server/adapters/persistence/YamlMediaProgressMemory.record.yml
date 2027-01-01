@@ -1,0 +1,6 @@
+version: 1
+id: playback.progress
+compatibility: Read existing namespace maps and preserve sibling records during updates.
+migration: Keep legacy records in their existing namespace. No bulk migration is needed.
+recovery: Stop before writing if a namespace or study undo is unreadable. Repair the source and retry.
+test: __capabilities/playback/server/adapters/persistence/YamlMediaProgressMemory.corruptNamespace.test.mjs

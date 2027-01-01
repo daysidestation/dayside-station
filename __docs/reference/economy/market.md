@@ -549,10 +549,10 @@ Design: `ops:docs/superpowers/specs/2026-11-29-garage-bank-deslopify-design.md`.
 
 - **Door:** the three coins on a brass shelf, the household fingerprint glyph (the
   Fitness unlock prompt's `FingerprintIcon`), breathing blue (red and shaking when the
-  finger is not known), "Your bank: put your finger on the
-  scanner", and an arrow bouncing toward the physical scanner (`config.scannerAt`:
-  `below`, the default, `left` or `right`). The drawing is not the scanner: a touch on
-  it makes the arrow jump and grow (logged as `bank.door.picture-touch`). The recognized finger opens that
+  finger is not known), and "Your bank: put your finger on the
+  scanner". The drawing is not the scanner: a touch on it is logged as
+  `bank.door.picture-touch`. Nothing points at the scanner, because where it sits
+  differs by house. The recognized finger opens that
   child's bank. While the door is open it holds an identify-anyone intent, so the
   scan is expected (no abuse count). Optional faces from `config.people` open a bank
   by tap; coins still move only by finger.
@@ -611,8 +611,7 @@ Design: `ops:docs/superpowers/specs/2026-11-29-garage-bank-deslopify-design.md`.
   and nudges the price buttons when there is a choice. A package the child can't afford stays, its price a dashed outline with
   "N more silver coins" under it.
 - **Confirm sheet:** the picture of the thing, its summary, then the child's face
-  beside the fingerprint glyph and "Name, put your finger on the scanner", with the
-  scanner arrow at the screen's edge pointing at the real scanner; two-finger
+  beside the fingerprint glyph and "Name, put your finger on the scanner"; two-finger
   actions show whose turn it is. **Success is a ceremony:** the title becomes what
   happened ("15 minutes more game time!", "Saved! Your coins are growing."), the
   picture pops in, the true number of coins (up to nine) flies from the header's coin
@@ -643,7 +642,7 @@ Design: `ops:docs/superpowers/specs/2026-11-29-garage-bank-deslopify-design.md`.
   `statements.print_at_week_close: true` every child with a moving week gets a
   slip after the Sunday close (`statements.printer`).
 
-Widget config (all optional): `people`, `screens`, `idleMs`, `parentIdleMs`, `scannerAt`.
+Widget config (all optional): `people`, `screens`, `idleMs`, `parentIdleMs`.
 
 **On its own page, for testing:** `/app/bank` shows the Bank without the Fitness
 frame (`StandaloneBank` from `economy/browser/public.mjs`, registered as the `bank` app).

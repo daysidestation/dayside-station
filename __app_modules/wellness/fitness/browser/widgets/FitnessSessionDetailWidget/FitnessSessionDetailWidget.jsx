@@ -15,13 +15,14 @@ import { elapsedMsFromX, xFromElapsedMs, videoTimeFromElapsedMs, elapsedMsFromVi
 import { positionAtElapsedMs } from "./routeTrack.js";
 import { CHART_MARGIN } from "../../lib/chartConstants.js";
 import GroupSummaryPanel from "./GroupSummaryPanel.jsx";
+import FittedDescription from "./FittedDescription.jsx";
 import DetailActions from "./DetailActions.jsx";
 import SessionDetailSkeleton, { ChartSkeleton, LanesSkeleton } from "./SessionDetailSkeleton.jsx";
 import SportIcon from "../_shared/SportIcon.jsx";
 import RouteMap from "./RouteMap.jsx";
 import "./FitnessSessionDetailWidget.scss";
 import { selectVideoMarkerEvents } from "./timelineOverlay.js";
-import { headerFromDetail, headerFromListRow, mergeHeaders } from "./sessionHeader.js";
+import { headerFromDetail, headerFromListRow, mergeHeaders, riderMinutes } from "./sessionHeader.js";
 import { useSettledRecapPlay } from "./recapPlayback.js";
 import { useRecapUnlock } from "./useRecapUnlock.js";
 import { useOptionalIdentity } from "../../identity/useIdentity.js";
@@ -572,15 +573,8 @@ export default function FitnessSessionDetailWidget({ sessionId }) {
             </div>
             <div className="session-detail__measured-row">
               {header?.riders?.filter((rider) => rider.measuredDurationMs > 0).map((rider) => (
-                <span key={rider.id}>{rider.name} {Math.max(1, Math.round(rider.measuredDurationMs / 60000))}m measured</span>
+                <span key={rider.id}><b>{rider.name}</b> {riderMinutes(rider.measuredDurationMs)}</span>
               ))}
-              {shownSessionId && (
-                <code
-                  className="session-detail__session-id"
-                  onClick={() => navigator.clipboard?.writeText(shownSessionId)}
-                  title="Click to copy session ID"
-                >{shownSessionId}</code>
-              )}
             </div>
             {(header?.voiceMemos?.length > 0 || header?.stravaNotes) && (
               <div className="session-detail__memos">
@@ -605,7 +599,7 @@ export default function FitnessSessionDetailWidget({ sessionId }) {
           </div>
         </div>
 
-        {/* A group keeps its rider summary (who rode, blocks sandwiched) unless it has a recap. */}
+        {/* A group keeps its rider summary (who rode, parts joined) unless it has a recap. */}
         {(header?.hasRecap || (header?.thumbUrl && !header?.isGroup)) ? (
           <div className="session-detail__thumb">
             {header?.hasRecap && recapUnlock.locked ? (
@@ -650,9 +644,7 @@ export default function FitnessSessionDetailWidget({ sessionId }) {
             )}
             {actions}
             {header?.description && (
-              <div className="session-detail__thumb-desc">
-                <span>{header.description}</span>
-              </div>
+              <FittedDescription text={header.description} />
             )}
           </div>
         ) : header?.pendingStrava && pending ? (

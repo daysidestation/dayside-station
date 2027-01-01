@@ -75,6 +75,25 @@ export function createEntropyRouter(config) {
   );
 
   /**
+   * GET /entropy/status
+   * Entropy router status
+   */
+  router.get(
+    '/status',
+    asyncHandler(async (req, res) => {
+      res.json({
+        message: 'Entropy router is operational',
+        timestamp: new Date().toISOString(),
+        endpoints: [
+          'GET / - Get entropy report for all sources',
+          'GET /:source - Get entropy for specific source',
+          'GET /status - This endpoint',
+        ],
+      });
+    })
+  );
+
+  /**
    * GET /entropy/:source
    * Get entropy for a single source
    *
@@ -104,25 +123,6 @@ export function createEntropyRouter(config) {
       });
 
       send(res, presentEntropyItem(item));
-    })
-  );
-
-  /**
-   * GET /entropy/status
-   * Entropy router status
-   */
-  router.get(
-    '/status',
-    asyncHandler(async (req, res) => {
-      res.json({
-        message: 'Entropy router is operational',
-        timestamp: new Date().toISOString(),
-        endpoints: [
-          'GET / - Get entropy report for all sources',
-          'GET /:source - Get entropy for specific source',
-          'GET /status - This endpoint',
-        ],
-      });
     })
   );
 

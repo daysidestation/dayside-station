@@ -176,11 +176,7 @@
   gap: 0.6em;
   text-align: center;
   &__coins { display: flex; gap: 0.5em; margin-bottom: 0.2em; }
-  &__arrow { position: absolute; left: 50%; bottom: 0.4em; width: 3.4em; height: 4.4em; margin-left: -1.7em; animation: bank-point 1.2s ease-in-out infinite; }
-  &.is-scanner-left .bank-door__arrow { left: 1.2em; bottom: 50%; margin: 0; }
-  &.is-scanner-right .bank-door__arrow { left: auto; right: 1.2em; bottom: 50%; margin: 0; }
   &__title { margin: 0; font-size: 2.3em; font-weight: 700; max-width: 30ch; }
-  padding-bottom: 4.5em;
   &__note { margin: 0; font-size: 1.1em; color: var(--bank-mid); &.is-denied { color: #ffd0c9; font-weight: 700; } }
   &__faces { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.9em; margin-top: 0.6em; }
   .bank-door__face {
@@ -602,7 +598,6 @@
 // Savings jar: the extra coin drops into the jar, again and again, so the reward is the thing that moves.
 .bank-pic__drop { animation: bank-drop 2.4s cubic-bezier(0.5, 0, 0.7, 1) infinite; }
 @keyframes bank-drop { 0%, 30% { transform: translateY(0); opacity: 1; } 70% { transform: translateY(62px); opacity: 1; } 80%, 100% { transform: translateY(62px); opacity: 0; } }
-@keyframes bank-point { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(0.6em); } }
 @keyframes bank-sweep { from { stroke-dasharray: 0 200; } }
 @keyframes bank-slide { from { transform: translateX(-40%); opacity: 0; } }
 
@@ -703,16 +698,8 @@
 .bank-give .bank-split__controls { justify-content: space-around; }
 .bank-trade .bank-trade__arrow { align-self: flex-end; margin-bottom: 4.6em; }
 
-// Confirm sheet: pictures big enough to read; the waiting finger twice its old size,
-// and an arrow at the screen's edge pointing at the scanner.
+// Confirm sheet: pictures big enough to read; the waiting finger twice its old size.
 .bank-sheet__pic { height: 10em; .bank-asset-pic { width: 10em; } }
-.bank-sheet--waiting { padding-bottom: 9.4em; }
-.bank-sheet__arrow {
-  position: absolute; left: 50%; bottom: 0.4em; width: 6.8em; height: 8.8em; margin-left: -3.4em; z-index: 3;
-  animation: bank-point 1.2s ease-in-out infinite;
-  &.is-left { left: 1.2em; bottom: 50%; margin: 0; }
-  &.is-right { left: auto; right: 1.2em; bottom: 50%; margin: 0; }
-}
 // What arrived: the jar takes its coins, the receiver's face pops, the company's plate lights.
 .bank-sheet__pic.is-done .bank-pic--jar { transform-origin: 50% 100%; animation: bank-gain 0.7s cubic-bezier(0.3, 1.6, 0.5, 1) 1.5s both; }
 .bank-sheet__pic.is-done .bank-gift > :last-child { animation: bank-gain 0.7s cubic-bezier(0.3, 1.6, 0.5, 1) 1.5s both; }
@@ -724,18 +711,13 @@
   100% { box-shadow: 0 0 0 0.25em rgba(124, 196, 255, 0.35); }
 }
 
-// Door: the coins on a brass shelf, the title clear of the pulse rings, the arrow
-// at twice the size; a touch on the drawing makes it jump.
+// Door: the coins on a brass shelf, the title clear of the pulse rings.
 .bank-door {
-  padding-bottom: 9.6em;
   .bank-door__title { max-width: none; font-size: 2.1em; }
   &__coins { padding: 0 1.2em 0.25em; gap: 0.9em; font-size: 0.8em; border-bottom: 0.4em solid var(--bank-trim); border-radius: 0.3em; box-shadow: 0 0.3em 0 #6b5214; margin-bottom: 0.6em; }
   &__pad { display: flex; justify-content: center; }
   &__title { margin-top: 0.9em; }
-  &__arrow { width: 6.8em; height: 8.8em; margin-left: -3.4em; }
-  &__arrow.is-poked { animation: bank-poke 1.4s ease-out; }
 }
-@keyframes bank-poke { 0% { transform: translateY(0) scale(1); } 25% { transform: translateY(1em) scale(1.5); } 50% { transform: translateY(0) scale(1.4); } 75% { transform: translateY(0.8em) scale(1.35); } 100% { transform: translateY(0) scale(1); } }
 
 // Shop: each card is a column, the picture on top at one clock height, so more
 // time is a wider picture, never a smaller one. Cards share the screen's height;
@@ -794,7 +776,7 @@
 }
 @keyframes bank-breathe { 0%, 100% { transform: scale(1); opacity: 0.85; } 50% { transform: scale(1.06); opacity: 1; } }
 .bank-sheet__who .bank-fingerprint { width: 5.5em; height: 5.5em; }
-.bank-door { padding-bottom: 8em; gap: 0.5em; }
+.bank-door { gap: 0.5em; }
 .bank-door__title { margin-top: 0.4em; }
 
 .bank-body { display: flex; flex-direction: column; padding: 0.8em 1em 1em; }

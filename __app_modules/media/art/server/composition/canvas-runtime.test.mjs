@@ -1,0 +1,52 @@
+import { EventEmitter } from 'node:events';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { NodeAsyncScheduler } from '#adapters/scheduling/NodeAsyncScheduler.mjs';
+import express from 'express';
+import request from 'supertest';
+import { expect, it, onTestFinished, vi } from 'vitest';
+import { registerArtCanvasSources } from './canvas-providers.mjs';
+import { createCanvasRuntime } from './canvas-runtime.mjs';
+
+it('uses registered pictures, advances per display and stops rotation on request or shutdown', async () => {
+  const basePath = mkdtempSync(join(tmpdir(), 'canvas-runtime-'));
+  const server = new EventEmitter();
+  onTestFinished(() => {
+    server.emit('close');
+    vi.useRealTimers();
+    rmSync(basePath, { recursive: true, force: true });
+  });
+  mkdirSync(join(basePath, 'art'));
+  for (const name of ['a.jpg', 'b.jpg']) writeFileSync(join(basePath, 'art', name), 'sample');
+  const app = express().use(express.json());
+  const sources = new Map();
+  const registry = { register: source => sources.set(source.source, source), get: key => sources.get(key) };
+  registerArtCanvasSources({ registry, app, config: { canvas: { filesystem: { basePath } } } });
+  const list = vi.spyOn(registry.get('canvas-filesystem'), 'list');
+  app.use((req, res, next) => {
+    req.householdId = req.get('household') ?? 'home';
+    next();
+  });
+  app.use(createCanvasRuntime({ registry, server, clock: new NodeAsyncScheduler(), canvasBasePath: app.get('canvasBasePath') }));
+  const http = request(app);
+  const device = { deviceId: 'frame' };
+  const first = await http.get('/current').query(device).expect(200);
+  expect(first.body.id).toMatch(/^canvas:art\/[ab]\.jpg$/);
+  const second = await http.post('/next').send(device).expect(200);
+  expect(second.body.id).not.toEqual(first.body.id);
+  expect((await http.get('/current?deviceId=other').expect(200)).body.id).toBe(first.body.id);
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+  for (let i = 0; i < 2; i++) await http.post('/rotation/start').send(device).expect(200);
+  await http.post('/rotation/stop').set('household', 'other').send(device).expect(200);
+  list.mockClear();
+  await vi.advanceTimersByTimeAsync(300000);
+  expect(list).toHaveBeenCalledTimes(1);
+  await http.post('/rotation/stop').send(device).expect(200);
+  await vi.advanceTimersByTimeAsync(300000);
+  expect(list).toHaveBeenCalledTimes(1);
+  await http.post('/rotation/start').send(device).expect(200);
+  server.emit('close');
+  await vi.advanceTimersByTimeAsync(300000);
+  expect(list).toHaveBeenCalledTimes(1);
+});

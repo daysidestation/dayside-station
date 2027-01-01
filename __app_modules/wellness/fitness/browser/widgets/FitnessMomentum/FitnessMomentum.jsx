@@ -60,15 +60,23 @@ export function dayLabel(ms) {
   return `${d.getDate()} ${MONTHS[d.getMonth()]}`;
 }
 
+/** The labels under one row of weeks: the month is written on the first, and again only where it changes. */
+export function weekLabels(weeks) {
+  const month = (ms) => (ms ? new Date(ms).getMonth() : null);
+  return weeks.map(({ startMs }, i) => (
+    startMs && i > 0 && month(startMs) === month(weeks[i - 1].startMs) ? String(new Date(startMs).getDate()) : dayLabel(startMs)
+  ));
+}
+
 // Stable per-bar skeleton heights (deterministic so it doesn't twitch each frame).
 const SKELETON_HEIGHTS = [42, 64, 38, 72, 50, 60, 46, 68];
 
 /**
  * One week: its ring count above, a vertical log-stacked bar (height = rings vs
- * the person's best week), and its Monday as '19 Oct' below. The current week
+ * the person's best week), and its Monday's `label` below. The current week
  * is marked on the column: cyan count and date, and a full-brightness fill.
  */
-function WeekBar({ week, maxRings, index, loading }) {
+function WeekBar({ week, label, maxRings, index, loading }) {
   const fillPct = loading
     ? SKELETON_HEIGHTS[index % SKELETON_HEIGHTS.length]
     : (maxRings > 0 ? (week.rings / maxRings) * 100 : 0);
@@ -92,7 +100,7 @@ function WeekBar({ week, maxRings, index, loading }) {
           ))}
         </span>
       </span>
-      <span className={`fitness-momentum__weeklabel${current}`}>{dayLabel(week.startMs) || '\u00a0'}</span>
+      <span className={`fitness-momentum__weeklabel${current}`}>{label || '\u00a0'}</span>
     </span>
   );
 }
@@ -100,9 +108,10 @@ function WeekBar({ week, maxRings, index, loading }) {
 /** A person's (or the household's) same-scale weekly bar chart. */
 function WeekBars({ weeks, loading }) {
   const maxRings = Math.max(1, ...weeks.map((w) => w.rings));
+  const labels = weekLabels(weeks);
   return (
     <span className="fitness-momentum__weeks">
-      {weeks.map((w, i) => <WeekBar key={w.startMs ?? i} week={w} index={i} maxRings={maxRings} loading={loading} />)}
+      {weeks.map((w, i) => <WeekBar key={w.startMs ?? i} week={w} label={labels[i]} index={i} maxRings={maxRings} loading={loading} />)}
     </span>
   );
 }
@@ -128,11 +137,11 @@ function Rail({ purse, name, onOpen }) {
       <span className="fitness-momentum__count">{purse.available}</span>
       {purse.onTheWay && <span className="fitness-momentum__onway"><IconHourglassHigh size="0.9em" />+{purse.onTheWay.amount}</span>}
     </span>
-    {purse.gems.length > 0 && <span className="fitness-momentum__gems">
+    <span className="fitness-momentum__gems" style={{ '--gems': purse.gems.length }}>
       {purse.gems.map(c => <span key={c.contestId} className={c.status === 'won' ? undefined : 'is-leading'}>
         <GemIcon size="1em" color={c.color || '#8193a8'} solid />
       </span>)}
-    </span>}
+    </span>
   </button>;
 }
 
@@ -217,6 +226,7 @@ function RailPlaceholder() {
         <CoinIcon metal="silver" size="1em" className="fitness-momentum__coin" />
         <span className="fitness-momentum__count">{'\u00a0'}</span>
       </span>
+      <span className="fitness-momentum__gems" />
     </span>
   );
 }
@@ -343,6 +353,8 @@ export default function FitnessMomentum() {
   const rewards = useRewardEpisodes(members.map((m) => m.id));
   if (loading && !members.length) return <MomentumShape />;
 
+  const hasRail = (id) => purseById.has(id) || reserveRails || (selectable.includes(id) && !paused);
+  const anyRail = members.some((m) => hasRail(m.id));
   const anyActive = household.weeks.some((w) => w.rings > 0);
 
   return (
@@ -374,10 +386,9 @@ export default function FitnessMomentum() {
 
       {/* --cols lets the stylesheet size everything to one person's column. */}
       <div className="fitness-momentum__cards" style={{ '--cols': Math.max(1, members.length) }}>
-        {/* A card without a wallet spans only the who/hero/bars rows (is-walletless),
-            so it ends at its bars, which stay on the shared baseline. */}
+        {/* Every card is the same height. One without a wallet has an empty foot, unless nobody has one. */}
         {members.map((m) => (
-          <div key={m.id} className={`fitness-momentum__card${purseById.has(m.id) || reserveRails || selectable.includes(m.id) ? '' : ' is-walletless'}`}>
+          <div key={m.id} className="fitness-momentum__card">
             {/* The name is a tag over the avatar's lower edge. */}
             <span className="fitness-momentum__who">
               <span className="fitness-momentum__face">
@@ -397,8 +408,10 @@ export default function FitnessMomentum() {
               : reserveRails ? <RailPlaceholder /> : selectable.includes(m.id) && !paused && (
                 <button type="button" className="fitness-momentum__rail" aria-label={`Open rewards for ${m.name}`}
                   onClick={event => openBoard(event, m.id)}>
-                  <CoinIcon metal="silver" size="1em" className="fitness-momentum__coin" /></button>
+                  <CoinIcon metal="silver" size="1em" className="fitness-momentum__coin" />
+                  <span className="fitness-momentum__gems" /></button>
               )}
+            {anyRail && !hasRail(m.id) && <span className="fitness-momentum__rail is-empty" aria-hidden="true" />}
           </div>
         ))}
       </div>

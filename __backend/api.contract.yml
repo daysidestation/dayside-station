@@ -6565,14 +6565,14 @@ operations:
   action: installation.config.read
   access: protected
   registeredDispatch: {"owner": "config", "kind": "data", "projectionId": "installation.config.read.response"}
-  documentation: {"resource":"settings-files","group":"Configuration","title":"List server settings files","summary":"List the settings files under administration, with size and change time. Protected sign-in files are listed and marked masked. Requires the installation.config.read grant."}
+  documentation: {"resource":"settings-files","group":"Configuration","title":"List server settings files","summary":"List the settings files under administration, with size, change time and runtime validation warnings. Protected sign-in files are listed and marked masked. Requires the installation.config.read grant."}
   publication: {"visibility":"withheld","reason":"Review the listed settings files before release."}
   stability: "experimental"
   sandbox: {"support":"example-only","reason":"The examples use invented values; a live call needs a household with this data."}
   http:
     description: "List the configuration files an administrator can see. Protected files are listed but marked as masked."
     security: [{"session": []}, {"sessionCookie": []}]
-    responses: {"200": {"description": "Configuration files without their contents.", "content": {"application/json": {"schema": {"type": "object", "properties": {"files": {"type": "array", "items": {"type": "object", "properties": {"path": {"type": "string"}, "name": {"type": "string"}, "directory": {"type": "string"}, "size": {"type": "integer"}, "modified": {"type": "string"}, "masked": {"type": "boolean"}}, "required": ["path", "name", "directory", "size", "modified", "masked"]}}, "count": {"type": "integer"}}, "required": ["files", "count"]}, "examples": {"sample": {"value": {"files": [{"path": "system/config/sample.yml", "name": "sample.yml", "directory": "system/config", "size": 14, "modified": "2026-01-01T08:00:00.000Z", "masked": false}], "count": 1}}}}}}, "401": {"description": "Sign in again: a current session is required."}, "403": {"description": "Installation access refused: the caller is not the installation owner or lacks the grant."}, "500": {"description": "The server could not complete the request.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AdminRequestError"}, "examples": {"sample": {"value": {"error": "Internal server error", "code": "INTERNAL"}}}}}}}
+    responses: {"200": {"description": "Configuration files without their contents.", "content": {"application/json": {"schema": {"type": "object", "properties": {"files": {"type": "array", "items": {"type": "object", "properties": {"path": {"type": "string"}, "name": {"type": "string"}, "directory": {"type": "string"}, "size": {"type": "integer"}, "modified": {"type": "string"}, "masked": {"type": "boolean"}}, "required": ["path", "name", "directory", "size", "modified", "masked"]}}, "count": {"type": "integer"}, "warnings": {"type": "array", "items": {"type": "object", "additionalProperties": false, "properties": {"app": {"type": "string"}, "path": {"type": "string"}, "key": {"type": "string"}, "code": {"type": "string"}, "remedy": {"type": "string"}, "line": {"type": "integer", "minimum": 1}, "column": {"type": "integer", "minimum": 1}}, "required": ["app", "path", "key", "code", "remedy"]}}}, "required": ["files", "count"]}, "examples": {"sample": {"value": {"files": [{"path": "system/config/sample.yml", "name": "sample.yml", "directory": "system/config", "size": 14, "modified": "2026-01-01T08:00:00.000Z", "masked": false}], "count": 1, "warnings": []}}}}}}, "401": {"description": "Sign in again: a current session is required."}, "403": {"description": "Installation access refused: the caller is not the installation owner or lacks the grant."}, "500": {"description": "The server could not complete the request.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AdminRequestError"}, "examples": {"sample": {"value": {"error": "Internal server error", "code": "INTERNAL"}}}}}}}
 - surfaceId: http.config
   channel: http
   operation: "HEAD /api/v1/admin/config/files"
@@ -7690,14 +7690,14 @@ operations:
   action: entropy.read
   access: protected
   registeredDispatch: {"owner": "entropy", "kind": "data", "projectionId": "entropy.read.response"}
-  documentation: {"resource":"habits","group":"Habits","title":"Look up a habit named status","summary":"This address is answered by the single-habit route, so it looks for a habit called status and there is no service status here. Requires the entropy.read grant."}
-  publication: {"visibility":"internal","reason":"A route collision in the server; callers should use the habit report."}
+  documentation: {"resource":"habits","group":"Habits","title":"Check the entropy router","summary":"Check whether the entropy router is operational and list its endpoints. Requires the entropy.read grant."}
+  publication: {"visibility":"internal","reason":"Diagnostic endpoint for the entropy router."}
   stability: "experimental"
   sandbox: {"support":"example-only","reason":"The examples use invented values; a live call needs a household with this data."}
   http:
-    description: "Look up the tracked figure named status. The route for one figure answers first, so no router status is available here."
+    description: "Check whether the entropy router is operational."
     security: [{"session": []}, {"sessionCookie": []}]
-    responses: {"200": {"description": "A tracked figure that is named status.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/EntropyItem"}, "examples": {"sample": {"value": {"id": "status", "source": "status", "name": "Journal", "icon": "journal.svg", "status": "green", "value": 1, "label": "1 day ago", "lastUpdate": "2026-01-01", "url": null, "weight": 1}}}}}}, "401": {"description": "Sign in again: a current session is required."}, "403": {"description": "The caller lacks the household grant."}, "404": {"description": "No figure is named status.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "source": {"type": "string"}}, "required": ["error", "source"]}, "examples": {"sample": {"value": {"error": "Source not found", "source": "status"}}}}}}, "500": {"description": "The figures could not be calculated. The message comes from the server.", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "The data could not be read"}}}}}}}
+    responses: {"200": {"description": "The router is operational.", "content": {"application/json": {"schema": {"type": "object", "properties": {"message": {"type": "string"}, "timestamp": {"type": "string", "format": "date-time"}, "endpoints": {"type": "array", "items": {"type": "string"}}}, "required": ["message", "timestamp", "endpoints"]}, "examples": {"sample": {"value": {"message": "Entropy router is operational", "timestamp": "2026-01-01T00:00:00.000Z", "endpoints": ["GET / - Get entropy report for all sources", "GET /:source - Get entropy for specific source", "GET /status - This endpoint"]}}}}}}, "401": {"description": "Sign in again: a current session is required."}, "403": {"description": "The caller lacks the household grant."}, "404": {"description": "Personal storage is unavailable for this scope."}, "500": {"description": "The status check failed."}}
 - surfaceId: http.entropy
   channel: http
   operation: "HEAD /api/v1/entropy/status"
@@ -7706,14 +7706,14 @@ operations:
   action: entropy.read
   access: protected
   registeredDispatch: {"owner": "entropy", "kind": "data", "projectionId": "entropy.read.response"}
-  documentation: {"resource":"habits","group":"Habits","title":"Probe a habit named status","summary":"Check whether a habit called status exists, with headers only. Requires the entropy.read grant."}
-  publication: {"visibility":"internal","reason":"A route collision in the server; callers should use the habit report."}
+  documentation: {"resource":"habits","group":"Habits","title":"Check the entropy router headers","summary":"Check whether the entropy router is operational without a response body. Requires the entropy.read grant."}
+  publication: {"visibility":"internal","reason":"Diagnostic endpoint for the entropy router."}
   stability: "experimental"
   sandbox: {"support":"unavailable","reason":"A status check returns no body to illustrate."}
   http:
-    description: "Look up the tracked figure named status. The route for one figure answers first, so no router status is available here."
+    description: "Check whether the entropy router is operational."
     security: [{"session": []}, {"sessionCookie": []}]
-    responses: {"200": {"description": "A tracked figure that is named status."}, "401": {"description": "Sign in again: a current session is required."}, "403": {"description": "The caller lacks the household grant."}, "404": {"description": "No figure is named status."}, "500": {"description": "The figures could not be calculated. The message comes from the server."}}
+    responses: {"200": {"description": "The router is operational."}, "401": {"description": "Sign in again: a current session is required."}, "403": {"description": "The caller lacks the household grant."}, "404": {"description": "Personal storage is unavailable for this scope."}, "500": {"description": "The status check failed."}}
 - surfaceId: http.fleet
   channel: http
   operation: "GET /api/v1/fleet/status"

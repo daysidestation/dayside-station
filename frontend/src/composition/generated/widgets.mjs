@@ -26,7 +26,12 @@ import { "WeightShape" as Shape5 } from "../../../../__app_modules/wellness/heal
 import { "EntropyShape" as Shape6 } from "../../../../__app_modules/household/home/browser/entropy/EntropyPanel.jsx";
 import { "MenuShape" as Shape7 } from "../screens/widgets/MenuWidget.jsx";
 import { "ArtShape" as Shape8 } from "../screens/widgets/ArtMode.jsx";
-import { "CameraShape" as Shape9 } from "../../../../__app_modules/household/camera/browser/overlay.mjs";
+import { "WeeklyReviewShape" as Shape9 } from "../../../../__app_modules/personal/weekly-review/browser/widget.mjs";
+import { "CameraShape" as Shape10 } from "../../../../__app_modules/household/camera/browser/overlay.mjs";
+import { "PartyGamesShape" as Shape11 } from "../../../../__app_modules/games/party-games/browser/widget.mjs";
+import { "SchoolRosterShape" as Shape12 } from "../../../../__app_modules/learning/school/browser/kiosk.mjs";
+import { "ReadingShelfShape" as Shape13 } from "../../../../__app_modules/learning/school/browser/reading.mjs";
+import { "MediaLessonShape" as Shape14 } from "../../../../__app_modules/learning/school/browser/lesson.mjs";
 import { bindWidgets } from './widgetGroups.mjs';
 export { installWidgets } from './widgetGroups.mjs';
 bindWidgets('builtin', [
@@ -42,10 +47,10 @@ bindWidgets('builtin', [
   ["piano", Widget9, {"label":"Piano","feature":"piano","requires":["midi"],"optional":[]}],
   ["menu", Widget10, {...{"label":"Menu","feature":null,"requires":[],"optional":[]}, placeholder: Shape7}],
   ["art", Widget11, {...{"label":"Art","feature":null,"requires":[],"optional":[]}, placeholder: Shape8}],
-  ["weekly-review", Widget12, {"label":"Weekly Review","feature":"weekly-review","requires":[],"optional":[],"launchKey":"weekly-review"}],
-  ["camera", Widget13, {...{"label":"Camera","feature":"camera","requires":[],"optional":[]}, placeholder: Shape9}],
-  ["party-games", Widget14, {"label":"Party Games","feature":"party-games","requires":[],"optional":[],"launchKey":"party-games"}],
-  ["school", Widget15, {"label":"School","feature":"school","requires":[],"optional":[],"launchKey":"school"}],
-  ["school-reading", Widget16, {"label":"Reading Session","feature":"school","requires":[],"optional":[]}],
-  ["school-lesson", Widget17, {"label":"Media Lesson","feature":"school","requires":[],"optional":[]}],
+  ["weekly-review", Widget12, {...{"label":"Weekly Review","feature":"weekly-review","requires":[],"optional":[],"launchKey":"weekly-review"}, placeholder: Shape9}],
+  ["camera", Widget13, {...{"label":"Camera","feature":"camera","requires":[],"optional":[]}, placeholder: Shape10}],
+  ["party-games", Widget14, {...{"label":"Party Games","feature":"party-games","requires":[],"optional":[],"launchKey":"party-games"}, placeholder: Shape11}],
+  ["school", Widget15, {...{"label":"School","feature":"school","requires":[],"optional":[],"launchKey":"school"}, placeholder: Shape12}],
+  ["school-reading", Widget16, {...{"label":"Reading Session","feature":"school","requires":[],"optional":[]}, placeholder: Shape13}],
+  ["school-lesson", Widget17, {...{"label":"Media Lesson","feature":"school","requires":[],"optional":[]}, placeholder: Shape14}],
 ]);

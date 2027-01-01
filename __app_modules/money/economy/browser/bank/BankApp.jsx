@@ -17,7 +17,6 @@
  * state to it; the bank never reads a host's context.
  *   screens: [id | {id, label}]  screens for "Play on another screen"
  *   idleMs:  number              idle return, default 45000
- *   scannerAt: below|left|right  where the fingerprint scanner sits, default below
  *   parentIdleMs: number         grown-up panel idle close, default 60000
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -114,7 +113,7 @@ export default function BankApp({ config = {}, roster = [], deviceId = null, ini
     return <AdminPanel people={people} screens={screens} nameOf={nameOf} idleMs={ms} onClose={() => setGrownUp(false)} />;
   }
   if (!person) {
-    return <div className="bank-app"><Door people={people} nameOf={nameOf} onOpen={open} onGrownUp={() => setGrownUp(true)} scannerAt={config?.scannerAt || 'below'} /></div>;
+    return <div className="bank-app"><Door people={people} nameOf={nameOf} onOpen={open} onGrownUp={() => setGrownUp(true)} /></div>;
   }
 
   const common = { bank, person, nameOf, confirm, onBack: () => go('home'), onGo: go };
@@ -171,7 +170,7 @@ export default function BankApp({ config = {}, roster = [], deviceId = null, ini
       {banner && <p className={`bank-banner${bank?.paused && bank.mode !== 'off' && bank.configValid !== false ? ' bank-banner--paused' : ''}`} role="status">{banner}</p>}
       <main className="bank-body">{body}</main>
       {sheet && (
-        <ConfirmSheet key={sheet.sheetKey} {...sheet} bank={bank} scannerAt={config?.scannerAt || 'below'} nameOf={nameOf} onDone={sheetDone} onCancel={sheetCancel} onSettled={sheetSettled} onBusyChange={setBusy} />
+        <ConfirmSheet key={sheet.sheetKey} {...sheet} bank={bank} nameOf={nameOf} onDone={sheetDone} onCancel={sheetCancel} onSettled={sheetSettled} onBusyChange={setBusy} />
       )}
       {left != null && (
         <div className="bank-idle" role="alert">

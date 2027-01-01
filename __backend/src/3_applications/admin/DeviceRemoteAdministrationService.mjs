@@ -239,6 +239,10 @@ export class DeviceRemoteAdministrationService {
     return this.#gateway.captureScreenshot(deviceId);
   }
 
+  readPage(deviceId, what) { return this.#gateway.readPage(deviceId, what); }
+
+  useHands(deviceId, what, params) { return this.#gateway.useHands(deviceId, what, params); }
+
   /**
    * The settings the device describes itself (key, type, value). The device
    * rejects unknown keys and wrong types itself, so every setting it lists may

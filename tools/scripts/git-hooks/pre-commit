@@ -39,6 +39,10 @@ have tools/scripts/audit-css-ownership.mjs && gate 5-css npm run --silent audit:
 have tools/scripts/audit-esm-links.mjs && gate 6-links node tools/scripts/audit-esm-links.mjs --staged
 have tools/scripts/check-parse.mjs && gate 7-parse node tools/scripts/check-parse.mjs --staged
 have tools/scripts/check-scss-build.mjs && gate 8-scss npm run --silent check:scss
+if have tools/governance/cli.ts || git cat-file -e HEAD:__contracts/governance.yml 2>/dev/null ||
+    git cat-file -e :__contracts/governance.yml 2>/dev/null; then
+  gate 9-governance node tools/governance/cli.ts --staged
+fi
 wait
 
 failed=0

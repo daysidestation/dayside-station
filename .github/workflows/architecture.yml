@@ -30,11 +30,30 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-          fetch-depth: 2
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
           cache: npm
+      - name: Compare policy and exception history with the destination's checker
+        env:
+          PRIOR: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          base="$PRIOR"
+          if [ -z "$base" ]; then base=$(git rev-parse HEAD^)
+          elif [ "$base" = "0000000000000000000000000000000000000000" ]; then
+            base=$(git merge-base HEAD origin/main)
+          fi
+          git cat-file -e "$base^{commit}"
+          echo "GOVERNANCE_BASE=$base" >> "$GITHUB_ENV"
+          # The introducing commit has no earlier checker. Its own run below
+          # must still prove empty exceptions and shrinking placeholder debt.
+          if git cat-file -e "$base:__contracts/governance.yml" 2>/dev/null; then
+            trusted="$RUNNER_TEMP/governance-base"
+            git worktree add --detach "$trusted" "$base"
+            npm ci --prefix "$trusted" --ignore-scripts --legacy-peer-deps --no-audit --no-fund
+            node "$trusted/tools/governance/cli.ts" --history-only --ref "$GITHUB_SHA" --base "$base"
+          fi
       # Static checks need only the root tooling dependencies. Do not invoke
       # application setup, native package installers, or household services.
       # Match the peer-resolution policy used to create/install these lockfiles
@@ -77,6 +96,11 @@ jobs:
         run: |
           npm ci --prefix frontend --ignore-scripts --legacy-peer-deps --no-audit --no-fund
           npm run registration:check
+      - name: Check governance coverage, examples and the complete revision
+        run: |
+          npm run governance:types
+          npm run governance:test
+          npm run governance -- --full --ref "$GITHUB_SHA" --base "$GOVERNANCE_BASE"
 
   api-contracts:
     if: vars.DAYSIDE_IAM_CONTRACTS != '0'

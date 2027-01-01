@@ -125,7 +125,7 @@ describe('FitnessPlayer as a remote playback target', () => {
   });
 
   // Off while already in the normal layout is no change to refuse: it is where it was asked to be.
-  it('fullscreen off while already normal is applied, even on a screen too short for the sidebar layout', () => {
+  it('fullscreen off while already normal is applied', () => {
     const { container } = render(node(viewport(1920, 960)));
     expect(root(container).className).toContain('mode-normal');
     let result;
@@ -133,15 +133,14 @@ describe('FitnessPlayer as a remote playback target', () => {
     expect(result).toBe('applied');
   });
 
-  it('does not claim to leave fullscreen on a screen too short for the sidebar layout (it would snap back)', () => {
-    // 1920 x 960 with the 250 px sidebar: a 939 px video leaves a 2 % footer.
+  it('leaves fullscreen in a wide, short window too', () => {
     const { container } = render(node(viewport(1920, 960)));
     let result;
     act(() => { result = requestPlaybackFullscreen(true); });
     expect(result).toBe('applied');
     act(() => { result = requestPlaybackFullscreen(false); });
-    expect(result).toBe('layout');
-    expect(root(container).className).toContain('mode-fullscreen');
+    expect(result).toBe('applied');
+    expect(root(container).className).toContain('mode-normal');
   });
 
   it('a volume step moves the screen Master (as the phone does), as a key press; false with no mix', () => {

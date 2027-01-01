@@ -188,6 +188,7 @@ function focusCurrentRow(dropdown) {
  * @param {boolean} p.opened
  * @param {(open: boolean) => void} p.onOpenChange
  * @param {React.ReactElement} p.target - the control the list hangs from
+ * @param {object|null} [p.pageItem] - filters a lasting header choice without starting playback
  * @param {object|null} [p.item] - the item a one-off pick plays (kind-filters the screens); null: the header
  * @param {string|null} [p.checkedId] - the row to tick (currentRowId)
  * @param {(ids: string[], ctx: {rank: number}) => void} p.onPick
@@ -198,7 +199,7 @@ function focusCurrentRow(dropdown) {
  * @param {React.RefObject|null} [p.returnFocusRef] - where focus goes on close (else the target)
  */
 export function DestinationMenu({
-  opened, onOpenChange, target, item = null, checkedId = null, onPick, onChooseSeveral = null,
+  opened, onOpenChange, target, item = null, pageItem = null, checkedId = null, onPick, onChooseSeveral = null,
   heading = 'Plays on', via, openOnTargetClick = true, returnFocusRef = null,
   testId = 'dest-list', position = 'bottom-end',
 }) {
@@ -208,7 +209,8 @@ export function DestinationMenu({
   const setLasting = lasting?.setTargets;
   const [always, setAlways] = useState(false);
   const { destinationFor, screenWeightsFor } = usePlayDestination({ aimIds: NO_IDS, here: false });
-  const subject = item ?? FILM;
+  // The header filters by the open page but still sets a lasting choice.
+  const subject = item ?? pageItem ?? FILM;
   const usual = destinationFor(subject);
   // With what is chosen now: why it is passed over for this item, when it is.
   const why = unableWords(usePlayDestination().destinationFor(subject), itemKind(subject));
@@ -218,8 +220,8 @@ export function DestinationMenu({
   const known = fleet?.registry?.byId;
   const localId = fleet?.identity?.deviceId ?? null;
   const screens = useMemo(
-    () => destinationScreens({ devices, item, localId, usualIds: usualKey ? usualKey.split(',') : NO_IDS, weights, screens: known }),
-    [devices, item, localId, usualKey, weights, known],
+    () => destinationScreens({ devices, item: subject, localId, usualIds: usualKey ? usualKey.split(',') : NO_IDS, weights, screens: known }),
+    [devices, subject, localId, usualKey, weights, known],
   );
   // Top three ordinary screens; another app's screen only ever under More
   // (shown on top only while it is the current choice).

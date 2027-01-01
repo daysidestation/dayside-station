@@ -10,20 +10,22 @@
 
 import os from 'node:os';
 import path from 'node:path';
-import { loadYaml, loadYamlFromPath, resolveYamlPath } from '#system/utils/FileIO.mjs';
+import { loadYamlFromPath } from '#system/utils/FileIO.mjs';
 import { ConfigurationError } from '#system/utils/errors/index.mjs';
 import { DEFAULT_TIMEZONE } from '#domains/core/utils/timezone.mjs';
 import { appConfigRelPath } from '#shared/contracts/householdConfig.mjs';
-import { resolveAppConfigRefs } from './resolveYamlRefs.mjs';
+import { isRegisteredAppValue, readHouseholdApp, resolveAppConfigFile } from './configDocuments.mjs';
 import { devicesWithScreens, screenPages } from './deviceScreens.mjs';
 
 export class ConfigService {
   #config;
   #secretsHandler;
+  #configWarnings;
   #legacyCredentialHousehold;
 
   constructor(config, secretsHandler = null) {
     this.#config = Object.freeze(config);
+    this.#configWarnings = config.configWarnings ?? [];
     this.#secretsHandler = secretsHandler;
   }
 
@@ -253,27 +255,34 @@ export class ConfigService {
    * Get app configuration scoped to a household
    * @param {string|null} householdId - Household ID, defaults to default household
    * @param {string} appName - App name (e.g., 'chatbots', 'fitness')
+   * @param {{invalid?: object}} [options] - Explicit failure policy for callers with permissive absence defaults
    * @returns {object|null}
    */
-  getHouseholdAppConfig(householdId, appName) {
+  getHouseholdAppConfig(householdId, appName, { invalid = null } = {}) {
     const hid = householdId ?? this.getDefaultHouseholdId();
-    return this.#config.households?.[hid]?.apps?.[appName] ?? null;
+    const household = this.#config.households?.[hid];
+    const config = household?.apps?.[appName];
+    if (config != null) return config;
+    if (invalid !== null && this.#configWarnings.some(warning =>
+      warning.app === appName && warning.path.startsWith(`${household?._folderName || hid}/`))) return invalid;
+    return null;
   }
 
-  /**
-   * List every app name known for a household — the union configLoader
-   * built at boot from apps/, the legacy config/ directory, and colocated
-   * <app>/config.yml (task-13). Use this instead of directory-listing
-   * household/config/ when enumerating "every app": that directory no
-   * longer contains an app once its config has been colocated, so a
-   * readdirSync-based enumeration silently drops every migrated app
-   * (task-13 review, Important 3).
-   * @param {string|null} householdId - Household ID, defaults to default household
-   * @returns {string[]}
-   */
+  /** Safe diagnostics from the last load. No parsed values or parser messages. */
+  getConfigWarnings() {
+    return this.#configWarnings.map(warning => ({ ...warning }));
+  }
+
+  /** Include isolated files so a full system reload can recover a repair. */
   getHouseholdAppNames(householdId) {
     const hid = householdId ?? this.getDefaultHouseholdId();
-    return Object.keys(this.#config.households?.[hid]?.apps ?? {});
+    const household = this.#config.households?.[hid];
+    if (!household) return [];
+    const names = new Set(Object.keys(household.apps ?? {}));
+    for (const warning of this.#configWarnings) {
+      if (appConfigRelPath(warning.app) && warning.path.startsWith(`${household._folderName || hid}/`)) names.add(warning.app);
+    }
+    return [...names];
   }
 
   /**
@@ -332,7 +341,7 @@ export class ConfigService {
     const dataDir = this.getDataDir();
     const base = this.#resolveHouseholdAppConfigPath(dataDir, folderName, appName);
     if (!base) return null;
-    return resolveYamlPath(base) ?? `${base}.yml`;
+    return resolveAppConfigFile(base) ?? `${base}.yml`;
   }
 
   /**
@@ -349,27 +358,28 @@ export class ConfigService {
     const folderName = household._folderName || hid;
     const dataDir = this.getDataDir();
     const base = this.#resolveHouseholdAppConfigPath(dataDir, folderName, appName);
-    // Inline `$ref` blocks exactly as configLoader does at boot, so a reload
-    // never swaps a consumer's policy for a bare `{ $ref }` mapping. The root
-    // read stays loadYaml so a parse error still throws to the caller.
-    const file = base ? resolveYamlPath(base) : null;
-    const fresh = (file
-      ? resolveAppConfigRefs(loadYaml(file), {
-        file,
-        householdDir: path.join(dataDir, folderName),
-        readYaml: loadYamlFromPath,
-      })
-      : null) ?? null;
-    // Write back into the served snapshot: getHouseholdAppConfig() reads
-    // #config, and without this the reload only ever returned the fresh copy
-    // to its direct caller while every other consumer kept the boot-time
-    // values (top-level #config is frozen, but freeze is shallow — the
-    // household record is mutable by design here).
-    if (fresh !== null) {
-      if (!household.apps) household.apps = {};
-      household.apps[appName] = fresh;
+    if (!base) return null;
+    const result = readHouseholdApp({ dataDir, folderName, app: appName, base });
+    this.#configWarnings = this.#configWarnings.filter(warning => {
+      if (warning.app !== appName || !warning.path.startsWith(`${folderName}/`)) return true;
+      // A missing registered path says nothing about a legacy file.
+      return !result && warning.path.startsWith(`${folderName}/apps/`);
+    });
+    if (!result) {
+      if (isRegisteredAppValue(household.apps?.[appName])) delete household.apps[appName];
+      return null;
     }
-    return fresh;
+    if (result.warning) this.#configWarnings.push(result.warning);
+    if (!result.value) {
+      if (household.apps) delete household.apps[appName];
+      // Keep the strict reload contract for policy checks and writers. The
+      // reload endpoint exposes error.message, so never include source text.
+      const { code, key, remedy } = result.warning;
+      throw new ConfigurationError(`${code} (${key}). ${remedy}`, { code, key });
+    }
+    household.apps ??= {};
+    household.apps[appName] = result.value;
+    return result.value;
   }
 
   /**
@@ -408,6 +418,9 @@ export class ConfigService {
     const integration = this.#config.households?.[hid]?.integrations?.[serviceName];
     if (integration) return integration;
     if (strict) return null;
+    // A bad settings file cannot authorize another household's provider.
+    const folder = this.#config.households?.[hid]?._folderName;
+    if (this.#configWarnings.some(warning => warning.path === `${folder}/integrations.yml`)) return null;
 
     // Fall back to default household if different from requested
     const defaultHid = this.getDefaultHouseholdId();
@@ -717,16 +730,6 @@ export class ConfigService {
   }
 
   /**
-   * Get service configuration from system config
-   * @deprecated Use resolveServiceUrl() for per-household services or getAdapterConfig() for shared services
-   * @param {string} serviceName - Service identifier (home_assistant, plex, mqtt, etc.)
-   * @returns {object|null} Service config with host and port
-   */
-  getServiceConfig(serviceName) {
-    return this.#config.system?.[serviceName] ?? null;
-  }
-
-  /**
    * Get service credentials combining URL with auth (token)
    * @deprecated Use resolveServiceUrl() + getHouseholdAuth() separately
    * @param {string} serviceName - Service identifier (plex, home_assistant, etc.)
@@ -829,7 +832,7 @@ export class ConfigService {
    * @returns {object}
    */
   getSafeConfig() {
-    const { secrets, auth, identityMappings, ...safe } = this.#config;
+    const { secrets, auth, identityMappings, configWarnings, ...safe } = this.#config;
 
     // Deep filter sensitive fields from remaining config
     return filterSensitive(safe);
