@@ -89,3 +89,23 @@ it('fades in once, however many slots one wait passes through', () => {
   expect(delay()).toBe('140ms');
   clock.mockRestore();
 });
+
+it('gives a quick retry its own appearance delay without restarting it on rerender', () => {
+  const start = performance.now() + 2e6;
+  const clock = vi.spyOn(performance, 'now').mockReturnValue(start);
+  const Shape = () => <i />;
+  const slot = outcome => <DataSlot name="rows" outcome={outcome} placeholder={Shape} />;
+  try {
+    const view = render(slot('loading'));
+    clock.mockReturnValue(start + 400);
+    view.rerender(slot('failed'));
+    clock.mockReturnValue(start + 420);
+    view.rerender(slot('loading'));
+    const body = view.container.querySelector('.ds-slot__body');
+    expect(body.style.animationDelay).toBe('140ms');
+    clock.mockReturnValue(start + 500);
+    view.rerender(slot('loading'));
+    expect(view.container.querySelector('.ds-slot__body')).toBe(body);
+    expect(body.style.animationDelay).toBe('140ms');
+  } finally { clock.mockRestore(); }
+});
