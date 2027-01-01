@@ -443,6 +443,23 @@ describe("a player's chess files on disk", () => {
     record: { game_id: id, user_id: 'player-a', initial_fen: START, moves: [{ ply: 1, from: 'd2', to: 'd4', undone: false }] },
   });
 
+  it.each([
+    ['config', (s) => s.patch({ seen_intro: true }), 500],
+    ['ladder', (s) => request(s.app).post('/c/games?user=player-a').send({ game_id: 'g9', completed: true, result: 'win', level: 0 }), 500],
+    ['resume', (s) => s.progress(), 202],
+  ])('a %s file that is a link to nothing is not a missing file: the save is refused and the link stays', async (name, save, status) => {
+    const s = station();
+    const target = path.join(root, 'elsewhere.yml');
+    fs.mkdirSync(path.dirname(s.file(name)), { recursive: true });
+    fs.symlinkSync(target, s.file(name));
+    const refused = await save(s);
+    expect(refused.status).toBe(status);
+    expect(refused.body.saved ?? false).toBe(false);
+    expect(fs.lstatSync(s.file(name)).isSymbolicLink()).toBe(true);
+    expect(fs.readlinkSync(s.file(name))).toBe(target);
+    expect(s.notes).toEqual([]);
+  });
+
   describe('settings', () => {
     it('keeps every setting when they are saved at the same time, nested ones too', async () => {
       const s = station();
@@ -517,6 +534,14 @@ describe("a player's chess files on disk", () => {
       const ladder = s.load('ladder');
       expect(ladder).toMatchObject({ unlocked_through: 4, applied_game_ids: ['g0', 'g1'] });
       expect(ladder.results).toEqual([climbed.results[0], expect.objectContaining({ game_id: 'g9', result: 'win', counted: true })]);
+    });
+
+    it('notes the level the save started from, even when the file cannot be read again at the write', async () => {
+      const s = station();
+      s.put('ladder', YAML.stringify(climbed));
+      vi.spyOn(s.dataService.user, 'read').mockReturnValue(null);
+      expect((await finish(s)).status).toBe(201);
+      expect(s.notes).toEqual([expect.objectContaining({ ladder: 'match', from: 4, to: 4 })]);
     });
 
     it('starts a ladder for a player who has none', async () => {

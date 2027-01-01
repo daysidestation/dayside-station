@@ -809,7 +809,7 @@ replace wholesale (a half-merged ladder is never what anyone means); the `feedba
 
 Saves for one player run one after another, so settings changed at the same moment all
 survive. A missing file starts a new one. A file that is there but cannot be read, parsed
-or recognised is never saved over, and a save that is not written is not answered as
+or recognised, or a link whose target is gone, is never saved over, and a save that is not written is not answered as
 saved: `PUT` answers 500 `{ error: 'save_failed' }` and logs `chess.config.save-failed`.
 The game goes on with the new setting until it is closed, nothing on the screen says that
 it was not kept, and the tablet logs `chess.config.save-error` and does not send it again.

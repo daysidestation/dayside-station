@@ -96,7 +96,7 @@ export function useChessSessionResources({
       };
     });
     if (active.userId) writeConfig(active.userId, patch);
-    logger.info('setting-applied', { sessionId: active.sessionId, patch, persisted: !!active.userId });
+    logger.info('setting-applied', { sessionId: active.sessionId, patch, sent: !!active.userId });
   }, [logger, writeConfig]);
 
   useEffect(() => {

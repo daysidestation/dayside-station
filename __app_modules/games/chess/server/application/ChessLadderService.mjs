@@ -28,7 +28,8 @@ const isLadder = (value) => isObject(value) && isNumber(value.unlocked_through)
  * `readProgress` is for showing the ladder and may answer a file it cannot read
  * with nothing. `readProgressForUpdate` feeds a save: it answers `{ found, value }`,
  * where `found: false` means there is no file, and throws when there is one it
- * cannot read.
+ * cannot read. `writeProgress(userId, next, before)` is told the level the save
+ * started from, null for a player who had no ladder.
  */
 export function createChessLadderService({ readConfig, readProgress, readProgressForUpdate, writeProgress, logger = null, now = () => new Date() }) {
   const policyFor = async (userId) => resolvePolicy(await readConfig(userId));
@@ -76,7 +77,7 @@ export function createChessLadderService({ readConfig, readProgress, readProgres
     // The results on file are kept as they are written there, with whatever else the file holds.
     const saved = await writeProgress(userId, {
       ...stored, unlocked_through, results: [...(stored?.results ?? []), results.at(-1)].slice(-results.length),
-    });
+    }, stored ? progress.unlocked_through : null);
     if (!saved) {
       logger?.warn?.('chess.ladder.write-failed', { userId, level: outcome.to });
       return { promoted: false, persisted: false, status: promotionStatus(outcome.progress, policy) };

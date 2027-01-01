@@ -61,6 +61,44 @@ describe('chess-resume-pin', () => {
     expect(fs.readFileSync(path.join(data, 'users/kid/apps/chess/resume.yml'), 'utf8')).toBe(first);
   });
 
+  const slotPath = () => path.join(data, 'users/kid/apps/chess/resume.yml');
+  const pin = () => run({ user: 'kid', game: night.game_id, data, write: true }, { now: NOW, log() {} });
+  const slotDir = () => fs.readdirSync(path.dirname(slotPath()));
+
+  it.each([
+    ['empty', ''],
+    ['a list', '- earlier\n'],
+    ['without its games', 'version: 1\npinned: earlier\n'],
+    ['of a version it does not know', 'version: 2\ngames: {}\n'],
+    ['cut off', 'games: [unclosed\n'],
+  ])('refuses a file of unfinished games that is %s and leaves it as it is', (_what, damaged) => {
+    fs.mkdirSync(path.dirname(slotPath()), { recursive: true });
+    fs.writeFileSync(slotPath(), damaged);
+    expect(pin).toThrow();
+    expect(fs.readFileSync(slotPath(), 'utf8')).toBe(damaged);
+    expect(slotDir()).toEqual(['resume.yml']);
+  });
+
+  it('refuses a broken link and leaves it there', () => {
+    fs.mkdirSync(path.dirname(slotPath()), { recursive: true });
+    fs.symlinkSync(path.join(data, 'gone.yml'), slotPath());
+    expect(pin).toThrow();
+    expect(fs.lstatSync(slotPath()).isSymbolicLink()).toBe(true);
+    expect(fs.existsSync(path.join(data, 'gone.yml'))).toBe(false);
+  });
+
+  it('replaces the file in one step: a write that is cut short leaves the old one whole', () => {
+    put('users/kid/apps/chess/resume.yml', { version: 1, pinned: null, games: {}, note: 'kept' });
+    fs.chmodSync(slotPath(), 0o640);
+    const inode = fs.statSync(slotPath()).ino;
+    pin();
+    const after = fs.statSync(slotPath());
+    expect(after.ino).not.toBe(inode);
+    expect(after.mode & 0o777).toBe(0o640);
+    expect(YAML.parse(fs.readFileSync(slotPath(), 'utf8'))).toMatchObject({ pinned: night.game_id, note: 'kept' });
+    expect(slotDir()).toEqual(['resume.yml']);
+  });
+
   it('refuses an unknown game, another player\'s game, and a finished game', () => {
     expect(() => run({ user: 'kid', game: 'nope', data, write: true }, { log() {} })).toThrow(/No archived game/);
     expect(() => run({ user: 'other', game: night.game_id, data, write: true }, { log() {} })).toThrow(/No archived game/);

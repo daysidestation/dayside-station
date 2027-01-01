@@ -444,7 +444,8 @@ game's `seed`. It lives in `users/<id>/apps/chess/resume.yml`, keyed by
 `game_id` (idempotent; a late, older save is ignored). Guests are not saved.
 
 **When the file cannot be used.** A save starts from a strict read. If
-`resume.yml` is there but cannot be read, parsed or recognised, or the write
+`resume.yml` is there but cannot be read, parsed or recognised, is a link whose
+target is gone, or the write
 fails, nothing is replaced: `POST /progress` answers 202 `{ saved: false }` and
 logs `chess.resume.record-failed`. The child plays on with no message, the
 tablet keeps its checkpoint, and the next move or hint sends the game again; the
@@ -484,7 +485,9 @@ requests: the archive, which closes the game on the server, and the result
 server answers that it has it, and sends it again at the next launch
 (`chess.archive.sent-again`, `chess.result.sent-again`). The launch waits at most
 1 s for the archives, then asks for a game to resume, which has its own 3 s; it
-does not wait for the results. Until the archive is received a server copy of that
+does not wait for the results. The twelve newest games are kept whole. An older
+one is kept, without its archive, while its result is still waiting; past 200 of
+those the oldest is dropped and logged (`chess.closed.results-dropped`). Until the archive is received a server copy of that
 game is not offered (`chess.resume.server-copy-closed-here`).
 
 The server files a finished game once per `game_id`, and the ladder counts it
@@ -536,7 +539,8 @@ config, so a staff or no-shuffle player sees no difference).
 `npm run chess:resume-pin -- --user <id> --game <game_id> [--write]` (inside the
 container, dry run without `--write`) finds the game in the archive and pins it
 in the slot. Games that began after it and were left unfinished are filed as
-superseded, not deleted. A finished game is refused.
+superseded, not deleted. A finished game is refused, and so is a slot that cannot
+be used: it is left as it is. The slot is replaced in one step.
 
 ## Reviewing a game afterwards
 
@@ -772,11 +776,12 @@ mind losing. A guest climbs nothing and always faces the bottom of the roster, a
 so rather than showing a progress bar that resets on reload.
 
 A result is added to a strict read of `ladder.yml`. A missing file is a new climber. A file that is
-there but cannot be read, parsed or recognised is left as it is and the result is refused:
+there but cannot be read, parsed or recognised, or a link whose target is gone, is left as it is and the result is refused:
 `POST /games` answers 500 `save_failed`, logged `chess.ladder.unusable`. The result card still says
 who won, without the lines about the climb and with no message that the result was not kept, and the
 game does not count toward the day. The tablet keeps the result and sends it once at each launch
-of chess until it is on file (see [Resuming a game](#resuming-a-game-the-server-holds-it)). Until the
+of chess until it is on file, however many games follow, up to 200 waiting results (see
+[Resuming a game](#resuming-a-game-the-server-holds-it)). Until the
 file is repaired the player is shown at, and plays, the first level. A repaired file is used at the
 next request, without a restart. Fields the server does not know are kept.
 

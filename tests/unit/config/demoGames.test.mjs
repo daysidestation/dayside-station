@@ -43,6 +43,20 @@ beforeAll(async () => {
 afterAll(() => home?.dispose());
 
 describe('demo chess', () => {
+  it('stops when a ladder on file cannot be used, and leaves it and the game log as they were', async () => {
+    const damaged = renderDemoHousehold();
+    try {
+      const file = path.join(damaged.dataDir, 'users/robin/apps/chess/ladder.yml');
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, 'results: [unclosed\n');
+      await expect(seedGames({ ...damaged, today: TODAY, seed: 'test', timeZone: TIME_ZONE })).rejects.toThrow(/ladder of robin was not saved/);
+      expect(fs.readFileSync(file, 'utf8')).toBe('results: [unclosed\n');
+      const log = path.join(damaged.dataDir, 'household/gaming/log/chess');
+      const names = fs.existsSync(log) ? fs.readdirSync(log, { recursive: true }) : [];
+      expect(names.filter((name) => name.endsWith('robin.yml'))).toEqual([]);
+    } finally { damaged.dispose(); }
+  }, 120000);
+
   it('keeps whole games that end in the checkmate they claim', () => {
     for (const wanted of ['win', 'loss']) {
       const game = playGame(chooseGame(wanted, () => 0));

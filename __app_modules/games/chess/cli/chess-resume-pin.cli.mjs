@@ -20,7 +20,8 @@ import path from 'node:path';
 import YAML from 'yaml';
 import { fileURLToPath } from 'node:url';
 import { CHESS_ARCHIVE_DIR } from '../portable/archivePaths.mjs';
-import { emptySlot, normalizeSlot, pinGame, playedMoves } from '../portable/resumeSlot.mjs';
+import { pinGame, playedMoves, slotForUpdate } from '../portable/resumeSlot.mjs';
+import { getLinkStatsIfPresent, renameFile, writeFileExclusive } from '#system/utils/FileIO.mjs';
 
 const USAGE = `Pin an archived chess game as a player's resumable game.
 
@@ -80,6 +81,28 @@ function matchOwner(target, reference) {
   } catch { /* nothing to fix outside the container */ }
 }
 
+/** The slot on file, or the empty one when nothing is there. Throws on a file that cannot be used, and on a broken link. */
+function loadSlot(slotFile) {
+  const found = Boolean(getLinkStatsIfPresent(slotFile));
+  return slotForUpdate({ found, value: found ? YAML.parse(fs.readFileSync(slotFile, 'utf8')) : null });
+}
+
+/** Replace the slot in one step, still owned by whoever owned it. */
+function saveSlot(slotFile, slot) {
+  const existed = Boolean(getLinkStatsIfPresent(slotFile));
+  const target = existed ? fs.realpathSync(slotFile) : slotFile; // a link keeps pointing at its file
+  const staged = `${target}.${process.pid}.tmp`;
+  const mode = existed ? fs.statSync(target).mode & 0o777 : undefined;
+  try {
+    writeFileExclusive(staged, YAML.stringify(slot), { mode });
+    matchOwner(staged, existed ? target : path.dirname(target));
+    renameFile(staged, target);
+  } catch (error) {
+    fs.rmSync(staged, { force: true });
+    throw error;
+  }
+}
+
 export function run(options, { now = new Date(), log = console.log } = {}) {
   const { user, game, data, write } = options;
   if (!user || !SAFE.test(user)) throw new Error('--user is required (letters, digits, - and _ only)');
@@ -98,7 +121,7 @@ export function run(options, { now = new Date(), log = console.log } = {}) {
   }
 
   const slotFile = path.join(data, 'users', user, 'apps', 'chess', 'resume.yml');
-  const before = normalizeSlot(fs.existsSync(slotFile) ? YAML.parse(fs.readFileSync(slotFile, 'utf8')) : emptySlot());
+  const before = loadSlot(slotFile);
   const startedAt = Date.parse(record.started_at) || 0;
   const newer = archived.filter((other) => other.game_id !== game
     && !other.completed && other.ended_by !== 'restarted' && other.ended_by !== 'resigned' && other.ended_by !== 'game_over'
@@ -109,10 +132,7 @@ export function run(options, { now = new Date(), log = console.log } = {}) {
   log(`  superseded (kept, not deleted): ${superseded.length ? superseded.join(', ') : 'none'}`);
   log(`  slot: ${slotFile}`);
   if (!write) return { wrote: false, slot, superseded };
-  fs.mkdirSync(path.dirname(slotFile), { recursive: true });
-  const existed = fs.existsSync(slotFile);
-  fs.writeFileSync(slotFile, YAML.stringify(slot));
-  if (!existed) matchOwner(slotFile, path.dirname(slotFile));
+  saveSlot(slotFile, slot);
   return { wrote: true, slot, superseded };
 }
 

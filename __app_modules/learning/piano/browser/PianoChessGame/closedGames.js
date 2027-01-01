@@ -1,6 +1,8 @@
 import { gameIdsOf, stepsOf } from '../../../../games/chess/portable/resumeSlot.mjs';
 
 const KEEP = 12;
+/** Results the ladder has not taken are kept past KEEP. Far more than a broken ladder should gather, and small enough to store. */
+const KEEP_RESULTS = 200;
 
 /**
  * GAMES THAT ENDED ON THIS SCREEN, kept until the server has heard and for a
@@ -12,6 +14,9 @@ const KEEP = 12;
  * server says it has it, so the next launch can send it again (the server files
  * and counts a finished game once), and the ids and steps of the game, so its
  * old copy is known for what it is.
+ *
+ * The newest KEEP games are kept whole. An older one is kept only while the ladder
+ * has not taken its result, and then without its archive, which is the large part.
  */
 export function createClosedGames({ userId, storage = window.localStorage, logger = null }) {
   const key = `gaming:piano-chess:closed:${userId}`;
@@ -21,8 +26,17 @@ export function createClosedGames({ userId, storage = window.localStorage, logge
       return Array.isArray(kept) ? kept.filter((entry) => Array.isArray(entry?.ids)) : [];
     } catch { return []; } // unreadable: the same as none
   };
+  const trim = (entries) => {
+    const waiting = entries.slice(0, -KEEP).filter((entry) => entry.result);
+    const lost = waiting.slice(0, -KEEP_RESULTS);
+    if (lost.length) logger?.warn?.('chess.closed.results-dropped', { userId, gameIds: lost.map((entry) => entry.ids[0]) });
+    return [
+      ...waiting.slice(-KEEP_RESULTS).map(({ ids, steps, result }) => ({ ids, steps, result })),
+      ...entries.slice(-KEEP),
+    ];
+  };
   const write = (entries) => {
-    try { storage.setItem(key, JSON.stringify(entries.slice(-KEEP))); } catch (error) {
+    try { storage.setItem(key, JSON.stringify(trim(entries))); } catch (error) {
       logger?.warn?.('chess.closed.save-failed', { userId, error: error.message });
     }
   };

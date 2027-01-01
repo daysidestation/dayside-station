@@ -117,8 +117,10 @@ async function writeChess(games, dataDir) {
       timing: { mode: 'off', quality: 'off', initial_ms: null, increment_ms: null, spent_ms: { w: 0, b: 0 }, timed_moves: 0 }, help,
     };
     const name = buildChessArchiveFilename(record, userId, new Date(endedAt)).replace(/-[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/, ending);
+    // The ladder first: a game on file is taken to be in the ladder already.
+    const { persisted } = await ladder.recordGame(userId, { completed: true, result: game.result, outcome: game.outcome, level, help, ended_at: endedAt });
+    if (!persisted) throw new Error(`The chess ladder of ${userId} was not saved: ${ladderFile(userId)}.yml cannot be used`);
     saveYaml(path.join(folder, name), { ...record, archived_at: endedAt });
-    await ladder.recordGame(userId, { completed: true, result: game.result, outcome: game.outcome, level, help, ended_at: endedAt });
     written += 1;
   }
   return written;
