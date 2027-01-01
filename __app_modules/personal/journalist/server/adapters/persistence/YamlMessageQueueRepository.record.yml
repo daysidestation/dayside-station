@@ -2,14 +2,18 @@ version: 1
 id: journalist.message-queue
 compatibility: >-
   Preserve earlier questions, their UUIDs and additional document and row fields.
-  Store the question text and quiz reference from domain objects. A sentAt stamp
-  or a messageId identifies a delivered item. Clearing removes only queue rows.
+  Store the question text, answer choices and quiz reference from domain objects.
+  A sentAt stamp or a messageId identifies a delivered item. Clearing removes
+  only queue rows. Skip older questions without an answer keyboard.
 migration: >-
   Keep the queue list in each user's lifelog/journalist/queue.yml. No rewrite
   is required. Pass the conversation ID when marking a question as delivered.
 recovery: >-
   Start empty only when the file is absent. Unreadable YAML or an invalid queue
   blocks selection, updates and clearing. A failed write raises QUEUE_WRITE_FAILED.
+  Prompts and analysis can continue without queue cleanup. Record an answer
+  before attempting its receipt. Return to journaling if delivery cannot be
+  confirmed.
   Restore the last verified queue and reconcile delivery receipts before retrying.
 test: __app_modules/personal/journalist/server/adapters/persistence/YamlMessageQueueRepository.test.mjs
 cases:

@@ -39,6 +39,7 @@ records:
   - __app_modules/personal/journalist/server/adapters/persistence/YamlMemoLedgerStore.record.yml
   - __app_modules/personal/journalist/server/adapters/persistence/YamlMessageQueueRepository.record.yml
   - __app_modules/personal/life/server/adapters/persistence/YamlLifePlanStore.record.yml
+  - __app_modules/wellness/fitness/cli/scripts/reconstruct-missing-sessions.record.yml
   - __app_modules/wellness/fitness/server/adapters/persistence/YamlSkylineGliderProgressDatastore.record.yml
   - __app_modules/wellness/fitness/server/adapters/persistence/YamlSkylineInvadersProgressDatastore.record.yml
   - __app_modules/wellness/health/server/adapters/persistence/yaml/YamlFoodCatalogDatastore.record.yml
@@ -46,6 +47,8 @@ records:
   - __app_modules/wellness/health/server/adapters/persistence/yaml/YamlNutriListDatastore.record.yml
   - __app_modules/wellness/health/server/adapters/persistence/yaml/YamlObservationStore.record.yml
   - __app_modules/wellness/health/server/adapters/persistence/yaml/YamlSavedMealsDatastore.record.yml
+  - __backend/src/0_system/utils/demoStart.record.yml
+  - __backend/src/1_adapters/ai/AiUsageLedger.record.yml
   - __backend/src/1_adapters/persistence/yaml/YamlDismissedItemsStore.record.yml
   - __backend/src/1_adapters/persistence/yaml/YamlNotificationLedgerStore.record.yml
   - __backend/src/1_adapters/persistence/yaml/YamlObservedStateStore.record.yml
@@ -53,5 +56,7 @@ records:
   - __backend/src/1_adapters/persistence/yaml/YamlSelectionTrackingStore.record.yml
   - __backend/src/1_adapters/persistence/yaml/YamlUserProfileDatastore.record.yml
   - __backend/src/1_adapters/persistence/yaml/YamlWeatherDatastore.record.yml
+  - __capabilities/agent-runtime/server/adapters/AgentTranscriptFileStore.record.yml
+  - __capabilities/connectivity/services/relay/container/fileStore.record.yml
   - __capabilities/content-catalog/server/adapters/persistence/YamlListDatastore.record.yml
   - __capabilities/playback/server/adapters/persistence/YamlMediaProgressMemory.record.yml

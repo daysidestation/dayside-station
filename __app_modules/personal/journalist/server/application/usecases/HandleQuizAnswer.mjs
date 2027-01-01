@@ -5,6 +5,8 @@
  * Coordinates recording a quiz answer and advancing to next question.
  */
 
+import { tryQueueOperation } from '../services/optionalMessageQueue.mjs';
+
 /**
  * Handle quiz answer use case
  */
@@ -39,22 +41,25 @@ export class HandleQuizAnswer {
     this.#logger.debug?.('quiz.handleAnswer.start', { chatId, questionUuid });
 
     try {
-      // 1. Mark queue item as sent (if queueUuid provided)
-      if (queueUuid && this.#messageQueueRepository) {
-        await this.#messageQueueRepository.markSent(queueUuid, messageId, chatId);
-      }
-
-      // 2. Record quiz answer
+      // The answer must be recorded independently of any delivery receipt.
       const recordResult = await this.#recordQuizAnswer.execute({
         chatId,
         questionUuid,
         answer,
       });
 
-      // 3. Advance to next question
+      let skipQueue = recordResult.skipped === true;
+      if (!skipQueue && queueUuid && this.#messageQueueRepository) {
+        const receipt = await tryQueueOperation(this.#logger, 'markSent',
+          () => this.#messageQueueRepository.markSent(queueUuid, messageId, chatId));
+        skipQueue = !receipt.ok;
+      }
+
       const advanceResult = await this.#advanceToNextQuizQuestion.execute({
         chatId,
         messageId,
+        ...(input.responseContext ? { responseContext: input.responseContext } : {}),
+        ...(skipQueue ? { skipQueue: true } : {}),
       });
 
       this.#logger.info?.('quiz.handleAnswer.complete', {

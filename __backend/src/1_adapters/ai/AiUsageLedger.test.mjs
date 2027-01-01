@@ -5,6 +5,38 @@ import path from 'path';
 import { createAiUsageLedger } from './AiUsageLedger.mjs';
 
 describe('AiUsageLedger', () => {
+  it('keeps a legacy final cost without a line ending visible beside new costs', async ({ onTestFinished }) => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'ai-ledger-'));
+    onTestFinished(() => fs.rm(dir, { recursive: true, force: true }));
+    const ts = new Date().toISOString();
+    const file = path.join(dir, ts.slice(0, 7) + '.test.jsonl');
+    const previous = JSON.stringify({ ts, costUsd: 1, extension: 'keep' });
+    await fs.writeFile(file, previous);
+    const ledger = createAiUsageLedger({ dir, source: 'test' });
+    await Promise.all([2, 3].map(costUsd => ledger.record({ app: 'sample', costUsd })));
+    const lines = (await fs.readFile(file, 'utf8')).split('\n');
+    expect(lines[0]).toBe(previous);
+    expect(lines).toHaveLength(4);
+    const costs = await ledger.listCosts({ from: ts, to: '2100-01-01' });
+    expect(costs.map(row => row.costUsd)).toEqual([1, 2, 3]);
+  });
+
+  it('preserves an interrupted tail without swallowing the next billed row', async ({ onTestFinished }) => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'ai-ledger-'));
+    onTestFinished(() => fs.rm(dir, { recursive: true, force: true }));
+    const ts = new Date().toISOString();
+    const file = path.join(dir, ts.slice(0, 7) + '.jsonl');
+    const damaged = Buffer.concat([Buffer.from('{"broken":"'), Buffer.from([0xe2, 0x82])]);
+    await fs.writeFile(file, damaged);
+    const ledger = createAiUsageLedger({ dir });
+    await ledger.record({ app: 'sample', costUsd: 4 });
+    const bytes = await fs.readFile(file);
+    expect(bytes.subarray(0, damaged.length)).toEqual(damaged);
+    expect(bytes[damaged.length]).toBe(10);
+    const costs = await ledger.listCosts({ from: ts, to: '2100-01-01' });
+    expect(costs.map(row => row.costUsd)).toEqual([4]);
+  });
+
   it('appends one JSON line per record to the current month file', async () => {
     const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'ai-ledger-'));
     const ledger = createAiUsageLedger({ dir });

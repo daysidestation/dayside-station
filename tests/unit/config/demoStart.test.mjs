@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
-import { currentDemoMoment, readDemoStart, saveDemoStart } from '../../../__backend/src/0_system/utils/demoStart.mjs';
+import { currentDemoMoment, playedScenes, readDemoStart, saveDemoStart } from '../../../__backend/src/0_system/utils/demoStart.mjs';
 
 let dataDir; let child;
 const RETAKE = '20270216T221200-00000001';
@@ -20,6 +20,44 @@ async function pretend(...words) {
 }
 beforeEach(() => { dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'demo-start-')); fs.mkdirSync(path.join(dataDir, '.demo-retake')); });
 afterEach(() => { child?.kill('SIGKILL'); child = null; fs.rmSync(dataDir, { recursive: true, force: true }); });
+
+const history = 'system/demo-seed/played-scenes.json';
+it('preserves earlier scene IDs across restarts and independent additions', () => {
+  put(history, ['retired']);
+  const first = playedScenes(dataDir);
+  const second = playedScenes(dataDir);
+  first.add('one');
+  second.add('two');
+  second.add('two');
+  expect(playedScenes(dataDir).has('one')).toBe(true);
+  expect(JSON.parse(fs.readFileSync(path.join(dataDir, history), 'utf8'))).toEqual(['retired', 'one', 'two']);
+});
+
+it('refuses to replace damaged scene history and can retry once repaired', () => {
+  const scenes = playedScenes(dataDir);
+  for (const raw of ['{', 'true', 'null', '"string"', '{}', '[1]']) {
+    put(history, raw);
+    expect(() => scenes.add('new')).toThrow();
+    expect(scenes.has('new')).toBe(false);
+    expect(playedScenes(dataDir).has('new')).toBe(false);
+    expect(fs.readFileSync(path.join(dataDir, history), 'utf8')).toBe(raw);
+  }
+  put(history, ['older']);
+  scenes.add('new');
+  expect(playedScenes(dataDir).has('older')).toBe(true);
+  expect(playedScenes(dataDir).has('new')).toBe(true);
+});
+
+it('does not remember a scene when storage failed', () => {
+  const scenes = playedScenes(dataDir);
+  const blocked = path.dirname(path.join(dataDir, history));
+  put('system/demo-seed', 'blocked');
+  expect(() => scenes.add('one')).toThrow();
+  expect(scenes.has('one')).toBe(false);
+  fs.unlinkSync(blocked);
+  scenes.add('one');
+  expect(playedScenes(dataDir).has('one')).toBe(true);
+});
 
 it('has nothing to tell before the first start, or from a file it cannot read', () => {
   expect(readDemoStart(dataDir)).toBeNull();

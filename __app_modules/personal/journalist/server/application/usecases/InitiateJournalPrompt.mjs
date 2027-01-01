@@ -6,6 +6,7 @@
  */
 
 import moment from 'moment-timezone';
+import { tryQueueOperation } from '../services/optionalMessageQueue.mjs';
 import {
   formatAsChat,
   truncateToLength,
@@ -73,7 +74,7 @@ export class InitiateJournalPrompt {
     try {
       // 1. Clear any existing queue
       if (this.#messageQueueRepository) {
-        await this.#messageQueueRepository.clearQueue(chatId);
+        await tryQueueOperation(this.#logger, 'clearQueue', () => this.#messageQueueRepository.clearQueue(chatId));
       }
 
       // 2. Load history (always include for context)

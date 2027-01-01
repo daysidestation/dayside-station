@@ -11,9 +11,16 @@
  */
 
 import path from 'path';
-import { appendTextFile, readDirectoryAsync, readTextFromPathAsync } from '#system/utils/FileIO.mjs';
+import { appendTextFile, readLastByte, readDirectoryAsync, readTextFromPathAsync } from '#system/utils/FileIO.mjs';
 
 const MONTH_FILE = /^(\d{4})-(\d{2})(?:\.[\w.-]+)?\.jsonl$/;
+
+// Preserve even an interrupted final row. Inspect just its last byte inside
+// the writer queue so the next cost always starts on its own line.
+function appendRow(file, line) {
+  const last = readLastByte(file);
+  appendTextFile(file, last === null || last === 0x0a ? line : '\n' + line);
+}
 
 /** Stack frames that are AI plumbing, never the code that spent the money. */
 const PLUMBING_FRAME = /[\\/]1_adapters[\\/](?:ai|agents)[\\/]|[\\/]node_modules[\\/]|agentUsageRecorder|node:internal|\(<anonymous>\)|^\s*at (?:async )?Promise\b/;
@@ -159,7 +166,7 @@ export function createAiUsageLedger({ dir, source = null, logger = null }) {
       const suffix = source ? `.${String(source).replace(/[^\w.-]+/g, '-')}` : '';
       const file = path.join(dir, `${ts.slice(0, 7)}${suffix}.jsonl`);
       tail = tail
-        .then(() => appendTextFile(file, line))
+        .then(() => appendRow(file, line))
         .catch((error) => {
           logger?.warn?.('ai.usage.ledger-write-failed', { file, error: error.message });
         });

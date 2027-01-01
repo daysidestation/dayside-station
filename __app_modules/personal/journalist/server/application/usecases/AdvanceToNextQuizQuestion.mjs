@@ -5,6 +5,18 @@
  * Advances to the next quiz question or transitions to journaling.
  */
 
+import { tryQueueOperation } from '../services/optionalMessageQueue.mjs';
+
+function canAsk(item, chatId) {
+  if (!item?.uuid || !item.foreignKey?.quiz || (item.chatId && item.chatId !== chatId)) return false;
+  if (typeof item.isSent === 'function' && item.isSent()) return false;
+  if (typeof item.queuedMessage !== 'string' || !item.queuedMessage.trim()) return false;
+  const rows = item.choices;
+  return Array.isArray(rows) && rows.every(row => Array.isArray(row) && row.length > 0
+    && row.every(choice => typeof choice === 'string' && choice.trim()))
+    && new Set(rows.flat().map(choice => choice.trim())).size >= 2;
+}
+
 /**
  * Advance to next quiz question use case
  */
@@ -45,6 +57,7 @@ export class AdvanceToNextQuizQuestion {
    * @param {Object} input
    * @param {string} input.chatId
    * @param {string} input.messageId - Current quiz message ID to update/delete
+   * @param {boolean} [input.skipQueue] - Return to journaling after a skipped answer or failed receipt
    * @param {Object} [input.responseContext] - Bound response context for DDD-compliant messaging
    */
   async execute(input) {
@@ -55,42 +68,28 @@ export class AdvanceToNextQuizQuestion {
     this.#logger.debug?.('quiz.advance.start', { chatId, messageId });
 
     try {
-      // 1. Load next item from queue
-      let nextItem = null;
-      if (this.#messageQueueRepository) {
-        const queue = await this.#messageQueueRepository.loadUnsentQueue(chatId);
-        nextItem = queue.find(item => item.foreignKey?.quiz && !(typeof item.isSent === 'function' && item.isSent()));
-      }
-
-      // 2. If next item has quiz foreignKey, update existing message
-      if (nextItem && nextItem.foreignKey?.quiz) {
-        // Build keyboard (we'd need to load question choices)
-        const keyboard = [['Continue'], ['🎲 Change Subject', '❌ Cancel']];
-
-        await messaging.updateMessage(messageId, {
-          text: `📋 ${nextItem.queuedMessage}`,
-          choices: keyboard,
-        });
-
-        // Mark queue item as sent
-        if (this.#messageQueueRepository) {
-          await this.#messageQueueRepository.markSent(nextItem.uuid, messageId, chatId);
+      const canEdit = typeof (responseContext ?? this.#messagingGateway).updateMessage === 'function';
+      if (this.#messageQueueRepository && !input.skipQueue && canEdit) {
+        const queue = await tryQueueOperation(this.#logger, 'loadUnsentQueue',
+          () => this.#messageQueueRepository.loadUnsentQueue(chatId));
+        const next = queue.ok && queue.value.find(item => canAsk(item, chatId));
+        if (next) {
+          await messaging.updateMessage(messageId, {
+            text: `📋 ${next.queuedMessage}`,
+            choices: next.choices,
+            foreignKey: next.foreignKey,
+          });
+          const receipt = await tryQueueOperation(this.#logger, 'markSent',
+            () => this.#messageQueueRepository.markSent(next.uuid, messageId, chatId));
+          if (receipt.ok) {
+            const questionUuid = next.foreignKey.quiz;
+            this.#logger.info?.('quiz.advance.nextQuestion', { chatId, questionUuid });
+            return { success: true, action: 'next_question', questionUuid };
+          }
         }
-
-        this.#logger.info?.('quiz.advance.nextQuestion', {
-          chatId,
-          questionUuid: nextItem.foreignKey.quiz,
-        });
-
-        return {
-          success: true,
-          action: 'next_question',
-          questionUuid: nextItem.foreignKey.quiz,
-        };
       }
 
-      // 3. No more quiz questions - transition to journal
-      // Delete the quiz message
+      // Remove a question without a saved receipt so it cannot invite repeat taps.
       try {
         await messaging.deleteMessage(messageId);
       } catch (e) {

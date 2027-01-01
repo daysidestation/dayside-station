@@ -675,6 +675,24 @@ export function writeFileExclusive(filePath, content, { mode } = {}) {
   return fs.writeFileSync(filePath, content, options);
 }
 
+/** Return the final byte of a regular file, or null for an absent or empty file. */
+export function readLastByte(filePath) {
+  let fd;
+  try { fd = openFileReadOnlyNoFollow(filePath); }
+  catch (error) {
+    if (error.code === 'ENOENT') return null;
+    throw error;
+  }
+  try {
+    const stat = fs.fstatSync(fd);
+    if (!stat.isFile()) throw new Error('Expected a regular file');
+    if (stat.size === 0) return null;
+    const byte = Buffer.alloc(1);
+    if (fs.readSync(fd, byte, 0, 1, stat.size - 1) !== 1) throw new Error('File changed during read');
+    return byte[0];
+  } finally { fs.closeSync(fd); }
+}
+
 /** Append text to a file, creating its parent directory if needed. */
 export function appendTextFile(filePath, content, { durable = false } = {}) {
   const dir = path.dirname(filePath);

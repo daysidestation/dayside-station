@@ -1,0 +1,20 @@
+version: 1
+id: fitness.reconstructed-sessions
+compatibility: >-
+  Keep every existing day under the Fitness session directory. For a missing
+  day, write version 3 YAML using the local start time as YYYYMMDDHHmmss.yml.
+  Identical reconstructions count once. A dry run checks the same plan without
+  creating directories or files.
+migration: >-
+  No migration. This repair command creates only missing days. Run it with
+  --dry-run first and review the session IDs before applying the plan.
+recovery: >-
+  A failed listing or conflicting inputs for one session ID stop planning.
+  Restore access or reconcile the source activities before retrying.
+  Publication uses hard links without replacement. After an interrupted batch,
+  compare the intended sessions with each existing day before restoring missing
+  sessions manually. A rerun skips any day already present.
+test: __app_modules/wellness/fitness/cli/scripts/reconstruct-missing-sessions.test.mjs
+cases:
+  compatibility: keeps earlier session days untouched and reconstructs each distinct start once
+  recovery: stops on a failed session listing before touching an existing day

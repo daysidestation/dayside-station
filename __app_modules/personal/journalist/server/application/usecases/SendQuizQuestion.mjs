@@ -77,6 +77,7 @@ export class SendQuizQuestion {
               chatId,
               timestamp: nowTs24(),
               queuedMessage: q.question,
+              choices: Array.isArray(q.choices) ? this.#buildQuizKeyboard(q.choices) : null,
               foreignKey: { quiz: q.uuid, queueIndex: index + 1 },
             }),
           );
