@@ -4,10 +4,12 @@ import { IconArticle, IconBookmark } from '@tabler/icons-react';
 import { DataSlot } from '@/lib/ui/DataSlot.jsx';
 import { SkeletonText } from '@/lib/ui/Skeleton.jsx';
 import { useLoadingRegion } from '@/lib/ui/useLoadingRegion.js';
+import { importWithLocalRecovery } from '@/lib/chunkReload.js';
 import { daysideApiResponse } from '@/lib/api.mjs';
 import { signPhoneIn } from '@/lib/phoneSignIn.js';
 import getLogger from '@/lib/logging/Logger.js';
 import { useClipKey, useCurrentNote } from './useNoteSession.js';
+import { ArticleText } from './ArticleText.jsx';
 import { ClipNotebook } from './ClipNotebook.jsx';
 import { paragraphs, plain } from './clipWords.js';
 import { useClipNotebooks } from './clipNotebooks.js';
@@ -64,6 +66,7 @@ function Clip({ url, title, readPage, saving, problem, onSave, onSignIn }) {
   const pageTiming = useLoadingRegion('ArticleClip', 'preview', stage === 'page' ? 'loading' : stage === 'pageFailed' ? 'failed' : 'loaded');
   const codeTiming = useLoadingRegion('ArticleClip', 'parser', stage === 'code' ? 'loading' : stage === 'codeFailed' ? 'failed' : found ? 'loaded' : null, 'code');
   const failed = stage.endsWith('Failed');
+  const exhausted = stage === 'codeFailed' && retryParser;
   const [picked, setPicked] = useState(null);
   const [named, setNamed] = useState(null);
   const [comment, setComment] = useState('');
@@ -86,17 +89,15 @@ function Clip({ url, title, readPage, saving, problem, onSave, onSignIn }) {
         return;
       }
       setStage('code');
-      // Chromium caches a rejected module import for the document lifetime.
-      // Keep Retry on this page so the user's title and comment survive.
-      const [{ readArticle, readBookmark }, { ArticleText }] = await Promise.all([
-        retryParser ? import('./readArticle.js?retry') : import('./readArticle.js'),
-        import('./ArticleText.jsx'),
-      ]);
+      // A rejected module URL is cached for the rest of this document.
+      const { readArticle, readBookmark } = await importWithLocalRecovery(
+        () => retryParser ? import('./readArticle.js?retry') : import('./readArticle.js'),
+      );
       if (signal.aborted || !current()) return;
       const article = readArticle(page.html, url);
       const bookmark = readBookmark(page.html, url);
       logger().info('clip.read', { from: page.from, found: Boolean(article) });
-      setFound({ article, bookmark, ArticleText });
+      setFound({ article, bookmark });
       setStage('ready');
     })().catch(() => {
       if (signal.aborted || !current()) return;
@@ -133,22 +134,27 @@ function Clip({ url, title, readPage, saving, problem, onSave, onSignIn }) {
       ]} />
       <ClipNotebook notebooks={notebooks} disabled={saving} />
     </Group>
-    <div className="article-clip__page" tabIndex={found ? 0 : undefined} role={found ? 'region' : 'status'} aria-label={!found ? 'Reading the page' : format === 'article' ? 'Article' : 'Bookmark'}>
+    <div className="article-clip__page" tabIndex={found ? 0 : undefined} role={found ? 'region' : 'status'} aria-label={!found ? (failed ? 'Page preview unavailable' : 'Reading the page') : format === 'article' ? 'Article' : 'Bookmark'}>
       {!found ? <DataSlot key={stage === 'code' ? 'code' : 'page'} componentId="ArticleClip" regionId="preview"
         timing={stage === 'code' ? codeTiming : pageTiming} outcome={failed ? 'failed' : 'loading'} name="page"
-        placeholder={ArticlePreviewShape} onRetry={() => {
+        placeholder={ArticlePreviewShape}
+        refused={exhausted ? <>
+          <Text size="sm">Couldn’t load the article. Keep your title and comment with a bookmark, or share again later to try the article.</Text>
+          <Button onClick={() => { setFound(NOTHING); setStage('ready'); }}>Use bookmark</Button>
+        </> : null}
+        onRetry={exhausted ? undefined : () => {
           if (stage === 'codeFailed') setRetryParser(true);
           setStage('page');
           setRevision(value => value + 1);
         }} />
         : format === 'article' ? <>
           <Text size="xs" c="dimmed" mb={6}>{[host, `${article.minutes} min read`, article.author].filter(Boolean).join(' · ')}</Text>
-          <found.ArticleText body={article.body} />
+          <ArticleText body={article.body} />
         </> : <div className="article-clip__card">
           {bookmark.image && <img src={bookmark.image} referrerPolicy="no-referrer" alt="" onError={event => { event.currentTarget.hidden = true; }} />}
           <div>{about && <Text size="sm" mb={4}>{about}</Text>}
             <Text size="xs" c="dimmed" lineClamp={2} className="article-clip__link">{url}</Text>
-            {found && !article && <Text size="sm" mt={6}>There is no article on this page.</Text>}</div>
+            {found && !article && <Text size="sm" mt={6}>{retryParser && found === NOTHING ? 'This bookmark includes the link only.' : 'There is no article on this page.'}</Text>}</div>
         </div>}
     </div>
     {problem && <Text size="sm" role="alert">{problem}</Text>}

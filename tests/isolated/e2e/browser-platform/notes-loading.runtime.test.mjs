@@ -103,3 +103,25 @@ for (const width of [360, 1440]) {
     await expect(page.getByText('Personal draft')).toHaveCount(0);
   });
 }
+
+for (const width of [360, 1440]) {
+  test(`Production Notes retires a pending URL draft on owner replacement at ${width}`, async ({ page }) => {
+    let owner = 'one';
+    const first = Promise.withResolvers();
+    await openHeld(page, { name: 'notes-capture', width, url: '/notes?new=Private&view=all', answer: ({ pathname }) => {
+      if (pathname.endsWith('/auth/context')) return context(owner);
+      if (pathname.endsWith('/notes/notebooks')) return owner === 'one' ? first.promise : books;
+      if (pathname.endsWith('/notes')) return { notes: [] };
+    } });
+    await expect(page.locator('.notes-list__results.ds-slot--loading')).toBeVisible();
+    owner = 'two';
+    await page.evaluate(() => {
+      localStorage.setItem('ds_token', 'fixture.' + btoa(JSON.stringify({ sub: 'two' })) + '.fixture');
+      window.dispatchEvent(new StorageEvent('storage', { key: 'ds_token', storageArea: localStorage }));
+    });
+    await expect(page.getByText('No notes yet')).toBeVisible();
+    first.resolve(books);
+    await expect(page).toHaveURL(/\/notes\?view=all$/);
+    await expect(page.locator('.notes-reader__editor')).toHaveCount(0);
+  });
+}

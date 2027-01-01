@@ -147,3 +147,31 @@ it('restores only confirmed same-owner offline choices, preserving the unowned l
   expect(screen.getByRole('textbox', { name: 'Notebook' }).value).toBe('Inbox');
   expect(localStorage.getItem('dayside.notes.clip')).toBe(legacy);
 });
+
+it('offers a bookmark after repeated parser failure and preserves the title, words and notebook', async () => {
+  const parse = DOMParser.prototype.parseFromString;
+  const parser = vi.spyOn(DOMParser.prototype, 'parseFromString').mockImplementation(function (input, type) {
+    if (input === html) throw new Error('Parser unavailable');
+    return parse.call(this, input, type);
+  });
+  try {
+    const { onSave } = mount();
+    const title = screen.getByRole('textbox', { name: 'Title' });
+    const comment = screen.getByRole('textbox', { name: 'Comment' });
+    fireEvent.change(title, { target: { value: 'Edited' } });
+    fireEvent.change(comment, { target: { value: 'Personal' } });
+    fireEvent.click(await screen.findByText('Retry'));
+    const fallback = await screen.findByText('Use bookmark');
+    expect(screen.queryByText('Retry')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('textbox', { name: 'Notebook' }));
+    fireEvent.click(await screen.findByRole('option', { name: /Bees/, hidden: true }));
+    fireEvent.click(fallback);
+    expect(title).toHaveValue('Edited');
+    expect(comment).toHaveValue('Personal');
+    expect(onSave).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(onSave).toHaveBeenCalledWith({ title: 'Edited', notebookId: 'bees', sourceUrl: url,
+      body: `Personal\n\n---\n\n<${url}>` }, 'Edited');
+  } finally { parser.mockRestore(); }
+});

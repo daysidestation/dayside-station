@@ -86,3 +86,93 @@ for (const width of [360, 1440]) {
     await expect(preview).toHaveAttribute('aria-label', 'Bookmark');
   });
 }
+
+for (const width of [360, 1440]) {
+  for (const fails of [1, 2]) {
+    test(`Production share keeps edits with ${fails} rejected parser requests at ${width}`, async ({ page }) => {
+      const release = Promise.withResolvers();
+      const attempts = new Set();
+      let documents = 0;
+      page.on('request', request => { if (request.resourceType() === 'document') documents++; });
+      await page.route('**/assets/readArticle-*.js*', async route => {
+        attempts.add(route.request().url());
+        await release.promise;
+        if (attempts.size <= fails) return route.fulfill({ status: 500 });
+        return route.continue();
+      });
+      const probe = await openHeld(page, { name: 'share', width,
+        url: '/share#url=https%3A%2F%2Fexample.invalid%2Fstory&to=note',
+        answer: ({ pathname }) => {
+          if (pathname.endsWith('/notebooks')) return { notebooks: [] };
+          if (pathname.endsWith('/page')) return { html: '<article><h1>Example</h1>' +
+            '<p>The article reader renders this paragraph and keeps the comment while the preview is prepared.</p>'.repeat(6) + '</article>' };
+        },
+      });
+      const preview = page.locator('.article-clip__page');
+      await expect(preview.locator('.ds-slot--loading')).toBeVisible();
+      const title = page.getByRole('textbox', { name: 'Title', exact: true });
+      const comment = page.getByLabel('Comment');
+      await title.fill('Edited title');
+      await comment.fill('Keep my comment');
+      await probe.settle();
+      const anchors = ['.article-clip__title', '.article-clip__page', '[aria-label="Comment"]', '.article-clip > :last-child button'];
+      const before = await probe.places(anchors);
+      await page.evaluate(() => { window.shifts = []; });
+      release.resolve();
+      await preview.getByText('Retry').click({ timeout: 4500 });
+      if (fails === 2) {
+        await expect(preview.getByRole('alert')).toContainText('article');
+        await expect(preview.getByText('Retry')).toHaveCount(0);
+        await preview.getByText('Use bookmark').click();
+      }
+      await expect(preview).toHaveAttribute('aria-label', fails === 2 ? 'Bookmark' : 'Article');
+      if (fails === 1) await expect(preview).toContainText('The article reader renders');
+      await expect(title).toHaveValue('Edited title');
+      await expect(comment).toHaveValue('Keep my comment');
+      await expect(page.locator('.article-clip > :last-child button')).toBeEnabled();
+      expect(documents).toBe(1);
+      expect(attempts.size).toBe(2);
+      await probe.settle();
+      probe.expectStill(before, await probe.places(anchors));
+      await probe.expectNoShift();
+    });
+  }
+}
+
+for (const unrelated of [false, true]) {
+  test(`Production share distinguishes ${unrelated ? 'concurrent unrelated' : 'late retired'} preload errors`, async ({ page }) => {
+    const gate = Promise.withResolvers(), started = Promise.withResolvers();
+    let documents = 0;
+    page.on('request', request => { if (request.resourceType() === 'document') documents++; });
+    await page.route('**/assets/readArticle-*.js*', async route => {
+      started.resolve();
+      await gate.promise;
+      return route.fulfill({ status: 500 }).catch(() => {});
+    });
+    await openHeld(page, { name: 'share-reload', width: 360,
+      url: '/share#url=https%3A%2F%2Fexample.invalid%2Fstory&to=note',
+      answer: ({ pathname }) => {
+        if (pathname.endsWith('/notebooks')) return { notebooks: [] };
+        if (pathname.endsWith('/page')) return { html: '<article>Story</article>' };
+      },
+    });
+    await started.promise;
+    if (unrelated) {
+      await page.evaluate(() => window.dispatchEvent(Object.assign(new Event('vite:preloadError', { cancelable: true }), {
+        payload: new Error('Failed to fetch dynamically imported module: /assets/other.js'),
+      })));
+      await expect.poll(() => documents).toBe(2);
+      gate.resolve();
+    } else {
+      const journal = page.getByRole('tab', { name: 'Journal' });
+      await journal.click();
+      await expect(page.locator('.article-clip')).toHaveCount(0);
+      await page.evaluate(() => window.addEventListener('vite:preloadError', () => { window.parserFailed = true; }));
+      gate.resolve();
+      await expect.poll(() => page.evaluate(() => window.parserFailed)).toBe(true);
+      await page.waitForTimeout(700);
+      await expect(journal).toHaveAttribute('aria-selected', 'true');
+      expect(documents).toBe(1);
+    }
+  });
+}
