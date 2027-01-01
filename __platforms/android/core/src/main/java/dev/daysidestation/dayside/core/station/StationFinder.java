@@ -108,12 +108,14 @@ final class StationFinder {
     /** A checked place, or null when the station cannot be found. Blocks while it looks. */
     StationPlace find() {
         Future<StationPlace> look;
+        // Before the way home is looked for: what that finds counts as news to this look too.
+        Start first = start();
         homeward();
         synchronized (this) {
             if (current != null && clock.getAsLong() - checkedAt < FRESH_MS) return current;
             // Away from home with no way there: callers fail at once, as they would with no finder.
             if (roams && clock.getAsLong() - missedAt < MISSED_MS) return null;
-            if (looking == null) looking = pool.submit(this::lookOnce);
+            if (looking == null) looking = pool.submit(() -> lookOnce(first));
             look = looking;
         }
         return get(look, 30_000);
@@ -140,9 +142,9 @@ final class StationFinder {
         if (roams) { current = null; searching = null; }
     }
 
-    private StationPlace lookOnce() {
+    private StationPlace lookOnce(Start first) {
         for (int turn = 1; ; turn++) {
-            Start began = start();
+            Start began = turn == 1 ? first : start();
             StationPlace place = null;
             try { place = roams ? lookAway(began) : look(began); } catch (RuntimeException stopping) { /* Not found. */ }
             boolean news;

@@ -60,6 +60,9 @@ Work it as a person would, and test it:
                                          Open a page of the station on it. With --test that page does not
                                          stop at school first, curfew, game time or the exercise before a game
   dscli device screen ID on|off --allow-write
+  dscli device hold ID --allow-write [--minutes N | --end]
+                                         Keep its page up, 10 minutes unless told: the home and lock screens and
+                                         the idle timer stay away. Back on the device ends it. 60 is the most
   dscli device reboot ID --allow-write
   dscli device test FILE --allow-write [--set NAME=VALUE,…] [--out FOLDER] [--headed]
                                          Run a test on the real devices. See tests/devices
@@ -279,6 +282,7 @@ const ACTIONS = {
   type: async ([id, text], deps, { interrupt }) => ({ id, ...await command(deps, id, 'key', { params: { text }, interrupt: interrupt === true }) }),
   notes: async ([id, played], deps, { interrupt }) => ({ id, ...await command(deps, id, 'notes', { params: { notes: notesOf(played) }, interrupt: interrupt === true }) }),
   open: async ([id, path], deps, { interrupt, test }) => ({ id, ...await command(deps, id, 'open', { params: { path, ...(test === true && { test }) }, interrupt: interrupt === true }) }),
+  hold: async ([id], deps, { minutes, end, interrupt }) => ({ id, ...await command(deps, id, 'hold', { params: { seconds: end === true ? 0 : (Number(minutes) || 10) * 60 }, interrupt: interrupt === true }) }),
   screen: async ([id, on], deps, { interrupt }) => ({ id, screen: on, result: await command(deps, id, `screen-${on}`, { interrupt: interrupt === true }) }),
   async see([id, given], deps, { out, answers, wait, press, keep, interrupt }) {
     const path = await addressOf(given, route => read(deps, route));
@@ -351,7 +355,7 @@ const notesOf = played => played.split(',').flatMap((chord, at) => chord.split('
 
 /** Actions that take one more word after the device. */
 const SECOND = { volume: 'invalid_level', do: 'missing_control', touch: 'missing_target', key: 'missing_key', type: 'missing_text', notes: 'missing_notes', open: 'missing_path', screen: 'missing_state', see: 'missing_path', eval: 'missing_code', load: 'missing_path', state: 'invalid_machine', move: 'missing_move' };
-const WRITES = new Set(['reload', 'restart', 'show-page', 'volume', 'on', 'off', 'do', 'touch', 'key', 'type', 'notes', 'open', 'screen', 'reboot', 'test', 'see', 'home', 'move', 'eval', 'load']);
+const WRITES = new Set(['reload', 'restart', 'show-page', 'volume', 'on', 'off', 'do', 'touch', 'key', 'type', 'notes', 'open', 'hold', 'screen', 'reboot', 'test', 'see', 'home', 'move', 'eval', 'load']);
 const NEEDS_ID = new Set(['show', 'logs', 'screenshot', 'sound', 'equipment', 'controls', 'page', 'state', 'measure', 'watch', ...WRITES].filter(name => name !== 'test'));
 const TAKES_ID = new Set([...NEEDS_ID, 'status', 'hardware', 'keys', 'audit']);
 
@@ -399,7 +403,7 @@ async function run(parsed, deps) {
   }
   if (['screenshot', 'see'].includes(name) && typeof parsed.flags.out !== 'string') return usage('missing_out', 'Say where to put the picture: --out FILE.');
   if (WRITES.has(name) && !deps.allowWrite) return usage('allow_write_required', 'This changes what the screen does. Add --allow-write.');
-  for (const [flag, most] of [['for', 20], ['times', 200], ['minutes', 600]]) {
+  for (const [flag, most] of [['for', 20], ['times', 200], ['minutes', name === 'hold' ? 60 : 600]]) {
     const given = parsed.flags[flag];
     if (given !== undefined && !(/^[1-9]\d{0,2}$/.test(given) && Number(given) <= most)) return usage('invalid_number', `Give --${flag} a number from 1 to ${most}.`);
   }

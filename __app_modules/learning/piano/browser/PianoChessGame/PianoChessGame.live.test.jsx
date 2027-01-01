@@ -101,6 +101,17 @@ describe('chess with a friend on the tablet', () => {
     expect(Object.keys(localStorage).filter((k) => k.startsWith('gaming:piano-chess:active'))).toEqual([]);
   });
 
+  it('keeps the lifted piece in the hand when the same position is read from the server again', async () => {
+    let live = liveWith(snapshot());
+    const { play } = harness(() => <PianoChessGame live={live} currentUser="kid-a" gameConfig={{ addressing: { shuffle: 'never' } }} />);
+    await act(async () => {});
+    await play(notesFor('e2'));
+    await play(notesFor('e2'));
+    live = { ...live, game: snapshot({ revision: 3 }) };
+    await play(notesFor('e4'));
+    expect(live.sendMove).toHaveBeenCalledWith(expect.objectContaining({ ply: 0, from: 'e2', to: 'e4' }));
+  });
+
   it('shows the partner instead of a computer, with no best move or takeback to ask for', async () => {
     const live = liveWith(snapshot());
     render(<PianoChessGame live={live} currentUser="kid-a" gameConfig={{ addressing: { shuffle: 'never' } }} />);

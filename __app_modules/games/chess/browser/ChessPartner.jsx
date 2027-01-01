@@ -3,10 +3,11 @@ import { LIVE_CHESS_TOPIC } from '../../../../shared/contracts/games/liveChess.m
 import { staysHere } from '../../../../shared/contracts/device-activity/moving.mjs';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import ChessBoard from "./ChessBoard.jsx";
+import { pieceSource } from "./pieceAssets.js";
 import ProfileAvatar from '../../../../frontend/src/lib/identity/ProfileAvatar.jsx';
 import {
   boardStatusOf, currentGameFor, destinationsFrom, headlineFor, isMyTurn, lastMoveOf, mayEnd, offersFor,
-  partnerOf, seatOf, tapSquare,
+  partnerOf, seatOf, takenBy, tapSquare,
 } from "./liveChessView.js";
 import { liveChessLogger, useLivePresence } from "./useLiveChess.js";
 import { PartnerPlace } from "./call/CallerSeat.jsx";
@@ -214,66 +215,91 @@ export function PartnerGame({ game, playerId, act, onDone, keys = true, where = 
   }, [color, cursor, game.state, keys, tap]);
 
   const destinations = useMemo(() => destinationsFrom(game.fen, selected), [game.fen, selected]);
-  // The last move in words: the board's highlight says where, this says who and what.
-  const last = game.moves.at(-1);
-  const lastLine = last ? `${last.by === playerId ? 'You' : (partner?.name || 'They')} played ${last.san}` : null;
   const ended = game.state === 'ended';
   const endable = mayEnd(game, playerId);
+  const played = (id) => game.moves.filter((move) => move.by === id).at(-1)?.san;
 
   return (
     <section className="chess-partner chess-partner--game" aria-label="Chess">
-      <ChessBoard
-        fen={game.fen}
-        status={boardStatusOf(game)}
-        orientation={color === 'b' ? 'black' : 'white'}
-        selected={selected}
-        destinations={destinations}
-        lastMove={lastMoveOf(game)}
-        cursorSquare={cursor}
-        promotedSquare={game.moves.at(-1)?.promotion ? game.moves.at(-1).to : null}
-        onSelect={myTurn && !sending ? tap : null}
-        className="chess-partner__board"
-      />
-      <aside className="chess-partner__side">
-        <p className={`chess-partner__headline${myTurn ? ' is-mine' : ''}`} role="status">{headlineFor(game, playerId)}</p>
-        <p className="chess-partner__note">{`You play ${COLOR_NAMES[color]}`}</p>
-        {lastLine && <p className="chess-partner__last">{lastLine}</p>}
-        <Place partnerId={partner?.id}>{partner && (
-          <div className="chess-partner__partner">
-            <ProfileAvatar id={partner.id} name={partner.name} size={64} />
-            <span className="chess-partner__partner-name">{partner.name}</span>
-            <span className="chess-partner__partner-where">
-              {partner.away && !ended ? 'Stepped away' : `${where}, ${COLOR_NAMES[partner.color] ?? ''}`}
-            </span>
-          </div>
-        )}</Place>
-        <div className="chess-partner__actions">
-          {!ended && !confirmResign && (
-            <button type="button" className="chess-partner__quiet" onClick={() => setConfirmResign(true)}>Resign</button>
-          )}
-          {!ended && confirmResign && (
-            <>
-              <span className="chess-partner__ask">Give up this game?</span>
-              <button
-                type="button"
-                className="chess-partner__go"
-                onClick={() => { setConfirmResign(false); act('resign', game.id, { by: playerId }); }}
-              >
-                Yes, resign
-              </button>
-              <button type="button" className="chess-partner__quiet" onClick={() => setConfirmResign(false)}>Keep playing</button>
-            </>
-          )}
-          {endable && (
-            <button type="button" className="chess-partner__go" onClick={() => act('end', game.id, { by: playerId })}>
-              End game
-            </button>
-          )}
-          {ended && onDone && (
-            <button type="button" className="chess-partner__go" autoFocus onClick={onDone}>Done</button>
-          )}
+      <div className="chess-partner__table">
+        <div className="chess-partner__half chess-partner__half--partner" data-turn={(game.state === 'playing' && !myTurn) || undefined}>
+          <Place partnerId={partner?.id}>{partner && (
+            <Player player={partner} fen={game.fen} played={played(partner.id)}>
+              <p className="chess-partner__headline">{partner.name}</p>
+              <p className="chess-partner__note">
+                {partner.away && !ended ? 'Stepped away' : `${where}, ${COLOR_NAMES[partner.color] ?? ''}`}
+              </p>
+            </Player>
+          )}</Place>
         </div>
-      </aside>
+        <ChessBoard
+          fen={game.fen}
+          status={boardStatusOf(game)}
+          orientation={color === 'b' ? 'black' : 'white'}
+          selected={selected}
+          destinations={destinations}
+          lastMove={lastMoveOf(game)}
+          cursorSquare={cursor}
+          promotedSquare={game.moves.at(-1)?.promotion ? game.moves.at(-1).to : null}
+          onSelect={myTurn && !sending ? tap : null}
+          className="chess-partner__board"
+        />
+        <div className="chess-partner__half chess-partner__half--me" data-turn={myTurn || undefined}>
+          <Player player={seat ?? { id: playerId }} fen={game.fen} played={played(playerId)}>
+            <p className="chess-partner__headline" role="status">{headlineFor(game, playerId)}</p>
+            <p className="chess-partner__note">{`You play ${COLOR_NAMES[color]}`}</p>
+          </Player>
+          <div className="chess-partner__actions">
+            {!ended && !confirmResign && (
+              <button type="button" className="chess-partner__quiet" onClick={() => setConfirmResign(true)}>Resign</button>
+            )}
+            {!ended && confirmResign && (
+              <>
+                <span className="chess-partner__ask">Give up this game?</span>
+                <button
+                  type="button"
+                  className="chess-partner__go"
+                  onClick={() => { setConfirmResign(false); act('resign', game.id, { by: playerId }); }}
+                >
+                  Yes, resign
+                </button>
+                <button type="button" className="chess-partner__quiet" onClick={() => setConfirmResign(false)}>Keep playing</button>
+              </>
+            )}
+            {endable && (
+              <button type="button" className="chess-partner__go" onClick={() => act('end', game.id, { by: playerId })}>
+                End game
+              </button>
+            )}
+            {ended && onDone && (
+              <button type="button" className="chess-partner__go" autoFocus onClick={onDone}>Done</button>
+            )}
+          </div>
+        </div>
+      </div>
     </section>
+  );
+}
+
+/** One side of the table: their face, what they say or are told, their last move and the pieces they took. */
+function Player({ player, fen, played, children }) {
+  const taken = player.color ? takenBy(fen, player.color) : [];
+  return (
+    <div className="chess-partner__player">
+      <ProfileAvatar id={player.id} name={player.name ?? player.id} size={256} />
+      <div className="chess-partner__words">
+        {children}
+        {(played || taken.length > 0) && (
+          <div className="chess-partner__so-far">
+            {played && <span className="chess-partner__last">{`Played ${played}`}</span>}
+            {taken.length > 0 && (
+              <span className="chess-partner__taken" role="img" aria-label={`Took ${taken.length}`}>
+                {taken.map((piece, at) => <img key={`${piece}${at}`} src={pieceSource(piece)} alt="" />)}
+              </span>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
   );
 }
