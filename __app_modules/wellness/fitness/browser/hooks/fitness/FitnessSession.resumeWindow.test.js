@@ -78,3 +78,20 @@ describe('FitnessSession resume — v3 session window', () => {
     expect(Math.abs(paddedTo - (3 + fromEnd))).toBeLessThanOrEqual(2);
   });
 });
+
+describe('a heart rate that comes before the first tick after a reload', () => {
+  it('goes on from the reload, and does not take the workout so far again', () => {
+    vi.useFakeTimers({ now: new Date('2026-01-05T10:20:00Z') });
+    try {
+      const startTime = Date.now() - 1_200_000, endTime = Date.now() - 12_000, ticks = 237;
+      const session = new FitnessSession();
+      session._hydrateFromSession({ sessionId: '20260105100000', startTime, endTime,
+        timeline: { interval_seconds: 5, tick_count: ticks, series: { 'example-a:hr': Array(ticks).fill(120) }, events: [] } });
+      const padded = session.timeline.timebase.tickCount;
+      expect(padded).toBe(ticks + 2);
+      vi.advanceTimersByTime(1_000);
+      session._maybeTickTimeline(Date.now());
+      expect(session.timeline.timebase.tickCount - padded).toBeLessThanOrEqual(1);
+    } finally { vi.useRealTimers(); }
+  });
+});
