@@ -2,7 +2,7 @@ import { androidToken } from './androidCredentials.mjs';
 import { IDeviceRemoteAdministrationGateway } from '#apps/admin/ports/IDeviceRemoteAdministrationGateway.mjs';
 import { DaysideAndroidRestClient } from './DaysideAndroidRestClient.mjs';
 import { DeviceRemoteGatewayError } from './DeviceRemoteGatewayError.mjs';
-import { lookScript, testModeScript } from './pageHands.mjs';
+import { lookScript, machinesScript, measureScript, testModeScript, whyNotTouched } from './pageHands.mjs';
 
 export const DAYSIDE_ANDROID_PROVIDER = 'dayside-android';
 
@@ -70,16 +70,6 @@ const SETTING_TYPES = Object.freeze({
   boolean: 'boolean', bool: 'boolean',
   integer: 'integer', int: 'integer', long: 'integer',
   number: 'number', float: 'number', double: 'number',
-});
-
-/** Why a touch had nothing to land on. */
-const NOT_TOUCHED = Object.freeze({
-  not_found: 'Nothing on the page has that name',
-  several: 'More than one thing on the page fits that name',
-  bad_selector: 'That is not a CSS selector',
-  off: 'It is on the page, but switched off',
-  covered: 'Something lies over it',
-  out_of_view: 'It cannot be brought into view',
 });
 
 /** The device's 409 words, as an operator would say them. */
@@ -211,13 +201,16 @@ export class DaysideAndroidRemoteAdministrationAdapter extends IDeviceRemoteAdmi
 
   async readPage(deviceId, { has } = {}) {
     const page = await this.#look(this.#target(deviceId), has ? { has } : {});
-    if (page?.error === 'bad_selector') fail(NOT_TOUCHED.bad_selector, 'NOT_TOUCHED');
+    if (page?.error === 'bad_selector') fail(whyNotTouched(page), 'NOT_TOUCHED');
     if (!Array.isArray(page?.controls)) fail('Device returned an unreadable page', 'INVALID_RESPONSE');
     return page;
   }
 
-  async #look(target, what) {
-    return this.#data(await target.client.post('/debug/eval', { js: lookScript(what) }, { timeout: 15_000 }))?.result;
+  #look(target, what) { return this.#inPage(target, lookScript(what), 10_000); }
+
+  /** What a script answers in the page in front. The device gives up first, so its reason is heard here. */
+  async #inPage(target, js, timeoutMs) {
+    return this.#data(await target.client.post('/debug/eval', { js, timeoutMs }, { timeout: timeoutMs + 5_000 }))?.result;
   }
 
   async useHands(deviceId, what, params) {
@@ -231,10 +224,7 @@ export class DaysideAndroidRemoteAdministrationAdapter extends IDeviceRemoteAdmi
         return { touched: at };
       }
       const found = await this.#look(target, css ? { css } : { wanted: name });
-      if (!found || found.error) {
-        const names = found?.names?.length ? `. ${found.error === 'several' ? 'These do' : 'On the page'}: ${found.names.join(' | ')}` : '';
-        fail(`${NOT_TOUCHED[found?.error] ?? 'The page could not be read'}${names}`, 'NOT_TOUCHED');
-      }
+      if (!found || found.error) fail(whyNotTouched(found), 'NOT_TOUCHED');
       this.#data(await target.client.post('/debug/touch', { from: { x: found.x, y: found.y }, page: true, ...rest }, { timeout: 20_000 }));
       return { touched: found.name };
     }
@@ -250,8 +240,14 @@ export class DaysideAndroidRemoteAdministrationAdapter extends IDeviceRemoteAdmi
       if (url.origin !== home.origin) fail('Only a page of this station can be opened', 'INVALID_ACTION');
       this.#data(await target.client.post('/kiosk/load', { url: url.href }, { timeout: LOAD_TIMEOUT_MS }));
       // Only here, in the page just opened: it goes when that page does.
-      if (params.test) this.#data(await target.client.post('/debug/eval', { js: testModeScript() }, { timeout: 15_000 }));
+      if (params.test) await this.#inPage(target, testModeScript(), 10_000);
       return { opened: url.pathname + url.search, ...(params.test && { test: true }) };
+    }
+    if (what === 'eval') return { value: await this.#inPage(target, params.js, 30_000) ?? null };
+    if (what === 'state' || what === 'move' || what === 'measure') {
+      const answer = what === 'measure' ? await this.#inPage(target, measureScript(params), params.seconds * 1000 + 10_000)
+        : await this.#inPage(target, machinesScript(params), 15_000);
+      return answer && !answer.error ? answer : fail(answer?.error ?? 'The page could not be read', 'NOT_TOUCHED');
     }
     return fail('Remote action is not supported', 'INVALID_ACTION');
   }

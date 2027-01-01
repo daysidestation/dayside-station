@@ -118,6 +118,14 @@ it('lends a person\'s hands to one operator at a time, never over somebody\'s us
   expect((await on('key', { key: 'enter' })).state).toBe('in_use');
 });
 
+it('reads a page on a screen it calls while somebody uses it, and changes nothing there', async () => {
+  remote.useHands = vi.fn(async () => ({}));
+  lastUse.mockResolvedValue('a game');
+  const on = (action, params) => service.run({ deviceId: 'tablet', action, params, by: 'service:test' });
+  for (const [action, params, state] of [['state', {}, 'done'], ['measure', {}, 'done'], ['move', { machine: 'a', move: 'b' }, 'in_use'], ['eval', { js: '1' }, 'in_use']]) expect([action, (await on(action, params)).state]).toEqual([action, state]);
+  expect(remote.useHands.mock.calls).toEqual([['tablet', 'state', {}], ['tablet', 'measure', { seconds: 5 }]]);
+});
+
 it('holds a page up, and ends the hold', async () => {
   remote.useHands = vi.fn(async () => ({}));
   for (const seconds of [1800, 0]) {

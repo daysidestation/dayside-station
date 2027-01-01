@@ -12,7 +12,8 @@ with the `device-operator` key. See [the key](../devices/commands.md#the-key) an
 | | Linux terminal | Android screen | Browser on this computer |
 |---|---|---|---|
 | `page`, `touch`, `key`, `type`, `open`, `screenshot` | yes | yes | in a test file |
-| `see`, `home`, `state`, `move`, `eval`, `measure`, `load` | yes | not yet | no |
+| `state`, `move`, `eval`, `measure` | yes | yes | no |
+| `see`, `home`, `load` | yes | not yet | no |
 | `notes`, `screen`, `reboot` | no | yes | no |
 | `watch`, `status` | yes | yes | no |
 | `logs` | its services | its events at the station | no |
