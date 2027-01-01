@@ -2,6 +2,7 @@ import { expect, it } from 'vitest';
 import { createGame, playMove } from '../../../__capabilities/gaming/portable/rulesets/chess/engine.mjs';
 import { validateApiPayload } from '#composition/access/openApiValidation.mjs';
 import { pianoChessFixture, gamesPrefix, pianoOwner, chessOwner } from '../../../tests/_lib/api-contract/pianoChessFixture.mjs';
+import { observeOutcome } from '../../../tests/_lib/api-contract/observeOutcome.mjs';
 import { observeAccountRefusals } from '../../../tests/_lib/api-contract/observeAccountRefusals.mjs';
 
 it('reconciles native Chess shared actions and protects live games and participant reads', async () => {
@@ -57,15 +58,18 @@ it('reconciles native Chess shared actions and protects live games and participa
 }, 90000);
 
 it('shows a live game on a screen for a signed-in person, and asks before it replaces what is on', async () => {
-  const { call, auth, liveChess, tv, validate, compiled } = await pianoChessFixture();
+  const { call, auth, liveChess, tv, validate, validateSuccess, compiled, operations } = await pianoChessFixture({ owner: chessOwner });
   const { id } = await liveChess.offer({ host: { id: 'player' } });
   const url = gamesPrefix + '/chess/live/' + id + '/screens';
   const documented = gamesPrefix + '/chess/live/{id}/screens';
   const examples = (method, status) => compiled.openApi.paths[documented][method].responses[status].content['application/json'].examples;
   const listed = await auth(call.get(url)).expect(200);
-  validate('get', documented, undefined, listed);
+  validateSuccess('get', documented, undefined, listed);
   expect(listed.body).toEqual(examples('get', 200).sample.value);
-  await auth(call.head(url)).expect(200);
+  const checked = await auth(call.head(url)).expect(200);
+  expect(checked.text).toBeFalsy();
+  const head = operations.find(row => row.operation === 'HEAD ' + gamesPrefix + '/chess/live/:id/screens');
+  observeOutcome(head.operationId, 'positive', checked);
   await call.get(url).expect(401);
   tv.inUse = true;
   await call.post(url).send({ screenId: 'tv', replace: true }).expect(401);
@@ -75,8 +79,8 @@ it('shows a live game on a screen for a signed-in person, and asks before it rep
   expect(busy.body).toEqual(examples('post', 409).busy.value);
   expect(tv.shows).toBeNull();
   const taken = await auth(call.post(url)).send({ screenId: 'tv', replace: true }).expect(200);
-  validate('post', documented, { screenId: 'tv', replace: true }, taken);
   expect(tv.shows).toBe(id);
+  validateSuccess('post', documented, { screenId: 'tv', replace: true }, taken);
   const missing = await auth(call.post(url)).send({ screenId: 'other' }).expect(404);
   validate('post', documented, { screenId: 'other' }, missing);
   await liveChess.leave(id, { by: 'player' });

@@ -311,6 +311,41 @@ it('checks the shared screen grant for the standalone content window', async () 
   }
 });
 
+it('checks the shared screen grant for each live chess page', async () => {
+  const { catalog, result, mounts } = compileBrowser();
+  expect(result.issues).toEqual([]);
+  const householdId = 'fixture';
+  const member = person => ({ active: true, householdId, personId: person, accountId: person, ageClass: 'adult', roles: ['member'], revision: 1 });
+  for (const [id, operation, render] of [
+    ['browser.chess.friends', '/chess/friends', 'SetupCheck>ChessFriends'],
+    ['browser.chess.friends.gameId', '/chess/friends/:gameId', 'SetupCheck>ChessFriends'],
+    ['browser.screen.app.chess.watch', 'screen-app:chess-watch', 'ScreenAppRegistry'],
+  ]) {
+    const page = result.operations.find(row => row.operationId === id);
+    expect(page).toMatchObject({ owner: 'frontend', operation, surfaceId: 'shared', channel: 'spa',
+      action: 'browser.shared.view', access: 'protected',
+      browserEntry: { render, resourceType: 'app', scope: 'household', proof: ['session', 'device'] } });
+    expect(mounts.mounted.filter(row => row.operation === operation)).toEqual([
+      expect.objectContaining({ surfaceId: 'shared', browserRender: render }),
+    ]);
+    const grants = [{ id: 'fixture.chess', action: page.action, scope: 'household', grantee: { kind: 'person', id: 'alice' }, effect: 'allow' }];
+    const access = new AccessService({ catalog, clock: () => 1, policies: { read: () => ({ revision: 1, householdId, grants }) },
+      memberships: { forAccount: (_household, account) => member(account), member: (_household, person) => member(person) } });
+    for (const [scenario, who, effect, reason] of [
+      ['positive', 'alice', 'allow', 'granted'],
+      ['denied', 'bo', 'deny', 'forbidden'],
+      ['invalid-context', null, 'deny', 'unauthenticated'],
+    ]) {
+      const identity = who ? { session: { id: 's' }, membership: member(who), actor: { kind: 'account', id: who },
+        evidence: [{ kind: 'session', ref: 's', expiresAt: 100 }] } : { actor: { kind: 'anonymous', id: 'visitor' }, evidence: [] };
+      const answer = await access.authorize({ householdId, surface: 'browser', ...identity }, page.action,
+        { type: 'app', id: 'chess', householdId });
+      expect(answer, id + ' ' + scenario).toMatchObject({ effect, reason });
+      observeOutcome(id, scenario, answer.effect);
+    }
+  }
+});
+
 it('opens the page of one note only for the person whose notes they are', async () => {
   const id = 'browser.notes.note';
   // Each may open pages of their own.
