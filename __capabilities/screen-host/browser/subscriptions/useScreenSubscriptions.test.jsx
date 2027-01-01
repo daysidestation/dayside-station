@@ -106,16 +106,16 @@ describe('useScreenSubscriptions', () => {
     expect(capturedFilter).toEqual(['midi', 'fitness']);
   });
 
-  it('passes null filter when config is empty', () => {
+  it('requests no topics when config is empty', () => {
     renderSubscriptions({});
 
-    expect(capturedFilter).toBeNull();
+    expect(capturedFilter).toEqual([]);
   });
 
-  it('passes null filter when config is undefined', () => {
+  it('requests no topics when config is undefined', () => {
     renderSubscriptions(undefined);
 
-    expect(capturedFilter).toBeNull();
+    expect(capturedFilter).toEqual([]);
   });
 
   it('filters by on.event when present', () => {
@@ -492,7 +492,7 @@ describe('useScreenSubscriptions', () => {
 
     it('hears nothing, and hears again afterwards', () => {
       const { rerender } = mount({ paused: true });
-      expect(capturedFilter).toBeNull();
+      expect(capturedFilter).toEqual([]);
       rerender({ paused: false });
       expect(capturedFilter).toEqual(['midi']);
     });

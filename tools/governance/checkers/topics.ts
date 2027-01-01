@@ -388,6 +388,16 @@ function discover(ctx: Context, event: Outcome, topic: Outcome, rules: Rules) {
         }
         return;
       }
+      // Some server adapters accept just the bus's broadcast callback. A
+      // named topic at the call site is a live family, not evidence that the
+      // wrapper also delivers to private server listeners.
+      if (!adapter && /\/(?:server\/adapters|1_adapters)\//.test(path) && method === '#broadcast'
+          && arg?.type === 'Identifier' && /_TOPIC$/.test(arg.name) && call.arguments.length >= 2) {
+        const subject = literal(arg, variables, true);
+        if (subject?.trim()) families.set(subject.split(':')[0], path);
+        else unknownLive++;
+        return;
+      }
       // Server publish stays private. Broadcast also reaches subscribers on the same bus.
       const bound = adapter && method === 'call' && bus.test(nameOf(arg) ?? '');
       const action = bound && receiver === 'publish' ? 'publish' : bound && receiver === 'deliver' ? 'broadcast'

@@ -45,10 +45,11 @@ npm run governance -- --full
 npm run governance:examples
 ```
 
-The full check compares discovered writers to declarations and tests. The examples
-command runs the named cases. Review additional paths by hand when the report says
-it cannot trace a wrapper, alternate format or dynamic target. A matching ID or a
-green test for one writer cannot validate the other writers of the same file.
+The full check compares [recognized writer modules](../reference/core/governance.md#record)
+to declarations and tests. The examples command runs the named cases. Trace each
+target by hand even if the report is clean. A wrapper, dynamic path, alternate
+format or second file written by the same module can go unreported. Test each
+writer of the same file.
 
 ## Recover before retrying
 

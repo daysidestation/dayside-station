@@ -89,6 +89,23 @@ message on a wall, because everyone in the room can. Then run
 `npm run test:file -- tests/isolated/api/access/liveTopics.test.mjs`. It fails when code
 broadcasts or listens to a topic, by name, that has no row. It cannot see a name built at run time.
 
+## Subscribe only while active
+
+Pass the exact topic strings to [useWebSocketSubscription](../../../frontend/src/hooks/useWebSocket.js).
+An inactive listener passes a stable empty array. The
+[WebSocket service](../../../frontend/src/services/WebSocketService.js) turns a
+null filter or predicate into a request for `*`, even when the predicate rejects
+every message locally. That request still goes through server authorization.
+
+See the [device receiver](../../../__capabilities/screen-host/browser/commands/DeviceCommandReceiver.jsx)
+and [screen overlays](../../../__capabilities/screen-host/browser/subscriptions/useScreenSubscriptions.js).
+Test the frames on initial connection, reconnect and reactivation. A callback that
+never fires cannot prove which topics the client requested.
+
+```sh
+npm run test:file -- __capabilities/screen-host/browser/commands/screenReceiver.wire.test.jsx
+```
+
 ## Trace a family without a visible listener
 
 A receive rule can outlive a caller or cover a client outside the browser scan.
@@ -106,7 +123,7 @@ runs on a mat, whether the relay is authorized or whether the device acts on the
 | `approvals` | [Approval notifier](../../../__capabilities/approvals/server/adapters/NotificationServiceApprovalNotifier.mjs) | A decision is broadcast. Confirm how the requester listens or rereads it. |
 | `location` | [Location event adapter](../../../__capabilities/location/server/adapters/EventBusLocationEvents.mjs) | Server publication of batch metadata alone gives no evidence of browser delivery. |
 | `pressure-mat-control` | [Command adapter](../../../__backend/src/1_adapters/hardware/pressure-mat/PressureMatAdapter.mjs) and [device firmware](../../../__app_modules/wellness/fitness/esp32/pressure-mat/MatEvents.h) | The mat requests a per-device subscription. Verify the relay identity and authorization on the device. |
-| `school-playback` | [Screen playback](../../../__backend/src/1_adapters/hardware/playback/ScreenPlaybackAdapter.mjs) and [lesson position](../../../__app_modules/learning/school/server/api/mediaLesson.mjs) | The default telemetry topic can be configured. A successful lesson launch does not prove someone receives the position updates. |
+| `school-playback` | [Screen playback](../../../__backend/src/1_adapters/hardware/playback/ScreenPlaybackAdapter.mjs) and [lesson position](../../../__app_modules/learning/school/server/api/mediaLesson.mjs) | The [default telemetry topic](../../../shared/contracts/media/topics.mjs) can be overridden. A successful lesson launch does not prove someone receives the position updates. |
 
 ## Not covered yet
 

@@ -36,10 +36,10 @@
  * @module adapters/hardware/playback
  */
 import { InfrastructureError } from '#system/utils/errors/index.mjs';
+import { SCHOOL_PLAYBACK_TOPIC } from '#shared/contracts/media/topics.mjs';
 import { SlotStatus } from "../../../../../__app_modules/media/media-library/server/domain/playback-hub/value-objects/SlotStatus.mjs";
 
 const SOURCE = 'virtual-playback';
-const DEFAULT_TOPIC = 'school-playback';
 
 /** `plex:670208` → {source:'plex', id:'670208'}; `670208` → the same (hub convention). */
 function splitContentId(contentId) {
@@ -62,7 +62,7 @@ export class VirtualPlaybackAdapter {
    * @param {Object} [deps.logger=console]
    * @param {() => Date} [deps.clock]
    */
-  constructor({ eventBus, targets = [], topic = DEFAULT_TOPIC, logger = console, clock = () => new Date() } = {}) {
+  constructor({ eventBus, targets = [], topic = SCHOOL_PLAYBACK_TOPIC, logger = console, clock = () => new Date() } = {}) {
     if (!eventBus || typeof eventBus.broadcast !== 'function') {
       throw new InfrastructureError('VirtualPlaybackAdapter requires eventBus.broadcast', {
         code: 'MISSING_DEPENDENCY', dependency: 'eventBus',

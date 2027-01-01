@@ -16,6 +16,7 @@ import { wsService } from '../../../../frontend/src/services/WebSocketService.js
 import { buildCommandEnvelope } from '@shared-contracts/media/envelopes.mjs';
 import { HOMELINE_TOPIC, SCREEN_COMMAND_TOPIC } from '@shared-contracts/media/topics.mjs';
 import { useScreenCommands } from './useScreenCommands.js';
+import { useScreenSubscriptions } from '../subscriptions/useScreenSubscriptions.js';
 import { CommandAckPublisher } from '../publishers/CommandAckPublisher.jsx';
 import { SCREEN_COMMAND_CAPABILITIES } from './screenCapabilities.js';
 
@@ -110,19 +111,93 @@ describe('screen framework receiver on the wire', () => {
     unmount();
   });
 
-  it('asks the server for exactly its topics and never the wildcard', () => {
+  function captureWire() {
     const sent = [];
     vi.spyOn(wsService, 'sendEphemeral').mockImplementation((frame) => { sent.push(frame); return true; });
     const was = { connected: wsService.connected, ws: wsService.ws, synced: wsService._syncedTopics };
     wsService.connected = true; wsService.ws = { readyState: WebSocket.OPEN }; wsService._syncedTopics = new Set();
+    return {
+      take: () => sent.splice(0).map(({ action, topics }) => [action, ...topics]),
+      // The socket's onopen handler discards old subscriptions before reasserting them.
+      reconnect() { wsService._syncedTopics.clear(); wsService._syncSubscriptions(); },
+      restore() { wsService.connected = was.connected; wsService.ws = was.ws; wsService._syncedTopics = was.synced; },
+    };
+  }
+
+  it('requests only the configured command topics across reconnect, disablement and reactivation', () => {
+    const wire = captureWire();
+    const off = { ...configured, commands: false };
+    const screen = mount(off);
+    const change = config => screen.rerender(<Screen bus={bus} wsConfig={config} />);
+    const exact = [CONFIGURED, HOMELINE_TOPIC(DEVICE), SCREEN_COMMAND_TOPIC(DEVICE)].sort();
+    const deliver = id => act(() => wsService._dispatch(onWire(SCREEN_COMMAND_TOPIC(DEVICE),
+      { command: 'transport', commandId: id, params: { action: 'play' } })));
     try {
-      const { unmount } = mount(configured);
-      const asked = sent.filter((f) => f.action === 'subscribe').flatMap((f) => f.topics).sort();
-      expect(asked).toEqual([CONFIGURED, HOMELINE_TOPIC(DEVICE), SCREEN_COMMAND_TOPIC(DEVICE)].sort());
-      expect(asked).not.toContain('*');
-      unmount();
+      wire.reconnect();
+      expect(wire.take()).toEqual([]);
+      deliver('disabled');
+      expect(bus.emit).not.toHaveBeenCalled();
+      change(configured);
+      expect(wire.take()).toEqual([['subscribe', ...exact]]);
+      wire.reconnect();
+      expect(wire.take()).toEqual([['subscribe', ...exact]]);
+      change({ commands: true });
+      expect(wire.take()).toEqual([['unsubscribe', ...exact]]);
+      wire.reconnect();
+      expect(wire.take()).toEqual([]);
+      deliver('missing-id');
+      expect(bus.emit).not.toHaveBeenCalled();
+      change(configured);
+      expect(wire.take()).toEqual([['subscribe', ...exact]]);
+      deliver('resumed');
+      expect(bus.emit.mock.calls.map(([event]) => event)).toContain('media:playback');
+      change(off);
+      expect(wire.take()).toEqual([['unsubscribe', ...exact]]);
     } finally {
-      wsService.connected = was.connected; wsService.ws = was.ws; wsService._syncedTopics = was.synced;
+      screen.unmount();
+      wire.restore();
+    }
+  });
+
+  it('releases overlay topics while paused and only replays missed events when catch-up is on', () => {
+    const wire = captureWire();
+    const show = vi.fn(), dismiss = vi.fn(), widgets = { get: () => Screen };
+    const config = { midi: { response: { overlay: 'piano' } } };
+    const receiver = renderHook(({ subscriptions, paused, catchUp }) => {
+      useScreenSubscriptions(subscriptions, show, dismiss, widgets, { paused, catchUp });
+    }, { initialProps: { subscriptions: {} } });
+    const hear = () => act(() => wsService._dispatch({ topic: 'midi', event: 'start' }));
+    const change = (paused, catchUp = false) => receiver.rerender({ subscriptions: config, paused, catchUp });
+    try {
+      wire.reconnect();
+      expect(wire.take()).toEqual([]);
+      change(false);
+      expect(wire.take()).toEqual([['subscribe', 'midi']]);
+      change(true);
+      expect(wire.take()).toEqual([['unsubscribe', 'midi']]);
+      wire.reconnect();
+      expect(wire.take()).toEqual([]);
+      hear();
+      change(false);
+      expect(show).not.toHaveBeenCalled();
+      expect(wire.take()).toEqual([['subscribe', 'midi']]);
+      hear();
+      expect(show).toHaveBeenCalledTimes(1);
+      change(true, true);
+      expect(wire.take().flat()).not.toContain('*');
+      wire.reconnect();
+      expect(wire.take()).toEqual([['subscribe', 'midi']]);
+      hear();
+      expect(show).toHaveBeenCalledTimes(1);
+      change(false, true);
+      expect(show).toHaveBeenCalledTimes(2);
+      receiver.rerender({ subscriptions: undefined });
+      expect(wire.take()).toEqual([['unsubscribe', 'midi']]);
+      wire.reconnect();
+      expect(wire.take()).toEqual([]);
+    } finally {
+      receiver.unmount();
+      wire.restore();
     }
   });
 

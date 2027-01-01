@@ -325,3 +325,25 @@ test('unresolved firmware expressions and unused frames supply no named receiver
   assert.deepEqual(result.discovered, ['quiz', 'screen']);
   assert.ok(result.limits?.some(line => line.includes('1 unresolved firmware')));
 });
+
+test('full mode counts named adapter broadcasts outside EventBus modules without exposing private publications', () => {
+  const path = '__capabilities/requests/server/adapters/OutcomeNotifier.mjs';
+  const source = `
+    export const OUTCOME_TOPIC = 'result:posted';
+    export const UNUSED_TOPIC = 'unused';
+    export class Notifier {
+      #broadcast; #publish;
+      announce(payload) {
+        this.#broadcast(OUTCOME_TOPIC, payload);
+        this.#publish('private', payload);
+      }
+    }
+  `;
+  const [event, topic] = inspect({[path]: source}, true);
+  assert.ok(topic.discovered.includes('result'));
+  assert.ok(!topic.discovered.includes('private') && !topic.discovered.includes('unused'));
+  assert.ok(!event.discovered.includes('result:posted'));
+  assert.ok(topic.findings.some(f => f.subject === 'result' && f.path === path));
+  const [, covered] = inspect({[path]: source, [live]: rules.replace('quiz: family', "result: family('parent'), quiz: family")}, true);
+  assert.ok(!covered.findings.some(f => f.subject === 'result'));
+});

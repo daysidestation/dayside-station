@@ -158,7 +158,7 @@ describe('NotificationServiceApprovalNotifier', () => {
     await notifier.dismiss({ userId: 'user_1', requestId: 'apr-1' });
     expect(dismiss).toHaveBeenCalledWith({ username: 'user_1', tag: 'approval-apr-1' });
     notifier.announce({ requestId: 'apr-1', typeId: 't', subjectId: 'user_3', deviceId: 'piano', status: 'granted', terms: { minutes: 15 }, validUntil: T0, message: null });
-    expect(broadcast).toHaveBeenCalledWith('approvals', expect.objectContaining({ requestId: 'apr-1', status: 'granted', validUntil: new Date(T0).toISOString() }));
+    expect(broadcast).toHaveBeenCalledWith('approvals', expect.objectContaining({ requestId: 'apr-1', type: 't', status: 'granted', validUntil: new Date(T0).toISOString() }));
   });
 });
 
