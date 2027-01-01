@@ -118,3 +118,15 @@ test('malformed Android metadata names the file for repair without hiding other 
   const [capability] = inspect(declared, {[path]: 'entry: [unterminated'});
   assert.ok(capability.findings.some(f => f.path === path && f.code === 'android-entry'));
 });
+
+test('frontend code cannot import the root-only frontend alias across its package boundary', () => {
+  const path = 'frontend/src/composition/parts/Panel.jsx';
+  const alias = "import { Skeleton } from '#frontend/lib/ui/Skeleton.jsx'";
+  for (const full of [false, true]) {
+    const [service, ui] = inspect(declared, {[path]:alias}, full);
+    assert.deepEqual(service.findings, []);
+    assert.ok(ui.findings.some(issue=>issue.path===path && issue.code==='frontend-alias'));
+  }
+  const fixed = inspect(declared, {[path]:alias.replace('#frontend/','../../'),[consumer]:alias}, true);
+  assert.deepEqual(fixed.flatMap(result=>result.findings),[]);
+});

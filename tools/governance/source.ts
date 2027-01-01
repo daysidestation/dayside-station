@@ -53,10 +53,16 @@ export function source(location:string, full:boolean, ref?:string, historyOnly=f
       start=end+size+2;
     }
   }
-  const batch=historyOnly ? [] : [...files].filter(path=>objects.get(path) && (quick.test(path) || ownerEntry.test(path) || supporting.test(path) ||
+  // Include transitive facade targets and checker inputs in the batch. Reading
+  // those one by one would launch a Git process for each referenced module.
+  const batch=historyOnly ? [] : [...files].filter(path=>objects.get(path) && !/\.(test|spec|stories)\.[cm]?[jt]sx?$/.test(path)
+    && (quick.test(path) || ownerEntry.test(path) || supporting.test(path) ||
+    /^(?:tools\/governance\/(?:checkers\/)?[^/]+\.ts|frontend\/src\/assets\/app-icons\/[^/]+\.svg)$/.test(path) ||
+    /\.record\.yml$/.test(path) ||
     /\/[^/]*EventBus[^/]*\.[cm]?[jt]sx?$/.test(path) ||
-    (full && /^(?:__app_modules|__capabilities|__backend\/src|frontend\/src)\/.+\.[cm]?[jt]sx?$/.test(path))));
-  for(let n=0;n<batch.length;n+=256) load(batch.slice(n,n+256));
+    /^(?:frontend\/src|__capabilities\/[^/]+\/(?:server|portable))\/.+\.[cm]?[jt]sx?$/.test(path) ||
+    (full && /^(?:__app_modules|__capabilities|__backend\/src)\/.+\.[cm]?[jt]sx?$/.test(path))));
+  for(let n=0;n<batch.length;n+=512) load(batch.slice(n,n+512));
   const read=(path:string)=>{
     if (!cache.has(path)) load([path]);
     return cache.get(path)!;
