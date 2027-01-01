@@ -5,13 +5,13 @@ import { ResumeChapter } from '../household/ResumeChapter.jsx';
 // played — shuffled and "keep similar things playing" runs included, because
 // every start is a ledger row (GET /api/v1/media/screens/:id/played-earlier).
 // Each row has the same verbs as anywhere else, including favourites.
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Button, Text } from '@mantine/core';
 import { ArtCollection } from "../shared/ArtCollection.jsx";
 import { ArtFrame, ArtShape } from "../shared/ArtFrame.jsx";
 import { PlainButton } from "../shared/PlainButton.jsx";
 import { useEnded } from "../shared/waits.jsx";
-import { useApiResource } from "../../../../../frontend/src/lib/hooks/useApiResource.js";
+import { onApiResourceRefused, reportApiResourceRefusal, useApiResource } from "../../../../../frontend/src/lib/hooks/useApiResource.js";
 import { SkeletonText, dataOutcome } from '@/lib/ui';
 import mediaLog from "../logging/mediaLog.js";
 import { playedEarlierPath } from "./householdApi.js";
@@ -20,12 +20,28 @@ import { useFavourites, householdResourceLogger } from "./useHousehold.js";
 import { useItemVerbs } from "./useItemVerbs.jsx";
 import { ItemMenu } from "./ItemMenu.jsx";
 import "./PlayedEarlier.scss";
+import { onAnswersForgotten } from './personsAnswers.js';
 import { ReadSlot } from '../shared/ReadSlot.jsx';
 
 // Smart long lists (2026-11-26): the ten most recent first, then pages of 20.
 export const FIRST_PAGE = 10;
 const PAGE = 20;
 const MAX = 200;
+// Limits are overlapping views of the same screen history. Retire the other
+// limits (including an in-flight PeekLastOn) without starting another GET.
+let withdrawing = false;
+onApiResourceRefused((path, error) => {
+  if (withdrawing || !path?.startsWith('api/v1/media/screens/') || !path.includes('/played-earlier?limit=')) return;
+  const prefix = path.slice(0, path.lastIndexOf('=') + 1);
+  withdrawing = true;
+  try {
+    for (let limit = FIRST_PAGE; limit < MAX + PAGE; limit += PAGE) {
+      const key = prefix + Math.min(limit, MAX);
+      if (key !== path) reportApiResourceRefusal(key, error);
+    }
+  } finally { withdrawing = false; }
+});
+
 const INVALID_HISTORY_RESPONSE = Object.freeze(new Error('The history response did not include a valid item list.'));
 // A music queue moves on every few minutes; refresh at most this often.
 export const REFRESH_MIN_MS = 60_000;
@@ -37,8 +53,12 @@ export const REFRESH_MIN_MS = 60_000;
  * @param {boolean} [props.waiting] the page around it is not settled yet: hold the list's space
  */
 export function PlayedEarlier({ screenId, currentContentId = null, waiting = false }) {
+  return screenId ? <ScreenHistory key={screenId} {...{ screenId, currentContentId, waiting }} /> : null;
+}
+
+function ScreenHistory({ screenId, currentContentId, waiting }) {
   const [limit, setLimit] = useState(FIRST_PAGE);
-  const path = screenId ? playedEarlierPath(screenId, { limit }) : null;
+  const path = playedEarlierPath(screenId, { limit });
   const { data, hasResult, loading, error, reload, revalidating } = useApiResource(path, {
     swr: true, label: 'media-played-earlier', logger: householdResourceLogger,
   });
@@ -68,12 +88,16 @@ export function PlayedEarlier({ screenId, currentContentId = null, waiting = fal
     reload();
   }, [currentContentId, reload]);
   useEffect(() => () => { if (trailingRef.current) clearTimeout(trailingRef.current); }, []);
-  const favourites = useFavourites();
-  const { run, overlays } = useItemVerbs();
   // A longer page is another read: the rows on the page stay until it answers.
-  const kept = useRef(null);
-  if (Array.isArray(data?.items)) kept.current = data.items;
-  const items = kept.current ?? [];
+  const [kept, setKept] = useState(null);
+  useLayoutEffect(() => onAnswersForgotten(() => setKept(null)), []);
+  useLayoutEffect(() => onApiResourceRefused(key => {
+    if (key === path) setKept(null);
+  }), [path]);
+  const known = Array.isArray(data?.items) ? data.items : kept;
+  // Keep the latest valid answer even if a later refresh is malformed.
+  if (known !== kept) setKept(known);
+  const items = known ?? [];
   const invalidResponse = hasResult && !Array.isArray(data?.items);
   const readError = error ?? (!busy && invalidResponse ? INVALID_HISTORY_RESPONSE : null);
 
@@ -82,44 +106,16 @@ export function PlayedEarlier({ screenId, currentContentId = null, waiting = fal
   }, [data, hasResult, invalidResponse]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const { outcome, retry } = useEnded(dataOutcome({
-    data: kept.current, loading: waiting || busy, error: readError, isEmpty: (rows) => rows.length === 0,
+    data: known, loading: waiting || busy, error: readError, isEmpty: (rows) => rows.length === 0,
   }), reload, { of: screenId });
-  if (!screenId) return null;
+
   return (
     <section className="played-earlier" data-testid="played-earlier" aria-labelledby="played-earlier-title" ref={region} tabIndex={-1}>
       <Text component="h2" className="played-earlier-title" id="played-earlier-title">Played earlier</Text>
       <ReadSlot componentId="PlayedEarlier" regionId="PlayedEarlier" name="what played here" outcome={outcome} error={readError} placeholder={PlayedEarlierShape} onRetry={retry}
-        refreshFailed={!!readError && !busy} data-testid={outcome === 'loading' ? 'played-earlier-loading' : undefined}
+        refreshing={busy && known != null} refreshFailed={!!readError && !busy} data-testid={outcome === 'loading' ? 'played-earlier-loading' : undefined}
         empty={<Text size="sm" c="dimmed" data-testid="played-earlier-empty">Nothing has played here yet.</Text>}>
-        <ArtCollection as="ul" className="played-earlier-list" items={items}>
-          {items.map((row, index) => {
-            const title = readableTitle(row);
-            const item = toItem({ ...row, title, kind: 'item' });
-            if (!item) return null;
-            const testId = `played-earlier-${index}`;
-            const context = [row.grandparentTitle, playedAtLabel(row.startedAt ?? row.localTime)].filter(Boolean).join(' · ');
-            return (
-              <li key={`${row.contentId}-${row.startedAt}`} className="played-earlier-row" data-testid={testId} data-content-id={row.contentId}>
-                <PlainButton
-                  className="played-earlier-main"
-                  data-testid={`${testId}-play`}
-                  aria-label={`Open ${title}`}
-                  aria-description={context || undefined}
-                  onClick={() => run('open', item, { via: 'played-earlier' })}
-                >
-                  <ArtFrame item={row} />
-                  <span className="played-earlier-text">
-                    <span className="played-earlier-name" title={title}>{title}<ResumeChapter row={row} /></span>
-                    <span className="played-earlier-meta" data-testid={`${testId}-when`}>{context}</span>
-                  </span>
-                </PlainButton>
-                {/* Where the tap was, for the play's context (media tech doc, "The item channel"). */}
-                <ItemMenu item={item} onVerb={kind => run(kind, item, { entryPoint: { point: 'history', position: index } })}
-                  favourite={favourites.has(item.id)} testId={testId} />
-              </li>
-            );
-          })}
-        </ArtCollection>
+        <HistoryRows items={items} />
       </ReadSlot>
       {(items.length >= limit || (loading && items.length > 0)) && limit < MAX && (
         <Button variant="subtle" color="gray" size="sm" data-testid="played-earlier-more"
@@ -131,8 +127,47 @@ export function PlayedEarlier({ screenId, currentContentId = null, waiting = fal
           Show more
         </Button>
       )}
-      {overlays}
     </section>
+  );
+}
+
+// Unmount the verb owner too, so an open picker cannot outlive the rows.
+function HistoryRows({ items }) {
+  const favourites = useFavourites();
+  const { run, overlays } = useItemVerbs();
+  return (
+    <>
+      <ArtCollection as="ul" className="played-earlier-list" items={items}>
+        {items.map((row, index) => {
+          const title = readableTitle(row);
+          const item = toItem({ ...row, title, kind: 'item' });
+          if (!item) return null;
+          const testId = `played-earlier-${index}`;
+          const context = [row.grandparentTitle, playedAtLabel(row.startedAt ?? row.localTime)].filter(Boolean).join(' · ');
+          return (
+            <li key={`${row.contentId}-${row.startedAt}`} className="played-earlier-row" data-testid={testId} data-content-id={row.contentId}>
+              <PlainButton
+                className="played-earlier-main"
+                data-testid={`${testId}-play`}
+                aria-label={`Open ${title}`}
+                aria-description={context || undefined}
+                onClick={() => run('open', item, { via: 'played-earlier' })}
+              >
+                <ArtFrame item={row} />
+                <span className="played-earlier-text">
+                  <span className="played-earlier-name" title={title}>{title}<ResumeChapter row={row} /></span>
+                  <span className="played-earlier-meta" data-testid={`${testId}-when`}>{context}</span>
+                </span>
+              </PlainButton>
+              {/* Where the tap was, for the play's context (media tech doc, "The item channel"). */}
+              <ItemMenu item={item} onVerb={kind => run(kind, item, { entryPoint: { point: 'history', position: index } })}
+                favourite={favourites.has(item.id)} testId={testId} />
+            </li>
+          );
+        })}
+      </ArtCollection>
+      {overlays}
+    </>
   );
 }
 

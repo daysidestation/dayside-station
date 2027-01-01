@@ -155,6 +155,97 @@ test.describe('far down the shelf', () => {
     return row;
   };
 
+  for (const width of [360, 1440]) {
+    test(`a cold shelf keeps its navigation through failure and an empty Retry at ${width}`, async ({ page }) => {
+      const first = Promise.withResolvers();
+      const retry = Promise.withResolvers();
+      let reads = 0;
+      const probe = await openHeld(page, {
+        width, name: 'shelf-empty', url: '/library/catalog/movies',
+        answer: url => url.pathname.endsWith('/library/shelf/movies')
+          ? (++reads === 1 ? first.promise : retry.promise) : answer(url),
+      });
+      const loading = page.getByTestId('browse-view-loading');
+      await expect(loading.locator('.result-row-main').first()).toBeVisible();
+      await probe.settle();
+      const anchors = ['[data-testid="media-dock"]', '.media-nav-item--active', '.browse-page-title', '.browse-panels'];
+      const before = await probe.places(anchors);
+      await page.evaluate(() => { window.shifts = []; });
+      const list = await probe.places(['.browse-view .ds-slot']);
+      first.resolve({ status: 503 });
+      const button = page.getByTestId('browse-view-error').getByRole('button', { name: 'Retry' });
+      await expect(button).toBeVisible();
+      probe.expectStill(list, await probe.places(Object.keys(list)));
+      probe.expectStill(before, await probe.places(anchors));
+      await button.press('Enter');
+      await expect(loading).toBeVisible();
+      retry.resolve({ ...shelf, items: [], total: 0 });
+      await expect(page.getByTestId('browse-empty')).toBeVisible();
+      await probe.settle();
+      probe.expectStill(before, await probe.places(anchors));
+      await probe.expectNoShift();
+    });
+
+    test(`a restored shelf withdraws denied titles through Retry at ${width}`, async ({ page }) => {
+      test.setTimeout(90000);
+      const events = [];
+      page.on('console', message => {
+        const match = message.text().match(/^\[Logger\] ui\.loading\.complete (.*)$/);
+        if (!match) return;
+        const event = JSON.parse(match[1]);
+        if (event.componentId === 'BrowsePage') events.push(event);
+      });
+      const refusal = Promise.withResolvers();
+      const retry = Promise.withResolvers();
+      let restored = false;
+      let reads = 0;
+      const probe = await openHeld(page, {
+        name: 'shelf-denial', width, url: '/library/catalog/movies',
+        answer: url => {
+          if (!restored || !url.pathname.endsWith('/library/shelf/movies')) return answer(url);
+          if (!reads++) return refusal.promise;
+          return retry.promise.then(() => {
+            const result = answer(url);
+            return { ...result, items: result.items.map(row => ({ ...row, title: 'Fresh ' + row.id })) };
+          });
+        },
+      });
+      const row = await goTo(page, 400);
+      await row.locator('.result-row-main').click();
+      await expect(page).toHaveURL(/plex\/1400$/);
+      restored = true;
+      await page.goBack();
+      await expect(row).toBeInViewport();
+      await expect.poll(() => reads).toBe(1);
+      await probe.settle();
+      const anchors = ['[data-testid="media-dock"]', '.media-nav-item--active', '.media-canvas'];
+      const before = await probe.places(anchors);
+      await page.evaluate(() => { window.shifts = []; });
+      refusal.resolve({ status: 403 });
+      const error = page.getByTestId('browse-view-error');
+      await expect(error.getByRole('alert')).toBeVisible();
+      await expect(page.getByText(/sample film with a name/)).toHaveCount(0);
+      await error.getByRole('button', { name: 'Retry' }).press('Enter');
+      await expect(page.getByTestId('browse-view-loading')).toBeVisible();
+      await probe.settle();
+      await expect(row).toHaveCount(0);
+      await expect(page.getByTestId('browse-view-loading').locator('[aria-hidden=true] :is(button:enabled,input:enabled,a[href],[tabindex="0"])')).toHaveCount(0);
+      const after = await probe.places(anchors);
+      probe.expectStill(before, after);
+      await expect.poll(() => events.filter(e => e.waitType === 'refresh').map(e => e.outcome)).toEqual(['failed']);
+      retry.resolve();
+      await expect(row.locator('.result-row-main')).toContainText('Fresh plex:1400');
+      await probe.settle();
+      probe.expectStill(before, await probe.places(anchors));
+      await probe.expectNoShift();
+      console.log(JSON.stringify({ width, before, after, events }));
+      expect(events.at(-1)).toMatchObject({ waitType: 'api', outcome: 'loaded' });
+      expect(events.at(-1).visibleMs).toBeGreaterThan(0);
+      expect(events.every(e => !e.missing)).toBe(true);
+      expect(new Set(events.map(e => e.waitId)).size).toBe(events.length);
+    });
+  }
+
   for (const width of [390, 1440]) {
     test(`Back from a film under S comes to the same film, at ${width}`, async ({ page }) => {
       test.setTimeout(180_000);

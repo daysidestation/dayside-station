@@ -354,7 +354,7 @@ it('revokes peers on an independent refusal and retires the older cache read for
     expect(peer.result.current.data).toBe('known');
     expect(clear).not.toHaveBeenCalled();
     act(() => { reportApiResourceRefusal(path, { status: 403 }); });
-    expect(clear).toHaveBeenCalledWith(path);
+    expect(clear).toHaveBeenCalledWith(path, { status: 403 });
     await act(async () => late.resolve('late'));
     expect(peer.result.current).toMatchObject({ data: null, error: { status: 403 }, revalidating: false });
     expect(peekApiResource(path)).toBeUndefined();

@@ -11,9 +11,10 @@ vi.mock("../logging/mediaLog.js", () => {
 
 import { DispatchContext } from "../cast/DispatchProvider.jsx";
 import { FleetContext } from "../fleet/FleetProvider.jsx";
-import { useHouseholdActions, useFavourites, useScreenNamer } from "./useHousehold.js";
+import { useCollectionContinue } from './collectionContinue.js';
+import { useHouseholdEntry, useHouseholdActions, useFavourites, useScreenNamer } from "./useHousehold.js";
 import { getDeviceId } from "../../../../../frontend/src/lib/deviceIdentity.js";
-import { resetApiResourceCache } from "../../../../../frontend/src/lib/hooks/useApiResource.js";
+import { invalidateApiResources, resetApiResourceCache } from "../../../../../frontend/src/lib/hooks/useApiResource.js";
 
 function wrapperWith(outcomes) {
   return ({ children }) => <DispatchContext.Provider value={outcomes}>{children}</DispatchContext.Provider>;
@@ -81,6 +82,23 @@ describe('useHouseholdActions', () => {
 });
 
 describe('read hooks', () => {
+  it('revokes Continue and saved status per source while an authorized recent entry remains usable', async () => {
+    const episode = { id: 'plex:1', contentId: 'plex:1', type: 'episode', grandparentId: 'show', parentIndex: 2, itemIndex: 7 };
+    apiMock.mockImplementation(async path => ({ items: [{ ...episode, title: path.includes('recent') ? 'Recent' : 'In progress' }] }));
+    const { result } = renderHook(() => ({
+      next: useCollectionContinue().continueFor({ id: 'plex:show' }),
+      entry: useHouseholdEntry('plex:1').entry,
+      saved: useFavourites().has('plex:1'),
+    }));
+    await waitFor(() => expect(result.current).toMatchObject({ next: { label: 'Continue S2E7' }, entry: { title: 'In progress' }, saved: true }));
+    apiMock.mockRejectedValue(Object.assign(new Error('refused'), { status: 403 }));
+    await act(async () => invalidateApiResources(path => path.includes('carry-on')));
+    expect(result.current).toMatchObject({ next: null, entry: { title: 'Recent' }, saved: true });
+    await act(async () => invalidateApiResources(path => path.includes('recent') || path.includes('favourites')));
+    expect(result.current).toEqual({ next: null, entry: null, saved: false });
+    expect(apiMock.mock.calls.every(([, , method]) => method === 'GET')).toBe(true);
+  });
+
   it('exposes favourites as a set of ids', async () => {
     apiMock.mockResolvedValue({ items: [{ id: 'plex:1' }, { id: 'plex:2' }] });
     const { result } = renderHook(() => useFavourites());

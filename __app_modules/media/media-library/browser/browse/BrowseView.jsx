@@ -91,6 +91,7 @@ import { itemLabels, sendVerbOf } from "../shared/itemVerbs.js";
 import { titleProps } from '../household/titleAt.js';
 import { knownShelf, openedShelf, useShelfRows, useShelfSummaries, useShelvesReader } from "./shelfSummaries.js";
 import { browseListUrl, sectionOfPath } from "./browsePath.js";
+import { useLoadingRegion } from '@/lib/ui/useLoadingRegion.js';
 import { DataSlot } from '@/lib/ui/DataSlot.jsx';
 import { dataOutcome } from '@/lib/ui/dataOutcome.js';
 import { LibraryGroups, LibraryGroupsShape, OtherSourcesLink, ShelfCountShape, SourceGroups, OTHER_SOURCES_FOCUS_ID } from "./ShelfIndex.jsx";
@@ -368,6 +369,9 @@ function BrowsePage({
   };
   const log = useMemo(() => getLogger().child({ component: 'browse-view' }), []);
   const listWait = useEnded(dataOutcome({ data: loading || error ? null : items, loading, error, isEmpty: () => false }), reload, { of: place });
+  const outcome = listWait.outcome === 'loaded' && !items.length ? 'empty' : listWait.outcome;
+  const timing = useLoadingRegion('BrowsePage', 'content', outcome, 'api', false, place);
+  useLoadingRegion('BrowsePage', 'content', list.refreshing ? 'loading' : list.refreshFailed ? 'failed' : loading ? 'cancelled' : outcome, 'refresh', false, place);
   const { regionProps, retry } = useRetryRegion(listWait.retry, listWait.outcome === 'loading');
   const rootRef = regionProps.ref;
   const sentinelRef = useRef(null);
@@ -877,7 +881,7 @@ function BrowsePage({
         {wholeItem && (shelf || (!loading && !error && items.length > 0)) && (
           <BrowseHeader item={wholeItem} contentId={wholeItem.id} titled={false} itemCount={total || null} onOpenParent={() => {}} />
         )}
-        {shelf && !shelfFacts && loading && shelfTile && playIdOf(shelfTile) && <BrowseHeaderShape titled={false} />}
+        {shelf && !shelfFacts && (loading || error) && (!shelfTile || playIdOf(shelfTile)) && <BrowseHeaderShape titled={false} />}
         </div>
       )}
 
@@ -887,7 +891,7 @@ function BrowsePage({
             open={openPanel} label={crumbLabel} testId="browse-panel" onReach={(key) => prefetchShelf(shelf, { panel: key })} />
         </Tabs>
       )}
-      {shelf && !shelfFacts && loading && mayHavePanels(shelfTile) && <div className="browse-panels"><TabRowShape count={3} /></div>}
+      {shelf && !shelfFacts && (loading || error) && mayHavePanels(shelfTile) && <div className="browse-panels"><TabRowShape count={3} /></div>}
 
       {headerPending && <BrowseHeaderShape title={label ?? null} frame={recentPath || letterPage ? null : frame ?? 'square'} />}
       {isContainerView && (
@@ -920,7 +924,7 @@ function BrowsePage({
       {(loading || error) && (
         <DataSlot componentId="BrowsePage" regionId="content" name="this list" data-testid={listWait.outcome === 'loading' ? 'browse-view-loading' : 'browse-view-error'}
           placeholder={isLibrariesPage || isSources ? LibraryGroupsShape : ListHere}
-          outcome={listWait.outcome} onRetry={retry} />
+          outcome={listWait.outcome} timing={timing} onRetry={retry} />
       )}
       {!loading && !error && !hideSelfList && (() => { let listing = (sections
         ? sections.map((section) => { const known = coverFrameOf(section.items); return (

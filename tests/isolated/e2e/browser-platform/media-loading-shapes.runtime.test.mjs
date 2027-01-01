@@ -122,6 +122,58 @@ for (const width of [360, 1440]) {
       await probe.expectNoShift();
     });
 
+    test('Played earlier retires the shorter page on refusal without moving the player', async ({ page }) => {
+      const events = [];
+      page.on('console', message => {
+        const match = message.text().match(/^\[Logger\] ui\.loading\.complete (.*)$/);
+        if (!match) return;
+        const event = JSON.parse(match[1]);
+        if (event.componentId === 'PlayedEarlier') events.push(event);
+      });
+      const history = Promise.withResolvers();
+      const more = Promise.withResolvers();
+      const probe = await openHeld(page, {
+        name: 'played-earlier-denial', width, url: '/library/devices/den',
+        answer: ({ pathname, searchParams }) => {
+          if (pathname.endsWith('/device/config')) return { devices: { den: { name: 'Den TV', fleet: true } } };
+          if (pathname.endsWith('/played-earlier')) return searchParams.get('limit') === '10' ? history.promise : more.promise;
+        },
+      });
+      await expect(page.getByTestId('peek-loading')).toBeVisible();
+      await probe.connected();
+      const items = songs.slice(0, 3).map((song, i) => ({ queueItemId: 'q' + i, contentId: song.id, title: song.title, format: 'audio', duration: 200, thumbnail: cover }));
+      probe.report('den', { sessionId: 'den', state: 'playing', position: 12, currentItem: items[0], queue: { items, currentIndex: 0, upNextCount: 0 }, config: { shuffle: false, repeat: 'off', volume: 50, playbackRate: 1 } });
+      await expect(page.getByTestId('peek-item-title')).toHaveText('Sample song 1');
+      const toggle = page.getByTestId('peek-history-toggle');
+      if (await toggle.isVisible()) await toggle.click();
+      const region = page.getByTestId('played-earlier');
+      await expect(region.locator('.ds-slot--loading')).toBeVisible();
+      await probe.settle();
+      const anchors = ['.peek-title', '.peek-item-title', '.queue-title', width === 360 ? '.peek-history-toggle' : '.played-earlier-title'];
+      await expect(page.locator('.ds-slot--loading [aria-hidden=true] :is(button:enabled,input:enabled,a[href],[tabindex="0"])')).toHaveCount(0);
+      const before = await probe.places(anchors);
+      await page.evaluate(() => { window.shifts = []; });
+      history.resolve({ items: Array.from({ length: 10 }, (_, i) => ({ ...songs[0], contentId: 'plex:' + i, title: 'Earlier ' + i, startedAt: new Date(Date.now() - i * 60000).toISOString() })) });
+      const first = region.getByRole('button', { name: 'Open Earlier 0' });
+      await expect(first).toBeVisible();
+      probe.expectStill(before, await probe.places(anchors));
+      await region.getByRole('button', { name: 'Show more' }).evaluate(button => button.click());
+      await expect(first).toBeVisible();
+      more.resolve({ status: 403 });
+      await expect(region.getByRole('alert')).toBeVisible();
+      await expect(first).toHaveCount(0);
+      await expect(region.locator('button')).toHaveCount(0);
+      await probe.settle();
+      const after = await probe.places(anchors);
+      probe.expectStill(before, after);
+      console.log(JSON.stringify({ width, before, after, events }));
+      await probe.expectNoShift();
+      expect(events.some(e => e.waitType === 'api' && e.outcome === 'loaded' && e.visibleMs > 0)).toBe(true);
+      expect(events.every(e => !e.missing)).toBe(true);
+      expect(new Set(events.map(e => e.waitId)).size).toBe(events.length);
+      await expect.poll(() => events.filter(e => e.waitType === 'refresh').map(e => e.outcome)).toEqual(['failed']);
+    });
+
     test('a device that had nothing on last time waits in the layout it had', async ({ page }) => {
       const probe = await openHeld(page, {
         name: 'device-idle', width, url: '/library/devices/den', saved: { 'media.device.idle': '["den"]' },

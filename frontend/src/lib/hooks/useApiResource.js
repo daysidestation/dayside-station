@@ -84,7 +84,7 @@ export function reportApiResourceRefusal(path, error) {
   independentReads.delete(path);
   inFlight.delete(path);
   retireCachedRead(path);
-  revokeSnapshot(path);
+  revokeSnapshot(path, error);
   publishToReaders(path, 'failure', error);
   return true;
 }
@@ -102,9 +102,9 @@ function accessDenied(error) {
 
 // Only an accepted denial revokes the snapshot. Leave the failing read in
 // place so joined refresh waiters receive the actual error, not an abort.
-function revokeSnapshot(path) {
+function revokeSnapshot(path, error) {
   swrCache.delete(path);
-  for (const clear of inactiveReaders) clear(path);
+  for (const clear of inactiveReaders) clear(path, error);
   const scope = registrationFor(path);
   if (!scope) return;
   scope.restored.delete(path);
@@ -554,7 +554,7 @@ function readCachedResource(path, { join, dedupe, attach, prefetch, warm = false
     if (!ownsPath() || !hasInterest()) return;
     read.accepted = true;
     if (kind === 'success') cacheSet(path, value);
-    else if (accessDenied(value)) revokeSnapshot(path);
+    else if (accessDenied(value)) revokeSnapshot(path, value);
     publishToReaders(path, kind, value);
   };
   read.promise = requestWithRetry(getRequest, { join, isCurrent: canRetry, onRetry, getDeadline: () => deadline }).then(result => {

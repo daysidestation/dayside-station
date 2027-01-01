@@ -7,7 +7,7 @@
 // More ⋯) — never a row of long text buttons.
 // Its words come from browseHeaderModel.js.
 import React, { useEffect } from 'react';
-import { Image, Text, Title } from '@mantine/core';
+import { Group, Image, Text, Title } from '@mantine/core';
 import { useMediaQuery } from '@mantine/hooks';
 import { ArtFrame, ArtShape } from "../shared/ArtFrame.jsx";
 import { Skeleton, SkeletonText } from '@/lib/ui/Skeleton.jsx';
@@ -80,7 +80,18 @@ export function BrowseHeaderShape({ title = null, frame = null, titled = true })
   const phone = useMediaQuery('(max-width: 767px)', false, { getInitialValueInEffect: false }) === true;
   const summary = <Text component="div"><SkeletonText width="95%" /><SkeletonText width="70%" /></Text>;
   const row = <div className="detail-row-shape"><Skeleton height="100%" width="10em" radius="sm" /><Skeleton height="100%" width="5em" radius="sm" /></div>;
-  if (!titled) return <div className="browse-header browse-header--bare" aria-hidden="true"><div className="browse-header__body">{row}</div></div>;
+  // The three shelf actions wrap together at the same widths as ItemActionRow.
+  if (!titled) return (
+    <div className="browse-header browse-header--bare" aria-hidden="true">
+      <div className="browse-header__body">
+        <Group className="detail-actions detail-row-one" gap="sm">
+          {[phone ? '11.5rem' : '12.5rem', '7rem', phone ? '2.75rem' : '6.25rem'].map(width => (
+            <div key={width} className="detail-row-shape"><Skeleton height="100%" width={width} radius="sm" /></div>
+          ))}
+        </Group>
+      </div>
+    </div>
+  );
   return (
     <div className="browse-header" aria-hidden="true">
       {frame && <ArtShape alone frame={frame} className="browse-header__art" />}

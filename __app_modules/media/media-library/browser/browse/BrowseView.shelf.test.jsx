@@ -57,6 +57,31 @@ describe('a shelf', () => {
   const MIXED = { key: 'mixed', title: 'Mixed', word: null, kind: null, from: ['plex:7', 'plex:8'] };
   const mixed = (items, unavailable) => ({ items, total: items.length, shelf: MIXED, unavailable });
 
+  it('holds the shelf actions and tabs through a failed first page and Retry', async () => {
+    const url = 'api/v1/library/shelf/movies?take=50';
+    const success = answers[url];
+    const first = Promise.withResolvers();
+    const retry = Promise.withResolvers();
+    answers[url] = first.promise;
+    const { container } = open('/library/catalog/movies');
+    await screen.findByTestId('browse-view-loading');
+    const header = container.querySelector('.browse-header--bare[aria-hidden="true"]');
+    const tabs = container.querySelector('.browse-panels');
+    expect(header.querySelectorAll('.detail-row-shape')).toHaveLength(3);
+    expect(header.querySelector('button, a, input, [tabindex]')).toBeNull();
+    await act(async () => first.reject(refusal(503)));
+    await screen.findByRole('alert');
+    expect(header).toBeInTheDocument();
+    expect(tabs).toBeInTheDocument();
+    answers[url] = retry.promise;
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(header).toBeInTheDocument();
+    expect(tabs).toBeInTheDocument();
+    await act(async () => retry.resolve(success));
+    expect(await screen.findByTestId('browse-dispatch-header')).toBeVisible();
+    expect(header).not.toBeInTheDocument();
+  });
+
   it('that could not be read says so and never that it is empty, with Retry', async () => {
     answers['api/v1/library/shelf/mixed?take=50'] = mixed([], ['plex:7', 'plex:8']);
     open('/library/catalog/mixed');

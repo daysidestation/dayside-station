@@ -8,7 +8,7 @@ vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({
 
 import { useListBrowse } from "./useListBrowse.js";
 import { setToken } from '../../../../../frontend/src/lib/auth.js';
-import { primeApiResource, resetApiResourceCache } from "../../../../../frontend/src/lib/hooks/useApiResource.js";
+import { primeApiResource, readApiResource, resetApiResourceCache } from "../../../../../frontend/src/lib/hooks/useApiResource.js";
 
 const requestOptions = [{}, 'GET', { signal: expect.any(AbortSignal) }];
 
@@ -316,6 +316,65 @@ describe('useListBrowse', () => {
       await act(async () => {});
       expect(result.current).toMatchObject({ error: null, loading: false });
       expect(result.current.items).toHaveLength(450);
+    });
+
+    it.each([401, 403])('withdraws 450 rows on %i and ignores a late append through Retry and return', async status => {
+      const key = 'far-denied-' + status;
+      await goDown(key, 450);
+      const around = deferred();
+      const more = deferred();
+      const next = deferred();
+      apiMock.mockReturnValueOnce(around.promise).mockReturnValueOnce(more.promise).mockReturnValue(next.promise);
+      const view = back(key, 450, 'r400');
+      expect(view.result.current.items[400].id).toBe('r400');
+      expect(asked()).toEqual([[300, 200]]);
+      act(() => { view.result.current.loadMore(); });
+      await act(async () => around.reject(Object.assign(new Error('denied'), { status })));
+      expect(view.result.current).toMatchObject({ error: { status }, answered: false, items: [], loadingMore: false });
+      await act(async () => more.resolve({ items: rows.slice(450, 500), total: TOTAL }));
+      expect(view.result.current.items).toEqual([]);
+      act(() => view.result.current.reload());
+      expect(view.result.current).toMatchObject({ loading: true, items: [] });
+      view.unmount();
+      const again = back(key, 450, 'r400');
+      expect(again.result.current).toMatchObject({ loading: true, items: [] });
+      await act(async () => next.resolve({ items: [{ id: 'new' }], total: 1 }));
+      expect(again.result.current.items).toEqual([{ id: 'new' }]);
+    });
+
+    it('an append refusal supersedes an outstanding refresh, including in another mounted list', async () => {
+      const key = 'far-append-denied';
+      await goDown(key, 450);
+      const around = deferred();
+      apiMock.mockReturnValue(around.promise);
+      const first = back(key, 450, 'r400');
+      const peer = back(key, 450, 'r400');
+      apiMock.mockRejectedValueOnce(Object.assign(new Error('denied'), { status: 403 }));
+      await act(async () => { await first.result.current.loadMore(); });
+      await act(async () => around.resolve({ items: rows.slice(300, 500), total: TOTAL }));
+      for (const view of [first, peer]) {
+        expect(view.result.current).toMatchObject({ error: { status: 403 }, items: [], answered: false });
+      }
+    });
+
+    it('a refused hover read retires the long list but not another panel, even after switching back', async () => {
+      const key = 'far-preview';
+      await goDown(key, 450);
+      const around = deferred();
+      apiMock.mockReturnValue(around.promise);
+      const view = renderHook(panel => useListBrowse('', { shelf: key, panel, initialTake: 450, focusedId: 'r400' }));
+      expect(view.result.current.items).toHaveLength(450);
+      const other = 'api/v1/library/shelf/far-preview?panel=other&take=450';
+      primeApiResource(other, { items: [{ id: 'other' }], total: 1 });
+      apiMock.mockResolvedValueOnce({ ok: false, code: 'forbidden' });
+      await act(async () => {
+        await expect(readApiResource('api/v1/library/shelf/far-preview?take=50')).rejects.toThrow();
+      });
+      expect(view.result.current.items).toEqual([]);
+      view.rerender('other');
+      expect(view.result.current.items).toEqual([{ id: 'other' }]);
+      view.rerender(null);
+      expect(view.result.current).toMatchObject({ items: [], loading: true });
     });
 
     it('are for one person: after a sign-in they are read again', async () => {
