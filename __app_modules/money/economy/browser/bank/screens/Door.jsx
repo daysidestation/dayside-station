@@ -57,9 +57,23 @@ function Reader({ identity, onOpen, logger }) {
   const { registerIdentify, clearUnlock, unlockState } = identity;
   const [attempt, retry] = useState(0);
   const [result, setResult] = useState(null);
-  const outcome = result?.attempt === attempt ? result.outcome : 'loading';
+  const current = result?.attempt === attempt ? result : null;
+
+  // The host may need a supervised unlock context after the intent opens.
+  // A denial before readiness is a setup failure. Once scanning has begun
+  // the same host state means an unknown finger and the lock stays armed.
+  if (current?.outcome === 'registered' && unlockState !== 'preparing' && unlockState !== 'idle') {
+    setResult({ ...current, outcome: unlockState === 'denied' ? 'failed' : 'loaded' });
+  }
+  const failed = current?.outcome === 'failed';
+  const outcome = failed ? 'failed' : current?.outcome === 'loaded' ? 'loaded' : 'loading';
 
   useEffect(() => {
+    if (outcome === 'loaded' && current.userId) onOpen(current.userId, 'finger');
+  }, [outcome, current, onOpen]);
+
+  useEffect(() => {
+    if (failed) return;
     let live = true;
     let intent;
     let timer;
@@ -87,29 +101,29 @@ function Reader({ identity, onOpen, logger }) {
       if (!Number.isFinite(remaining) || remaining <= 0) return fail();
       const ttl = Math.min(55000, Math.max(remaining / 2, remaining - 2000));
       timer = setTimeout(() => retry(n => n + 1), ttl);
-      setResult({ attempt, outcome: 'loaded' });
+      const scan = registerIdentify('bank-open');
+      setResult({ attempt, outcome: 'registered' });
       // The host keeps listening on an unknown finger. A settled refusal
       // needs a new attempt, not an automatic loop against a denied reader.
-      const verdict = await registerIdentify('bank-open');
+      const verdict = await scan;
       if (!live) return;
-      if (verdict?.matched && verdict.userId) onOpen(verdict.userId, 'finger');
-      else fail();
+      if (!verdict?.matched || !verdict.userId) return fail();
+      setResult(previous => previous?.attempt === attempt ? { ...previous, userId: verdict.userId } : previous);
     };
     arm().catch(fail);
     return stop;
-  }, [registerIdentify, clearUnlock, attempt, onOpen]);
+  }, [registerIdentify, clearUnlock, attempt, failed]);
 
   return (
     <DataSlot className="bank-door__reader" componentId="Door" regionId="reader" name="the scanner" outcome={outcome}
       placeholder={ReaderShape} onRetry={() => retry(n => n + 1)}>
       {/* eslint-disable-next-line jsx-a11y/no-static-element-interactions */}
       <div className="bank-door__pad" onPointerDown={() => logger.info('bank.door.picture-touch')} aria-hidden="true">
-        <FingerPic state={unlockState === 'denied' || unlockState === 'preparing' ? unlockState : null} />
+        <FingerPic state={unlockState === 'denied' ? unlockState : null} />
       </div>
       <h1 className="bank-door__title">Your bank: put your finger on the scanner</h1>
       <p className="bank-door__note" role="status">
         {unlockState === 'denied' && 'That finger is not known. Try the finger you set up.'}
-        {unlockState === 'preparing' && 'Getting ready…'}
       </p>
     </DataSlot>
   );

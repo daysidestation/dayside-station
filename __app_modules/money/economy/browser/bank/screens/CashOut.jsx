@@ -5,7 +5,7 @@
  * many dollars and how many coins can go (only earned coins cash out).
  * Certificates not yet paid are listed.
  */
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { DataSlot } from '#frontend/lib/ui/DataSlot.jsx';
 import Skeleton, { SkeletonText } from '#frontend/lib/ui/Skeleton.jsx';
 import { useLoadingRegion } from '#frontend/lib/ui/useLoadingRegion.js';
@@ -33,7 +33,7 @@ function CashOutQuote({ bank, person, confirm, confirming, onBack }) {
       if (!result.ok) return result;
       const q = result.value;
       if (q?.coins !== amount || !Number.isFinite(q.eligible) || !Number.isFinite(q.usd)
-        || !Number.isFinite(q.usdPerCoin) || !q.currency || !Number.isFinite(Date.parse(q.expiresAt))
+        || !Number.isFinite(q.usdPerCoin) || !q.currency || !(Date.parse(q.expiresAt) > Date.now())
         || (q.minCoins != null && !Number.isFinite(q.minCoins))) return { ok: false };
       const min = Math.max(1, q.minCoins ?? 1);
       const max = wholeCoins(q.eligible);
@@ -60,8 +60,21 @@ function CashOutQuote({ bank, person, confirm, confirming, onBack }) {
   const state = empty || !active ? 'empty' : outcome;
   const timing = useLoadingRegion('CashOut', 'quote', state, 'api', false, want);
   const cur = limits?.currency || 'gold';
-  const ready = !!quote && !loading && !error && !confirming;
-  const go = () => ready && confirm({
+  const expires = Date.parse(quote?.expiresAt);
+  const available = !!quote && !empty && !loading && !error && !confirming;
+  useEffect(() => {
+    if (!available) return;
+    let timer;
+    const check = () => {
+      const remaining = expires - Date.now();
+      if (remaining <= 0) reload();
+      else timer = setTimeout(check, Math.min(remaining, 2147483647));
+    };
+    check();
+    return () => clearTimeout(timer);
+  }, [available, expires, reload]);
+  const ready = available && expires > Date.now();
+  const go = () => ready && expires > Date.now() && confirm({
     request: { owner: person, action: 'cash-out', details: { coins, cashOutQuote: {
       currency: cur, usd: quote.usd, usdPerCoin: quote.usdPerCoin, expiresAt: quote.expiresAt,
     } } },

@@ -14,6 +14,7 @@ test.beforeAll(async () => {
     alias: { '#frontend': frontend, '@': frontend, '@shared-contracts': resolve('shared/contracts') },
     define: { 'import.meta.env': '{}' }, loader: { '.woff2': 'dataurl', '.svg': 'dataurl' },
     stdin: { resolveDir: owner, loader: 'jsx', contents: `
+      import { useCallback, useState } from 'react';
       import { createRoot } from 'react-dom/client';
       import '@mantine/core/styles.css';
       import { MantineProvider } from '@mantine/core';
@@ -30,7 +31,18 @@ test.beforeAll(async () => {
       const identity = { registerIdentify: async () => ({ matched: true, userId: 'parent' }) };
       window.scans = [];
       window.reader = { registerIdentify: () => new Promise(resolve => scans.push(resolve)) };
-      const page = name === 'reader' ? <FitnessBank config={{ people: ['one'] }} />
+      function SupervisedBank() {
+        const [unlockState, setState] = useState('idle');
+        const registerIdentify = useCallback(() => {
+          setState('preparing');
+          fetch('/api/setup').then(r => setState(r.ok ? 'scanning' : 'denied'));
+          return new Promise(resolve => scans.push(resolve));
+        }, []);
+        window.reader = { registerIdentify, unlockState };
+        return <FitnessBank config={{ people: ['one'] }} />;
+      }
+      const page = name === 'supervised' ? <SupervisedBank />
+        : name === 'reader' ? <FitnessBank config={{ people: ['one'] }} />
         : name === 'roster' ? <AppContainer standalone open="bank" />
         : name === 'game' ? <ArcadeRewards learnerId="one" />
         : name === 'parent' ? <BankIdentityProvider value={identity}>
@@ -314,6 +326,72 @@ for (const width of [360, 1440]) for (const [name, [known, patch, anchors]] of O
     const waits = await page.evaluate(owner => events.filter(e => e.componentId === owner && e.waitType === 'refresh'), cases[name][0]);
     expect(waits.map(e => e.outcome)).toEqual(['failed', 'loaded']);
     expect(waits[0].waitId).not.toBe(waits[1].waitId);
+    await probe.expectNoShift();
+  });
+}
+
+for (const width of [360, 1440]) {
+  test(`supervised reader waits for host setup and recovers at ${width}`, async ({ page }) => {
+    await page.route('**/*', route => route.request().isNavigationRequest()
+      ? route.fulfill({ contentType: 'text/html', body: html }) : route.abort());
+    const setup = [Promise.withResolvers(), Promise.withResolvers()];
+    let calls = 0;
+    const probe = await openHeld(page, { name: 'supervised', width, url: '/fixture/supervised',
+      answer: ({ pathname }) => pathname === '/api/setup' ? setup[calls++].promise
+        : pathname === '/api/reader' ? { id: 'reader', expiresAt: '2099-01-01T00:00:00Z' } : account });
+    const anchors = ['.bank-door__coins', '.bank-door__face', '.bank-door__grownup'];
+    await expect.poll(() => calls).toBe(1);
+    const before = await probe.places(anchors);
+    const check = async () => {
+      await probe.settle();
+      probe.expectStill(before, await probe.places(anchors));
+    };
+    await check();
+    await expect(page.locator('.bank-door__reader.ds-slot--loading')).toBeVisible();
+    expect(await page.evaluate(() => events)).toEqual([]);
+    setup[0].resolve({ status: 403 });
+    await expect(page.getByRole('alert')).toBeVisible();
+    await expect(page.getByText(/finger is not known|put your finger/)).toHaveCount(0);
+    await check();
+    await page.getByText('Retry').click();
+    await expect.poll(() => calls).toBe(2);
+    await check();
+    await expect(page.locator('.bank-door__reader.ds-slot--loading')).toBeVisible();
+    setup[1].resolve({});
+    await expect(page.getByText(/put your finger/)).toBeVisible();
+    await check();
+    expect(await page.evaluate(() => events.map(e => e.outcome))).toEqual(['failed', 'loaded']);
+    await probe.expectNoShift();
+    await page.evaluate(() => scans.at(-1)({ matched: true, userId: 'one' }));
+    await expect(page.locator('.bank-home:not([aria-hidden])')).toBeVisible();
+  });
+
+  test(`cashout expiry holds certificates while replacing a price at ${width}`, async ({ page }) => {
+    await page.route('**/*', route => route.request().isNavigationRequest()
+      ? route.fulfill({ contentType: 'text/html', body: html }) : route.abort());
+    const fresh = Promise.withResolvers();
+    let calls = 0;
+    const probe = await openHeld(page, { name: 'expiry', width, url: '/fixture/cashout',
+      answer: ({ pathname }) => pathname !== '/api/cashout' ? { ...account, instruments: [certificate] }
+        : calls++ === 0 ? { ...price, expiresAt: new Date(Date.now() + 1500).toISOString() } : fresh.promise });
+    await page.locator('[data-verb=cashout]').evaluate(node => node.click());
+    const action = page.locator('.bank-primary');
+    await expect(action).toBeEnabled();
+    await probe.settle();
+    const anchors = ['.bank-screen-head', '.bank-ask', '.bank-list', '.bank-primary', '.bank-stage'];
+    const before = await probe.places(anchors);
+    await page.evaluate(() => { window.shifts = []; });
+    await expect.poll(() => calls).toBe(2);
+    await expect(action).toBeDisabled();
+    await probe.settle();
+    probe.expectStill(before, await probe.places(anchors));
+    fresh.resolve({ ...price, usd: 3 });
+    await expect(action).toContainText('$3');
+    await expect(action).toBeEnabled();
+    await probe.settle();
+    probe.expectStill(before, await probe.places(anchors));
+    expect(await page.evaluate(() => events.filter(e => e.componentId === 'CashOut').map(e => [e.waitType, e.outcome])))
+      .toEqual([['api', 'loaded'], ['refresh', 'loaded']]);
     await probe.expectNoShift();
   });
 }

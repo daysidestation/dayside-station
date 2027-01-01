@@ -143,8 +143,10 @@ describe('BankApp door and home', () => {
   });
 
   it('says so when the finger is unknown', async () => {
+    const { rerender } = render(<BankApp />);
+    await screen.findByText(/put your finger/);
     ident.unlockState = 'denied';
-    render(<BankApp />);
+    rerender(<BankApp />);
     expect(await screen.findByText(/That finger is not known/)).toBeInTheDocument();
   });
 
@@ -294,7 +296,7 @@ describe('BankApp other actions', () => {
 
   it('refreshes an expired price and distinguishes a pending approval from a printed note', async () => {
     api.bank.mockResolvedValue({ ok: true, value: makeBank({ features: { cashOut: true } }) });
-    const price = usd => ({ ok: true, value: { currency: 'gold', coins: 1, usd, usdPerCoin: usd, eligible: 20, expiresAt: '2026-11-25T20:02:00.000Z' } });
+    const price = usd => ({ ok: true, value: { currency: 'gold', coins: 1, usd, usdPerCoin: usd, eligible: 20, expiresAt: '2099-01-01T00:00:00.000Z' } });
     api.cashOutQuote.mockResolvedValueOnce(price(1)).mockResolvedValue(price(2));
     await openByFinger();
     api.openIntent.mockResolvedValueOnce({ ok: false, code: 'QUOTE_EXPIRED', message: 'Rate changed' });
@@ -314,7 +316,7 @@ describe('BankApp other actions', () => {
 
   it('cash out previews dollars and prints on confirm', async () => {
     api.bank.mockResolvedValue({ ok: true, value: makeBank({ features: { cashOut: true } }) });
-    api.cashOutQuote.mockImplementation(async (p, coins) => ({ ok: true, value: { currency: 'gold', coins, usd: coins * 0.25, eligible: 40.6, usdPerCoin: 0.25, expiresAt: '2026-11-25T20:02:00.000Z' } }));
+    api.cashOutQuote.mockImplementation(async (p, coins) => ({ ok: true, value: { currency: 'gold', coins, usd: coins * 0.25, eligible: 40.6, usdPerCoin: 0.25, expiresAt: '2099-01-01T00:00:00.000Z' } }));
     await openByFinger();
     fireEvent.click(screen.getByRole('button', { name: 'Get dollars' }));
     const said = () => screen.getAllByRole('status').map((e) => e.textContent).join(' ');
@@ -323,7 +325,7 @@ describe('BankApp other actions', () => {
     await waitFor(() => expect(said()).toContain('$0.50'));
     fireEvent.click(screen.getByRole('button', { name: /^Get \$[\d.]+ for \d+ gold coins?$/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Yes, print it' }));
-    await waitFor(() => expect(api.openIntent).toHaveBeenCalledWith({ owner: 'kid1', action: 'cash-out', details: { coins: 2, cashOutQuote: { currency: 'gold', usd: 0.5, usdPerCoin: 0.25, expiresAt: '2026-11-25T20:02:00.000Z' } } }));
+    await waitFor(() => expect(api.openIntent).toHaveBeenCalledWith({ owner: 'kid1', action: 'cash-out', details: { coins: 2, cashOutQuote: { currency: 'gold', usd: 0.5, usdPerCoin: 0.25, expiresAt: '2099-01-01T00:00:00.000Z' } } }));
   });
 
   it('save previews the interest and opens a deposit', async () => {
@@ -573,4 +575,28 @@ it('guards a refused reader and retries without accepting an obsolete scan', asy
   await act(async () => late({ matched: true, userId: 'kid2' }));
   expect(api.bank).toHaveBeenCalledTimes(1);
   expect(api.bank).toHaveBeenCalledWith('kid1');
+});
+
+it('holds supervised setup until ready and treats a later unknown finger separately', async () => {
+  ident.unlockState = 'preparing';
+  const { container, rerender } = render(<BankApp />);
+  await waitFor(() => expect(ident.registerIdentify).toHaveBeenCalled());
+  expect(container.querySelector('.bank-door__reader.ds-slot--loading')).toBeTruthy();
+  expect(screen.queryByText(/put your finger/)).toBeNull();
+  const obsolete = identity.door;
+  ident.unlockState = 'denied';
+  rerender(<BankApp />);
+  expect(screen.queryByText(/finger is not known/)).toBeNull();
+  expect(api.cancelIntent).toHaveBeenCalledWith('i1');
+  ident.unlockState = 'preparing';
+  fireEvent.click(screen.getByText('Retry'));
+  await waitFor(() => expect(ident.registerIdentify).toHaveBeenCalledTimes(2));
+  await act(async () => obsolete({ matched: true, userId: 'kid2' }));
+  expect(api.bank).not.toHaveBeenCalled();
+  ident.unlockState = 'scanning';
+  rerender(<BankApp />);
+  expect(screen.getByText(/put your finger/)).toBeVisible();
+  ident.unlockState = 'denied';
+  rerender(<BankApp />);
+  expect(screen.getByText(/finger is not known/)).toBeVisible();
 });
