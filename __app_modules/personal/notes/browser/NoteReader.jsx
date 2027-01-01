@@ -5,6 +5,12 @@ import remarkGfm from 'remark-gfm';
 import { NotePicture, isNotePicture } from './NotePicture.jsx';
 import { Button, ErrorState, LoadingState, Select, StateMessage, UiIcon } from '@/lib/ui';
 
+// A picture slot contains block markup. Keep ordinary Markdown paragraphs native.
+function Paragraph({ node, children }) {
+  return node.children.some(child => child.tagName === 'img')
+    ? <div className="notes-reader__illustration">{children}</div> : <p>{children}</p>;
+}
+
 /** The reader's one empty message, centred in the pane, with at most one action and its error line. */
 export function ReaderMessage({ title, hint, action, error, icon = 'notes' }) {
   return <div className="notes-reader__message">
@@ -57,13 +63,13 @@ function CopyLink({ address }) {
  * `onBack` (a phone, where it is the only pane) its header leads with Back.
  */
 export default function NoteReader({
-  draft, onDraftChange, onSave, onCancel, busy, opening, detailError, onRetry, note, actionError,
+  draft, refusal, onCheck, onDraftChange, onSave, onCancel, busy, opening, timing, detailError, onRetry, note, actionError,
   notebookOptions, notebookName, sourceHref, onEdit, onTrash, empty, onCreateInbox, creatingInbox, inboxError, filed = true,
   onBack = null, onTidy, tidying = false, address,
 }) {
   const reasonId = useId();
   const editorId = useId();
-  const reason = draft ? saveReason(draft, notebookOptions.length > 0, filed) : null;
+  const reason = refusal || (draft ? saveReason(draft, notebookOptions.length > 0, filed) : null);
   const back = onBack && <ToolButton icon="back" label="Back to notes" className="notes-reader__back" onClick={onBack} />;
   const editorLabel = note ? 'Edit note' : 'New note';
   const notebook = note && notebookName(note.notebookId);
@@ -72,7 +78,8 @@ export default function NoteReader({
       <header className="notes-reader__header">
         <h2 id={editorId} className="notes-pane__label notes-reader__caption">{editorLabel}</h2>
         <div className="notes-reader__tools">
-          {filed && !notebookOptions.length && <Button variant="secondary" density="compact" className="notes-reader__icon-action"
+          {refusal && <Button density="compact" onClick={onCheck}>Check again</Button>}
+          {filed && !refusal && !notebookOptions.length && <Button variant="secondary" density="compact" className="notes-reader__icon-action"
             busy={creatingInbox} onClick={onCreateInbox}><UiIcon name="plus" />Create Inbox</Button>}
           {draft.body.trim() && <Button variant="secondary" density="compact" busy={busy || tidying} onClick={onTidy}
             title="Find a title and lay the text out. Nothing is saved until you press Save.">Tidy up</Button>}
@@ -98,24 +105,25 @@ export default function NoteReader({
         <textarea className="ds-input notes-reader__source" aria-label="Markdown" placeholder="Write in Markdown"
           value={draft.body} disabled={busy} aria-busy={busy || undefined} onChange={event => onDraftChange({ ...draft, body: event.target.value })} />
       </div>
-    </form> : opening ? <>
-      {back && <header className="notes-reader__header">{back}</header>}
-      <LoadingState componentId="NoteReader" regionId="article"
-        placeholder={NoteReaderArticleShape} label="note" className="notes-reader__pending" />
-    </> : detailError ? <>
-      {back && <header className="notes-reader__header">{back}</header>}
-      <div className="notes-reader__pending"><ErrorState label="Note" error={detailError.error} onRetry={onRetry} /></div>
-    </> : note ? <article className="notes-reader__note">
+    </form> : opening || detailError || note ? <article className="notes-reader__note">
       <header className="notes-reader__header">
         {back}
-        <h2 className="notes-reader__title" title={note.title || 'Untitled'}>{note.title || 'Untitled'}</h2>
-        <div className="notes-reader__tools">
-          <CopyLink key={address} address={address} />
-          <ToolButton icon="edit" label="Edit" busy={busy} onClick={onEdit} />
-          <ToolButton icon="trash" label="Move to Trash" className="notes-reader__tool--danger" busy={busy} onClick={onTrash} />
-        </div>
+        {note && <>
+          <h2 className="notes-reader__title" title={note.title || 'Untitled'}>{note.title || 'Untitled'}</h2>
+          <div className="notes-reader__tools">
+            <CopyLink key={address} address={address} />
+            <ToolButton icon="edit" label="Edit" busy={busy} onClick={onEdit} />
+            <ToolButton icon="trash" label="Move to Trash" className="notes-reader__tool--danger" busy={busy} onClick={onTrash} />
+          </div>
+        </>}
       </header>
-      <div className="notes-reader__body">
+      {!note && opening && <LoadingState componentId="NoteReader" regionId="article" timing={timing}
+        placeholder={NoteReaderArticleShape} label="note" className="notes-reader__pending" />}
+      {!note && detailError && <div className="notes-reader__pending"><ErrorState label="Note" error={detailError.error} onRetry={onRetry} /></div>}
+      {note && <div className="notes-reader__body">
+        <div className="notes-reader__refresh" role="status">
+          {detailError && <>Couldn’t refresh note <Button bare onClick={onRetry}>Retry</Button></>}
+        </div>
         {actionError && <p role="alert" className="notes-reader__alert">{actionError.message}</p>}
         {(notebook || sourceHref) && <p className="notes-reader__meta">
           {notebook && <span className="notes-reader__meta-item"><UiIcon name="notebook" />{notebook}</span>}
@@ -123,10 +131,10 @@ export default function NoteReader({
             <UiIcon name="external" />Source</a>}
         </p>}
         <div className="notes-reader__markdown">
-          <ReactMarkdown remarkPlugins={[remarkGfm]} skipHtml components={{ img: NotePicture }}
+          <ReactMarkdown remarkPlugins={[remarkGfm]} skipHtml components={{ img: NotePicture, p: Paragraph }}
             urlTransform={(address, key) => (key === 'src' && isNotePicture(address) ? address : defaultUrlTransform(address))}>{note.body}</ReactMarkdown>
         </div>
-      </div>
+      </div>}
     </article> : <>
       {actionError && <p role="alert" className="notes-reader__alert notes-reader__alert--centred">{actionError.message}</p>}
       {empty && <ReaderMessage {...empty} />}

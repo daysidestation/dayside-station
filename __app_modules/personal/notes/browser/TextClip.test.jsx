@@ -89,3 +89,29 @@ it('sends nothing to be read until it is a note', async () => {
   await act(async () => again({ deciding: false }));
   expect(ask.title).toHaveBeenCalledTimes(1);
 });
+
+it('retires a save waiting for an old text when the clip is replaced', async () => {
+  const [waits, answer] = later();
+  ask.title.mockReturnValueOnce(waits);
+  const { onSave, again } = show({});
+  await save();
+  again({ text: LISTED });
+  await act(async () => answer('Old'));
+  expect(onSave).not.toHaveBeenCalled();
+  expect(title()).toHaveValue('• 2 eggs');
+});
+
+it('does not read or save the original capture as a new account', async () => {
+  const { setSessionUser } = await import('@/lib/auth.js');
+  setSessionUser({ sub: 'first' }, 'fixture');
+  const [waits, answer] = later();
+  ask.title.mockReturnValue(waits);
+  const { onSave } = show({});
+  await save();
+  await act(async () => setSessionUser({ sub: 'second' }, 'fixture'));
+  await act(async () => answer('Late'));
+  expect(onSave).not.toHaveBeenCalled();
+  expect(ask.title).toHaveBeenCalledTimes(1);
+  expect(screen.queryByLabelText('Title')).toBeNull();
+  expect(screen.getByRole('alert')).toHaveTextContent('Sign-in changed');
+});

@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Button, Group, Loader, Stack, Text, TextInput } from '@mantine/core';
 import getLogger from '@/lib/logging/Logger.js';
+import { useClipKey, useCurrentNote } from './useNoteSession.js';
 import { ClipNotebook } from './ClipNotebook.jsx';
 import { paragraphs, plain } from './clipWords.js';
 import { useClipNotebooks } from './clipNotebooks.js';
@@ -15,7 +16,14 @@ const logger = () => (_logger ??= getLogger().child({ component: 'picture-clip' 
  * with the page as its source. `words`, what the page says of it, is its first title; else it is the page's. The station
  * then reads the picture for a headline, which takes that place unless the person has typed one.
  */
-export default function PictureClip({ picture, title, source, saving, problem, onSave }) {
+export default function PictureClip(props) {
+  const key = useClipKey(props.source, props.picture?.data, props.picture?.words, props.title);
+  if (!key) return <Text role="alert">Sign-in changed. Share again to save a new note.</Text>;
+  return <Clip key={key} {...props} />;
+}
+
+function Clip({ picture, title, source, saving, problem, onSave }) {
+  const current = useCurrentNote();
   const [id] = useState(() => crypto.randomUUID().replaceAll('-', ''));
   const host = source ? new URL(source).hostname.replace(/^www\./, '') : '';
   const [name, setName] = useState(() => (saysNothing(picture?.words ?? '') ? title || host : picture.words));
@@ -23,17 +31,17 @@ export default function PictureClip({ picture, title, source, saving, problem, o
   const [waits, setWaits] = useState(null);
   useEffect(() => {
     if (!picture) return undefined;
-    let left = false;
+    const controller = new AbortController();
     setWaits('reading');
-    reading.current = readPictureTitle(picture.data);
+    reading.current = readPictureTitle(picture.data, undefined, controller.signal);
     reading.current.then(found => {
-      if (left) return;
+      if (controller.signal.aborted) return;
       logger().info('clip.picture-title', { found: Boolean(found), typed: typed.current });
       if (found && !typed.current) setName(found);
       setWaits(null);
     });
-    return () => { left = true; };
-  }, [picture]);
+    return () => controller.abort();
+  }, [picture?.data]);
   const [comment, setComment] = useState('');
   const notebooks = useClipNotebooks();
   if (!picture) return <Text role="alert">This picture could not be taken from its page. Scroll until you can see all of it, then try again.</Text>;
@@ -42,8 +50,9 @@ export default function PictureClip({ picture, title, source, saving, problem, o
     // Its headline is almost there, and a note is not renamed afterwards.
     if (waits && !typed.current) setWaits('saving');
     const found = typed.current ? null : await reading.current;
+    if (!current()) return;
     const words = (!typed.current && found) || name.trim() || host || 'Picture';
-    logger().info('clip.picture-save', { host, size: picture.data.length, seen: Boolean(picture.seen), comment: Boolean(comment.trim()) });
+    logger().info('clip.picture-save', { size: picture.data.length, seen: Boolean(picture.seen), comment: Boolean(comment.trim()) });
     return onSave({
       title: Array.from(words).slice(0, 200).join(''), body: paragraphs([`![${plain(words)}](:/${id})`, plain(comment.trim())]),
       ...(source && { sourceUrl: source }), ...(notebooks.value && { notebookId: notebooks.value }), picture: { id, data: picture.data },

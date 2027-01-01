@@ -1,4 +1,5 @@
 import { daysideApiResponse } from '@/lib/api.mjs';
+import { resourceSession } from '@/lib/resourceSession.js';
 import { signPhoneIn } from '@/lib/phoneSignIn.js';
 
 const post = (path, data) => daysideApiResponse('/api/v1/notes' + path, { method: 'POST', data });
@@ -18,9 +19,11 @@ async function inbox() {
 
 /** The person's notebooks, `[{ id, title, parentId }]`. Null when they cannot be had now. */
 export async function readNotebooks() {
+  const session = resourceSession();
   const ask = () => daysideApiResponse('/api/v1/notes/notebooks');
   let response = await ask();
-  if (response.status === 401 && await signPhoneIn()) response = await ask();
+  if (response.status === 401 && await signPhoneIn() && session === resourceSession()) response = await ask();
+  if ([401, 403].includes(response.status)) throw failed(response);
   return response.ok ? (await response.json()).notebooks ?? [] : null;
 }
 
@@ -64,10 +67,13 @@ export const askLayout = async (text, { markdown = false, signal } = {}) => (awa
  * refused, or null. It draws nothing, so it also runs where there is no page.
  */
 export async function deliverNote({ text, source, title = firstLine(text), body = text, sourceUrl = source, notebookId: chosen, picture }, id) {
+  const session = resourceSession();
   const { id: notebookId, refusal } = chosen ? { id: chosen } : await inbox();
+  if (session !== resourceSession()) return 'Sign-in changed. Check the note before saving.';
   if (refusal) return refusal;
   // First, so that no note ever names a picture that is not there.
   const unkept = picture && await deliverPicture(picture);
+  if (session !== resourceSession()) return 'Sign-in changed. Check the note before saving.';
   if (unkept) return unkept;
   const response = await post('', { id: noteIdOf(id), title, body, notebookId, ...(sourceUrl && { sourceUrl }) });
   // 409: it arrived before, and the person has changed it since.

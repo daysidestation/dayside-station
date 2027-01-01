@@ -1,30 +1,43 @@
 import { useEffect, useState } from 'react';
+import { confirmedStorageOwner, resourceSession } from '@/lib/resourceSession.js';
 import { readNotebooks } from './deliver.js';
 import { orderNotebooks } from './notebookOrder.js';
 
-const KEY = 'dayside.notes.clip';
-const read = () => { try { return JSON.parse(localStorage.getItem(KEY)) ?? {}; } catch { return {}; } };
-const keep = value => { try { localStorage.setItem(KEY, JSON.stringify(value)); } catch { /* full or blocked: asked again next time */ } };
+const read = key => { try { return key && JSON.parse(localStorage.getItem(key)); } catch { return null; } };
 const isInbox = item => item.title.trim().toLowerCase() === 'inbox' && !item.parentId;
 
-/**
- * Where a page is saved: `{ options, value, choose }`, an empty value being the Inbox, which is made when it is first
- * needed. The last choice and the last list are kept in this browser, so both are there at once and without the station.
- */
+/** The default Inbox works offline. Only restore the confirmed owner's choices. */
 export function useClipNotebooks() {
-  const [{ notebooks = [], chosen = '' }, setKept] = useState(read);
-  const update = change => setKept(was => { const next = { ...was, ...change(was) }; keep(next); return next; });
+  const owner = confirmedStorageOwner();
+  const key = owner && 'dayside.notes.clip.' + owner;
+  const [kept, setKept] = useState(() => read(key));
+  const [revision, retry] = useState(0);
+  const [state, setState] = useState('loading');
+  const { notebooks = [], chosen = '' } = kept ?? {};
   useEffect(() => {
+    if (!key || !kept) return;
+    try { localStorage.setItem(key, JSON.stringify(kept)); } catch { /* full or blocked */ }
+  }, [key, kept]);
+  useEffect(() => {
+    const session = resourceSession();
     let left = false;
     readNotebooks().then(found => {
-      if (left || !found) return;
+      if (left || session !== resourceSession()) return;
+      if (!found) throw new Error('Unavailable');
       const list = found.map(({ id, title, parentId }) => ({ id, title, parentId }));
-      // A notebook that is gone, or was somebody else's, is chosen no longer.
-      update(was => ({ notebooks: list, chosen: list.some(item => item.id === was.chosen) ? was.chosen : '' }));
-    }).catch(() => { /* the last list stays */ });
+      setKept(was => ({ notebooks: list, chosen: list.some(item => item.id === was?.chosen) ? was.chosen : '' }));
+      setState(list.length ? 'loaded' : 'empty');
+    }).catch(error => {
+      if (left || session !== resourceSession()) return;
+      if ([401, 403].includes(error.status)) setKept(null);
+      setState('failed');
+    });
     return () => { left = true; };
-  }, []);
+  }, [revision]);
   const options = [{ value: '', label: 'Inbox' }, ...orderNotebooks(notebooks).filter(({ item }) => !isInbox(item))
     .map(({ item, depth }) => ({ value: item.id, label: '\u00a0'.repeat(depth * 3) + item.title }))];
-  return { options, value: chosen, choose: id => update(() => ({ chosen: id })) };
+  return {
+    options, value: chosen, choose: id => setKept({ notebooks, chosen: id }),
+    known: Boolean(kept), state, retry: () => { setState('loading'); retry(value => value + 1); },
+  };
 }

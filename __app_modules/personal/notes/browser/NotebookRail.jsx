@@ -1,5 +1,5 @@
 import { useRef } from 'react';
-import { Button, Select, UiIcon } from '@/lib/ui';
+import { Button, LoadingState, Select, SkeletonText, UiIcon } from '@/lib/ui';
 import { orderNotebooks } from './notebookOrder.js';
 import { moveFocus } from './rovingFocus.js';
 
@@ -28,7 +28,7 @@ export function NotebookSelect({ notebooks, notes, folder, onSelect }) {
   const counts = noteCounts(notes);
   return <Select density="compact" className="notes-list__picker" aria-label="Show notebook" value={folder}
     onChange={event => onSelect(event.target.value)}>
-    <option value="">{`All notes (${notes?.length ?? 0})`}</option>
+    <option value="">{notes ? `All notes (${notes.length})` : 'All notes'}</option>
     {orderNotebooks(notebooks ?? []).map(({ item, depth }) => <option key={item.id} value={item.id}>
       {`${'\u00a0\u00a0'.repeat(depth)}${item.title || 'Untitled'} (${counts.get(item.id) ?? 0})`}
     </option>)}
@@ -36,10 +36,10 @@ export function NotebookSelect({ notebooks, notes, folder, onSelect }) {
 }
 
 /** The notebook rail: "All notes" plus every notebook, each with its note count. */
-export default function NotebookRail({ notebooks, notes, folder, onSelect }) {
+export default function NotebookRail({ notebooks, notes, folder, onSelect, timing, loading }) {
   const listRef = useRef(null);
   const counts = noteCounts(notes);
-  const total = notes?.length ?? 0;
+  const total = notes?.length;
 
   return <nav className="notes-rail" aria-label="Notebooks">
     <h2 className="notes-pane__label">Notebooks</h2>
@@ -47,9 +47,18 @@ export default function NotebookRail({ notebooks, notes, folder, onSelect }) {
       if (moveFocus(listRef.current, event.key)) event.preventDefault();
     }}>
       <RailItem icon="notes" label="All notes" count={total} active={!folder} onClick={() => onSelect('')} />
+      {loading && <li><LoadingState timing={timing} placeholder={NotebookRailShape} label="notebooks" /></li>}
       {orderNotebooks(notebooks ?? []).map(({ item, depth }) => <RailItem key={item.id} icon="notebook"
         label={item.title || 'Untitled'} count={counts.get(item.id) ?? 0} depth={depth}
         active={folder === item.id} onClick={() => onSelect(item.id)} />)}
     </ul>
   </nav>;
+}
+
+function NotebookRailShape() {
+  return <div aria-hidden="true" className="notes-rail__list">
+    {Array.from({ length: 3 }, (_, index) => <div key={index} className="notes-rail__item">
+      <SkeletonText width="65%" />
+    </div>)}
+  </div>;
 }

@@ -80,6 +80,7 @@ it('saves words with the page they came from', async () => {
 });
 
 it('saves a bookmark with a changed title, a comment and the chosen notebook, which is still chosen next time', async () => {
+  setSessionUser({ sub: 'pat' }, 'fixture', 'browser', true);
   const { onSave } = mount({ readPage: async () => html.replace('</title>', '</title><meta name="description" content="Why *bees* dance."><meta property="og:image" content="/bee.jpg">') });
   await screen.findByRole('region', { name: 'Article' });
   fireEvent.click(screen.getByRole('radio', { name: 'Bookmark' }));
@@ -103,4 +104,46 @@ it('opens a list of links as a bookmark, and still offers it as an article', asy
   await screen.findByRole('region', { name: 'Bookmark' });
   fireEvent.click(screen.getByRole('radio', { name: 'Article' }));
   await screen.findByRole('region', { name: 'Article' });
+});
+
+it('keeps a page failure distinct from a bookmark and retries without moving the comment', async () => {
+  page = () => answers(500, {});
+  mount();
+  const comment = screen.getByLabelText('Comment');
+  await screen.findByRole('alert');
+  page = () => answers(200, { html });
+  fireEvent.click(screen.getByText('Retry'));
+  await screen.findByRole('region', { name: 'Article' });
+  expect(screen.getByLabelText('Comment')).toBe(comment);
+});
+
+it('does not finish delivery under a replacement account after awaiting the Inbox', async () => {
+  const gate = Promise.withResolvers();
+  fetch.mockReturnValueOnce(gate.promise);
+  const delivery = deliverNote({ text: 'Original' }, ID);
+  setSessionUser({ sub: 'another' }, 'fixture');
+  gate.resolve(answers(200, { notebook: { id: 'inbox' } }));
+  expect(await delivery).toMatch(/Sign-in changed/);
+  expect(fetch).toHaveBeenCalledTimes(1);
+});
+
+it('restores only confirmed same-owner offline choices, preserving the unowned legacy cache', async () => {
+  const legacy = JSON.stringify({ notebooks: [{ id: 'old', title: 'Legacy' }], chosen: 'old' });
+  localStorage.setItem('dayside.notes.clip', legacy);
+  setSessionUser({ sub: 'one' }, 'house');
+  mount();
+  await screen.findByRole('region', { name: 'Article' });
+  fireEvent.click(screen.getByRole('textbox', { name: 'Notebook' }));
+  fireEvent.click(await screen.findByRole('option', { name: /Bees/, hidden: true }));
+  cleanup();
+  fetch.mockImplementation(async () => answers(503, {}));
+  mount({ readPage: async () => html });
+  await screen.findByLabelText('Retry notebooks');
+  expect(screen.getByRole('textbox', { name: 'Notebook' }).value).toMatch(/Bees/);
+  cleanup();
+  setSessionUser({ sub: 'two' }, 'house');
+  mount({ readPage: async () => html });
+  await screen.findByLabelText('Retry notebooks');
+  expect(screen.getByRole('textbox', { name: 'Notebook' }).value).toBe('Inbox');
+  expect(localStorage.getItem('dayside.notes.clip')).toBe(legacy);
 });

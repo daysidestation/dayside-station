@@ -114,3 +114,16 @@ it('shows a kept picture in a note, and says when it is not there', async () => 
   unmount();
   expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:kept');
 });
+
+it('retires a save awaiting the old picture title after replacement', async () => {
+  const gate = Promise.withResolvers(), onSave = vi.fn();
+  headline = vi.fn().mockReturnValueOnce(gate.promise).mockResolvedValue(answers(200, {}));
+  const view = data => <MantineProvider><PictureClip picture={{ ...picture, data }} onSave={onSave} /></MantineProvider>;
+  const { rerender } = render(view(picture.data));
+  await waitFor(() => expect(headline).toHaveBeenCalled());
+  fireEvent.click(screen.getByText('Save'));
+  rerender(view(picture.data + 'new'));
+  gate.resolve(answers(200, { title: 'Old' }));
+  await waitFor(() => expect(screen.queryByLabelText('Reading the picture')).toBeNull());
+  expect(onSave).not.toHaveBeenCalled();
+});
