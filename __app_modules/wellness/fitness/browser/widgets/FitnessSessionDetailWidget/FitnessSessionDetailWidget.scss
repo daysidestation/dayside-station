@@ -14,13 +14,8 @@
   padding-bottom: 8px;
   box-sizing: border-box;
 
-  // Another session is loading: the outgoing one stays in place, inert, and only
-  // dims if the load outlasts a blink (most finish in ~100ms). Leaving the state
-  // drops the transition, so the new session appears at full opacity at once.
-  &--stale > * {
-    pointer-events: none;
-    opacity: 0.45;
-    transition: opacity 0.2s ease 0.15s;
+  &__pending-lanes, &__thumb-pending {
+    animation: ds-slot-appear var(--ds-motion-fast, 120ms) ease-out 140ms backwards;
   }
 
   &__thumb-pending {
@@ -569,3 +564,14 @@
     z-index: 1;
   }
 }
+
+.session-detail-slot {
+  position: relative;
+  height: 100vh;
+  width: 100%;
+  overflow: hidden;
+  > .ds-slot__body { overflow: hidden; }
+  .ds-slot__held, .session-detail { height: 100%; min-height: 0; }
+}
+.session-chart-slot { height: 100%; }
+.session-refresh-slot { position: absolute; bottom: 0; left: 0; z-index: 1; }

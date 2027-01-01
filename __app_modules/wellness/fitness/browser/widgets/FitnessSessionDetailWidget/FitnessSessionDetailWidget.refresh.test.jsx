@@ -8,6 +8,9 @@ vi.mock('@mantine/core', () => ({
   Skeleton: ({ children, ...props }) => React.createElement('div', props, children),
 }));
 
+const info = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/ui/createAppLogger.js', () => ({ createAppLogger: () => ({ info }) }));
+const outcomes = () => info.mock.calls.filter(([event]) => event === 'ui.loading.complete').map(([, d]) => [d.waitType, d.outcome]);
 let sessionsValue = null;
 vi.mock("../../../../../../__capabilities/screen-host/browser/data/useScreenData.js", () => ({
   useScreenData: (key) => (key === 'sessions' ? sessionsValue : null),
@@ -39,6 +42,7 @@ let resolveFetch = null;
 
 beforeEach(() => {
   resetLiveSessionStore();
+  info.mockClear();
   sessionsValue = null;
   resolveFetch = null;
   global.fetch = vi.fn().mockResolvedValue({
@@ -163,20 +167,27 @@ describe('FitnessSessionDetailWidget — refresh when its list row changes', () 
     expect(global.fetch).toHaveBeenCalledTimes(1);
   });
 
-  it('switching sessions keeps the outgoing detail up (dimmed) instead of a skeleton', async () => {
+  it('switching sessions drops focused and armed actions before the next detail loads', async () => {
     const { rerender, container } = render(<FitnessSessionDetailWidget sessionId={ID} />);
     await waitFor(() => expect(container.querySelector('.session-detail__header')).not.toBeNull());
 
+    const del = container.querySelector('.session-detail__delete');
+    del.focus();
+    fireEvent.click(del);
     global.fetch.mockImplementationOnce(() => new Promise((resolve) => { resolveFetch = resolve; }));
     rerender(<FitnessSessionDetailWidget sessionId="20260601080000" />);
     await waitFor(() => expect(global.fetch).toHaveBeenCalledTimes(2));
 
-    expect(container.querySelector('.session-detail--skeleton')).toBeNull();
-    expect(container.querySelector('.session-detail--stale .session-detail__header')).not.toBeNull();
-    expect(container.textContent).toContain('Thu, May 28');
+    expect(container.querySelector('.session-detail--skeleton')).not.toBeNull();
+    expect(container.querySelector('.session-detail__delete, .session-detail__add-memo')).toBeNull();
+    expect(container.textContent).not.toContain('Thu, May 28');
+    expect(document.activeElement).not.toBe(del);
+    for (const key of ['Tab', 'Enter', 'Enter']) fireEvent.keyDown(document.activeElement, { key });
+    fireEvent.click(del);
+    expect(global.fetch).toHaveBeenCalledTimes(2);
 
     resolveFetch({ ok: true, json: async () => ({ sessionId: '20260601080000', summary: { voiceMemos: [] }, timeline: {} }) });
-    await waitFor(() => expect(container.querySelector('.session-detail--stale')).toBeNull());
+    await waitFor(() => expect(container.querySelector('.session-detail__delete')).not.toBeNull());
     expect(container.textContent).toContain('Mon, Jun 1');
   });
 
@@ -263,4 +274,54 @@ it('shows saved playback and resets selected evidence when loading another sessi
     await waitFor(() => expect(container.querySelector('button[aria-label^="Playback not recorded"]')).not.toBeNull());
     expect(details()).toBeNull();
   } finally { unmount(); size.mockRestore(); }
+});
+
+it('settles a failed deep link, retries, and preserves the detail after a failed refresh', async () => {
+  global.fetch.mockResolvedValueOnce({ ok: false, status: 503 });
+  const view = render(<FitnessSessionDetailWidget sessionId={ID} />);
+  await view.findByRole('alert');
+  fireEvent.click(view.getByText('Retry'));
+  await view.findByText('Thu, May 28');
+  global.fetch.mockResolvedValueOnce({ ok: false, status: 503 });
+  act(() => { window.dispatchEvent(new CustomEvent(SESSION_SAVED_EVENT, { detail: { sessionId: ID } })); });
+  await view.findByText(/Couldn’t refresh/);
+  expect(view.getByText('Thu, May 28')).toBeTruthy();
+  expect(outcomes()).toEqual([['api', 'failed'], ['api', 'loaded'], ['refresh', 'failed']]);
+});
+
+it('ignores the first A arriving after B and a newer empty A', async () => {
+  const first = Promise.withResolvers();
+  global.fetch.mockReturnValueOnce(first.promise)
+    .mockResolvedValueOnce({ ok: true, json: async () => ({ sessionId: '20260601080000' }) })
+    .mockResolvedValueOnce({ ok: true, json: async () => ({ session: null }) });
+  const view = render(<FitnessSessionDetailWidget sessionId={ID} />);
+  view.rerender(<FitnessSessionDetailWidget sessionId="20260601080000" />);
+  await view.findByText('Mon, Jun 1');
+  view.rerender(<FitnessSessionDetailWidget sessionId={ID} />);
+  await view.findByText('Session unavailable');
+  await act(async () => first.resolve({ ok: true, json: async () => ({ sessionId: ID }) }));
+  expect(view.getByText('Session unavailable')).toBeTruthy();
+  expect(outcomes()).toEqual([['api', 'cancelled'], ['api', 'loaded'], ['api', 'empty']]);
+});
+
+it('holds a known preview through a failed chart read, retries and rejects a late refresh', async () => {
+  sessionsValue = list({ sessionId: ID, date: '2026-05-28', media: { primary: { title: 'Preview' } } });
+  global.fetch.mockResolvedValueOnce({ ok: false, status: 503 });
+  const view = render(<FitnessSessionDetailWidget sessionId={ID} />);
+  await view.findByRole('alert');
+  const header = view.container.querySelector('.session-detail__header');
+  expect(header.textContent).toContain('Preview');
+  fireEvent.click(view.getByText('Retry'));
+  await waitFor(() => expect(view.container.querySelector('.session-detail--pending')).toBeNull());
+  expect(view.container.querySelector('.session-detail__header')).toBe(header);
+  const stale = Promise.withResolvers();
+  global.fetch.mockReturnValueOnce(stale.promise).mockResolvedValueOnce({ ok: true,
+    json: async () => ({ sessionId: ID, summary: { voiceMemos: [{ transcript: 'Latest' }] } }) });
+  const refresh = () => act(() => { window.dispatchEvent(new CustomEvent(SESSION_SAVED_EVENT, { detail: { sessionId: ID } })); });
+  refresh();
+  refresh();
+  await view.findByText('Latest');
+  await act(async () => stale.resolve({ ok: false, status: 503 }));
+  expect(view.queryByText(/Couldn’t refresh/)).toBeNull();
+  expect(view.getByText('Latest')).toBeTruthy();
 });

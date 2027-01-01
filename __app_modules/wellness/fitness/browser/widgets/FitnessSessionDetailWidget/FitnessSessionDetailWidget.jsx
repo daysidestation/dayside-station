@@ -30,6 +30,9 @@ import UnlockPrompt from "../../player/overlays/UnlockPrompt.jsx";
 import { isKioskEnv } from "@/lib/kioskEnv.js";
 import { DaysideAPI } from "@/lib/api.mjs";
 import RingIcon from '@/lib/icons/RingIcon.jsx';
+import { DataSlot } from '@/lib/ui/DataSlot.jsx';
+import { dataOutcome } from '@/lib/ui/dataOutcome.js';
+import { useLoadingRegion } from '@/lib/ui/useLoadingRegion.js';
 import Skeleton from '@/lib/ui/Skeleton.jsx';
 import getLogger from '@/lib/logging/Logger.js';
 
@@ -132,11 +135,14 @@ function FitText({ children, maxSize = 2.4, minSize = 0.8, wrapBelow = 1.3, brea
 }
 
 export default function FitnessSessionDetailWidget({ sessionId }) {
-  const [sessionData, setSessionData] = useState(null);
-  // The session `sessionData` belongs to. While another session loads, the pane
-  // keeps showing this one (dimmed) instead of blanking to a skeleton.
-  const [dataSessionId, setDataSessionId] = useState(null);
-  const [loading, setLoading] = useState(true);
+  // Retire the entire action surface, including focus and armed deletion, on selection.
+  return <SessionPane key={sessionId} sessionId={sessionId} />;
+}
+
+function SessionPane({ sessionId }) {
+  const [sessionData, setSessionData] = useState(undefined);
+  const [loading, setLoading] = useState(Boolean(sessionId));
+  const [deleteFailed, setDeleteFailed] = useState(false);
   const [deleteArmed, setDeleteArmed] = useState(false);
   const [error, setError] = useState(null);
   const [deleting, setDeleting] = useState(false);
@@ -148,52 +154,30 @@ export default function FitnessSessionDetailWidget({ sessionId }) {
   const posterRef = useRef(null);
   const [posterWidth, setPosterWidth] = useState(0);
 
-  // The pane stays mounted when it swaps to another session (same widget key),
-  // so a response is applied only if it is still for the session on screen.
-  const activeSessionIdRef = useRef(sessionId);
-  activeSessionIdRef.current = sessionId;
-
-  // `background` refreshes keep the current detail on screen: the skeleton is
-  // for a first load only. Swapping a rendered detail back to a skeleton to
-  // refresh it is what made the pane blank out and redraw during hydration.
-  // Switching sessions keeps the previous detail up too (see `stale` below):
-  // most loads finish in ~100ms, and a skeleton flash on every tap was worse
-  // than a brief dim of the outgoing session.
-  const hasDataRef = useRef(false);
-  hasDataRef.current = sessionData != null;
-  const fetchSession = useCallback(({ background = false } = {}) => {
+  const generation = useRef(0);
+  const fetchSession = useCallback(async () => {
     if (!sessionId) return;
-    if (!background) {
-      if (!hasDataRef.current) setLoading(true);
-      setError(null);
+    const request = ++generation.current;
+    setLoading(true);
+    setError(null);
+    try {
+      const response = await fetch(`/api/v1/fitness/sessions/${sessionId}`);
+      if (!response.ok) throw new Error(String(response.status));
+      const data = await response.json();
+      if (request !== generation.current) return;
+      const value = data && Object.hasOwn(data, 'session') ? data.session : data;
+      setSessionData(value && Object.keys(value).length ? value : null);
+    } catch (err) {
+      if (request !== generation.current) return;
+      setError(err);
+    } finally {
+      if (request === generation.current) setLoading(false);
     }
-    const startedAt = performance.now();
-    fetch(`/api/v1/fitness/sessions/${sessionId}`)
-      .then((res) => {
-        if (!res.ok) throw new Error(`${res.status}`);
-        return res.json();
-      })
-      .then((data) => {
-        if (activeSessionIdRef.current !== sessionId) return;
-        setSessionData(data.session || data);
-        setDataSessionId(sessionId);
-        setError(null);
-        setLoading(false);
-        logger().info('session-detail.loaded', {
-          sessionId, background, ms: Math.round(performance.now() - startedAt),
-        });
-      })
-      .catch((err) => {
-        if (activeSessionIdRef.current !== sessionId) return;
-        if (background) {
-          logger().warn('session-detail.refresh-failed', { sessionId, error: err.message });
-          return;
-        }
-        logger().warn('session-detail.load-failed', { sessionId, error: err.message });
-        setError(err.message);
-        setLoading(false);
-      });
   }, [sessionId]);
+  const outcome = dataOutcome({ data: !sessionId || sessionData === null ? [] : sessionData, loading, error });
+  const timing = useLoadingRegion('FitnessSessionDetailWidget', 'session', outcome);
+  const refresh = sessionData === undefined ? null : loading ? 'loading' : error ? 'failed' : outcome;
+  useLoadingRegion('FitnessSessionDetailWidget', 'session', refresh, 'refresh');
 
   // Delete takes two taps: the first arms it ("Delete?") for a few seconds. One
   // stray touch on a kiosk must never delete a workout.
@@ -212,6 +196,7 @@ export default function FitnessSessionDetailWidget({ sessionId }) {
     clearTimeout(disarmTimerRef.current);
     setDeleteArmed(false);
     logger().info('session-detail.delete-confirmed', { sessionId });
+    setDeleteFailed(false);
     setDeleting(true);
     try {
       const res = await fetch(`/api/v1/fitness/sessions/${sessionId}`, { method: 'DELETE' });
@@ -220,7 +205,7 @@ export default function FitnessSessionDetailWidget({ sessionId }) {
       restore('right-area');
     } catch (err) {
       setDeleting(false);
-      setError(`Delete failed: ${err.message}`);
+      setDeleteFailed(true);
     }
   }, [sessionId, deleting, deleteArmed, restore, refetchScreenData]);
 
@@ -228,7 +213,7 @@ export default function FitnessSessionDetailWidget({ sessionId }) {
     if (!sessionId) return;
     fitnessCtx?.openVoiceMemoCapture?.(null, {
       sessionId,
-      onComplete: () => fetchSession({ background: true })
+      onComplete: () => fetchSession()
     });
   }, [sessionId, fitnessCtx, fetchSession]);
 
@@ -244,13 +229,14 @@ export default function FitnessSessionDetailWidget({ sessionId }) {
 
   useEffect(() => {
     fetchSession();
+    return () => { generation.current += 1; };
   }, [fetchSession]);
 
   // The landing save carries playback's end, which may not change the list row
   // this pane otherwise watches, so re-read when that save lands.
   useEffect(() => {
     const onSaved = (event) => {
-      if (event.detail?.sessionId === sessionId) fetchSession({ background: true });
+      if (event.detail?.sessionId === sessionId) fetchSession();
     };
     window.addEventListener(SESSION_SAVED_EVENT, onSaved);
     return () => window.removeEventListener(SESSION_SAVED_EVENT, onSaved);
@@ -273,7 +259,7 @@ export default function FitnessSessionDetailWidget({ sessionId }) {
     if (!prev || prev.sessionId !== sessionId) return;
     if (prev.row === undefined || listRow === undefined || prev.row === listRow) return;
     logger().debug('session-detail.list-row-changed', { sessionId });
-    fetchSession({ background: true });
+    fetchSession();
   }, [sessionId, listRow, fetchSession]);
 
   const detailHeader = useMemo(
@@ -287,14 +273,8 @@ export default function FitnessSessionDetailWidget({ sessionId }) {
     [listRow]
   );
   const previewHeader = useMemo(() => headerFromListRow(listRowData), [listRowData]);
-  // `current`: the loaded detail is the session on screen. `pending`: it is not
-  // (yet), but the list row lets us show this session's header now.
-  const current = sessionData != null && dataSessionId === sessionId;
-  const pending = !current && previewHeader != null;
-  // No row for it either (a deep link): keep the outgoing session up, dimmed.
-  const stale = !current && !pending && sessionData != null;
-  const savedHeader = current ? mergeHeaders(detailHeader, previewHeader) : (previewHeader || detailHeader);
-  const savedDetail = (current || stale) ? sessionData : null;
+  const pending = sessionData === undefined && previewHeader != null;
+  const savedHeader = sessionData ? mergeHeaders(detailHeader, previewHeader) : previewHeader;
   // What this client recorded but the API may not have yet: a live session's
   // memo and the end of its playback. Unknown only means unknown once we've looked.
   const liveSession = useLiveSession();
@@ -304,8 +284,8 @@ export default function FitnessSessionDetailWidget({ sessionId }) {
     return voiceMemos === savedHeader.voiceMemos ? savedHeader : { ...savedHeader, voiceMemos };
   }, [savedHeader, liveSession, sessionId]);
   const detail = useMemo(
-    () => withLivePlayback(savedDetail, sessionId, liveSession),
-    [savedDetail, sessionId, liveSession]
+    () => withLivePlayback(sessionData, sessionId, liveSession),
+    [sessionData, sessionId, liveSession]
   );
 
   // The recap shows the episode in picture-in-picture, so a session that played
@@ -373,9 +353,9 @@ export default function FitnessSessionDetailWidget({ sessionId }) {
   // seeks the recap to that moment, and a playhead on the stack follows the recap.
   // Single sessions only (a merged group has no recap, and its axis is gap-compressed).
   const recapSpeedup = header?.recapSpeedup;
-  const recapSeekable = recapViewable && current && !header?.isGroup && recapSpeedup > 0;
+  const recapSeekable = recapViewable && !!sessionData && !header?.isGroup && recapSpeedup > 0;
   // A route with time on it (strava.map.track): the same cursor places the rider on the map.
-  const routeTrack = current ? (detail?.strava?.map?.track || null) : null;
+  const routeTrack = sessionData ? (detail?.strava?.map?.track || null) : null;
   const cursorEnabled = recapSeekable || !!routeTrack;
   const [playheadMs, setPlayheadMs] = useState(null);
   // One focused rider for the rings chart and the HR lanes: tapping either
@@ -384,7 +364,7 @@ export default function FitnessSessionDetailWidget({ sessionId }) {
   useEffect(() => { setPlayheadMs(null); setFocusedRider(null); }, [sessionId]);
   const toggleRiderFocus = useCallback((id) => {
     setFocusedRider((prev) => (prev === id ? null : id));
-    logger().info('session-detail.rider-focus', { sessionId, userId: id, source: 'lane' });
+    logger().info('session-detail.rider-focus', { source: 'lane' });
   }, [sessionId]);
   useEffect(() => {
     const v = recapVideoRef.current;
@@ -446,24 +426,12 @@ export default function FitnessSessionDetailWidget({ sessionId }) {
     }
   }, [recapVideoRef]);
 
-  if (!sessionData && !previewHeader) {
-    return <SessionDetailSkeleton />;
-  }
-
-  if (error) {
+  if (!sessionData && !pending) {
     return (
-      <div style={{ padding: '2rem', textAlign: 'center' }}>
-        <Text c="red" size="sm">Failed to load session: {error}</Text>
-        <Text
-          size="sm"
-          c="dimmed"
-          mt="md"
-          style={{ cursor: 'pointer', textDecoration: 'underline' }}
-          onClick={() => restore('right-area')}
-        >
-          Back to dashboard
-        </Text>
-      </div>
+      <DataSlot timing={timing} className="session-detail-slot" name="session" outcome={outcome}
+        placeholder={SessionDetailSkeleton} onRetry={fetchSession}
+        header={<button type="button" className="session-detail__close" title="Close" onClick={() => restore('right-area')}>&times;</button>}
+        empty={<p role="status">Session unavailable</p>} />
     );
   }
 
@@ -478,11 +446,11 @@ export default function FitnessSessionDetailWidget({ sessionId }) {
   const hasVideoChanges = !!detail && !header?.stravaHasMap &&
     selectVideoMarkerEvents(events, header?.primaryMediaKey).length > 0;
 
-  const shownSessionId = stale ? dataSessionId : sessionId;
   const actions = (
     <DetailActions
       onClose={() => restore('right-area')}
       onDelete={handleDelete}
+      pending={pending}
       deleting={deleting}
       deleteArmed={deleteArmed}
       onAddMemo={handleAddVoiceMemo}
@@ -493,9 +461,10 @@ export default function FitnessSessionDetailWidget({ sessionId }) {
     <div
       ref={rootRef}
       onPointerDown={handleStackPointer}
-      className={`session-detail${stale ? ' session-detail--stale' : ''}${pending ? ' session-detail--pending' : ''}${cursorEnabled ? ' session-detail--seekable' : ''}`}
-      aria-busy={(stale || pending) || undefined}
+      className={`session-detail${pending ? ' session-detail--pending' : ''}${cursorEnabled ? ' session-detail--seekable' : ''}`}
+      aria-busy={(pending && loading) || undefined}
     >
+      {deleteFailed && <span role="alert">Delete failed</span>}
       {/* Header (25%) */}
       <div className="session-detail__header">
         {header?.posterUrl ? (
@@ -527,7 +496,7 @@ export default function FitnessSessionDetailWidget({ sessionId }) {
           <div ref={posterRef} className="session-detail__poster session-detail__poster--placeholder">
             <SportIcon
               type={header?.stravaType}
-              sessionId={shownSessionId}
+              sessionId={sessionId}
               variant="detail"
             />
           </div>
@@ -651,7 +620,7 @@ export default function FitnessSessionDetailWidget({ sessionId }) {
           // Strava stats need the detail (moving time, max HR, elevation gain).
           <div className="session-detail__thumb session-detail__thumb--strava-stats">
             {actions}
-            <Skeleton className="session-detail__thumb-pending" radius="sm" />
+            {loading && <Skeleton className="session-detail__thumb-pending" radius="sm" />}
           </div>
         ) : detail?.strava ? (
           <div className="session-detail__thumb session-detail__thumb--strava-stats">
@@ -718,7 +687,8 @@ export default function FitnessSessionDetailWidget({ sessionId }) {
       {/* Chart (40%) */}
       <div ref={chartRef} className="session-detail__chart">
         {!detail ? (
-          <ChartSkeleton />
+          <DataSlot timing={timing} name="session" className="session-chart-slot" outcome={outcome}
+            placeholder={ChartSkeleton} onRetry={fetchSession} />
         ) : header?.stravaHasMap ? (
           <RouteMap
             cursor={routeCursor}
@@ -767,9 +737,17 @@ export default function FitnessSessionDetailWidget({ sessionId }) {
               onAvatarTap={(detail?.participants && Object.keys(detail.participants).length > 1) || header?.isGroup ? toggleRiderFocus : null}
             />
           )
-          : <LanesSkeleton count={Math.max(1, Math.min(header?.riders?.length || 3, 6))} />}
+          : loading && (
+            <div className="session-detail__pending-lanes" aria-hidden="true">
+              <LanesSkeleton count={Math.max(1, Math.min(header?.riders?.length || 3, 6))} />
+            </div>
+          )}
       </div>
 
+      {error && sessionData && (
+        <DataSlot timing={timing} name="session" className="session-refresh-slot" outcome="loaded"
+          placeholder={SessionDetailSkeleton} refreshFailed onRetry={fetchSession} />
+      )}
       <UnlockPrompt
         open={recapUnlock.promptOpen}
         state={unlockState}
