@@ -1,5 +1,6 @@
+import { StrictMode } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { PublicAuthContext } from '#frontend/modules/Auth/PublicAuthContext.jsx';
 import VirtualConsole from './VirtualConsole.jsx';
@@ -100,4 +101,69 @@ it('is one page with the other virtual devices in the demo household', () => {
   </Routes></MemoryRouter></PublicAuthContext.Provider>);
   expect(screen.getByRole('heading', { name: 'Virtual devices' })).toBeTruthy();
   expect(fetch).not.toHaveBeenCalled();
+});
+
+const loadingInfo = vi.hoisted(() => vi.fn());
+vi.mock('#frontend/lib/ui/createAppLogger.js', () => ({
+  createAppLogger: () => ({ info: loadingInfo, debug() {}, warn() {}, child: () => ({ info: loadingInfo, debug() {}, warn() {} }) }),
+}));
+
+const completions = () => loadingInfo.mock.calls.filter(([event, data]) =>
+    event === 'ui.loading.complete' && data.componentId === 'SchoolDevices' && data.regionId === 'content').map(([, data]) => data);
+
+it('settles one SchoolDevices wait per attempt through failure and empty retry', async () => {
+  loadingInfo.mockClear();
+  const held = Promise.withResolvers();
+  vi.stubGlobal('fetch', vi.fn(async url => String(url).endsWith('/status') ? held.promise : reply({})));
+  render(<StrictMode><VirtualConsole /></StrictMode>);
+  expect(document.querySelector('.ds-slot--loading')).toBeTruthy();
+  held.resolve(reply({}, 503));
+  await screen.findByRole('alert');
+  vi.stubGlobal('fetch', vi.fn(async () => reply({}, 404)));
+  fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+  await screen.findByText('Virtual device console is off');
+  const events = completions();
+  expect(events.map(e => [e.waitType, e.outcome, e.missing])).toEqual([['api', 'failed', false], ['api', 'empty', false]]);
+  expect(new Set(events.map(e => e.waitId)).size).toBe(2);
+});
+
+it('keeps SchoolDevices data through a transient refresh failure and clears it on refusal', async () => {
+  loadingInfo.mockClear();
+  let status = () => reply({ devices: { scanner: { lastScan: { code: 'test-code' } } } });
+  vi.stubGlobal('fetch', vi.fn(async url => String(url).endsWith('/status') ? status() : reply({})));
+  render(<VirtualConsole />);
+  await screen.findByText('test-code');
+  const held = Promise.withResolvers();
+  status = () => held.promise;
+  fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+  expect(screen.getByText('test-code')).toBeVisible();
+  await act(async () => held.reject(new Error('offline')));
+  expect(screen.getByText('test-code')).toBeVisible();
+  status = () => reply({}, 403);
+  fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+  await waitFor(() => expect(screen.queryByText('test-code')).toBeNull());
+  expect(completions().map(e => [e.waitType, e.outcome])).toEqual([
+    ['api', 'loaded'], ['refresh', 'failed'], ['refresh', 'failed'],
+  ]);
+});
+
+it('keeps a known capture through a failed read, dismisses the warning and removes the capture on refusal', async () => {
+  loadingInfo.mockClear();
+  let code = 200;
+  vi.stubGlobal('fetch', vi.fn(async url => String(url).endsWith('/captures')
+    ? reply({ captures: [{ kind: 'thermal', id: 'receipt', transcript: 'sch:known' }] }, code)
+    : reply({ devices: {} })));
+  render(<VirtualConsole />);
+  await screen.findByText('sch:known');
+  code = 503;
+  fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Dismiss' }));
+  expect(screen.queryByText("Couldn't refresh all devices")).toBeNull();
+  expect(screen.getByText('sch:known')).toBeVisible();
+  code = 403;
+  fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+  await waitFor(() => expect(screen.queryByText('sch:known')).toBeNull());
+  expect(completions().map(e => [e.waitType, e.outcome])).toEqual([
+    ['api', 'loaded'], ['refresh', 'failed'], ['refresh', 'failed'],
+  ]);
 });
