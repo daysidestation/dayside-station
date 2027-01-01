@@ -146,7 +146,7 @@ export default function TodayTab({ kids = [], onOpenQueue = null, backlog = null
         {showBacklog && <BacklogStrip backlog={backlog} onOpenQueue={onOpenQueue} />}
         <GrownUpStrip count={needsGrownUp.count} items={needsGrownUp.items ?? []} unknown={needsGrownUp.unknown ?? 0} />
       </section>
-      <PanelFrame
+      <PanelFrame componentId="TodayTab" regionId="Roster"
         title="Today"
         state={rosterState}
         placeholder={RosterShape}

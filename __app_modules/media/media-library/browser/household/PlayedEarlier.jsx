@@ -88,7 +88,7 @@ export function PlayedEarlier({ screenId, currentContentId = null, waiting = fal
   return (
     <section className="played-earlier" data-testid="played-earlier" aria-labelledby="played-earlier-title" ref={region} tabIndex={-1}>
       <Text component="h2" className="played-earlier-title" id="played-earlier-title">Played earlier</Text>
-      <ReadSlot name="what played here" outcome={outcome} error={readError} placeholder={PlayedEarlierShape} onRetry={retry}
+      <ReadSlot componentId="PlayedEarlier" regionId="PlayedEarlier" name="what played here" outcome={outcome} error={readError} placeholder={PlayedEarlierShape} onRetry={retry}
         refreshFailed={!!readError && !busy} data-testid={outcome === 'loading' ? 'played-earlier-loading' : undefined}
         empty={<Text size="sm" c="dimmed" data-testid="played-earlier-empty">Nothing has played here yet.</Text>}>
         <ArtCollection as="ul" className="played-earlier-list" items={items}>

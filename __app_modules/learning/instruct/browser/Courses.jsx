@@ -30,7 +30,7 @@ function AssignedCourses({ api }) {
     const timer = setInterval(() => { if (socket.readyState === 1) watch(); }, 10000);
     return () => { active = false; clearInterval(timer); socket.close(); };
   }, [api, attempt]);
-  if (status === 'opening') return <Waiting label="courses" placeholder={AssignedCatalogShape} />;
+  if (status === 'opening') return <Waiting componentId="Courses.AssignedCourses" regionId="AssignedCatalog" label="courses" placeholder={AssignedCatalogShape} />;
   if (status === 'ended') return <ErrorState title="Course access ended." retryLabel="Try again"
     onRetry={() => { setStatus('opening'); setAttempt(attempt + 1); }} />;
   return <CourseList api={api} assigned />;
@@ -48,7 +48,7 @@ function CourseList({ api, assigned = false }) {
     }
     return result;
   }, [api, assigned]);
-  return <SchoolRead load={load} placeholder={assigned ? AssignedCatalogShape : CatalogShape} deniedTitle={assigned ? 'Course access ended.' : undefined}>{({ courses }, deny) =>
+  return <SchoolRead componentId="Courses.CourseList" regionId="content" load={load} placeholder={assigned ? AssignedCatalogShape : CatalogShape} deniedTitle={assigned ? 'Course access ended.' : undefined}>{({ courses }, deny) =>
     <Catalog courses={courses} api={api} assigned={assigned} onDenied={deny} />}
   </SchoolRead>;
 }

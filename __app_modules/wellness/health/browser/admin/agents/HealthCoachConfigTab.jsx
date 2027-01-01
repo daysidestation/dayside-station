@@ -1,9 +1,11 @@
+import { DataSlot } from '#frontend/lib/ui/DataSlot.jsx';
+import { FormShape } from '#frontend/lib/ui/LoadingLayouts.jsx';
 // Health Coach Admin goals and program configuration.
 
 import React, { useRef, useState } from 'react';
 import {
   Stack, Paper, Text, Group, Button, NumberInput, TextInput, Select, Alert,
-  Center, Loader, TagsInput,
+  TagsInput,
 } from '@mantine/core';
 import { IconDeviceFloppy, IconAlertCircle } from '@tabler/icons-react';
 import { useApiResource } from "../../../../../../frontend/src/lib/hooks/useApiResource.js";
@@ -33,7 +35,8 @@ function HealthCoachConfigTab({ userId }) {
 
 function ConfigDocument({ path, label, fallback, Form }) {
   const { data, loading, error, reload } = useApiResource(path);
-  if (loading && !data) return <Center h={200}><Loader aria-label={label} /></Center>;
+  if (loading && !data) return <DataSlot componentId="ConfigDocument" regionId="content" name="configuration" outcome="loading"
+    placeholder={ConfigDocumentShape} role="status" aria-label="Loading configuration" />;
   const missing = error?.status === 404 && error?.body?.code === 'NOT_FOUND';
   if (error && !missing) return <ErrorState error={error} label={label} onRetry={reload} />;
   const parsed = missing ? fallback : data?.parsed;
@@ -229,3 +232,7 @@ function ProgramForm({ draft: programState, setDraft, dirty, saving, save }) {
 }
 
 export default HealthCoachConfigTab;
+
+function ConfigDocumentShape() {
+  return <FormShape count={4} inline />;
+}

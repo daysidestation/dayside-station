@@ -23,7 +23,7 @@ const serve = (body, ok = true) => vi.stubGlobal('fetch', vi.fn(async () => ({ o
 const shown = () => screen.queryAllByRole('img').map((img) => Number(new URL(img.src, 'http://x').pathname.split('/').pop()));
 const mount = async (props = {}) => {
   const view = render(<DocumentReader contentId="komga:book" manifestUrl="/api/v1/content/readable/komga:book/manifest" {...props} />);
-  await waitFor(() => expect(screen.queryByText('Loading…')).toBeNull());
+  await waitFor(() => expect(screen.queryByRole('status', { name: 'Loading document' })).toBeNull());
   return view;
 };
 const key = (name) => act(() => { fireEvent.keyDown(window, { key: name }); });
@@ -443,7 +443,7 @@ describe('what is drawn around the page', () => {
     touch(5);
     const clear = vi.fn();
     const view = render(<Shell clear={clear} />);
-    await waitFor(() => expect(screen.queryByText('Loading…')).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('status', { name: 'Loading document' })).toBeNull());
     expect(screen.queryByText('the bar')).toBeNull();
     expect(root().className).toContain('document-reader--handy');
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
@@ -455,7 +455,7 @@ describe('what is drawn around the page', () => {
     serve({}, false);
     touch(5);
     render(<Shell clear={() => {}} />);
-    await waitFor(() => expect(screen.queryByText('Loading…')).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('status', { name: 'Loading document' })).toBeNull());
     expect(screen.getByText('the bar')).toBeTruthy();
   });
 

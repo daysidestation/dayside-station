@@ -914,11 +914,7 @@ export default function Scroll() {
     return (
       <div className="scroll-layout">
         <div className="scroll-view">
-          <LoadingState label="feed" className="scroll-skeleton">
-            {[...Array(18)].map((_, i) => (
-              <Skeleton key={i} className="scroll-skeleton-card" radius="var(--scroll-card-radius)" />
-            ))}
-          </LoadingState>
+          <LoadingState componentId="Scroll" regionId="feed" label="feed" placeholder={ScrollCardsShape} />
         </div>
       </div>
     );
@@ -1083,4 +1079,12 @@ export default function Scroll() {
       )}
     </div>
   );
+}
+
+function ScrollCardsShape() {
+  return <div className="scroll-skeleton" aria-hidden="true">
+    {Array.from({ length: 18 }, (_, i) => (
+      <Skeleton key={i} className="scroll-skeleton-card" radius="var(--scroll-card-radius)" />
+    ))}
+  </div>;
 }

@@ -62,7 +62,7 @@ export function SectionSlot({ name, resource, items, placeholder, children, clas
     <div {...props} {...regionProps} data-job={name} data-outcome={outcome} className={className}>
       {outcome === 'empty' ? empty : outcome === 'loaded' ? children : null}
       {(stands || stale) && (
-        <ReadSlot name={name} outcome={outcome} error={resource.error} placeholder={placeholder} onRetry={retry} refreshFailed={stale}
+        <ReadSlot componentId="SectionSlot" regionId="content" name={name} outcome={outcome} error={resource.error} placeholder={placeholder} onRetry={retry} refreshFailed={stale}
           className={stands && header ? slotClass : ''}
           header={stands ? header : null} />
       )}

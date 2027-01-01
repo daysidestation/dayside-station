@@ -182,7 +182,7 @@ function Loaded({ learnerId, deckId, title, actorId }) {
     if (next) teacherLog.read('opened', { panel: PANEL, learnerId, deckId, day });
   };
   return (
-    <PanelFrame title={`${title ?? 'Card ladder'} — day by day`} state={record.state} retry={record.retry}
+    <PanelFrame componentId="CardLadderDaysPanel.Loaded" regionId="content" title={`${title ?? 'Card ladder'} — day by day`} state={record.state} retry={record.retry}
       emptyCopy="No days opened yet for this deck."
       unavailableCopy="Card ladder is not available on this install.">
       {record.data?.typingRecovery && <TypingRecoverySummary report={record.data.typingRecovery} />}

@@ -1,3 +1,4 @@
+import { ListShape } from '#frontend/lib/ui/LoadingLayouts.jsx';
 import { useFeedListShortcuts } from '../useFeedListShortcuts.js';
 import { useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef } from 'react';
 import { COMPACT_VIEWPORT_QUERY, useCompactViewport } from '@/lib/ui/useCompactViewport.js';
@@ -787,7 +788,8 @@ export default function Reader() {
         {listFailed && <ErrorState title={errorMessage} onRetry={retry}
           detail={activeView === 'offline' ? 'They are stored in this browser. Try again, or reload Feed.' : undefined} />}
         {listLoading ? (
-          <LoadingState label={activeView === 'offline' ? 'downloaded articles' : 'articles'} rows={5} />
+          <LoadingState componentId="Reader" regionId="list"
+            placeholder={ReaderListShape} label={activeView === 'offline' ? 'downloaded articles' : 'articles'} />
         ) : (
           <>
             <div ref={listRef} className={`reader-virtual-list ${selectedSource ? 'reader-virtual-list--one-feed' : ''}`} style={{ paddingTop: virtualRows.paddingTop, paddingBottom: virtualRows.paddingBottom }}>
@@ -857,4 +859,8 @@ export default function Reader() {
       </section>
     </div>
   );
+}
+
+function ReaderListShape() {
+  return <ListShape count={6} icon="avatar" detail trailing itemClass="article-row" />;
 }

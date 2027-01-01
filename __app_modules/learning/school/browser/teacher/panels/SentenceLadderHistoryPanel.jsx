@@ -46,7 +46,7 @@ function Loaded({ learnerId, learnerName, actorId }) {
   } : null), [learnerId, chosen?.id, actorId, languageApi]); // eslint-disable-line react-hooks/exhaustive-deps -- chosen.id is the identity
 
   return (
-    <PanelFrame title="Sentence ladder" state={courses.state} retry={courses.retry}
+    <PanelFrame componentId="SentenceLadderHistoryPanel.Loaded" regionId="Sentence-ladder" title="Sentence ladder" state={courses.state} retry={courses.retry}
       emptyCopy={`${learnerName ?? learnerId} has not started a sentence-ladder course.`}
       unavailableCopy="Sentence ladder is not available on this install.">
       {started.length > 1 && (

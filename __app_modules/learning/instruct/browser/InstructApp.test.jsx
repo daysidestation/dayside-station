@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, it, expect, vi } from 'vitest';
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { RouteLeaveGuard } from '@/lib/RouteLeaveGuard.jsx';
 import { MantineProvider } from '@mantine/core';
@@ -265,6 +265,7 @@ it('shows courses while reviews load and replaces the list if access is revoked'
   render(courseView('/instruct', today));
   await screen.findByText('Geometry');
   expect(screen.getByRole('link', { name: 'Needs review' })).toBeTruthy();
+  await waitFor(() => expect(finish).toBeTypeOf('function'));
   await act(async () => finish(null));
   await screen.findByText('Household administrator access required.');
   expect(screen.queryByText('Geometry')).toBeNull();

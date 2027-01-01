@@ -1,3 +1,5 @@
+import { DataSlot } from '#frontend/lib/ui/DataSlot.jsx';
+import { TableShape } from '#frontend/lib/ui/LoadingLayouts.jsx';
 // AgendaTable.jsx — the planner: the shared list table with one Input column
 // per meeting date. It loads the series' table, maps it to the list table's
 // rows and columns, turns the table's edits into commands for the outbox, and
@@ -526,7 +528,8 @@ export default function AgendaTable({
     if (loadError) {
       return <Alert color="red" variant="light">{loadError}</Alert>;
     }
-    return <Text size="sm" c="dimmed">Loading…</Text>;
+    return <DataSlot componentId="AgendaTable" regionId="content" name="agenda" outcome="loading"
+      placeholder={AgendaTableShape} role="status" aria-label="Loading agenda" />;
   }
 
   const currentDate = table.current.date;
@@ -688,4 +691,8 @@ async function showReplaced(replaced, undo) {
   };
   const text = `Replaced ${title} set on another device`;
   notifications.show({ id, message: undoMessage(text, onUndo), autoClose: UNDO_TOAST_MS });
+}
+
+function AgendaTableShape() {
+  return <TableShape count={5} columns={['15%', '40%', '25%', '20%']} />;
 }

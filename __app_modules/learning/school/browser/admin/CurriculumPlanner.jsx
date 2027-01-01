@@ -1,3 +1,5 @@
+import { DataSlot } from '#frontend/lib/ui/DataSlot.jsx';
+import { FormShape } from '#frontend/lib/ui/LoadingLayouts.jsx';
 import { SchoolButton } from '../portal/SchoolButton.jsx';
 import { useSchoolAdminApi } from '../runtime/useSchoolFeatureApi.js';
 import SchoolAdminFrame from './SchoolAdminFrame.jsx';
@@ -27,8 +29,7 @@ import SchoolAdminFrame from './SchoolAdminFrame.jsx';
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Alert, Autocomplete, Badge, Card, Code, Group, Loader,
-  Radio, Select, Stack, Switch, Text, Title, Tooltip,
+  Alert, Autocomplete, Badge, Card, Code, Group, Radio, Select, Stack, Switch, Text, Title, Tooltip,
 } from '@mantine/core';
 import { IconArrowDown, IconArrowUp, IconPlus, IconTrash } from '@tabler/icons-react';
 import getLogger from "../../../../../frontend/src/lib/logging/Logger.js";
@@ -351,7 +352,8 @@ export default function CurriculumPlanner() {
       {rosterError && <Alert color="red" title="Could not load the household roster">{rosterError}</Alert>}
       {loadError && <Alert color="red" title="Could not load the assignments">{loadError}</Alert>}
 
-      {loading ? <Loader /> : (
+      {loading ? <DataSlot componentId="CurriculumPlanner" regionId="content" name="curriculum" outcome="loading"
+        placeholder={CurriculumPlannerShape} role="status" aria-label="Loading curriculum" /> : (
         <>
           <Select
             label="Learner"
@@ -450,4 +452,8 @@ export default function CurriculumPlanner() {
       )}
     </SchoolAdminFrame>
   );
+}
+
+function CurriculumPlannerShape() {
+  return <FormShape count={4} />;
 }

@@ -22,7 +22,7 @@ export default function PacingPanel({ learnerId, periodId, periodLabel }) {
   const titles = curriculumTitles(catalog.data?.units ?? []);
   const data = report.data;
   return (
-    <PanelFrame
+    <PanelFrame componentId="PacingPanel" regionId="Progress-pacing"
       title="Progress & pacing"
       state={report.state}
       retry={report.retry}

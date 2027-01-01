@@ -1,3 +1,4 @@
+import { ListShape } from '../../../lib/ui/LoadingLayouts.jsx';
 import React, { useContext } from 'react';
 import { Navigate } from 'react-router-dom';
 import { Stack, Text } from '@mantine/core';
@@ -17,7 +18,8 @@ function DevicesPage() {
   const control = useVirtualDevices();
   const { state, error, reload } = control;
   if (error?.status === 404) return <NoSuchPage />;
-  if (!state) return error ? <ErrorState label="The devices" error={error} onRetry={reload} /> : <LoadingState label="the devices" />;
+  if (!state) return error ? <ErrorState label="The devices" error={error} onRetry={reload} /> : <LoadingState componentId="DevicesPage" regionId="list"
+    placeholder={DevicesPageListShape} label="the devices" />;
   return (
     <Stack gap="lg">
       <div>
@@ -29,4 +31,8 @@ function DevicesPage() {
       <DeviceControls control={control} />
     </Stack>
   );
+}
+
+function DevicesPageListShape() {
+  return <ListShape count={3} icon="screen" detail trailing />;
 }

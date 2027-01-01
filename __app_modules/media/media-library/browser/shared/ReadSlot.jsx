@@ -67,5 +67,5 @@ export function Refused({ refusal, name, onSignIn }) {
 export function ReadSlot({ error = null, refusal = refusalOf(error), onSignIn, ...props }) {
   const refused = props.outcome === 'failed' || props.refreshFailed ? refusal : null;
   useReadAfterSignIn(refused, props.onRetry);
-  return <DataSlot componentId="ReadSlot" regionId="content" {...props} refused={refused && <Refused refusal={refused} name={props.name} onSignIn={onSignIn} />} />;
+  return <DataSlot componentId={props.componentId} regionId={props.regionId} placeholder={props.placeholder} {...props} refused={refused && <Refused refusal={refused} name={props.name} onSignIn={onSignIn} />} />;
 }

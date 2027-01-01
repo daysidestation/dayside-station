@@ -1,3 +1,4 @@
+import { GridShape } from '#frontend/lib/ui/LoadingLayouts.jsx';
 import { browserPreference } from '@/lib/browserPreference.js';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActionIcon } from '@mantine/core';
@@ -75,7 +76,7 @@ function CameraGrid({ contentRef }) {
   const cameras = useMemo(() => sortCameras(data?.cameras || []), [data]);
   const { regionProps, retry } = useRetryRegion(reload, loading);
   let body;
-  if (loading) body = <LoadingState label="cameras" rows={4} />;
+  if (loading) body = <LoadingState componentId="CameraGrid" regionId="grid" placeholder={CameraGridGridShape} label="cameras" />;
   else if (error) body = <ErrorState error={error} onRetry={retry} label="Cameras" />;
   else if (!cameras.length) {
     body = <EmptyState title="No cameras configured" hint="Add a camera in devices.yml to see it here." />;
@@ -98,7 +99,7 @@ function HomeView({ view, house }) {
   const getFallbackFocusTarget = useCallback(() => regionRef.current, [regionRef]);
   const shared = { entities, rooms, haUrl, toggle };
   let body;
-  if (waitingForHouse) body = <LoadingState label="the house" rows={6} />;
+  if (waitingForHouse) body = <LoadingState componentId="HomeView" regionId="grid" placeholder={HomeViewGridShape} label="the house" />;
   else if (!hasData && error) body = <ErrorState error={error} onRetry={retry} label="Home Assistant" />;
   else if (!connected && !entities.length) body = <EmptyState title="Home Assistant is not connected"
     hint="Once it is connected, the lights, rooms, power and doors it knows about appear here." />;
@@ -154,3 +155,11 @@ function HomeApp() {
 }
 
 export default HomeApp;
+
+function CameraGridGridShape() {
+  return <GridShape count={4} ratio="16 / 9" detail={false} className="home-app__cameras" />;
+}
+
+function HomeViewGridShape() {
+  return <GridShape count={6} min="12em" />;
+}

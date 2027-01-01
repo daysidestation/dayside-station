@@ -1,5 +1,6 @@
+import { TableShape } from '../../../lib/ui/LoadingLayouts.jsx';
 import React, { useState } from 'react';
-import { FormDialog } from '@/lib/ui/FormDialog.jsx';
+import { FormDialog } from '../../../lib/ui/FormDialog.jsx';
 import { Link } from 'react-router-dom';
 import { Stack, SimpleGrid, Text, Table, Badge, Button, Group, TextInput, Select, NumberInput, Center, Alert, Paper, Divider, Anchor }  from '@mantine/core';
 import { IconPlus, IconAlertCircle, IconUsers, IconTrash } from '@tabler/icons-react';
@@ -7,7 +8,7 @@ import { ADMIN_HOUSEHOLD_PATH, useAdminHousehold } from '../../../hooks/admin/us
 import { useAdminRoster } from '../shared/useAdminRoster.js';
 import { ErrorState, LoadingState } from '../../../lib/ui/states.jsx';
 import { useRetryRegion } from '../../../lib/ui/useRetryRegion.js';
-import { ConfirmModal } from '@/lib/ui/ConfirmModal.jsx';
+import { ConfirmModal } from '../../../lib/ui/ConfirmModal.jsx';
 import HouseholdName from './HouseholdName.jsx';
 import './MembersIndex.scss';
 import { MEMBER_TYPES, MEMBER_GROUPS, typeBadgeColor, groupBadgeColor } from '../utils/constants.js';
@@ -157,7 +158,8 @@ function MembersIndex() {
       )}
       <Stack component="section" gap="lg" aria-label="Household members" {...regionProps}>
         {readError && <ErrorState error={readError} label="Household members" onRetry={retry} />}
-        {loading && members.length === 0 && <LoadingState label="household members" />}
+        {loading && members.length === 0 && <LoadingState componentId="MembersIndex" regionId="table"
+          placeholder={MembersIndexTableShape} label="household members" />}
 
         {/* Members table */}
         {members.length > 0 && (
@@ -307,3 +309,7 @@ function MembersIndex() {
 }
 
 export default MembersIndex;
+
+function MembersIndexTableShape() {
+  return <TableShape count={5} columns={['31%', '23%', '23%', '23%']} />;
+}

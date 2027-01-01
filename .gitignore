@@ -110,6 +110,7 @@ config.secrets.yml
 config.app-local.yml
 /tools/scripts/*
 !tools/scripts/audit-loading-shapes.mjs
+!tools/scripts/loading-declarations.mjs
 !tools/scripts/loading-profile.mjs
 !/tools/scripts/git-hooks/
 !/tools/scripts/git-hooks/lib/*.sh

@@ -1,5 +1,6 @@
+import { FormShape } from '../../../lib/ui/LoadingLayouts.jsx';
 import React, { useLayoutEffect, useRef, useState } from 'react';
-import { FormDialog } from '@/lib/ui/FormDialog.jsx';
+import { FormDialog } from '../../../lib/ui/FormDialog.jsx';
 import { ConfirmModal, EmptyState, ErrorState, LoadingState, SubmitButton, useRetryRegion, useSheetSubmission } from '@/lib/ui';
 import { Link, useParams, useNavigate } from 'react-router-dom';
 import {
@@ -331,7 +332,8 @@ function JobDetailView({ jobId }) {
       </Anchor>
       <Stack component="section" gap="md" aria-label="Scheduler job" {...regionProps}>
         {readError && <ErrorState error={readError} label="Scheduler job" onRetry={retry} />}
-        {!job && loading && <LoadingState label="scheduler job" />}
+        {!job && loading && <LoadingState componentId="JobDetailView" regionId="form"
+          placeholder={JobDetailViewFormShape} label="scheduler job" />}
         {!job && !loading && !readError && <EmptyState title="Scheduler job not found" />}
         {details}
       </Stack>
@@ -340,3 +342,7 @@ function JobDetailView({ jobId }) {
 }
 
 export default JobDetail;
+
+function JobDetailViewFormShape() {
+  return <FormShape count={4} inline />;
+}

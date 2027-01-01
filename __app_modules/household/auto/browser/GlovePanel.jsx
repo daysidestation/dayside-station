@@ -10,12 +10,13 @@
 // v1 indexes files dropped into the vehicle's files/ directory. Capture-from-
 // camera is the first follow-up (see open question 6).
 
+import { ListShape } from '#frontend/lib/ui/LoadingLayouts.jsx';
 import { LoadingState, ErrorState, EmptyState } from '@/lib/ui';
 import { formatDay } from "./format.js";
 import VehicleReminderStatus from "./VehicleReminderStatus.jsx";
 
 export default function GlovePanel({ documents, overview, reminders, loading, error, onReload }) {
-  if (loading) return <LoadingState label="documents" />;
+  if (loading) return <LoadingState componentId="GlovePanel" regionId="list" placeholder={GlovePanelListShape} label="documents" />;
   if (error) return <ErrorState error={error} onRetry={onReload} label="Documents" />;
 
   const docs = documents?.documents || [];
@@ -64,4 +65,8 @@ export default function GlovePanel({ documents, overview, reminders, loading, er
       <VehicleReminderStatus overview={overview} reminders={reminders} />
     </div>
   );
+}
+
+function GlovePanelListShape() {
+  return <ListShape count={4} icon="document" detail className="auto-list auto-list--docs" itemClass="auto-doc" />;
 }

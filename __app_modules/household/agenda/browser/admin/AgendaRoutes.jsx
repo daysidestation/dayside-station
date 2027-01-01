@@ -1,10 +1,12 @@
+import { DataSlot } from '#frontend/lib/ui/DataSlot.jsx';
+import { TableShape } from '#frontend/lib/ui/LoadingLayouts.jsx';
 // AgendaRoutes.jsx — the agenda admin pages. A series planned in the table
 // (its table reads) opens the planner; old plan and week addresses open the
 // planner at that meeting's date. A series still on weekly plans, which are
 // retired, shows only a note that it needs moving to the planner.
 import React, { useEffect, useState } from 'react';
 import { Navigate, useParams, useSearchParams } from 'react-router-dom';
-import { Alert, Text } from '@mantine/core';
+import { Alert } from '@mantine/core';
 import { addDays, meetingDatesFrom } from '../../portable/occurrences.mjs';
 import { OccurrenceId } from '../../portable/OccurrenceId.mjs';
 import { agendaClient } from './agendaClient.js';
@@ -68,7 +70,8 @@ function Waiting({ result }) {
   if (result?.kind === 'error') {
     return <Alert color="red" variant="light">{result.message}</Alert>;
   }
-  return <Text size="sm" c="dimmed">Loading…</Text>;
+  return <DataSlot componentId="Waiting" regionId="content" name="agenda" outcome="loading"
+    placeholder={WaitingShape} role="status" aria-label="Loading agenda" />;
 }
 
 /** A weekly-plan series: its editors are retired, so there is nothing to open. */
@@ -154,4 +157,8 @@ export function AgendaWeekRoute({ client = agendaClient }) {
     return <Navigate replace to={plannerPath(seriesId, date)} />;
   }
   return <Waiting result={result} />;
+}
+
+function WaitingShape() {
+  return <TableShape count={5} columns={['15%', '40%', '25%', '20%']} />;
 }

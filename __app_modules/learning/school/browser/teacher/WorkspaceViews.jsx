@@ -142,7 +142,7 @@ function SessionList({ learnerId, onOpenSession }) {
   };
   const rows = [...(sessions.data?.sessions ?? []), ...additional];
   return (
-    <PanelFrame title="Session history" state={sessions.state} retry={sessions.retry} emptyCopy="No sessions recorded." unavailableCopy="Session history is not enabled on this install.">
+    <PanelFrame componentId="WorkspaceViews.SessionList" regionId="Session-history" title="Session history" state={sessions.state} retry={sessions.retry} emptyCopy="No sessions recorded." unavailableCopy="Session history is not enabled on this install.">
       {groupSessionsByDay(rows).map(([day, daySessions]) => (
         <section className="teacher-history-day" key={day}>
           <h3 className="teacher-history-day__heading">
@@ -219,7 +219,7 @@ export function QueueView({ kids, onChanged }) {
         <a href="#queue-quiz">Quiz requests</a>
       </nav>
       <div id="queue-grading">
-        <PanelFrame title="Grading & review" state={review.state} retry={review.retry} emptyCopy="Nothing is waiting for a mark." unavailableCopy="The review queue is unavailable.">
+        <PanelFrame componentId="WorkspaceViews.QueueView" regionId="Grading-review" title="Grading & review" state={review.state} retry={review.retry} emptyCopy="Nothing is waiting for a mark." unavailableCopy="The review queue is unavailable.">
           <ReviewQueueView items={review.data?.items ?? []} kids={kids} titleFor={titleFor} onResolved={() => { review.retry(); onChanged?.(); }} />
         </PanelFrame>
       </div>
@@ -288,7 +288,7 @@ function CourseContext({ courseId, learnerName, lessonId = null, learnerId = nul
     : [course?.moduleTitle, course?.lessonTitle];
   const units = showLessons ? (data?.units?.length ? data.units : (data?.lessonId ? [data] : [])) : [];
   return (
-    <PanelFrame title={context.state === 'ok' ? 'Curriculum' : title} hideTitle={context.state === 'ok'} state={context.state} retry={context.retry} unavailableCopy="This course context is unavailable.">
+    <PanelFrame componentId="WorkspaceViews.CourseContext" regionId="content" title={context.state === 'ok' ? 'Curriculum' : title} hideTitle={context.state === 'ok'} state={context.state} retry={context.retry} unavailableCopy="This course context is unavailable.">
       <div className="teacher-course-context">
         {(course?.posterUrl ?? data?.posterUrl) && <SafeImg fallback="" key={course.posterUrl ?? data.posterUrl} src={course.posterUrl ?? data.posterUrl} alt={`${course?.courseTitle ?? course?.title ?? 'Course'} cover`} />}
         <div>
@@ -402,7 +402,7 @@ function CurriculumExceptionPanel({ kids = [], courseId = '', lessonId = '', lea
       { reason: retractReason.trim(), retractedBy: auth.actorId, apply: true }),
     { onSuccess: () => { setRetracting(null); setRetractReason(''); setRefresh((n) => n + 1); } });
   };
-  return <div id="curriculum-exceptions"><PanelFrame title="Curriculum exceptions" state={exceptions.state} retry={exceptions.retry} unavailableCopy="Curriculum exceptions are not enabled."><div className="teacher-exception-panel"><div className="teacher-form-grid">
+  return <div id="curriculum-exceptions"><PanelFrame componentId="WorkspaceViews.CurriculumExceptionPanel" regionId="Curriculum-exceptions" title="Curriculum exceptions" state={exceptions.state} retry={exceptions.retry} unavailableCopy="Curriculum exceptions are not enabled."><div className="teacher-exception-panel"><div className="teacher-form-grid">
     <label>Decision<SchoolSelect value={form.kind} onChange={change('kind')}><option value="">Choose…</option><option value="excused">Excused</option><option value="deferred">Deferred</option><option value="replaced">Replaced</option><option value="paused">Paused globally</option></SchoolSelect></label>
     {form.kind !== 'paused' && <label>Student<SchoolSelect value={form.learnerId} onChange={change('learnerId')}><option value="">Choose…</option>{kids.map((kid) => <option key={kid.id} value={kid.id}>{kid.name ?? kid.id}</option>)}</SchoolSelect></label>}
     <label>Target<SchoolSelect value={form.targetType} onChange={change('targetType')}><option value="lesson">Lesson</option><option value="module">Unit / module</option></SchoolSelect></label>
@@ -560,7 +560,7 @@ export function WordsView({ learnerId, learnerName }) {
   return (
     <div className="teacher-view teacher-card-records">
       <div className="teacher-view__heading"><div><p className="teacher-view__eyebrow">Cards</p><h2>{learnerName}’s card ladder</h2><p>Every card this learner can meet, the controls to reset, master, exclude, or re-grade one by hand, and every answer they gave, day by day.</p></div></div>
-      <PanelFrame title="Card-ladder decks" state={assignment.state} retry={assignment.retry}
+      <PanelFrame componentId="WorkspaceViews.WordsView" regionId="Card-ladder-decks" title="Card-ladder decks" state={assignment.state} retry={assignment.retry}
         emptyCopy={`${learnerName ?? learnerId} is not enrolled in a card-ladder deck.`}
         unavailableCopy="Assignments are not enabled on this install.">
         {decks.map((entry) => (

@@ -1,3 +1,4 @@
+import { Skeleton } from '#frontend/lib/ui/Skeleton.jsx';
 import { useDeviceActivity } from '../../../../__capabilities/screen-host/browser/publishers.mjs';
 // frontend/src/modules/CameraFeed/CameraOverlay.jsx
 /**
@@ -13,7 +14,9 @@ import CameraRenderer from "./CameraRenderer.jsx";
 
 /** The picture's own frame, empty: the same one the camera shows until its first still arrives. */
 export function CameraShape() {
-  return <div className="camera-renderer camera-renderer--crop"><div className="camera-renderer__skeleton"><span className="camera-renderer__skeleton-text">Loading camera...</span></div></div>;
+  return <div className="camera-renderer camera-renderer--crop" aria-hidden="true">
+    <div className="camera-renderer__skeleton"><Skeleton height="100%" radius="0" /></div>
+  </div>;
 }
 
 export default function CameraOverlay({ dismiss, crop = true, cameraId: propCameraId, activityId, deadline, returnContentId, returnCondition = 'dismissed' }) {

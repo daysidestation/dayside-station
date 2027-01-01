@@ -1,3 +1,4 @@
+import { ListShape } from '#frontend/lib/ui/LoadingLayouts.jsx';
 import { PlaybackHeader } from '@/lib/ui/AppChrome.jsx';
 import { subscribeToken } from '@/lib/auth.js';
 import { feedQueueOwner } from './offline/feedOfflineStore.js';
@@ -295,9 +296,11 @@ function FeedLayout() {
       <main className="feed-content ds-playback-body" ref={scrollRef} tabIndex={-1} aria-label="Feed">
         {workspaceReady ? (
           <FeedErrorBoundary route={location.pathname}>
-            <Suspense fallback={<LoadingState className="feed-state" role="status" label="view" />}><Outlet context={{ scrollRef, playback, playerOpenerRef, openPlayer: () => setSheetOpen(true), sheetOpen }} /></Suspense>
+            <Suspense fallback={<LoadingState componentId="FeedLayout" regionId="list"
+              placeholder={FeedLayoutListShape} waitType="code" className="feed-state" role="status" label="view" />}><Outlet context={{ scrollRef, playback, playerOpenerRef, openPlayer: () => setSheetOpen(true), sheetOpen }} /></Suspense>
           </FeedErrorBoundary>
-        ) : <LoadingState className="feed-state" role="status" label="your reading workspace" />}
+        ) : <LoadingState componentId="FeedLayout" regionId="list"
+          placeholder={FeedLayoutListShape} className="feed-state" role="status" label="your reading workspace" />}
       </main>
     </PlaybackFrame>
   );
@@ -335,3 +338,7 @@ const FeedApp = () => {
 };
 
 export default FeedApp;
+
+function FeedLayoutListShape() {
+  return <ListShape count={6} icon="avatar" detail trailing itemClass="article-row" />;
+}

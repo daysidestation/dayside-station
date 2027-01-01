@@ -35,16 +35,16 @@ export function LanesSkeleton({ count = LANES }) {
 
 export default function SessionDetailSkeleton() {
   return (
-    <div className="session-detail session-detail--skeleton" aria-busy="true">
+    <div className="session-detail session-detail--skeleton" aria-hidden="true">
       <div className="session-detail__header">
         <Skeleton className="session-detail__poster" radius="sm" />
         <div className="session-detail__meta">
           <div className="session-detail__hero">
-            <Skeleton height={30} width="70%" radius="xs" />
+            <Skeleton height="1.875rem" width="70%" radius="xs" />
           </div>
           <div className="session-detail__meta-bottom">
-            <Skeleton height={14} width="62%" radius="xs" />
-            <Skeleton height={10} width="34%" radius="xs" />
+            <Skeleton height="0.875rem" width="62%" radius="xs" />
+            <Skeleton height="0.625rem" width="34%" radius="xs" />
           </div>
         </div>
         <Skeleton className="session-detail__thumb" radius="sm" />

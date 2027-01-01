@@ -150,7 +150,7 @@ export default function DaysOffPanel({ kids = [] }) {
   const editingUpcoming = editing ? draft.breaks.filter((b) => b.lock !== 'past').sort((a, b) => (a.isNew === b.isNew ? String(a.from).localeCompare(String(b.from)) : (a.isNew ? 1 : -1))) : [];
 
   return (
-    <PanelFrame title="Days off" state={calendar.state} retry={calendar.retry} alwaysRender
+    <PanelFrame componentId="DaysOffPanel" regionId="Days-off" title="Days off" state={calendar.state} retry={calendar.retry} alwaysRender
       unavailableCopy="The household calendar can't be edited on this install.">
       {!mode && (
         <div className="teacher-daysoff">

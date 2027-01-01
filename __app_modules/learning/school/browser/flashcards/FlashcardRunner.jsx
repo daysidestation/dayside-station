@@ -1,3 +1,4 @@
+import { RunnerLoading } from '../RunnerLoading.jsx';
 import { useLearningActivity } from '../useLearningActivity.js';
 import { SchoolActivityFrame } from '../portal/SchoolActivityFrame.jsx';
 import { useSchoolApi } from '../runtime/useSchoolApi.js';
@@ -226,7 +227,7 @@ function FlashcardRunnerContent({ bank, learning = null, onExit }) {
   if (!sessionId) {
     return (
       <div className="school-runner school-runner--cards" data-testid="cards-loading">
-        <p className="school-runner__loading" role="status">Loading…</p>
+        <RunnerLoading mode="cards" />
       </div>
     );
   }

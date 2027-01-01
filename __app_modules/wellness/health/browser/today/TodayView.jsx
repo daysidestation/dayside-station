@@ -1,3 +1,4 @@
+import { ListShape } from '#frontend/lib/ui/LoadingLayouts.jsx';
 import { useFoodMutation } from "../operations/useFoodMutation.js";
 import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { PortionContext, usePortionDraft } from "./usePortionDraft.js";
@@ -164,7 +165,7 @@ function FoodReviewRecovery({ resource, suppressError }) {
       {error ? <ErrorState error={error} onRetry={retry} label="Food review unavailable" />
         : resource.data ? <p role="status">{count === 0 ? 'No food captures need review.'
           : `${count} food ${count === 1 ? 'capture needs' : 'captures need'} review below.`}</p>
-        : <LoadingState label="food review" rows={1} />}
+        : <LoadingState componentId="FoodReviewRecovery" regionId="list" placeholder={FoodReviewRecoveryListShape} label="food review" />}
     </section>
   );
 }
@@ -1206,3 +1207,7 @@ function DiarySession({ historyState: suppliedHistory, dispatchHistory: supplied
   );
 }
 export default TodayView;
+
+function FoodReviewRecoveryListShape() {
+  return <ListShape count={1} icon="avatar" detail />;
+}

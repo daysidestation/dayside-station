@@ -1,3 +1,4 @@
+import { Skeleton } from '#frontend/lib/ui/Skeleton.jsx';
 // frontend/src/modules/CameraFeed/CameraViewport.jsx
 import { useRef, useState, useEffect, useMemo, useCallback } from 'react';
 import usePanZoom from "./usePanZoom.js";
@@ -221,7 +222,7 @@ export default function CameraViewport({ cameraId, mode, snapshotSrc: externalSn
       >
         {mode === 'live' && (previewPhase === 'loading') && (
           <div className="camera-viewport__loading">
-            <span className="camera-viewport__loading-text">Loading camera...</span>
+            <Skeleton height="100%" radius="0" />
           </div>
         )}
         <div className="camera-viewport__media" style={transformStyle}>
@@ -270,7 +271,7 @@ export default function CameraViewport({ cameraId, mode, snapshotSrc: externalSn
         </div>
         {mode === 'snapshot' && !snapshotSrc && (
           <div className="camera-viewport__loading">
-            <span className="camera-viewport__loading-text">Loading camera...</span>
+            <Skeleton height="100%" radius="0" />
           </div>
         )}
       </div>

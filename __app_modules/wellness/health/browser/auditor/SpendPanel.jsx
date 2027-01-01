@@ -1,3 +1,4 @@
+import { PlotShape } from '#frontend/lib/ui/LoadingLayouts.jsx';
 import { useState } from 'react';
 import { Stack, Table, Text } from '@mantine/core';
 import { SectionCard, LoadingState, ErrorState, EmptyState, useRetryRegion } from "../../../../../frontend/src/lib/ui/index.js";
@@ -116,7 +117,7 @@ export function SpendPanel({ spend, capUsd }) {
   return <section {...regionProps} aria-label="Auditor spend">
     {data ? <SpendContents data={data} capUsd={capUsd !== undefined ? capUsd : (data.capUsd ?? null)} />
       : spend.error ? <ErrorState error={spend.error} onRetry={retry} label="Auditor spend" />
-      : <LoadingState label="Auditor spend" />}
+      : <LoadingState componentId="SpendPanel" regionId="plot" placeholder={SpendPanelPlotShape} label="Auditor spend" />}
   </section>;
 }
 
@@ -149,3 +150,7 @@ function SpendContents({ data, capUsd }) {
 }
 
 export default SpendPanel;
+
+function SpendPanelPlotShape() {
+  return <PlotShape ratio="5 / 2" />;
+}

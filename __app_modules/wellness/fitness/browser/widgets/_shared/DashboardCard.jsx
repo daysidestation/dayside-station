@@ -3,10 +3,11 @@ import { Paper, Text, Group } from '@mantine/core';
 import "./DashboardCard.scss";
 import Skeleton from '@/lib/ui/Skeleton.jsx';
 
-export function DashboardCard({ title, icon, children, className = '', onClick, innerRef }) {
+export function DashboardCard({ title, icon, children, className = '', onClick, innerRef, 'aria-hidden': hidden }) {
   return (
     <Paper
       ref={innerRef}
+      aria-hidden={hidden}
       className={`dashboard-card ${className}`}
       p="md"
       radius="md"
@@ -28,7 +29,7 @@ export function DashboardCard({ title, icon, children, className = '', onClick, 
 
 export function DashboardCardSkeleton({ height = 150 }) {
   return (
-    <Paper className="dashboard-card" p="md" radius="md">
+    <Paper aria-hidden="true" className="dashboard-card" p="md" radius="md">
       <Skeleton height={12} width="40%" mb="sm" />
       <Skeleton height={height - 40} />
     </Paper>

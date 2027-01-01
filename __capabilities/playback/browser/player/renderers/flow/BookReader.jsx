@@ -1,3 +1,5 @@
+import { ArticleShape } from '#frontend/lib/ui/LoadingLayouts.jsx';
+import { DataSlot } from '#frontend/lib/ui/DataSlot.jsx';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { IconChevronLeft, IconChevronRight, IconKeyboard, IconList, IconTextDecrease, IconTextIncrease, IconX } from '@tabler/icons-react';
 import { holdOwnControls } from '../../../../../../frontend/src/lib/ui/ownControls.js';
@@ -340,7 +342,8 @@ export default function BookReader({ contentId, url, title, cover, page: openPag
   return <section className={className} aria-label={bookTitle}>
     <div ref={stage} className="document-reader__stage" onPointerDown={onPointerDown} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}
       onPointerMove={(event) => { if (event.pointerType === 'mouse') wake('handy'); }}>
-      {!drawn && <p role="status" className="flow-reader__waiting">Loading…</p>}
+      {!drawn && <div className="flow-reader__waiting"><DataSlot componentId="BookReader" regionId="content" name="chapter" outcome="loading"
+        placeholder={BookReaderShape} role="status" aria-label="Loading chapter" /></div>}
       {chapter && shown && <div className="flow-reader__page" data-testid="flow-reader-page" data-ready={drawn ? 'true' : undefined}
         style={{ inlineSize: shown.width * shown.scale, blockSize: shown.height * shown.scale }}>
         <iframe ref={frame} title={contents[current]?.title ?? bookTitle} sandbox="allow-same-origin" srcDoc={chapter.html} tabIndex={-1}
@@ -372,4 +375,8 @@ export default function BookReader({ contentId, url, title, cover, page: openPag
       </table>
     </div>}
   </section>;
+}
+
+function BookReaderShape() {
+  return <ArticleShape count={12} />;
 }

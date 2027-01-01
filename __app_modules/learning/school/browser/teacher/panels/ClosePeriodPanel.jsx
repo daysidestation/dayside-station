@@ -1,3 +1,5 @@
+import { DataSlot } from '#frontend/lib/ui/DataSlot.jsx';
+import { FormShape } from '#frontend/lib/ui/LoadingLayouts.jsx';
 import { useSchoolApi } from '../../runtime/useSchoolApi.js';
 import { SchoolButton } from '../../portal/SchoolButton.jsx';
 /**
@@ -34,7 +36,8 @@ export default function ClosePeriodPanel({ learnerId, periodId, periodLabel = nu
     learnerId, periodId, closedBy: actorId, supersede: alreadyClosed,
   }), { onSuccess: () => { setArmed(false); frozen.retry(); onClosed?.(); } });
 
-  if (frozen.state === 'loading') return null;
+  if (frozen.state === 'loading') return <div className="teacher-close-period"><DataSlot componentId="ClosePeriodPanel" regionId="content" name="period status" outcome="loading"
+    placeholder={ClosePeriodPanelShape} role="status" aria-label="Loading period status" /></div>;
   return (
     <div className="teacher-close-period">
       {periodLabel && <p className="teacher-reports__scope">Selected period: {periodLabel}</p>}
@@ -61,4 +64,8 @@ export default function ClosePeriodPanel({ learnerId, periodId, periodLabel = nu
       {errors.close && <p className="teacher-panel__error">{errors.close}</p>}
     </div>
   );
+}
+
+function ClosePeriodPanelShape() {
+  return <FormShape count={1} inline />;
 }

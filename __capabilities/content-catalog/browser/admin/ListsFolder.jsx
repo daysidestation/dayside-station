@@ -1,8 +1,10 @@
+import { DataSlot } from '#frontend/lib/ui/DataSlot.jsx';
+import { ListShape } from '#frontend/lib/ui/LoadingLayouts.jsx';
 import { UiIcon } from '../../../../frontend/src/lib/ui/UiIcon.jsx';
 import React, { useEffect, useLayoutEffect, useState, useMemo, useCallback, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
-  Stack, Group, Title, TextInput, Center, Loader, Alert,
+  Stack, Group, Title, TextInput, Center, Alert,
   ActionIcon, Menu, Text, Collapse, Button, Box
 } from '@mantine/core';
 import {
@@ -468,7 +470,8 @@ function FolderEditor({ type, listName, resolveListEditor, agendasIndexUrl, page
   if (reading && !readError && !listMetadata) {
     return (
       <Center h="60vh">
-        <Loader size="lg" />
+        <DataSlot componentId="FolderEditor" regionId="content" name="folder" outcome="loading"
+          placeholder={FolderEditorShape} role="status" aria-label="Loading folder" />
       </Center>
     );
   }
@@ -746,3 +749,7 @@ function FolderEditor({ type, listName, resolveListEditor, agendasIndexUrl, page
 }
 
 export default ListsFolder;
+
+function FolderEditorShape() {
+  return <ListShape count={6} icon="folder" trailing />;
+}

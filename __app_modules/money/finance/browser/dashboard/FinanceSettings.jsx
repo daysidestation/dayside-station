@@ -1,3 +1,4 @@
+import { ListShape } from '#frontend/lib/ui/LoadingLayouts.jsx';
 import { useEffect, useState } from 'react'
 import { Button, Group, Stack } from '@mantine/core'
 import { ErrorState, LoadingState, Sheet } from '@/lib/ui'
@@ -44,10 +45,14 @@ export function FinanceSettings({ server, save, reload, error, onDone, onDirtyCh
     </Group>
     {!server ? error
       ? <ErrorState label="Dashboard layout" error={error} onRetry={() => reload().catch(() => {})} />
-      : <LoadingState label="dashboard layout" />
+      : <LoadingState componentId="FinanceSettings" regionId="list" placeholder={FinanceSettingsListShape} label="dashboard layout" />
     : server.status === 'invalid'
       ? <InvalidLayout {...{ server, save, reload, onDirtyChange }} />
       : <FinanceLayoutEditor server={server} plans={plans} onSave={save} onReload={reload}
           onDirtyChange={onDirtyChange} onDone={onDone} />}
   </Stack>
+}
+
+function FinanceSettingsListShape() {
+  return <ListShape count={6} icon="handle" trailing />;
 }

@@ -1,3 +1,4 @@
+import { ListShape } from '#frontend/lib/ui/LoadingLayouts.jsx';
 import { createContext, useContext, useState } from 'react';
 import { Autocomplete, Button, Group, NumberInput, Stack, TextInput } from '@mantine/core';
 import { SubmitButton, Sheet, LoadingState, ErrorState, EmptyState, StateMessage, useRetryRegion, useSheetSubmission } from '@/lib/ui';
@@ -88,7 +89,8 @@ function MedicalList({ filter, title }) {
         <Button onClick={openAdd}>Add reading</Button>
       </Group> : null}
 
-      {med.loading ? <LoadingState label="medical readings" rows={4} /> : null}
+      {med.loading ? <LoadingState componentId="MedicalList" regionId="list"
+        placeholder={MedicalListListShape} label="medical readings" /> : null}
       {unavailableError(med) ? <ErrorState error={med.error} onRetry={retry} label="Medical readings" /> : null}
       {!open && removeError ? (
         <StateMessage state="error" role="alert" title="Reading could not be deleted" detail={removeError.message || 'Unknown error'}>
@@ -193,3 +195,7 @@ function MedicalReadingSheet({ onClose }) {
   );
 }
 export default MedicalView;
+
+function MedicalListListShape() {
+  return <ListShape count={4} trailing className="health-medical__group" itemClass="health-medical__row" />;
+}

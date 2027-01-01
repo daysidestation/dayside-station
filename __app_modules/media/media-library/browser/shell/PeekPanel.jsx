@@ -441,7 +441,7 @@ function DevicePage({ deviceId }) {
         {coming ? <div data-testid="peek-coming">
           <Text size="sm" role="status">{`Opening ${coming.title ?? 'it'} on ${name}…`}</Text>
           <PagesShape />
-        </div> : waiting ? <ReadSlot name={`what is on ${name}`} refusal={refusal} outcome={answer.outcome} onRetry={answer.retry} placeholder={wasIdle ? PeekIdleShape : PeekPlayerShape} data-testid="peek-loading" /> : pages ? (
+        </div> : waiting ? <ReadSlot componentId="PeekPanel.DevicePage" regionId="content" name={`what is on ${name}`} refusal={refusal} outcome={answer.outcome} onRetry={answer.retry} placeholder={wasIdle ? PeekIdleShape : PeekPlayerShape} data-testid="peek-loading" /> : pages ? (
           <PageRemote deviceId={deviceId} name={name} title={itemTitle} stale={availability.available === false} hotkeys
             otherwise={player}>{reading ? null : moveTo}</PageRemote>
         ) : player}

@@ -1,3 +1,4 @@
+import { FormShape } from '#frontend/lib/ui/LoadingLayouts.jsx';
 import { useState } from 'react';
 import { Alert, Button, Checkbox, Group, Select, NumberInput, Stack, Text, Title } from '@mantine/core';
 import { LoadingState, ErrorState } from '@/lib/ui/states.jsx';
@@ -170,6 +171,10 @@ function Editor({ doc, nextMonday, reload }) {
 export default function EconomyGems() {
   const { value, error, reload } = useLoad(() => economyAdminApi.earnRules.get());
   if (error) return <ErrorState label="Gem competitions" error={error} onRetry={reload} />;
-  if (!value) return <LoadingState label="Gem competitions" />;
+  if (!value) return <LoadingState componentId="EconomyGems" regionId="form" placeholder={EconomyGemsFormShape} label="Gem competitions" />;
   return <Editor key={value.ruleset.revision + "/" + value.nextMonday} doc={value.ruleset} nextMonday={value.nextMonday} reload={reload} />;
+}
+
+function EconomyGemsFormShape() {
+  return <FormShape count={4} />;
 }

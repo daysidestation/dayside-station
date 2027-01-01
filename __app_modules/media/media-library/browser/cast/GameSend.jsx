@@ -62,7 +62,7 @@ export function GameSend({ item, onComplete }) {
   const step = library ? { read: 'players', ...players, data: question, error: players.error ?? (players.answer && !question ? new Error('unreadable') : null) }
     : { read: 'game', ...page, data: facts };
   return (
-    <WaitSlot name={library ? 'the saved games' : 'this game'} of={`${contentId} ${step.read}`}
+    <WaitSlot componentId="GameSend" regionId="Game" name={library ? 'the saved games' : 'this game'} of={`${contentId} ${step.read}`}
       outcome={dataOutcome({ data: step.data, loading: step.loading, error: step.error, isEmpty: () => !library })} onRetry={step.reload}
       placeholder={GameShape} count={devices.length || 1}
       empty={<div className="cast-picker__empty">There is no copy of this game that a screen here can run.</div>}>

@@ -1,5 +1,6 @@
 // frontend/src/modules/Admin/Agents/AgentsIndex.jsx
 
+import { GridShape } from '#frontend/lib/ui/LoadingLayouts.jsx';
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { SimpleGrid, Paper, Text, Group, Badge, Stack } from '@mantine/core';
@@ -14,7 +15,7 @@ function AgentsIndex() {
     <Stack p="md" gap="md">
       <Text component="h1" size="xl" fw={600} ff="var(--ds-font-mono)">Agents</Text>
 
-      {loading && <LoadingState label="agents" />}
+      {loading && <LoadingState componentId="AgentsIndex" regionId="grid" placeholder={AgentsIndexGridShape} label="agents" />}
       {!loading && error && <ErrorState error={error} onRetry={reload} label="Agents" />}
       {ready && agents.length === 0 && <EmptyState title="No agents registered" />}
       {ready && agents.length > 0 && <SimpleGrid cols={{ base: 1, sm: 2, md: 3 }} spacing="md">
@@ -40,3 +41,7 @@ function AgentsIndex() {
 }
 
 export default AgentsIndex;
+
+function AgentsIndexGridShape() {
+  return <GridShape count={6} min="16em" />;
+}

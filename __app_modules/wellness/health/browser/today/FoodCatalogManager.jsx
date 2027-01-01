@@ -1,3 +1,4 @@
+import { ListShape } from '#frontend/lib/ui/LoadingLayouts.jsx';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Button, Group, NumberInput, Stack, Text, TextInput, UnstyledButton } from '@mantine/core';
 import { Sheet, ErrorState, EmptyState, LoadingState, useRetryRegion } from '@/lib/ui';
@@ -62,7 +63,7 @@ function Manager({ active = true, onClose, onChanged }) {
       </> : <>
         <TextInput ref={primaryInput} label="Find a saved food" value={query} onChange={event => setQuery(event.target.value)} data-autofocus />
         <Stack component="section" {...resultsRegion} gap="xs" aria-label="Saved food results">
-          {foods.loading ? <LoadingState label="Saved foods" /> : null}
+          {foods.loading ? <LoadingState componentId="Manager" regionId="list" placeholder={ManagerListShape} label="Saved foods" /> : null}
           {foodsUnavailable ? <ErrorState error={foods.error} onRetry={retryFoods} label="Saved foods" /> : null}
           {!foods.loading && foods.data && !foodsUnavailable && visibleFoods.length === 0 ? (
             <EmptyState title={query.trim() ? 'No saved foods match your search' : 'No saved foods yet'} />
@@ -74,4 +75,8 @@ function Manager({ active = true, onClose, onChanged }) {
       </>}
     </Stack>
   </Sheet>;
+}
+
+function ManagerListShape() {
+  return <ListShape count={5} icon="avatar" detail trailing />;
 }

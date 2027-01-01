@@ -9,6 +9,7 @@
  * in force would owe them, with the way to Corrections (backfill or reprice)
  * for that week.
  */
+import { FormShape, TableShape } from '#frontend/lib/ui/LoadingLayouts.jsx';
 import { useEffect, useMemo, useState } from 'react';
 import { certificationGoal } from '../../../portable/schoolRewards.mjs';
 import { useExposure } from './WeeklyExposure.jsx';
@@ -262,7 +263,8 @@ function WhatIf({ logger }) {
           <TextInput type="date" label="Study week (any day of it; empty: this week)" value={week} onChange={(e) => setWeek(e.currentTarget.value)} />
           <Button size="sm" variant="default" onClick={run}>Compare</Button>
         </Group>
-        {asked !== null && (loading && !value ? <LoadingState label="the what-if" /> : error ? <ErrorState label="The what-if" error={error} onRetry={reload} /> : (
+        {asked !== null && (loading && !value ? <LoadingState componentId="WhatIf" regionId="table"
+          placeholder={WhatIfTableShape} label="the what-if" /> : error ? <ErrorState label="The what-if" error={error} onRetry={reload} /> : (
           (value?.rows || []).length === 0 ? <Text size="sm">Nobody to compare for that week.</Text> : (
             <Table aria-label="What if">
               <Table.Thead><Table.Tr><Table.Th>Who</Table.Th><Table.Th>Week</Table.Th><Table.Th>Paid · under current rules · difference</Table.Th><Table.Th /></Table.Tr></Table.Thead>
@@ -323,7 +325,8 @@ function WhatIf({ logger }) {
 
 function History({ onLoad }) {
   const { loading, value, error, reload } = useLoad(() => economyAdminApi.earnRules.history());
-  if (loading && !value) return <LoadingState label="earn rule history" />;
+  if (loading && !value) return <LoadingState componentId="History" regionId="table"
+    placeholder={HistoryTableShape} label="earn rule history" />;
   if (error) return <ErrorState label="The earn rule history" error={error} onRetry={reload} />;
   if (!(value || []).length) return <Text size="sm">No earlier revisions.</Text>;
   return (
@@ -373,9 +376,10 @@ export default function EarnRulesForm() {
     ...(nextMonday && { baseRevision: ruleset.revision, effectiveFrom: nextMonday, users: overrides, ...restored }),
   };
   const exposure = useExposure(draft);
-  if (loading && !value) return <LoadingState label="earn rules" />;
+  if (loading && !value) return <LoadingState componentId="EarnRulesForm" regionId="form"
+    placeholder={EarnRulesFormFormShape} label="earn rules" />;
   if (error) return <ErrorState label="The earn rules" error={error} onRetry={reload} />;
-  if (!rules) return <LoadingState label="earn rules" />;
+  if (!rules) return <LoadingState componentId="EarnRulesForm" regionId="form" placeholder={EarnRulesFormFormShape} label="earn rules" />;
 
   const edit = (next) => { setRules(next); setDirty(true); setRefusal(null); };
   const save = async () => {
@@ -439,4 +443,16 @@ export default function EarnRulesForm() {
       <WhatIf logger={logger} />
     </Stack>
   );
+}
+
+function WhatIfTableShape() {
+  return <TableShape count={3} columns={['35%', '25%', '20%', '20%']} />;
+}
+
+function HistoryTableShape() {
+  return <TableShape count={4} columns={['25%', '20%', '40%', '15%']} />;
+}
+
+function EarnRulesFormFormShape() {
+  return <FormShape count={5} inline className="economy-admin-settings economy-admin-settings-earning" />;
 }

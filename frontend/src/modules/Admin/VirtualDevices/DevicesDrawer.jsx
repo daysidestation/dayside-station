@@ -1,3 +1,4 @@
+import { ListShape } from '../../../lib/ui/LoadingLayouts.jsx';
 import React, { useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { ActionIcon } from '@mantine/core';
@@ -50,7 +51,12 @@ function Drawer({ pathname, onClose }) {
       </header>
       {signedOut ? <p>Only somebody who runs the household can use its devices. <a href="/admin/virtual-devices">Sign in as an administrator</a>, then come back.</p>
         : state ? <DeviceControls control={control} first={state.devices.find(({ apps }) => apps.includes(app))?.place ?? null} />
-          : error ? <ErrorState label="The devices" error={error} onRetry={reload} /> : <LoadingState label="the devices" />}
+          : error ? <ErrorState label="The devices" error={error} onRetry={reload} /> : <LoadingState componentId="Drawer" regionId="list"
+            placeholder={DrawerListShape} label="the devices" />}
     </aside>
   );
+}
+
+function DrawerListShape() {
+  return <ListShape count={3} icon="screen" detail trailing />;
 }

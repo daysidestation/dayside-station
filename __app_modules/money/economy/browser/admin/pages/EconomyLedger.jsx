@@ -5,6 +5,7 @@
  * exact negation and applies it. The server's refusal (a stateful
  * transaction, one posted by a batch) is shown as it comes.
  */
+import { TableShape } from '#frontend/lib/ui/LoadingLayouts.jsx';
 import { useEffect, useState } from 'react';
 import { Alert, Anchor, Button, Code, Drawer, Group, Select, Stack, Table, Text, TextInput, Textarea, Title } from '@mantine/core';
 import { LoadingState, ErrorState, EmptyState } from '@/lib/ui/states.jsx';
@@ -143,7 +144,8 @@ export default function EconomyLedger() {
         </Group>
       </form>
 
-      {loading && !value ? <LoadingState label="the ledger" /> : error ? (
+      {loading && !value ? <LoadingState componentId="EconomyLedger" regionId="table"
+        placeholder={EconomyLedgerTableShape} label="the ledger" /> : error ? (
         <ErrorState label="The ledger" error={error} onRetry={reload} />
       ) : value.items.length === 0 ? <EmptyState title="No transactions match" /> : (
         <>
@@ -177,3 +179,6 @@ export default function EconomyLedger() {
   );
 }
 
+function EconomyLedgerTableShape() {
+  return <TableShape count={6} columns={['14%', '18%', '33%', '15%', '20%']} />;
+}

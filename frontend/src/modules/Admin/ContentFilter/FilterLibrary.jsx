@@ -1,3 +1,4 @@
+import { GridShape } from '../../../lib/ui/LoadingLayouts.jsx';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Accordion, Badge, Button, Group, Loader, Progress, Select, SimpleGrid, Stack, Text, TextInput } from '@mantine/core';
@@ -138,7 +139,8 @@ export function FilterLibrary() {
     .filter((sec) => sec.films.length || sec.pending), [matched, deferred]);
   // The active view still lists an unmatched film whose run is open; the rest are counted only.
   const unmatchedCount = unmatched.length + (deferred?.unmatched ?? 0);
-  const pendingPanel = <LoadingState label="the rest of the library" rows={2} />;
+  const pendingPanel = <LoadingState componentId="FilterLibrary" regionId="grid"
+    placeholder={FilterLibraryGridShape} label="the rest of the library" />;
 
   const card = (f) => <FilmCard key={f.ratingKey} film={f} worker={data?.worker} />;
   const meta = data?.meta;
@@ -153,8 +155,10 @@ export function FilterLibrary() {
           {hasResult && Array.isArray(data?.films) && !deferred ? <Text size="xs" c="dimmed">{shown.length} of {films.length} films</Text> : null}
         </Group>
         {meta?.plex === false ? null : <StartFilter />}
-        {loading && !hasResult ? <LoadingState label="content filter library" rows={6} data-testid="content-filter-library-loading" /> : null}
-        {readBusy && hasResult && !films.length ? <LoadingState label="content filter library" rows={2} /> : null}
+        {loading && !hasResult ? <LoadingState componentId="FilterLibrary" regionId="moreGrid"
+          placeholder={FilterLibraryMoreGridShape} label="content filter library" data-testid="content-filter-library-loading" /> : null}
+        {readBusy && hasResult && !films.length ? <LoadingState componentId="FilterLibrary" regionId="grid"
+          placeholder={FilterLibraryGridShape} label="content filter library" /> : null}
         {readError ? <ErrorState error={readError} onRetry={retry} label="Content filter library" /> : null}
         {meta ? (
           <Text size="xs" c="dimmed">
@@ -165,7 +169,8 @@ export function FilterLibrary() {
           <Text size="sm" c="dimmed">No filter worker is running. Queued runs wait until one starts
             (<code>contentfilter worker</code> on a machine with the pipeline's Python tools).</Text>
         ) : null}
-        {awaitingFull ? <LoadingState label="the whole library" rows={2} /> : null}
+        {awaitingFull ? <LoadingState componentId="FilterLibrary" regionId="grid"
+          placeholder={FilterLibraryGridShape} label="the whole library" /> : null}
         {/* Stays mounted until the whole list lands, so Retry can hand focus to it. */}
         {wantFull && !fullHas ? (
           <div className="cf-library__rest" aria-label="The rest of the library" {...fullRetry.regionProps}>
@@ -301,3 +306,11 @@ function FilmCard({ film: f, worker }) {
 }
 
 export default FilterLibrary;
+
+function FilterLibraryGridShape() {
+  return <GridShape count={3} ratio="2 / 3" className="cf-grid" />;
+}
+
+function FilterLibraryMoreGridShape() {
+  return <GridShape count={6} ratio="2 / 3" className="cf-grid" />;
+}

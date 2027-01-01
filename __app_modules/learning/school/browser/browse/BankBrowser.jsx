@@ -1,3 +1,4 @@
+import { GridShape } from '#frontend/lib/ui/LoadingLayouts.jsx';
 import { useSchoolApi } from '../runtime/useSchoolApi.js';
 import { SchoolButton } from '../portal/SchoolButton.jsx';
 /**
@@ -91,7 +92,8 @@ export default function BankBrowser({ guestOnly, onLaunch, notice, subjectFilter
     }
   };
 
-  if (banks === null) return <LoadingState label="Loading practice…" />;
+  if (banks === null) return <LoadingState componentId="BankBrowser" regionId="grid"
+    placeholder={BankBrowserGridShape} label="Loading practice…" />;
   if (failed) {
     return (
       <EmptyState
@@ -151,4 +153,8 @@ export default function BankBrowser({ guestOnly, onLaunch, notice, subjectFilter
       </div>
     </div>
   );
+}
+
+function BankBrowserGridShape() {
+  return <GridShape count={6} className="school-browse__grid" itemClass="school-browse__card" />;
 }

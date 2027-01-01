@@ -77,7 +77,7 @@ function Page({ tab: addressed }) {
     <Tabs className="displays-view" data-testid="displays-view" unstyled keepMounted={false} value={open} onChange={pick}>
       <DisplayTabs tabs={tabs} open={open} expected={visit.tabCount()} onReach={reach} onArrange={arrange} />
       <Panel value={open} tabbed={tabs.length > 1} panelRef={panel}>
-        <ReadSlot name={DISPLAYS_OF[lacking] ?? 'what is on display'} outcome={outcome} error={error} placeholder={Shape} onRetry={retry} refreshFailed={refreshFailed || Boolean(lacking)}
+        <ReadSlot componentId="DisplaysView.Page" regionId="content" name={DISPLAYS_OF[lacking] ?? 'what is on display'} outcome={outcome} error={error} placeholder={Shape} onRetry={retry} refreshFailed={refreshFailed || Boolean(lacking)}
           empty={(
             <StateMessage state="empty" data-testid="displays-empty" title="Nothing is on display" detail="Shelves the household puts out stand here.">
               {arrange && <Button density="compact" variant="secondary" onClick={arrange}>Arrange what is on display</Button>}

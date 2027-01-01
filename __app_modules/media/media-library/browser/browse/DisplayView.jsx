@@ -40,7 +40,7 @@ function MoreTitles({ more, onNear }) {
   }, [busy, failed, onNear]);
   return (
     <div ref={ref} className="display-more" data-testid="display-more">
-      <ReadSlot name="more titles" outcome={failed ? 'failed' : 'loading'} error={error} placeholder={OneRow} onRetry={onNear} />
+      <ReadSlot componentId="DisplayView.MoreTitles" regionId="OneRow" name="more titles" outcome={failed ? 'failed' : 'loading'} error={error} placeholder={OneRow} onRetry={onNear} />
     </div>
   );
 }
@@ -72,7 +72,7 @@ function Opened({ visit, mayArrange, id }) {
             {mayArrange && <ArrangeButton onClick={() => push(...arrangeAt(null, id))} />}
           </div>
           <p className="display-view__about">{shelf ? aboutShelf({ ...shelf, id }) : <SkeletonText width="24ch" />}</p>
-          <ReadSlot name={name ?? 'this shelf'} outcome={outcome} error={error} placeholder={CoverRowsShape} onRetry={retry} refreshFailed={refreshFailed}>
+          <ReadSlot componentId="DisplayView.Opened" regionId="CoverRows" name={name ?? 'this shelf'} outcome={outcome} error={error} placeholder={CoverRowsShape} onRetry={retry} refreshFailed={refreshFailed}>
             {titles && (
               <ShelfPlayback.Provider value={playTitle}>
                 <CoverRows titles={titles} more={hasMore} onTitle={(title, position) => openTitle(title, { display: id, position })} />

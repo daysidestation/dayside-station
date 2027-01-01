@@ -1,3 +1,4 @@
+import { GridShape } from '#frontend/lib/ui/LoadingLayouts.jsx';
 import React from 'react';
 import { Stack } from '@mantine/core';
 import { useHubStatus } from "./hooks/useHubStatus.js";
@@ -32,7 +33,7 @@ export default function PlaybackHubPage() {
   const { isStale, secondsSinceUpdate } = useStaleness(statusFetchedAt);
 
   if (loading && !config) {
-    return <LoadingState label="the playback hub" />;
+    return <LoadingState componentId="PlaybackHubPage" regionId="grid" placeholder={PlaybackHubPageGridShape} label="the playback hub" />;
   }
   if (error && !config) {
     return (
@@ -67,4 +68,8 @@ export default function PlaybackHubPage() {
       ))}
     </Stack>
   );
+}
+
+function PlaybackHubPageGridShape() {
+  return <GridShape count={4} ratio="16 / 9" className="playback-hub-page" />;
 }

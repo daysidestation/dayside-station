@@ -143,7 +143,7 @@ export function DisplaySettings({ visit, display, all, edits, wide, run: save, a
   return (
     <section className="arrange-settings" aria-label={name} data-testid="arrange-settings">
       <div className="arrange-head"><Heading className="arrange-settings__name">{name}</Heading>{beside}</div>
-      <ReadSlot name={name} outcome={outcome} error={error} placeholder={Shape} onRetry={retry} refreshFailed={refreshFailed}>
+      <ReadSlot componentId="DisplaySettings" regionId="content" name={name} outcome={outcome} error={error} placeholder={Shape} onRetry={retry} refreshFailed={refreshFailed}>
         {settings && (
           <>
             <OneShelf titles={settings.titles} rows={settings.rows} onTitle={(title, position) => openTitle(title, { display: display.id, position })} />

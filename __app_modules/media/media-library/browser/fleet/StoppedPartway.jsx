@@ -103,7 +103,7 @@ export function StoppedPartway({ carryOn, deviceFor, now, screens, room, playing
   // Usually nothing was: then no room is held for it.
   if (room < 1 || (outcome === 'loading' && !expected)) return null;
   return (
-    <ReadSlot name="what was stopped partway" error={carryOn.error} className="fleet-partway" data-testid="fleet-partway" outcome={outcome}
+    <ReadSlot componentId="StoppedPartway" regionId="Partway" name="what was stopped partway" error={carryOn.error} className="fleet-partway" data-testid="fleet-partway" outcome={outcome}
       placeholder={PartwayShape} count={Math.max(1, Math.min(room, expected))} onRetry={retry}>
       <PartwayCards found={shown} playing={playing} />
     </ReadSlot>

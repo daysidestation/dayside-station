@@ -96,6 +96,7 @@ jobs:
         run: |
           npm ci --prefix frontend --ignore-scripts --legacy-peer-deps --no-audit --no-fund
           npm run registration:check
+          npm run audit:loading-shapes -- --check
       - name: Check governance coverage, examples and the complete revision
         run: |
           npm run governance:types

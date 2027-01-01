@@ -1,3 +1,4 @@
+import { ListShape } from '#frontend/lib/ui/LoadingLayouts.jsx';
 import { ErrorState, LoadingState, useRetryRegion } from '@/lib/ui';
 
 const missingRemindersError = new Error('The vehicle reminder list was not returned.');
@@ -17,8 +18,13 @@ export default function VehicleReminderStatus({ overview, reminders }) {
           label="Vehicle reminders"
         />
         : !overview.hasResult || busy
-          ? <LoadingState label="vehicle reminders" rows={1} />
+          ? <LoadingState componentId="VehicleReminderStatus" regionId="list"
+            placeholder={VehicleReminderStatusListShape} label="vehicle reminders" />
           : null}
     </section>
   );
+}
+
+function VehicleReminderStatusListShape() {
+  return <ListShape count={1} trailing itemClass="auto-reminder" />;
 }

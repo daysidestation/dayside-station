@@ -1,3 +1,5 @@
+import { DataSlot } from '#frontend/lib/ui/DataSlot.jsx';
+import { ListShape } from '#frontend/lib/ui/LoadingLayouts.jsx';
 import React from 'react';
 import PropTypes from 'prop-types';
 import "./AppList.scss";
@@ -21,7 +23,8 @@ const AppList = ({
   if (loading) {
     return (
       <div className={combinedClassName} {...props}>
-        <div className="app-list__loading">Loading...</div>
+        <DataSlot componentId="AppList" regionId="content" name="apps" outcome="loading"
+          placeholder={AppListShape} role="status" aria-label="Loading apps" />
       </div>
     );
   }
@@ -72,3 +75,7 @@ AppList.propTypes = {
 };
 
 export default AppList;
+
+function AppListShape() {
+  return <ListShape count={5} itemClass="app-list__item" detail />;
+}

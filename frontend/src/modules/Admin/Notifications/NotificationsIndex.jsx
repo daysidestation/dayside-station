@@ -1,5 +1,7 @@
+import { FormShape, TableShape } from '../../../lib/ui/LoadingLayouts.jsx';
+import { DataSlot } from '../../../lib/ui/DataSlot.jsx';
 import { useCallback, useRef, useState } from 'react';
-import { Stack, Paper, Title, Group, Switch, TextInput, Table, Button, Badge, NumberInput, Text, Loader } from '@mantine/core';
+import { Stack, Paper, Title, Group, Switch, TextInput, Table, Button, Badge, NumberInput, Text } from '@mantine/core';
 import { useApiResource } from '../../../lib/hooks/useApiResource.js';
 import { ErrorState } from '../../../lib/ui/states.jsx';
 import { useRetryRegion } from '../../../lib/ui/useRetryRegion.js';
@@ -42,7 +44,8 @@ export function NotificationsIndex() {
       <Stack component="section" gap="md" aria-label="Notification settings" {...regionProps}>
         <Title order={3}>Notifications</Title>
         {settings.error && <ErrorState label="Notification settings" error={settings.error} onRetry={retry} />}
-        {settings.loading && <Loader />}
+        {settings.loading && <DataSlot componentId="NotificationsIndex" regionId="content" name="notification settings" outcome="loading"
+          placeholder={NotificationsIndexShape} role="status" aria-label="Loading notification settings" />}
       </Stack>
       {settings.data && <NotificationSettings initial={settings.data} />}
       <ActivityLedger ledger={ledger} />
@@ -138,7 +141,8 @@ function ActivityLedger({ ledger }) {
         {!ledger.error && <Button size="xs" variant="light" onClick={retry} disabled={ledger.loading}>Refresh</Button>}
       </Group>
       {ledger.error && <ErrorState label="Recent activity" error={ledger.error} onRetry={retry} />}
-      {ledger.loading && <Loader />}
+      {ledger.loading && <DataSlot componentId="ActivityLedger" regionId="content" name="notification history" outcome="loading"
+        placeholder={ActivityLedgerShape} role="status" aria-label="Loading notification history" />}
       <Table>
         <Table.Thead><Table.Tr><Table.Th>When</Table.Th><Table.Th>User</Table.Th><Table.Th>Category</Table.Th><Table.Th>Result</Table.Th></Table.Tr></Table.Thead>
         <Table.Tbody>
@@ -160,3 +164,11 @@ function ActivityLedger({ ledger }) {
 }
 
 export default NotificationsIndex;
+
+function NotificationsIndexShape() {
+  return <FormShape count={3} inline />;
+}
+
+function ActivityLedgerShape() {
+  return <TableShape count={5} columns={['18%', '23%', '39%', '20%']} />;
+}

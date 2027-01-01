@@ -131,7 +131,7 @@ export default function RecordsTab({ learnerId }) {
           child, so it folds (audit 2026-10-29: Reports ran to ~15,000px). */}
       <details className="teacher-panel teacher-fold teacher-records-history teacher-reports__anchor" id="report-curriculum" ref={historyRef}>
         <summary><h3 className="teacher-panel__title">Curriculum history</h3><span>{periodLabel ?? 'All periods'}</span></summary>
-        <PanelFrame
+        <PanelFrame componentId="RecordsTab" regionId="Recorded-work"
           title="Recorded work"
           hideTitle
           state={history.state}
@@ -142,7 +142,7 @@ export default function RecordsTab({ learnerId }) {
         </PanelFrame>
       </details>
       <div className="teacher-reports__anchor" id="report-tutor" tabIndex={-1}>
-        <PanelFrame
+        <PanelFrame componentId="RecordsTab" regionId="Tutor-insights"
           title="Tutor insights"
           state={insights.state}
           retry={insights.retry}

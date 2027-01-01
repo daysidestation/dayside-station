@@ -110,7 +110,7 @@ export function NativeAssignments({ host, learner, api }) {
   if (view.failed) return <ErrorState title="Assignments unavailable"
     detail={learner ? 'Check that this screen is on the home network.' : 'Check your connection and sign in with your own authorized account.'}
     retryLabel="Try again" onRetry={() => retry(value => value + 1)} />;
-  if (!view.assignments) return <section className="instruct-overview"><Waiting label="my assignments" placeholder={AssignmentsShape} /></section>;
+  if (!view.assignments) return <section className="instruct-overview"><Waiting componentId="NativeAssignments" regionId="Assignments" label="my assignments" placeholder={AssignmentsShape} /></section>;
   return <section className="instruct-overview">
     <h3>{hosts[host]} assignments</h3>
     <p role="status">{view.message}</p>

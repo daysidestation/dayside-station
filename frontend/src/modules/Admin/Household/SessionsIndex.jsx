@@ -1,3 +1,4 @@
+import { ListShape } from '../../../lib/ui/LoadingLayouts.jsx';
 import { createContext, useCallback, useContext, useLayoutEffect, useRef, useState } from 'react';
 import { Badge, Button, Group, Stack, Table, Text } from '@mantine/core';
 import { DaysideAPI } from '../../../lib/api.mjs';
@@ -119,7 +120,7 @@ function SessionRoster({ busy, startRevocation }) {
   };
 
   let body;
-  if (loading) body = <LoadingState label="sessions" rows={3} />;
+  if (loading) body = <LoadingState componentId="SessionRoster" regionId="list" placeholder={SessionRosterListShape} label="sessions" />;
   else if (error) body = <ErrorState error={error} onRetry={retry} label="Sessions" />;
   else body = (
     <SectionCard
@@ -181,4 +182,8 @@ function SessionRoster({ busy, startRevocation }) {
   );
 
   return <section aria-label="Sessions" {...regionProps}>{body}</section>;
+}
+
+function SessionRosterListShape() {
+  return <ListShape count={4} icon="avatar" detail trailing />;
 }

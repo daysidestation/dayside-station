@@ -1,7 +1,9 @@
+import { FormShape, GridShape } from '#frontend/lib/ui/LoadingLayouts.jsx';
+import { DataSlot } from '#frontend/lib/ui/DataSlot.jsx';
 import { DaysideAPI, daysideApiResponse } from '../../../../../frontend/src/lib/api.mjs';
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { Link } from 'react-router-dom';
-import { Button, Card, Group, Text, Badge, Stack, Loader, Alert } from '@mantine/core';
+import { Button, Card, Group, Text, Badge, Stack, Alert } from '@mantine/core';
 import getLogger from "../../../../../frontend/src/lib/logging/Logger.js";
 import { ErrorState } from '../../../../../frontend/src/lib/ui/states.jsx';
 import GameScheduleEditor from "./GameScheduleEditor.jsx";
@@ -110,7 +112,8 @@ const GamesIndex = () => {
     logger.info('schedule.saved', { schedule: newSchedule });
   };
 
-  if (loading) return <Loader />;
+  if (loading) return <DataSlot componentId="GamesIndex" regionId="consoles" name="consoles" outcome="loading"
+    placeholder={GamesIndexConsolesShape} role="status" aria-label="Loading consoles" />;
 
   return (
     <Stack p="md">
@@ -127,7 +130,8 @@ const GamesIndex = () => {
       </Group>
 
       {syncError && <Alert color="red" role="alert">{syncError}</Alert>}
-      {scheduleLoading ? <Loader aria-label="Loading game schedule" />
+      {scheduleLoading ? <DataSlot componentId="GamesIndex" regionId="schedule" name="game schedule" outcome="loading"
+        placeholder={GamesIndexScheduleShape} role="status" aria-label="Loading game schedule" />
         : scheduleError ? <ErrorState label="Game schedule" error={scheduleError} onRetry={() => loadSchedule(view.current.signal)} />
         : <GameScheduleEditor schedule={schedule} onSave={handleScheduleSave} />}
 
@@ -144,3 +148,11 @@ const GamesIndex = () => {
 };
 
 export default GamesIndex;
+
+function GamesIndexConsolesShape() {
+  return <GridShape count={4} ratio="16 / 9" />;
+}
+
+function GamesIndexScheduleShape() {
+  return <FormShape count={3} inline />;
+}

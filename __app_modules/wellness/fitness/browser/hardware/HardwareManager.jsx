@@ -43,17 +43,17 @@ export function HardwareRowShape({ className = '' }) {
 /** The hardware screen before its report: the verdict, the hub's ports and the list. */
 export function HardwareShape() {
   return <>
-    <main>
+    <main aria-hidden="true">
       <h1><SkeletonText width="14ch" /></h1>
       <p><SkeletonText width="28ch" /></p>
     </main>
-    <div className="hw-hubs"><figure>
+    <div className="hw-hubs" aria-hidden="true"><figure>
       <figcaption><SkeletonText width="10ch" /></figcaption>
       <ol data-many={false}>{[1, 2, 3, 4].map(n => <li key={n}><button type="button" disabled tabIndex={-1}>
-        <b>{n}</b><i /><span><SkeletonText width="80%" /></span>
+        <b><SkeletonText width="1ch" /></b><i /><span><SkeletonText width="80%" /></span>
       </button></li>)}</ol>
     </figure></div>
-    <div className="hw-list"><section>
+    <div className="hw-list" aria-hidden="true"><section>
       <h2><SkeletonText width="8ch" /></h2>
       <ul>{[1, 2, 3].map(n => <li key={n}><button type="button" disabled tabIndex={-1}>
         <Skeleton circle style={{ width: '1.5em', height: '1.5em' }} /><span><SkeletonText width="12ch" /></span>

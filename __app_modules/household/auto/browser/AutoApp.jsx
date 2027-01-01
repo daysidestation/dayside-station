@@ -15,6 +15,7 @@
 // The auto theme pack carries its Roboto Condensed typography through the
 // shared theme provider.
 
+import { ListShape } from '#frontend/lib/ui/LoadingLayouts.jsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import '@mantine/core/styles.css';
 import { ActionIcon } from '@mantine/core';
@@ -102,7 +103,7 @@ function AutoAppShell() {
   if (garageOpen) {
     shellLabel = 'Garage';
     if (vehicles.loading) {
-      shellContent = <LoadingState label="garage" />;
+      shellContent = <LoadingState componentId="AutoAppShell" regionId="list" placeholder={AutoAppShellListShape} label="garage" />;
     } else if (vehicles.error) {
       shellContent = <ErrorState error={vehicles.error} onRetry={retryShell} label="Garage" />;
     } else if (!vehicles.data?.vehicles?.length) {
@@ -239,4 +240,8 @@ function Garage({ vehicles, onPick, restoreFocus }) {
       ))}
     </ul>
   );
+}
+
+function AutoAppShellListShape() {
+  return <ListShape count={3} icon="avatar" detail className="auto-list" itemClass="auto-doc" />;
 }

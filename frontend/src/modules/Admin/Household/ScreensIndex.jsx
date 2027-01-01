@@ -1,3 +1,4 @@
+import { ListShape } from '../../../lib/ui/LoadingLayouts.jsx';
 import { useCallback, useEffect, useState } from 'react';
 import { Alert, Badge, Button, Checkbox, Group, Modal, Stack, Table, Text, TextInput, Title, UnstyledButton } from '@mantine/core';
 import { daysideApiResponse } from '../../../lib/api.mjs';
@@ -164,7 +165,7 @@ export default function ScreensIndex() {
     else setRemoving(null);
   }
 
-  if (state.loading) return <LoadingState label="screens" rows={4} />;
+  if (state.loading) return <LoadingState componentId="ScreensIndex" regionId="list" placeholder={ScreensIndexListShape} label="screens" />;
   if (state.status === 403) return <StateMessage title="Only an administrator can pair screens"
     detail="Sign in as the person who set up this station." />;
   if (!state.data) return <ErrorState error={new Error('The screens could not be loaded.')} onRetry={() => { setState({ loading: true }); void reload(); }} label="Screens" />;
@@ -213,4 +214,8 @@ export default function ScreensIndex() {
         : 'It stops showing household information at once. You can pair it again later.'}</Text>
     </ConfirmModal>
   </Stack>;
+}
+
+function ScreensIndexListShape() {
+  return <ListShape count={4} icon="avatar" detail trailing />;
 }

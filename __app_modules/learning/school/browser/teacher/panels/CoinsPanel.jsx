@@ -131,7 +131,7 @@ export default function CoinsPanel({ learnerId, learnerName }) {
   const multiplierChanged = multiplierValid && data && m !== (data.multiplier ?? 1);
 
   return (
-    <PanelFrame title="Coins this week" state={preview.state} retry={preview.retry}>
+    <PanelFrame componentId="CoinsPanel" regionId="Coins-this-week" title="Coins this week" state={preview.state} retry={preview.retry}>
       {data && from && (
         <div className="teacher-coins">
           <div className="teacher-coins__week">

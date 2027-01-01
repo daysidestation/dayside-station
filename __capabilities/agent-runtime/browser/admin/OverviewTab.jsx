@@ -1,9 +1,11 @@
+import { ArticleShape, ListShape } from '#frontend/lib/ui/LoadingLayouts.jsx';
+import { DataSlot } from '#frontend/lib/ui/DataSlot.jsx';
 // frontend/src/modules/Admin/Agents/OverviewTab.jsx
 
 import React, { useState, useEffect, useCallback } from 'react';
 import {
   Stack, Paper, Text, Group, Badge, Table, Button, Alert,
-  Center, Loader, ActionIcon, Tooltip,
+  ActionIcon, Tooltip,
 } from '@mantine/core';
 import { IconPlayerPlay, IconTrash, IconAlertCircle } from '@tabler/icons-react';
 import { useApiResource } from '../../../../frontend/src/lib/hooks/useApiResource.js';
@@ -100,7 +102,8 @@ function MemberOverview({ agentId, userId, assignmentRead }) {
         </Text>
 
         {assLoading ? (
-          <Center py="md"><Loader size="sm" /></Center>
+          <DataSlot componentId="MemberOverview" regionId="agents" name="assignments" outcome="loading"
+            placeholder={MemberOverviewAgentsShape} role="status" aria-label="Loading assignments" />
         ) : assignmentError ? (
           <ErrorState
             error={assignmentError}
@@ -185,7 +188,8 @@ function MemberOverview({ agentId, userId, assignmentRead }) {
           <Text c="dimmed" size="sm">Select a user to view memory</Text>
         )}
 
-        {userId && memLoading && <Center py="md"><Loader size="sm" /></Center>}
+        {userId && memLoading && <DataSlot componentId="MemberOverview" regionId="memory" name="working memory" outcome="loading"
+          placeholder={MemberOverviewMemoryShape} role="status" aria-label="Loading working memory" />}
 
         {userId && !memLoading && memError && (
           <ErrorState error={memError} label="Working Memory" onRetry={reloadMemory} />
@@ -258,3 +262,11 @@ function MemberOverview({ agentId, userId, assignmentRead }) {
 }
 
 export default OverviewTab;
+
+function MemberOverviewAgentsShape() {
+  return <ListShape count={3} icon="avatar" trailing />;
+}
+
+function MemberOverviewMemoryShape() {
+  return <ArticleShape count={4} />;
+}

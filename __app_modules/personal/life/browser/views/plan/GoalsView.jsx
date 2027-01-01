@@ -140,7 +140,7 @@ export function GoalsView({ username }) {
   return (
     <>
       <LifePage title="Goals" actions={actions} scrollReady={hasResult}>
-        <PlanReadSlot label="Goals" data={hasResult ? goals : null} loading={loading || revalidating}
+        <PlanReadSlot componentId="GoalsView" regionId="Goals" label="Goals" data={hasResult ? goals : null} loading={loading || revalidating}
           error={error} refetch={refetch} placeholder={GoalsShape} empty={empty}>
           <div className="life-plan">{content}</div>
         </PlanReadSlot>

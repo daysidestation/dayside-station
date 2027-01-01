@@ -73,7 +73,7 @@ export function PurposeView({ username }) {
   ];
   return (
     <LifePage title="Purpose" actions={actions} scrollReady={Boolean(plan)}>
-      <PlanReadSlot label="Purpose" data={plan} loading={loading} error={error} refetch={refetch} placeholder={PurposeShape}>
+      <PlanReadSlot componentId="PurposeView" regionId="Purpose" label="Purpose" data={plan} loading={loading} error={error} refetch={refetch} placeholder={PurposeShape}>
         <div className="life-plan">
           {editVisit ? (
             <Stack ref={editor} gap="sm">

@@ -56,7 +56,7 @@ export function QualitiesView({ username }) {
   );
   return (
     <LifePage title="Qualities" scrollReady={Boolean(plan)}>
-      <PlanReadSlot label="Qualities" data={plan ? qualities : null} loading={loading || revalidating}
+      <PlanReadSlot componentId="QualitiesView" regionId="Qualities" label="Qualities" data={plan ? qualities : null} loading={loading || revalidating}
         error={error} refetch={refetch} placeholder={QualitiesShape} empty={empty}>
         <div className="life-plan">
           {qualities.map((q, index) => <Quality key={q.id} quality={q} expanded={index === 0} />)}

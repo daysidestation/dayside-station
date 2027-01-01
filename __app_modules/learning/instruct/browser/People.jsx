@@ -27,7 +27,7 @@ function History({ title, entries, empty }) {
 }
 
 export function People({ api, participantId, studyDay }) {
-  return <Roster api={api} placeholder={PeopleShape}>{(data, deny) => {
+  return <Roster componentId="People" regionId="People" api={api} placeholder={PeopleShape}>{(data, deny) => {
     if (!data.roster.length) return <>
       <h2>People</h2><EmptyState title="No learners enrolled." /><Link to="/admin/household/setup">Set up School</Link>
     </>;
@@ -59,7 +59,7 @@ function Learner({ api, participantId, roster, studyDay, today, onDenied }) {
     </StateMessage>;
   }
   if (!learner) return <>{navigation}<StateMessage state="error" role="alert" title="Choose a learner on the current roster." /></>;
-  return <SchoolRead load={load} placeholder={shape} navigation={navigation} onDenied={onDenied}>
+  return <SchoolRead componentId="People.Learner" regionId="content" load={load} placeholder={shape} navigation={navigation} onDenied={onDenied}>
     {({ week, instructors, appointments, feedback, interventions }) =>
       <ReadingPosition>
         <header>

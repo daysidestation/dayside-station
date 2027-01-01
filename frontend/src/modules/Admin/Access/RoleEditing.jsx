@@ -1,3 +1,4 @@
+import { FormShape, ListShape } from '../../../lib/ui/LoadingLayouts.jsx';
 import React, { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useRoleGuard, useTyped } from './accessShell.js';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -266,7 +267,8 @@ export function GivesEditing({ draft, onChange, policy, disabled = false, picker
       {!outline && <h3>{ROLE_EDIT.coversToday}<span className="access__count">{pick ? pick.held.size : null}</span></h3>}
       <p className="access__job">{outline ? ACTIONS.pickerJob : ROLE_EDIT.coversJob}</p>
       {error && <AccessProblem error={error} what={capital(COMMON.thing.catalog)} onRetry={reload} />}
-      {!error && !pick && <LoadingState label={COMMON.thing.catalog} rows={3} />}
+      {!error && !pick && <LoadingState componentId="GivesEditing" regionId="list"
+        placeholder={GivesEditingListShape} label={COMMON.thing.catalog} />}
       {!error && pick && <GivenTree name={`role.pick.${draft.id || 'new'}`} ids={[...pick.held.keys()]} pick={pick}
         none={ROLE_EDIT.nonePickable} />}
     </div>
@@ -330,7 +332,8 @@ export function NewRoleEditor({ editing, copy, ready = true, renderRows, onRetur
         </div>
         <p className="access-head__summary">{ROLE_EDIT.newJob}</p>
       </header>
-      {editing.loading ? <LoadingState label={COMMON.thing.policy} rows={4} /> : <>
+      {editing.loading ? <LoadingState componentId="NewRoleEditor" regionId="form"
+        placeholder={NewRoleEditorFormShape} label={COMMON.thing.policy} /> : <>
         <EditingLock editing={editing} />
         {!madeId && policy && (!editing.lock || editing.lock.kept) && <>
           <Section title={HEADING.madeOf}><MadeOfFields creating draft={draft} policy={policy} disabled={blocked} onChange={put} /></Section>
@@ -344,3 +347,10 @@ export function NewRoleEditor({ editing, copy, ready = true, renderRows, onRetur
   </>;
 }
 
+function GivesEditingListShape() {
+  return <ListShape count={5} icon="check" trailing />;
+}
+
+function NewRoleEditorFormShape() {
+  return <FormShape count={4} />;
+}

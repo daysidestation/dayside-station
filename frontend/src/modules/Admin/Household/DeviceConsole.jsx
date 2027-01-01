@@ -1,3 +1,5 @@
+import { GridShape, TableShape, VideoShape } from '../../../lib/ui/LoadingLayouts.jsx';
+import { DataSlot } from '../../../lib/ui/DataSlot.jsx';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRefreshableRead } from '../../../lib/hooks/useRefreshableRead.js';
 import { useVisibleRefresh } from '../../../lib/hooks/useVisibleRefresh.js';
@@ -9,12 +11,10 @@ import {
   Badge,
   Box,
   Button,
-  Center,
   Code,
   Divider,
   Grid,
   Group,
-  Loader,
   NumberInput,
   Paper,
   ScrollArea,
@@ -41,8 +41,8 @@ import {
   IconSettings,
   IconVolume,
 } from '@tabler/icons-react';
-import { ConfirmModal } from '@/lib/ui/ConfirmModal.jsx';
-import { useKeyedSubmission } from '@/lib/ui/useKeyedSubmission.js';
+import { ConfirmModal } from '../../../lib/ui/ConfirmModal.jsx';
+import { useKeyedSubmission } from '../../../lib/ui/useKeyedSubmission.js';
 import { notifyFailure, notifySuccess } from '../shared/feedback.js';
 import deviceConsoleApi from './deviceConsoleApi.js';
 import DeviceSessionPanel from './DeviceSessionPanel.jsx';
@@ -421,7 +421,8 @@ function DeviceConsoleBody({ deviceId }) {
       <DeviceSessionPanel deviceId={deviceId} deviceName={device.name} />
 
       {statusLoading && !status ? (
-        <Center h={240}><Loader /></Center>
+        <DataSlot componentId="DeviceConsoleBody" regionId="device" name="device" outcome="loading"
+          placeholder={DeviceConsoleBodyDeviceShape} role="status" aria-label="Loading device" />
       ) : (
         <>
           <Grid gutter="md">
@@ -446,7 +447,8 @@ function DeviceConsoleBody({ deviceId }) {
                     {screenshotUrl ? (
                       <img src={screenshotUrl} alt={`Current screen on ${device.name || device.id}`} />
                     ) : screenshotLoading ? (
-                      <Loader />
+                      <DataSlot componentId="DeviceConsoleBody" regionId="screenshot" name="screenshot" outcome="loading"
+                        placeholder={DeviceConsoleBodyScreenshotShape} role="status" aria-label="Loading screenshot" />
                     ) : (
                       <Stack align="center" gap="xs">
                         <IconPhoto size={32} />
@@ -644,7 +646,8 @@ function DeviceConsoleBody({ deviceId }) {
                 <Stack gap="sm">
                   {settingsError && <Alert color="red">{settingsError}</Alert>}
                   <TextInput placeholder="Search settings" value={settingsFilter} onChange={event => setSettingsFilter(event.currentTarget.value)} />
-                  {settingsLoading ? <Center h={120}><Loader /></Center> : (
+                  {settingsLoading ? <DataSlot componentId="DeviceConsoleBody" regionId="settings" name="settings" outcome="loading"
+                    placeholder={DeviceConsoleBodySettingsShape} role="status" aria-label="Loading settings" /> : (
                     <ScrollArea h={560}>
                       <Table striped highlightOnHover withTableBorder>
                         <Table.Thead><Table.Tr><Table.Th>Setting</Table.Th><Table.Th>Value</Table.Th><Table.Th>Access</Table.Th><Table.Th /></Table.Tr></Table.Thead>
@@ -707,3 +710,15 @@ function DeviceConsoleBody({ deviceId }) {
 }
 
 export default DeviceConsole;
+
+function DeviceConsoleBodyDeviceShape() {
+  return <GridShape count={2} min="18em" ratio="16 / 9" />;
+}
+
+function DeviceConsoleBodyScreenshotShape() {
+  return <VideoShape />;
+}
+
+function DeviceConsoleBodySettingsShape() {
+  return <TableShape count={7} columns={['35%', '45%', '20%']} />;
+}

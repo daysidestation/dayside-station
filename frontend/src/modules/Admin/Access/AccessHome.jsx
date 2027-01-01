@@ -1,3 +1,4 @@
+import { TableShape } from '../../../lib/ui/LoadingLayouts.jsx';
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { IconChevronRight } from '@tabler/icons-react';
@@ -83,7 +84,7 @@ export default function AccessHome() {
   const failed = !reading && Boolean(error || !model);
   return <div className="access access--overview">
     <header className="access__head"><h1 className="access__title">{OVERVIEW.title}</h1></header>
-    {reading && <LoadingState label={COMMON.thing.model} rows={5} />}
+    {reading && <LoadingState componentId="AccessHome" regionId="table" placeholder={AccessHomeTableShape} label={COMMON.thing.model} />}
     {failed && <AccessProblem error={error} what={capital(COMMON.thing.model)} onRetry={reload} />}
     {!reading && !failed && <div className="access-over">
           <div className="access-over__main">
@@ -126,4 +127,8 @@ export default function AccessHome() {
           </nav>}
         </div>}
   </div>;
+}
+
+function AccessHomeTableShape() {
+  return <TableShape count={5} columns={['40%', '35%', '25%']} className="access-index" />;
 }

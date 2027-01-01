@@ -1,3 +1,4 @@
+import { TableShape } from '#frontend/lib/ui/LoadingLayouts.jsx';
 import { Stack, Text, Table } from '@mantine/core';
 import { SectionCard, LoadingState, ErrorState, useRetryRegion } from "../../../../../frontend/src/lib/ui/index.js";
 import { useApiResource } from "../../../../../frontend/src/lib/hooks/useApiResource.js";
@@ -25,7 +26,8 @@ export function ArtworkQueue() {
     <Text size="sm">Food whose icon or photo could not be shown. Each one gets the nearest existing icon, or its product photo, and is retried until it is fixed.</Text>
     <Stack component="section" {...regionProps} aria-label="Artwork queue" gap="sm">
       {unavailableError(queue) ? <ErrorState error={queue.error} onRetry={retry} label="Artwork queue" /> : null}
-      {!queue.data && queue.loading ? <LoadingState label="Artwork queue" /> : null}
+      {!queue.data && queue.loading ? <LoadingState componentId="ArtworkQueue" regionId="table"
+        placeholder={ArtworkQueueTableShape} label="Artwork queue" /> : null}
       {queue.data && !open.length ? <Text size="sm" c="dimmed">Nothing waiting — every food has artwork.</Text> : null}
       {open.length ? <Table.ScrollContainer minWidth={480}><Table>
         <Table.Thead><Table.Tr><Table.Th>Food</Table.Th><Table.Th>Problem</Table.Th><Table.Th>Attempts</Table.Th><Table.Th>Next attempt</Table.Th><Table.Th>Last error</Table.Th></Table.Tr></Table.Thead>
@@ -43,3 +45,7 @@ export function ArtworkQueue() {
 }
 
 export default ArtworkQueue;
+
+function ArtworkQueueTableShape() {
+  return <TableShape count={4} columns={['24%', '36%', '20%', '20%']} />;
+}

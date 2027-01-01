@@ -3,6 +3,7 @@
 // The vehicle's home screen. Everything here is a number the app is willing to
 // stand behind, or an explicit statement that it doesn't have one.
 
+import { GridShape } from '#frontend/lib/ui/LoadingLayouts.jsx';
 import { Button, LoadingState, ErrorState } from '@/lib/ui';
 import VehicleReminderStatus from './VehicleReminderStatus.jsx';
 import {
@@ -14,10 +15,10 @@ const emptyOverviewError = new Error('The vehicle overview response was empty.')
 export default function OverviewPanel({
   overview, overviewResource, reminders, loading, error, onReload, onGoTo, vehicleDescription,
 }) {
-  if (loading) return <LoadingState label="vehicle" />;
+  if (loading) return <LoadingState componentId="OverviewPanel" regionId="grid" placeholder={OverviewPanelGridShape} label="vehicle" />;
   if (error) return <ErrorState error={error} onRetry={onReload} label="Vehicle" />;
   if (!overview && (overviewResource.loading || overviewResource.revalidating)) {
-    return <LoadingState label="vehicle" />;
+    return <LoadingState componentId="OverviewPanel" regionId="grid" placeholder={OverviewPanelGridShape} label="vehicle" />;
   }
   if (!overview) return <ErrorState error={emptyOverviewError} onRetry={onReload} label="Vehicle" />;
 
@@ -141,4 +142,8 @@ function Stat({ label, value }) {
       <dd>{value}</dd>
     </div>
   );
+}
+
+function OverviewPanelGridShape() {
+  return <GridShape count={3} itemClass="auto-card" />;
 }

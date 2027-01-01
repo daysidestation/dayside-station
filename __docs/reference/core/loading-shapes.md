@@ -130,7 +130,34 @@ with `npm run audit:loading-shapes -- /tmp/loading.json` for the inventory, excl
 read chains, branch evidence, child shapes and timing coverage. Each named component definition counts once.
 Entry counts are separate because one component may have multiple roles.
 
-These are static candidates. A matching tag does not prove a shape actually appears. Check conditional mounts,
+### Declaring a local region
+
+A JSX slot is an implementation declaration. Give each independently waiting region a stable pair of literal IDs
+and a shape. Use the same pair across outcome branches. Multiple mounted instances share a profiling key and
+have separate clocks. A wrapper forwards the caller's IDs and shape. Keep independent waits distinct.
+
+```jsx
+<DataSlot componentId="Library" regionId="shelves" name="shelves"
+  outcome={outcome} placeholder={ShelfRowsShape} onRetry={reload}>
+  <Shelves rows={rows} />
+</DataSlot>
+```
+
+For conditional mounts, declare the IDs in the owner's `useLoadingRegion` call and pass `timing` to the slot.
+Use the persistent form when the outcome matters. A loading-only mount without an owner clock records
+cancellation on removal, including when replaced by content. Its duration is useful but the outcome is ambiguous.
+
+`npm run audit:loading-shapes -- --check` checks declarations in CI independently of the request scanner.
+The JSON `inventory` lists deduplicated keys, declaration sites, forwarded props, inactive slots and errors.
+The manifest remains the source for host waits and lazy launches. Pass the JSON path to the profiler to compare
+observations with declarations, for example `node tools/scripts/loading-profile.mjs /tmp/loading.json < events.jsonl`.
+An unseen key needs exercise. An unknown key indicates a mismatch or different revision. A missing shape is a defect.
+Direct custom markup outside the supported slots is outside this contract. Add new shared wrappers to the
+declaration check when introducing them.
+
+### Discovering possible omissions
+
+The separate component totals are static candidates. A matching tag does not prove a shape actually appears. Check conditional mounts,
 aliases, chained requests, provider reads, and custom controls before interpreting totals. Review missing or
 generic branches first. Confirm an initial wait with a delayed answer, then check retry, known-data refresh,
 tab order and layout stability. Event handlers and playback progress can resemble data reads.

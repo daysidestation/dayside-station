@@ -1,3 +1,4 @@
+import { ListShape } from '#frontend/lib/ui/LoadingLayouts.jsx';
 import { forwardRef, useRef } from 'react';
 import { Button, LoadingState, UiIcon } from '@/lib/ui';
 import { ReaderMessage } from './NoteReader.jsx';
@@ -47,7 +48,8 @@ const NoteList = forwardRef(function NoteList({
       </form>
       {reconnecting && <p role="status" className="notes-list__status">Reconnecting…</p>}
     </header>
-    {loading ? <LoadingState label="notes" className="notes-list__loading" />
+    {loading ? <LoadingState componentId="NoteList" regionId="list"
+      placeholder={NoteListListShape} label="notes" className="notes-list__loading" />
       : notes?.length ? <ul ref={listRef} className="notes-list__items" onKeyDown={arrows}>
         {notes.map(item => <li key={item.id}>
           <Button bare className="notes-list__item" busy={busy}
@@ -63,3 +65,7 @@ const NoteList = forwardRef(function NoteList({
 });
 
 export default NoteList;
+
+function NoteListListShape() {
+  return <ListShape count={6} detail className="notes-list__items" itemClass="notes-list__item" />;
+}

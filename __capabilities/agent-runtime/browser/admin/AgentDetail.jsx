@@ -1,8 +1,9 @@
+import { Skeleton } from '#frontend/lib/ui/Skeleton.jsx';
 // frontend/src/modules/Admin/Agents/AgentDetail.jsx
 
 import React, { useEffect, useState, useCallback, useId } from 'react';
 import { useParams, useLocation, useNavigate } from 'react-router-dom';
-import { Tabs, Group, Select, Text, Stack, Loader, Button } from '@mantine/core';
+import { Tabs, Group, Select, Text, Stack, Button } from '@mantine/core';
 import { IconSettings, IconLayoutDashboard, IconAdjustments } from '@tabler/icons-react';
 import { useApiResource } from "../../../../frontend/src/lib/hooks/useApiResource.js";
 import { useRetryRegion } from "../../../../frontend/src/lib/ui/useRetryRegion.js";
@@ -69,7 +70,7 @@ function AgentDetail({ agentId: explicitAgentId, ConfigView, DashboardView }) {
                 placeholder="Select user"
               />
             ) : usersLoading ? (
-              <Loader size="xs" />
+              <Skeleton width="12em" height="2.25em" />
             ) : hasUsersResult && !usersError ? (
               <Text size="xs" c="dimmed">No household members available</Text>
             ) : null}
