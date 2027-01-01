@@ -40,6 +40,8 @@ it('no server code uses a name that is not defined', async () => {
         // lookScript serializes lookAtPage for execution inside a device WebView.
         { files: ['__backend/src/1_adapters/devices/pageHands.mjs'],
           globals: { document: 'readonly', location: 'readonly', window: 'readonly' } },
+        // rehearsalScript and settleScript serialize their functions to run inside a device WebView.
+        { files: ['__backend/src/1_adapters/devices/pageRehearsal.mjs'], env: { browser: true } },
       ],
       ignorePatterns: ['**/*.test.*', '**/dist/**', '**/node_modules/**'],
     },
