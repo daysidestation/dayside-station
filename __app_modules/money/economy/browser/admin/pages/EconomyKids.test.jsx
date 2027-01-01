@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { screen, fireEvent, cleanup, waitFor } from '@testing-library/react';
+import { Profiler } from 'react';
+import { Link } from 'react-router-dom';
+import { act, screen, fireEvent, cleanup, waitFor } from '@testing-library/react';
 
 const api = vi.hoisted(() => ({
   overview: vi.fn(), kid: vi.fn(),
@@ -141,4 +143,70 @@ describe('EconomyKids', () => {
     expect(await screen.findByRole('button', { name: 'Free time…' })).toBeDisabled();
     expect(screen.getByText('Free time: The market is off, so no time can be given.')).toBeInTheDocument();
   });
+});
+
+
+it('discards the bank and portal draft on the first commit for another child, even through retry', async () => {
+  let fail;
+  const commits = [];
+  api.kid.mockResolvedValueOnce({ ok: true, value: KID })
+    .mockImplementationOnce(() => new Promise(resolve => { fail = resolve; }))
+    .mockResolvedValueOnce({ ok: true, value: { ...KID, person: 'two', name: 'Second' } });
+  renderPage(<><Link to="/kids/two">Next</Link>
+    <Profiler id="kids" onRender={() => commits.push([
+      document.body.textContent.includes('Kid One'), document.querySelector('textarea')?.value,
+      Boolean(document.querySelector('[role=dialog]')),
+    ])}><EconomyKids /></Profiler></>, { path: '/kids/:id', at: '/kids/kid-one' });
+  fireEvent.click(await screen.findByText('Adjust…'));
+  fireEvent.change(await screen.findByLabelText(/Reason/), { target: { value: 'draft' } });
+  expect(document.querySelector('textarea').value).toBe('draft');
+  commits.length = 0;
+  fireEvent.click(screen.getByText('Next'));
+  expect(commits[0]).toEqual([false, undefined, false]);
+  await act(async () => fail({ ok: false, status: 503 }));
+  fireEvent.click(await screen.findByText('Retry'));
+  await screen.findByText('Second');
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(api.corrections.plan).not.toHaveBeenCalled();
+  expect(api.corrections.apply).not.toHaveBeenCalled();
+  expect(logged.filter(([event, d]) => event === 'ui.loading.complete' && d.componentId === 'KidDetail')
+    .map(([, d]) => d.outcome)).toEqual(['loaded', 'failed', 'loaded']);
+});
+
+it('keeps known balances on transient refresh failure and removes them on access denial', async () => {
+  api.kid.mockResolvedValueOnce({ ok: true, value: KID })
+    .mockResolvedValueOnce({ ok: false, status: 503 })
+    .mockResolvedValueOnce({ ok: false, status: 403 });
+  api.waiting.freeGrant.mockResolvedValue({ ok: true, value: {} });
+  kidPage();
+  fireEvent.click(await screen.findByRole('button', { name: 'Free time…' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Give time' }));
+  const retry = await screen.findByText('Retry');
+  expect(screen.getByTitle('3.456 gold')).toBeInTheDocument();
+  fireEvent.click(retry);
+  await screen.findByRole('alert');
+  expect(screen.queryByTitle('3.456 gold')).toBeNull();
+  expect(logged.filter(([event, d]) => event === 'ui.loading.complete' && d.waitType === 'refresh')
+    .map(([, d]) => d.outcome)).toEqual(['failed', 'failed']);
+});
+
+it('does not apply a late adjustment preview to the next child', async () => {
+  const preview = Promise.withResolvers();
+  api.kid.mockResolvedValueOnce({ ok: true, value: KID })
+    .mockResolvedValueOnce({ ok: true, value: { ...KID, person: 'two', name: 'Second' } });
+  api.corrections.plan.mockReturnValueOnce(preview.promise);
+  renderPage(<><Link to="/kids/two">Next</Link><EconomyKids /></>, { path: '/kids/:id', at: '/kids/kid-one' });
+  fireEvent.click(await screen.findByRole('button', { name: 'Adjust…' }));
+  fireEvent.change(await screen.findByLabelText('Amount (− to take away)'), { target: { value: '8' } });
+  fireEvent.change(screen.getByLabelText('Reason'), { target: { value: 'first draft' } });
+  fireEvent.click(screen.getByText('Preview'));
+  expect(api.corrections.plan).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ person: 'kid-one' }));
+  fireEvent.click(screen.getByText('Next'));
+  await screen.findByText('Second');
+  fireEvent.click(screen.getByRole('button', { name: 'Adjust…' }));
+  await act(async () => preview.resolve({ ok: true, value: { id: 'first', people: [] } }));
+  expect(await screen.findByLabelText('Reason')).toHaveValue('');
+  expect(screen.getByRole('button', { name: 'Preview' })).toBeDisabled();
+  expect(screen.queryByText('Apply')).toBeNull();
+  expect(api.corrections.apply).not.toHaveBeenCalled();
 });

@@ -10,6 +10,9 @@
  * the grown-up hands over the cash.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { DataSlot } from '#frontend/lib/ui/DataSlot.jsx';
+import { SkeletonText } from '#frontend/lib/ui/Skeleton.jsx';
+import { denied, useBankRead } from '../useBankRead.js';
 import { Button } from '@/lib/ui/Button.jsx';
 import getLogger from '@/lib/logging/Logger.js';
 import { marketApi, waitForIntent } from '../../market/marketApi.js';
@@ -35,8 +38,6 @@ function useParentProof(logger) {
   const identity = useBankIdentity();
   const { start, phase, intent, error } = useMarketIntent();
   const [who, setWho] = useState(null);
-  const [overview, setOverview] = useState(null);
-  const [refusal, setRefusal] = useState(null);
   const [parentIntentId, setParentIntentId] = useState(null);
 
   // Step 1: who is at the reader.
@@ -62,21 +63,13 @@ function useParentProof(logger) {
   }, [who, start]);
   useIdentifyHold(phase === 'waiting', 'bank-parent-confirm');
 
-  const load = useCallback(async (id = parentIntentId) => {
-    if (!id) return;
-    const r = await marketApi.parent.overview(id);
-    if (r.ok) { setOverview(r.value); setRefusal(null); logger.info('bank.parent.opened', { person: who }); }
-    else {
-      setRefusal(r.code === 'NOT_PARENT' || r.status === 403 ? 'Only a grown-up can open this.' : r.message);
-      logger.warn('bank.parent.refused', { person: who, code: r.code });
-    }
-  }, [parentIntentId, who, logger]);
-  useEffect(() => { if (parentIntentId) load(parentIntentId); }, [parentIntentId, load]);
+  const read = useCallback(() => marketApi.parent.overview(parentIntentId), [parentIntentId]);
+  const panel = useBankRead(parentIntentId ? read : null);
 
   const failed = ['failed', 'refused', 'expired'].includes(phase)
     ? (phase === 'expired' ? 'Time ran out. Try again.' : (error?.message || 'That did not work.'))
     : null;
-  return { who, phase, intent, overview, refusal: refusal || failed, parentIntentId, reload: load };
+  return { who, phase, intent, overview: panel.data, refusal: failed, parentIntentId, ...panel };
 }
 
 function CashIn({ kids, nameOf, parentIntentId, onChanged, logger }) {
@@ -223,14 +216,14 @@ export default function AdminPanel({ people = [], screens = [], nameOf: baseName
     body = <p className="bank-sheet__big" role="status" data-testid="parent-refused">{proof.refusal}</p>;
   } else if (!proof.who) {
     body = <p className="bank-sheet__big">Grown-up, put your finger on the scanner</p>;
-  } else if (!overview) {
+  } else if (!parentIntentId) {
     body = (
       <div className="bank-sheet__finger" data-testid="parent-confirm">
         <Face id={proof.who} name={nameOf(proof.who)} size="lg" />
         <p className="bank-sheet__big">{proof.phase === 'waiting' ? "Touch again to confirm you're a grown-up" : 'Checking…'}</p>
       </div>
     );
-  } else {
+  } else if (overview) {
     const o = overview;
     const paused = !!o.switches?.spending_paused;
     body = (
@@ -298,7 +291,30 @@ export default function AdminPanel({ people = [], screens = [], nameOf: baseName
         <h1 className="bank-head__name">Grown-up</h1>
         <Button variant="secondary" onClick={() => close('done')}>Done</Button>
       </header>
-      <main className="bank-body">{body}</main>
+      <main className="bank-body">
+        {!parentIntentId || proof.refusal ? body : (
+          <DataSlot key={parentIntentId} componentId="AdminPanel" regionId="overview" name="the grown-up panel"
+            placeholder={ParentShape} outcome={proof.outcome} onRetry={reload}
+            refreshing={!!overview && proof.loading} refreshFailed={!!overview && !!proof.error}
+            refused={denied(proof.error) ? <p data-testid="parent-refused">Only a grown-up can open this.</p> : null}>
+            <div inert={proof.loading || proof.error ? '' : undefined} aria-busy={proof.loading}>{body}</div>
+          </DataSlot>
+        )}
+      </main>
+    </div>
+  );
+}
+
+function ParentShape() {
+  return (
+    <div className="bank-parent" aria-hidden="true">
+      {Array.from({ length: 6 }, (_, i) => (
+        <section key={i} className="bank-card">
+          <div className="bank-card__title"><SkeletonText width="45%" /></div>
+          <div className="bank-card__label"><SkeletonText /></div>
+          <div className="bank-card__label"><SkeletonText width="75%" /></div>
+        </section>
+      ))}
     </div>
   );
 }

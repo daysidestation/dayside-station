@@ -272,7 +272,10 @@ describe('BankApp other actions', () => {
     expect(await screen.findByText('Kid Two gets 1 silver.')).toBeInTheDocument();
     expect(api.previewTransfer).toHaveBeenCalledWith({ from: 'kid1', to: 'kid2', currency: 'silver', amount: 1 });
     fireEvent.click(screen.getByRole('button', { name: 'Amount plus' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Give 2 silver coins to Kid Two' }));
+    const give = screen.getByRole('button', { name: 'Give 2 silver coins to Kid Two' });
+    expect(give).toBeDisabled();
+    await waitFor(() => expect(give).toBeEnabled());
+    fireEvent.click(give);
     fireEvent.click(screen.getByRole('button', { name: 'Yes, give it' }));
     await waitFor(() => expect(api.openIntent).toHaveBeenCalledWith({ owner: 'kid1', action: 'transfer', details: { to: 'kid2', currency: 'silver', amount: 2 } }));
     expect(await screen.findByTestId('bank-waiting')).toHaveTextContent('Kid One, put your finger on the scanner');
@@ -416,7 +419,7 @@ describe('BankApp round three', () => {
     await openByFinger();
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     // A quick tap finds nothing to press: the plan's rate is not known yet.
-    expect(screen.getByText('Working out your extra coins…')).toBeInTheDocument();
+    expect(document.querySelector('.bank-save-preview.ds-slot--loading')).toBeTruthy();
     expect(screen.queryByRole('button', { name: /^Save \d+ gold/ })).toBeNull();
     expect(screen.queryByRole('group', { name: 'Coins to save' })).toBeNull();
     await waitFor(() => expect(api.previewDeposit).toHaveBeenCalledWith('kid1', 'save-4w', 5));
@@ -546,4 +549,13 @@ describe('Peer score checks', () => {
       expect(screen.queryByText(/Jump rope/)).toBeNull();
     } finally { vi.useRealTimers(); }
   });
+});
+
+it('holds the bank through failure and retries for the active child', async () => {
+  api.bank.mockResolvedValueOnce({ ok: false, status: 503 });
+  const { container } = render(<BankApp initialPerson="kid1" />);
+  expect(container.querySelector('.ds-slot--loading .bank-home[aria-hidden]')).toBeTruthy();
+  fireEvent.click(await screen.findByText('Retry'));
+  await screen.findByText(/Kid One/);
+  expect(api.bank).toHaveBeenCalledTimes(2);
 });

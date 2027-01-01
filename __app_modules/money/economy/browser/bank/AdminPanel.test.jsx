@@ -167,3 +167,18 @@ describe('Grown-up panel', () => {
     expect(screen.getByText('Your bank: put your finger on the scanner')).toBeInTheDocument();
   });
 });
+
+it('holds a known panel inert through a failed recheck and removes it on denial', async () => {
+  await openPanel();
+  let finish;
+  api.overview.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }))
+    .mockResolvedValueOnce({ ok: false, status: 403 });
+  fireEvent.click(screen.getByRole('switch'));
+  await waitFor(() => expect(api.overview).toHaveBeenCalledTimes(2));
+  expect(screen.getByTestId('parent-panel').closest('[inert]')).toBeTruthy();
+  await act(async () => finish({ ok: false, status: 503 }));
+  expect(screen.getByTestId('parent-panel').closest('[inert]')).toBeTruthy();
+  fireEvent.click(screen.getByText('Retry'));
+  await screen.findByTestId('parent-refused');
+  expect(screen.queryByTestId('parent-panel')).toBeNull();
+});

@@ -100,7 +100,6 @@
 }
 
 .bank-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 1em 1.2em 1.2em; }
-.bank-loading { font-size: 1.2em; color: var(--bank-mid); text-align: center; margin-top: 20vh; }
 
 // Faces: real photos, initials only on a broken image.
 .bank-face {
@@ -618,7 +617,7 @@
 // Grown-up panel
 .bank-parent {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(18em, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 18em), 1fr));
   gap: 0.8em;
   > * { min-width: 0; overflow: hidden; }
   &__form { display: flex; flex-direction: column; gap: 0.4em; align-items: flex-start; max-width: 100%; }
@@ -874,4 +873,33 @@
   section { padding: 0.6em 0; }
   section + section { border-top: 1px solid var(--bank-line); }
   .bank-sheet__actions { flex-wrap: wrap; margin-top: 0.4em; }
+}
+
+.bank-body > .ds-slot { flex: 1; }
+.bank-head__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bank-head .bank-check { min-height: 2em; white-space: nowrap; }
+.bank-head.is-under-sheet .bank-check { visibility: hidden; }
+.bank-gift-preview, .bank-save-preview {
+  align-self: stretch;
+  justify-content: center;
+  flex: none;
+  .ds-slot__body { justify-content: center; }
+  .ds-slot__body > :only-child { flex: none; }
+}
+.bank-gift-preview { height: 3em; overflow: auto; }
+.bank-save-preview { height: 5em; overflow: auto; }
+.bank-save-space { height: 2.6em; font-size: 1.15em; flex: none; }
+@container (width < 40em) {
+  .bank-head { gap: 0.4em; padding-inline: 0.5em; }
+  .bank-head .bank-check, .bank-head .bank-done { padding-inline: 0.4em; min-width: auto; font-size: 0.75em; }
+  .bank-head__name { font-size: 1em; }
+  .bank-head__balances { font-size: 0.6em; }
+  .bank-screen:has(.bank-save-preview), .bank-give {
+    font-size: 0.65em;
+    .bank-split { grid-template-columns: minmax(0, 1fr); grid-template-rows: 20em minmax(22em, 1fr); }
+    .bank-split__controls { overflow: auto; }
+    .bank-gift { font-size: 0.65em; }
+    .bank-save-preview { height: 7em; }
+    .bank-gift-preview { height: 4em; }
+  }
 }
