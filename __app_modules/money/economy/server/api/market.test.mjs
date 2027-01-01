@@ -246,7 +246,7 @@ describe('parent writes accept only what they name', () => {
       await t.http.post('/m/parent/switches').send({ parentIntentId, ...bad }).expect(400);
     }
     const ok = await t.http.post('/m/parent/switches').send({ parentIntentId, travel: true }).expect(200);
-    expect(ok.body.travel).toBe(true);
+    expect(ok.body).toMatchObject({ travel: true, _at: new Date(t.ledger.now()).toISOString() });
     expect(ok.body.note).toBeUndefined();
   });
 });

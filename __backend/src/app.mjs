@@ -29,7 +29,7 @@ import {createInstalledPrintableSheets} from '#composition/modules/printableShee
 import {createInstalledWeeklyMeasures} from '#composition/modules/weeklyMeasures.mjs';
 import { createArtContentRuntime } from '../../__app_modules/media/art/server/composition/installed-runtime.mjs';
 import { createArtAdminService } from '../../__app_modules/media/art/server/composition/admin-runtime.mjs';
-import { createCanvasImageUseCase } from '../../__app_modules/media/art/server/composition/canvas-runtime.mjs';
+import { createCanvasRuntime } from '../../__app_modules/media/art/server/composition/canvas-runtime.mjs';
 import { createArtScreenPresets } from '../../__app_modules/media/art/server/composition/screen-presets.mjs';
 import { createSchoolLearnerDirectory } from '../../__app_modules/learning/school/server/composition/learner-directory.mjs';
 import { restrictedInstructionSession } from '#api/middleware/restrictedInstructionSession.mjs';
@@ -414,7 +414,6 @@ import { createSchedulingRouter } from "./4_api/v1/routers/scheduling.mjs";
 import { createNewsReporterRouter } from "../../__app_modules/media/newsreporter/server/api.mjs";
 
 // Canvas domain
-import { createCanvasRouter } from '../../__app_modules/media/art/server/api/canvas.mjs';
 
 
 
@@ -607,7 +606,6 @@ import { NotificationConfigService } from "./3_applications/notification/Notific
 import { YamlNotificationConfigRepository } from '#adapters/notification/YamlNotificationConfigRepository.mjs';
 
 import { createConfigRouter } from "./4_api/v1/routers/config.mjs";
-import { createItemRouter } from "./4_api/v1/routers/item.mjs";
 
 
 
@@ -2137,16 +2135,6 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   // All DDD routers are collected here and mounted under /api/v1
   // Route names can be changed in api.mjs without affecting this file
 
-  // Create unified item router (new item-centric API)
-  // Resolve menu memory path from configService (bootstrap resolves config values)
-  const menuMemoryPath = configService.getHouseholdPath('media/menu-memory');
-  const itemRouter = createItemRouter({
-    registry: contentRegistry,
-    contentQueryService: contentServices.contentQueryService,
-    menuMemoryPath,
-    logger: rootLogger.child({ module: 'item-api' })
-  });
-
   const v1Routers = {
     // Location capability: phone ingest (POST /location/points), places, timeline.
     location: locationModule.router,
@@ -2160,7 +2148,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
       logger: rootLogger.child({ module: 'pressure-mat-api' }),
     }),
     // New unified item API
-    item: itemRouter,
+    item: contentRouters.item,
     // Legacy content domain routers (to be deprecated)
     content: contentRouters.content,
     proxy: contentRouters.proxy,
@@ -5924,12 +5912,9 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
     logger: rootLogger.child({ module: 'newsreporter-api' })
   });
 
-  // Canvas router for art display. The content registry stores the configured
-  // root on Express; translate it into the image-use-case contract here.
-  const canvasBasePath = app.get('canvasBasePath');
-  v1Routers.canvas = createCanvasRouter({
-    canvasService: null,
-    getCanvasImage: createCanvasImageUseCase(canvasBasePath),
+  v1Routers.canvas = createCanvasRuntime({
+    registry: contentRegistry, canvasBasePath: app.get('canvasBasePath'),
+    server, clock: new NodeAsyncScheduler(), logger: rootLogger.child({ module: 'canvas' }),
   });
   if (starterLibrary) {
     v1Routers.canvas = [starterLibrary.starterAssetAliases.canvas, v1Routers.canvas];

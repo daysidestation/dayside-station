@@ -9,6 +9,8 @@ import { validateContextProvider } from "../ports/IContextProvider.mjs";
  * No infrastructure knowledge - only interfaces.
  */
 export class CanvasService {
+  #displayKey(deviceId, householdId) { return householdId ? JSON.stringify([householdId, deviceId]) : deviceId; }
+
   #contentSources;
   #selectionService;
   #scheduler;
@@ -16,7 +18,7 @@ export class CanvasService {
   #historyStore;
 
   constructor({ contentSources, selectionService, scheduler, eventSource, contextProvider, historyStore }) {
-    validateEventSource(eventSource);
+    if (eventSource) validateEventSource(eventSource);
     validateScheduler(scheduler);
     validateContextProvider(contextProvider);
 
@@ -27,15 +29,15 @@ export class CanvasService {
     this.#historyStore = historyStore;
 
     // Wire up events via ports
-    eventSource.onMotionDetected((deviceId) => {
+    eventSource?.onMotionDetected((deviceId) => {
       this.#scheduler.resetTimer(deviceId);
     });
 
-    eventSource.onManualAdvance((deviceId) => {
+    eventSource?.onManualAdvance((deviceId) => {
       // Will be called to advance to next item
     });
 
-    eventSource.onContextTrigger((deviceId, triggerType) => {
+    eventSource?.onContextTrigger((deviceId, triggerType) => {
       // Will be called on time boundary or calendar change
     });
   }
@@ -47,10 +49,11 @@ export class CanvasService {
     );
     const pool = allItems.flat();
     const filtered = this.#selectionService.selectForContext(pool, context);
-    const history = await this.#historyStore.getShownHistory(deviceId);
+    const key = this.#displayKey(deviceId, householdId);
+    const history = await this.#historyStore.getShownHistory(key);
     const selected = this.#selectionService.pickNext(filtered, history, context.options);
     if (selected) {
-      await this.#historyStore.recordShown(deviceId, selected.id);
+      await this.#historyStore.recordShown(key, selected.id);
     }
     return selected;
   }
@@ -58,13 +61,13 @@ export class CanvasService {
   async startRotation(deviceId, householdId) {
     const context = await this.#contextProvider.getContext(deviceId, householdId);
     const intervalMs = (context.options.interval || 300) * 1000;
-    this.#scheduler.scheduleRotation(deviceId, intervalMs, async () => {
+    this.#scheduler.scheduleRotation(this.#displayKey(deviceId, householdId), intervalMs, async () => {
       await this.getCurrent(deviceId, householdId);
     });
   }
 
-  stopRotation(deviceId) {
-    this.#scheduler.cancelRotation(deviceId);
+  stopRotation(deviceId, householdId) {
+    this.#scheduler.cancelRotation(this.#displayKey(deviceId, householdId));
   }
 }
 

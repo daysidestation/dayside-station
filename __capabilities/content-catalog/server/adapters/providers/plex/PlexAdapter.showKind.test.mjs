@@ -32,6 +32,11 @@ function plexWith({ showLabels = COURSE, seasonLabels, episodeLabels = {}, libra
     '/library/metadata/3': () => one(season('3', 2)),
     '/library/metadata/2/children': () => ({ size: 3, viewGroup: 'episode', Metadata: [episode(1), episode(2), episode(3)].map(row) }),
     '/library/metadata/3/children': () => ({ size: 1, viewGroup: 'episode', Metadata: [episode(4, '3')].map(row) }),
+    '/library/metadata/9': () => one({ type: 'playlist', ratingKey: '9' }),
+    '/playlists/9/items': () => ({ Metadata: [episode(1), episode(2), { ...episode(3, '4'), grandparentRatingKey: '5' }] }),
+    '/library/metadata/2,1,4,5': () => ({ Metadata: [
+      { type: 'show', ratingKey: '5' }, season('2', 1), { type: 'season', ratingKey: '4' }, show,
+    ] }),
     '/library/metadata/11': () => one(episode(1)),
   };
   const calls = [];
@@ -237,5 +242,27 @@ describe("a show that cannot be read", () => {
     const plain = plexWith({ showLabels: null });
     expect((await plain.adapter.getList('2')).map(plain.unsure)).toEqual([undefined, undefined, undefined]);
     expect(plain.unsure(await plain.adapter.getItem('11'))).toBeUndefined();
+  });
+});
+
+describe('playlist episode labels', () => {
+  it('reads distinct seasons and shows together and keeps ordinary episodes certain', async () => {
+    const { adapter, calls, words, unsure } = plexWith();
+    const rows = await adapter.getList('9');
+    expect(rows.map(words)).toEqual([LESSON, LESSON, EPISODE]);
+    expect(rows.map(unsure)).toEqual([undefined, undefined, undefined]);
+    expect(calls).toEqual(['/library/metadata/9', '/playlists/9/items', '/library/metadata/2,1,4,5']);
+  });
+
+  it('prefers the episode label, then season, then show', async () => {
+    const { adapter, words } = plexWith({ seasonLabels: [{ tag: 'kind:show' }], episodeLabels: { 1: COURSE } });
+    expect((await adapter.getList('9')).map(words)).toEqual([LESSON, EPISODE, EPISODE]);
+  });
+
+  it('keeps playable rows when the batch fails and marks unresolved kinds unsure', async () => {
+    const { adapter, unsure } = plexWith({ episodeLabels: { 1: COURSE } });
+    vi.spyOn(adapter.client, 'getMetadata').mockResolvedValueOnce({ MediaContainer: { Metadata: [{ type: 'playlist' }] } })
+      .mockRejectedValue(new Error('offline'));
+    expect((await adapter.getList('9')).map(unsure)).toEqual([undefined, true, true]);
   });
 });

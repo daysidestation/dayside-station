@@ -169,6 +169,11 @@ describe('market composition end to end', () => {
     await http.post(`/m/parent/approvals/${ov.approvals[0].id}`).send({ parentIntentId: p, approve: true }).expect(404);
     expect(rt.ledger.tranches(walletId('k2', 'silver'))).toEqual({ gift: 8 });
 
+    const cashIn = (body) => http.post('/m/parent/cash-in').send({ parentIntentId: p, ...body });
+    await cashIn({ usd: 2 }).expect(400);
+    await cashIn({ person: 'k2', usd: 'Infinity' }).expect(400);
+    expect((await cashIn({ person: 'k2', usd: 2 }).expect(409)).body.code).toBe('PRECONDITION');
+    rt.bindAdmin({ ledgerStore: () => 'journal' });
     const ci = (await http.post('/m/parent/cash-in').send({ parentIntentId: p, person: 'k2', usd: 2 }).expect(200)).body;
     await touch('k2');
     expect((await http.get(`/m/intents/${ci.id}`)).body.state).toBe('done');

@@ -63,7 +63,7 @@ describe('config-backed semantic API seams', () => {
     expect(response.body.events[0]).toMatchObject({ id: 'event-1', time: '8:00 AM', allDay: false });
   });
 
-  it('preserves entropy fallback and the existing /:source-before-/status route order', async () => {
+  it('keeps the entropy fallback and reserves status ahead of source names', async () => {
     const principalResolver = { resolve: vi.fn(() => 'head') };
     const entropyService = {
       getReport: vi.fn(async () => ({ items: [], summary: {} })),
@@ -72,10 +72,12 @@ describe('config-backed semantic API seams', () => {
     const app = mount('/entropy', createEntropyRouter({ entropyService, principalResolver, logger }));
     expect((await request(app).get('/entropy')).body).toEqual({ items: [], summary: {}, username: 'head' });
     const status = await request(app).get('/entropy/status');
-    // /:source is registered before /status, so /status is served as a source lookup.
-    // Items go through the public EntropyItem projection (id mirrors source).
-    expect(status.body).toEqual({ id: 'status', source: 'status', status: 'fresh' });
-    expect(entropyService.getSourceEntropy).toHaveBeenCalledWith('head', 'status');
+    expect(status.body).toMatchObject({ message: 'Entropy router is operational', timestamp: expect.any(String), endpoints: expect.any(Array) });
+    await request(app).head('/entropy/status').expect(200);
+    expect(entropyService.getSourceEntropy).not.toHaveBeenCalled();
+    const habit = await request(app).get('/entropy/journal').expect(200);
+    expect(habit.body).toEqual({ id: 'journal', source: 'journal', status: 'fresh' });
+    expect(entropyService.getSourceEntropy).toHaveBeenCalledWith('head', 'journal');
   });
 
   it('reads entropy for the signed-in user when tokenResolver has set req.user', async () => {

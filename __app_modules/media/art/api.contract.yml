@@ -177,7 +177,7 @@ operations:
   action: canvas.read
   access: protected
   registeredDispatch: {"owner":"canvas","kind":"data","projectionId":"canvas.read.response"}
-  documentation: {"resource":"wall-display","group":"Art","title":"Get the picture for a wall display","summary":"Intended to choose a picture for the named display and record it. In the current server assembly the picture selector is missing and a request naming a device answers 500. Requires the household canvas.read grant."}
+  documentation: {"resource":"wall-display","group":"Art","title":"Get the picture for a wall display","summary":"Choose a picture for the named display and record it. Requires the household canvas.read grant."}
   publication: {"visibility":"withheld","reason":"Verify the canvas selection service and its responses before release."}
   stability: "experimental"
   sandbox: {"support":"unavailable","reason":"There is no verified working request to replay yet."}
@@ -194,7 +194,7 @@ operations:
   action: canvas.read
   access: protected
   registeredDispatch: {"owner":"canvas","kind":"data","projectionId":"canvas.read.response"}
-  documentation: {"resource":"wall-display","group":"Art","title":"Check a wall display picture","summary":"Check the status of the picture choice for a display without a response body. In the current server assembly the picture selector is missing and a request naming a device answers 500. Requires the household canvas.read grant."}
+  documentation: {"resource":"wall-display","group":"Art","title":"Check a wall display picture","summary":"Check the status of the picture choice for a display without a response body. Requires the household canvas.read grant."}
   publication: {"visibility":"withheld","reason":"Verify the canvas selection service and its responses before release."}
   stability: "experimental"
   sandbox: {"support":"unavailable","reason":"There is no verified working request to replay yet."}
@@ -211,7 +211,7 @@ operations:
   action: canvas.write
   access: protected
   registeredDispatch: {"owner":"canvas","kind":"command","effectTarget":"canvas.write"}
-  documentation: {"resource":"wall-display","group":"Art","title":"Change to another picture","summary":"Intended to choose another picture for the named display and record it. In the current server assembly the picture selector is missing and a request naming a device answers 500. Requires the household canvas.write grant."}
+  documentation: {"resource":"wall-display","group":"Art","title":"Change to another picture","summary":"Choose another picture for the named display and record it. Requires the household canvas.write grant."}
   publication: {"visibility":"withheld","reason":"Verify the canvas selection service and its responses before release."}
   stability: "experimental"
   sandbox: {"support":"unavailable","reason":"There is no verified working request to replay yet."}
@@ -228,7 +228,7 @@ operations:
   action: canvas.write
   access: protected
   registeredDispatch: {"owner":"canvas","kind":"command","effectTarget":"canvas.write"}
-  documentation: {"resource":"wall-display","group":"Art","title":"Start timed picture changes","summary":"Intended to start choosing new pictures for a display on a timer. In the current server assembly the picture selector is missing and a request naming a device answers 500. No timer starts. Requires the household canvas.write grant."}
+  documentation: {"resource":"wall-display","group":"Art","title":"Start timed picture changes","summary":"Choose a new picture every five minutes for this display until stopped or the server restarts. Requires the household canvas.write grant."}
   publication: {"visibility":"withheld","reason":"Verify the canvas selection service and its responses before release."}
   stability: "experimental"
   sandbox: {"support":"unavailable","reason":"There is no verified working request to replay yet."}
@@ -245,7 +245,7 @@ operations:
   action: canvas.write
   access: protected
   registeredDispatch: {"owner":"canvas","kind":"command","effectTarget":"canvas.write"}
-  documentation: {"resource":"wall-display","group":"Art","title":"Stop timed picture changes","summary":"Intended to cancel the picture timer for a display. In the current server assembly the picture selector is missing and a request naming a device answers 500. Requires the household canvas.write grant."}
+  documentation: {"resource":"wall-display","group":"Art","title":"Stop timed picture changes","summary":"Cancel the picture timer for a display. Requires the household canvas.write grant."}
   publication: {"visibility":"withheld","reason":"Verify the canvas selection service and its responses before release."}
   stability: "experimental"
   sandbox: {"support":"unavailable","reason":"There is no verified working request to replay yet."}

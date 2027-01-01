@@ -69,14 +69,18 @@ it('reads the signed-in caller\'s own habit figures', async () => {
   const base = '/api/v1/entropy', resolve = vi.fn(() => 'other');
   const { allowed, guard, complete } = await backendArea({ paths: [base], count: 6, mount: app => app.use(base, createEntropyRouter({ logger, principalResolver: { resolve },
     entropyService: new EntropyService({ entropyReader: { readLatestObservation }, configProjection: { sources }, logger }) })) });
+  await guard('entropy.read', client => client.get(base + '/status'), { spies: [readLatestObservation, sources] });
   await guard('entropy.read', client => client.get(base), { spies: [readLatestObservation, sources] });
   expect((await allowed('member', 'get', base)).body.username).toBe('member');
   await allowed('member', 'get', base + '/{source}', { at: base + '/journal' });
   await allowed('member', 'get', base + '/{source}', { at: base + '/unknown', status: 404 });
-  // /status is answered by the route for one figure.
-  expect((await allowed('member', 'get', base + '/status', { status: 404 })).body).toEqual({ error: 'Source not found', source: 'status' });
-  names.status = { name: 'Status' };
-  await allowed('member', 'get', base + '/status');
+  const reads = sources.mock.calls.length;
+  for (const configured of [false, true]) {
+    if (configured) names.status = { name: 'Status' };
+    const status = await allowed('member', 'get', base + '/status');
+    expect(status.body.message).toBe('Entropy router is operational');
+  }
+  expect(sources).toHaveBeenCalledTimes(reads);
   expect(new Set(sources.mock.calls.map(([user]) => user))).toEqual(new Set(['member']));
   expect(resolve).not.toHaveBeenCalled();
   sources.mockImplementation(() => { throw new Error('unreadable'); });

@@ -30,7 +30,7 @@ export function createCanvasRouter({ canvasService, getCanvasImage = null, sendF
     try {
       const { deviceId } = req.query;
 
-      if (!deviceId) {
+      if (typeof deviceId !== 'string' || !deviceId.trim()) {
         return res.status(400).json({ error: 'deviceId is required' });
       }
 
@@ -52,9 +52,9 @@ export function createCanvasRouter({ canvasService, getCanvasImage = null, sendF
    */
   router.post('/next', async (req, res, next) => {
     try {
-      const { deviceId } = req.body;
+      const { deviceId } = req.body ?? {};
 
-      if (!deviceId) {
+      if (typeof deviceId !== 'string' || !deviceId.trim()) {
         return res.status(400).json({ error: 'deviceId is required' });
       }
 
@@ -72,9 +72,9 @@ export function createCanvasRouter({ canvasService, getCanvasImage = null, sendF
    */
   router.post('/rotation/start', async (req, res, next) => {
     try {
-      const { deviceId } = req.body;
+      const { deviceId } = req.body ?? {};
 
-      if (!deviceId) {
+      if (typeof deviceId !== 'string' || !deviceId.trim()) {
         return res.status(400).json({ error: 'deviceId is required' });
       }
 
@@ -92,13 +92,13 @@ export function createCanvasRouter({ canvasService, getCanvasImage = null, sendF
    */
   router.post('/rotation/stop', async (req, res, next) => {
     try {
-      const { deviceId } = req.body;
+      const { deviceId } = req.body ?? {};
 
-      if (!deviceId) {
+      if (typeof deviceId !== 'string' || !deviceId.trim()) {
         return res.status(400).json({ error: 'deviceId is required' });
       }
 
-      canvasService.stopRotation(deviceId);
+      canvasService.stopRotation(deviceId, req.householdId);
 
       res.json({ success: true });
     } catch (err) {
