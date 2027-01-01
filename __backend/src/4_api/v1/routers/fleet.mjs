@@ -13,7 +13,7 @@ import express from 'express';
  *                                   Needs an administrator or the operator key: a screenshot or a log is not for
  *                                   everyone on the home network
  *   GET /api/v1/fleet/:id/screen-checks   what the checks after each deploy saw on a screen (ScreenChecks), and
- *   GET /api/v1/fleet/:id/screen-checks/:build/:page   the picture of one page. Same callers as the commands
+ *   GET /api/v1/fleet/:id/screen-checks/:build/:page   the picture of one page
  *   GET /api/v1/fleet/:id?q=&hours=  one member's drill-down: what it is, and its
  *                                   newest log events, narrowed by the words in q
  * The log events come from the household log store through this server; the
@@ -64,19 +64,17 @@ export function createFleetRouter({ deviceRegistry, hardwareChecks, deviceComman
       return res.status(STATUS[answer.state] ?? 200).json({ ok: answer.state === 'done', ...answer });
     } catch (err) { return next(err); }
   });
-  router.get('/:id/screen-checks', async (req, res, next) => {
+  router.get('/:id/screen-checks', (req, res, next) => {
     res.set('Cache-Control', 'private, no-store');
     try {
-      if (!await operatorOf(req)) return res.status(401).json({ ok: false, error: 'operator_required' });
       if (!screenChecks()) return res.status(503).json({ ok: false, error: 'not_set_up' });
       if (!DEVICE_ID.test(req.params.id)) return res.status(404).json({ ok: false, error: 'not_found' });
       return res.json({ ok: true, runs: screenChecks().results(req.params.id) });
     } catch (err) { return next(err); }
   });
-  router.get('/:id/screen-checks/:build/:page', async (req, res, next) => {
+  router.get('/:id/screen-checks/:build/:page', (req, res, next) => {
     res.set('Cache-Control', 'private, no-store');
     try {
-      if (!await operatorOf(req)) return res.status(401).json({ ok: false, error: 'operator_required' });
       if (!screenChecks()) return res.status(503).json({ ok: false, error: 'not_set_up' });
       const { id, build, page } = req.params;
       const picture = [id, build, page].every(part => DEVICE_ID.test(part)) ? screenChecks().picture(id, build, page) : null;

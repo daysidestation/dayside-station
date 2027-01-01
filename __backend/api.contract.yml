@@ -7902,7 +7902,7 @@ operations:
   action: installation.fleet.read
   access: protected
   registeredDispatch: {"owner": "fleet", "kind": "data", "projectionId": "installation.fleet.read.response"}
-  documentation: {"resource": "fleet", "group": "Fleet", "title": "List screen checks after deploys", "summary": "List what the station saw on a screen after each deploy. Requires the installation.fleet.read grant and an administrator or the device-operator key."}
+  documentation: {"resource": "fleet", "group": "Fleet", "title": "List screen checks after deploys", "summary": "List what the station saw on a screen after each deploy. Requires the installation.fleet.read grant."}
   publication: {"visibility":"withheld","reason":"The pictures show the household's own pages."}
   stability: "experimental"
   sandbox: {"support": "example-only", "reason": "The examples use invented values; a live call needs a household with this data."}
@@ -7910,7 +7910,7 @@ operations:
     description: "List what the checks after each deploy saw on one screen, newest first. Also open to the device-operator service key."
     security: [{"session": []}, {"sessionCookie": []}]
     parameters: [{"name": "id", "in": "path", "required": true, "description": "Device ID.", "schema": {"type": "string"}, "example": "sample-terminal"}]
-    responses: {"200": {"description": "The checks.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": true}, "runs": {"type": "array", "items": {"type": "object", "properties": {"build": {"type": "string"}, "state": {"enum": ["waiting", "passed", "failed", "replaced"]}, "pages": {"type": "object"}}, "required": ["build", "state", "pages"]}}}, "required": ["ok", "runs"]}, "examples": {"sample": {"value": {"ok": true, "runs": [{"build": "0123456789abcdef0123456789abcdef01234567", "startedAt": 1767632400000, "state": "passed", "reason": null, "pages": {"home": {"state": "ok", "tries": 1, "at": 1767632460000, "path": "/fitness/home", "faults": [], "picture": true}}, "told": null}]}}}}}}, "401": {"description": "Neither an administrator nor the device-operator key.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"const": "operator_required"}}, "required": ["ok", "error"]}, "examples": {"sample": {"value": {"ok": false, "error": "operator_required"}}}}}}, "403": {"description": "Installation access refused: the caller is not the installation owner or lacks the grant."}, "404": {"description": "There is no such device or picture.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"const": "not_found"}}, "required": ["ok", "error"]}, "examples": {"refused": {"value": {"ok": false, "error": "not_found"}}}}}}, "503": {"description": "Screen checks are not set up.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"const": "not_set_up"}}, "required": ["ok", "error"]}, "examples": {"refused": {"value": {"ok": false, "error": "not_set_up"}}}}}}}
+    responses: {"200": {"description": "The checks.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": true}, "runs": {"type": "array", "items": {"type": "object", "properties": {"build": {"type": "string"}, "state": {"enum": ["waiting", "passed", "failed", "replaced"]}, "pages": {"type": "object"}}, "required": ["build", "state", "pages"]}}}, "required": ["ok", "runs"]}, "examples": {"sample": {"value": {"ok": true, "runs": [{"build": "0123456789abcdef0123456789abcdef01234567", "startedAt": 1767632400000, "state": "passed", "reason": null, "pages": {"home": {"state": "ok", "tries": 1, "at": 1767632460000, "path": "/fitness/home", "faults": [], "picture": true}}, "told": null}]}}}}}}, "401": {"description": "Sign in again: a current session is required."}, "403": {"description": "Installation access refused: the caller is not the installation owner or lacks the grant."}, "404": {"description": "There is no such device or picture.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"const": "not_found"}}, "required": ["ok", "error"]}, "examples": {"refused": {"value": {"ok": false, "error": "not_found"}}}}}}, "503": {"description": "Screen checks are not set up.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"const": "not_set_up"}}, "required": ["ok", "error"]}, "examples": {"refused": {"value": {"ok": false, "error": "not_set_up"}}}}}}}
 - surfaceId: http.fleet
   channel: http
   operation: "HEAD /api/v1/fleet/:id/screen-checks"
@@ -7919,7 +7919,7 @@ operations:
   action: installation.fleet.read
   access: protected
   registeredDispatch: {"owner": "fleet", "kind": "data", "projectionId": "installation.fleet.read.response"}
-  documentation: {"resource": "fleet", "group": "Fleet", "title": "Check the screen check list call", "summary": "Check that screen checks can be read, without receiving them. Requires the installation.fleet.read grant and an administrator or the device-operator key."}
+  documentation: {"resource": "fleet", "group": "Fleet", "title": "Check the screen check list call", "summary": "Check that screen checks can be read, without receiving them. Requires the installation.fleet.read grant."}
   publication: {"visibility":"withheld","reason":"The pictures show the household's own pages."}
   stability: "experimental"
   sandbox: {"support": "unavailable", "reason": "A status check returns no body to illustrate."}
@@ -7936,7 +7936,7 @@ operations:
   action: installation.fleet.read
   access: protected
   registeredDispatch: {"owner": "fleet", "kind": "data", "projectionId": "installation.fleet.read.response"}
-  documentation: {"resource": "fleet", "group": "Fleet", "title": "Get the picture of one checked page", "summary": "Return the picture of one page as it was on the screen. Requires the installation.fleet.read grant and an administrator or the device-operator key."}
+  documentation: {"resource": "fleet", "group": "Fleet", "title": "Get the picture of one checked page", "summary": "Return the picture of one page as it was on the screen. Requires the installation.fleet.read grant."}
   publication: {"visibility":"withheld","reason":"The pictures show the household's own pages."}
   stability: "experimental"
   sandbox: {"support": "unavailable", "reason": "A status check returns no body to illustrate."}
@@ -7944,7 +7944,7 @@ operations:
     description: "Return the picture a check after a deploy took of one page. Also open to the device-operator service key."
     security: [{"session": []}, {"sessionCookie": []}]
     parameters: [{"name": "id", "in": "path", "required": true, "description": "Device ID.", "schema": {"type": "string"}, "example": "sample-terminal"}, {"name": "build", "in": "path", "required": true, "description": "The commit that was live.", "schema": {"type": "string"}, "example": "0123456789abcdef0123456789abcdef01234567"}, {"name": "page", "in": "path", "required": true, "description": "The page that was checked.", "schema": {"type": "string"}, "example": "home"}]
-    responses: {"200": {"description": "The picture.", "content": {"image/jpeg": {"schema": {"type": "string", "format": "binary"}}, "image/png": {"schema": {"type": "string", "format": "binary"}}}}, "401": {"description": "Neither an administrator nor the device-operator key.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"const": "operator_required"}}, "required": ["ok", "error"]}, "examples": {"sample": {"value": {"ok": false, "error": "operator_required"}}}}}}, "403": {"description": "Installation access refused: the caller is not the installation owner or lacks the grant."}, "404": {"description": "There is no such device or picture.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"const": "not_found"}}, "required": ["ok", "error"]}, "examples": {"refused": {"value": {"ok": false, "error": "not_found"}}}}}}, "503": {"description": "Screen checks are not set up.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"const": "not_set_up"}}, "required": ["ok", "error"]}, "examples": {"refused": {"value": {"ok": false, "error": "not_set_up"}}}}}}}
+    responses: {"200": {"description": "The picture.", "content": {"image/jpeg": {"schema": {"type": "string", "format": "binary"}}, "image/png": {"schema": {"type": "string", "format": "binary"}}}}, "401": {"description": "Sign in again: a current session is required."}, "403": {"description": "Installation access refused: the caller is not the installation owner or lacks the grant."}, "404": {"description": "There is no such device or picture.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"const": "not_found"}}, "required": ["ok", "error"]}, "examples": {"refused": {"value": {"ok": false, "error": "not_found"}}}}}}, "503": {"description": "Screen checks are not set up.", "content": {"application/json": {"schema": {"type": "object", "properties": {"ok": {"const": false}, "error": {"const": "not_set_up"}}, "required": ["ok", "error"]}, "examples": {"refused": {"value": {"ok": false, "error": "not_set_up"}}}}}}}
 - surfaceId: http.fleet
   channel: http
   operation: "HEAD /api/v1/fleet/:id/screen-checks/:build/:page"
@@ -7953,7 +7953,7 @@ operations:
   action: installation.fleet.read
   access: protected
   registeredDispatch: {"owner": "fleet", "kind": "data", "projectionId": "installation.fleet.read.response"}
-  documentation: {"resource": "fleet", "group": "Fleet", "title": "Check one screen check picture call", "summary": "Check that a picture exists, without receiving it. Requires the installation.fleet.read grant and an administrator or the device-operator key."}
+  documentation: {"resource": "fleet", "group": "Fleet", "title": "Check one screen check picture call", "summary": "Check that a picture exists, without receiving it. Requires the installation.fleet.read grant."}
   publication: {"visibility":"withheld","reason":"The pictures show the household's own pages."}
   stability: "experimental"
   sandbox: {"support": "unavailable", "reason": "A status check returns no body to illustrate."}

@@ -182,8 +182,6 @@ it('shows fleet and shutdown state only to an installation owner', async () => {
   operator = null;
   await command({ status: 401 });
   await allowed('owner', 'get', fleet + '/hardware', { status: 401 });
-  await allowed('owner', 'get', seen, { at, status: 401 });
-  await allowed('owner', 'get', picture, { at: at + '/a1/home', status: 401 });
   const build = request => request.query({ q: 'connected', hours: 24 });
   expect((await allowed('owner', 'get', fleet + '/{id}', { at: fleet + '/sample-relay', build })).body.logs.events).toHaveLength(1);
   await allowed('owner', 'get', fleet + '/{id}', { at: fleet + '/plain' });
