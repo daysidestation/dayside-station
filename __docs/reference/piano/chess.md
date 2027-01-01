@@ -779,8 +779,8 @@ mind losing. A guest climbs nothing and always faces the bottom of the roster, a
 so rather than showing a progress bar that resets on reload.
 
 A result is added to a strict read of `ladder.yml`. A missing file is a new climber. A file that is
-there but cannot be read, parsed or recognised, or a link whose target is gone, is left as it is and the result is refused:
-`POST /games` answers 500 `save_failed`, logged `chess.ladder.unusable`. The result card still says
+there but cannot be read, parsed or recognised, or is a link, is left as it is and the result is refused:
+`POST /games` answers 500 `save_failed`, logged `chess.ladder.unusable` (`chess.ladder.write-failed` for a link that works). The result card still says
 who won, without the lines about the climb and with no message that the result was not kept, and the
 game does not count toward the day. The tablet keeps the result, among up to 100 waiting, and sends
 them in order at each launch of chess until one fails or all are on file (see
