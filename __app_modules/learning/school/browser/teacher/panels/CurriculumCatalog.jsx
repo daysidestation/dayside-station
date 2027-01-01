@@ -1,3 +1,4 @@
+import { CatalogShape } from './shapes.jsx';
 import { useState } from 'react';
 import { useSchoolApi } from '../../runtime/useSchoolApi.js';
 import { useLanguageApi } from '../../runtime/useSchoolFeatureApi.js';
@@ -47,7 +48,7 @@ export default function CurriculumCatalog() {
   const showStandalone = standalone.length > 0 && 'standalone lessons'.includes(query);
 
   return (
-    <PanelFrame componentId="CurriculumCatalog" regionId="Courses"
+    <PanelFrame componentId="CurriculumCatalog" regionId="Courses" reserve placeholder={CatalogShape}
       title="Courses"
       state={catalog.state}
       resource={catalog}
@@ -63,7 +64,9 @@ export default function CurriculumCatalog() {
         {courses.map(({ id: courseId, list, title }) => (
           <div key={courseId} className="teacher-course-catalog__card">
             <a className="teacher-course-catalog__open" href={`${base}/curriculum/${encodeURIComponent(courseId)}`}>
-              <SafeImg src={`/api/v1/school/teacher/curriculum/${encodeURIComponent(courseId)}/poster.jpg`} alt="" fallback="" />
+              <div className="teacher-course-catalog__poster">
+                <SafeImg src={`/api/v1/school/teacher/curriculum/${encodeURIComponent(courseId)}/poster.jpg`} alt="" fallback="" />
+              </div>
               <strong>{title}</strong>
               <span>{list.length} lesson{list.length === 1 ? '' : 's'} · {passSummary(list, overrideMap)}</span>
             </a>

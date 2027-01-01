@@ -1,7 +1,18 @@
+import { SkeletonText, Skeleton } from '#frontend/lib/ui';
 import { useRef, useState } from 'react';
 import "./PianoLessonSittingsPanel.scss";
 import { pianoLearningApi } from "../learning.mjs";
 import { usePanelFetch, PanelFrame, useTeacherWrite, SchoolButton, SchoolDialogFrame } from "../../../school/browser/teacher-panel.mjs";
+
+function ProgramsShape() {
+  return <div className="teacher-assignments" aria-hidden="true">
+    <div className="teacher-assignments__group">
+      <h3><SkeletonText width="35%" /></h3>
+      <ol>{[0, 1].map(row => <li key={row}><SkeletonText width="65%" /></li>)}</ol>
+    </div>
+    <Skeleton width="40%" height="2.5em" />
+  </div>;
+}
 
 async function load(learnerId) {
   const [programs, assignment] = await Promise.all([
@@ -50,7 +61,7 @@ export default function PianoProgramsPanel({ learnerId, learnerName }) {
   }), { onSuccess: () => { setEditing(false); record.retry(); } });
 
   return (
-    <PanelFrame componentId="PianoProgramsPanel" regionId="Piano-programs" title="Piano programs" state={record.state} resource={record}
+    <PanelFrame componentId="PianoProgramsPanel" regionId="Piano-programs" reserve placeholder={ProgramsShape} title="Piano programs" state={record.state} resource={record}
       unavailableCopy="Piano learning is not installed on this station."
       emptyCopy="No piano programs are published yet.">
       {record.state === 'ok' && (

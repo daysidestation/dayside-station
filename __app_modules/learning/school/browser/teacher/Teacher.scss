@@ -861,7 +861,7 @@
 .teacher-form-grid {
   display: grid; grid-template-columns: minmax(180px, 2fr) repeat(2, minmax(135px, 1fr)); gap: 10px;
   label { display: flex; flex-direction: column; gap: 4px; color: var(--ds-text-mid); font-size: var(--ds-type-label); }
-  label:last-child { grid-column: 1 / -1; }
+  label:last-child, &--shape > :last-child { grid-column: 1 / -1; }
   input { border: 1px solid var(--ds-border); border-radius: 8px; padding: 8px 10px; font: inherit; color: var(--ds-text-high); }
 }
 @media (max-width: 700px) {
@@ -1299,7 +1299,7 @@
 .teacher-course-catalog { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr)); gap: 0.75rem; }
 .teacher-course-catalog__card { border: 1px solid var(--ds-border); border-radius: 12px; background: var(--ds-surface); padding: 0.75rem; display: flex; flex-direction: column; gap: 0.35rem; }
 .teacher-course-catalog__open { text-decoration: none; color: inherit; display: flex; flex-direction: column; gap: 0.35rem;
-  img { width: 100%; height: 7rem; object-fit: cover; border-radius: 8px; }
+  img, .teacher-course-catalog__poster { width: 100%; height: 7rem; object-fit: cover; border-radius: 8px; }
   &:hover strong, &:focus-visible strong { text-decoration: underline; }
 }
 .teacher-course-catalog__card--standalone { justify-content: center; color: var(--ds-text-high); }
@@ -2130,7 +2130,9 @@
     background: var(--ds-surface-alt);
   }
 
+  $reading-cover-height: 64px;
   &__identity {
+    min-block-size: $reading-cover-height;
     display: flex;
     align-items: flex-start;
     gap: 10px;
@@ -2142,7 +2144,7 @@
 
   &__cover {
     width: 44px;
-    height: 64px;
+    height: $reading-cover-height;
     object-fit: contain;
     border-radius: 4px;
     display: grid;
@@ -3022,7 +3024,7 @@
   border: 0;
   background: transparent;
 }
-.teacher-card-records > .teacher-panel > .teacher-panel { padding: 0.65rem; }
+.teacher-card-records > .teacher-panel .teacher-panel { padding: 0.65rem; }
 
 .teacher-ladder-recovery {
   display: grid; gap: 0.35rem;
@@ -3269,8 +3271,10 @@
 }
 .teacher-learner-fold__body { min-width: 0; }
 .teacher-manage-words {
-  > summary { cursor: pointer; padding: 10px 4px; font-size: var(--ds-type-label); font-weight: 700; color: var(--ds-text-high); }
-  &[open] > summary { margin-bottom: 6px; }
+  > summary, > .teacher-manage-words__heading { cursor: pointer; padding: 10px 4px; font-size: var(--ds-type-label); font-weight: 700; color: var(--ds-text-high); }
+  &__shape { display: none; }
+  &[open] > summary, [data-managing="true"] &__heading { margin-bottom: 6px; }
+  [data-managing="true"] &__shape { display: block; }
 }
 
 // --- Fix: one page, a child picker on top (owner ruling 2026-10-29) --------
@@ -3466,7 +3470,7 @@
   .teacher-tab--records .school-overview-detail__item strong { white-space: normal; overflow-wrap: anywhere; }
 }
 // Coins tables scroll inside their panel on a phone; the page never does.
-.teacher-coins__scroll { max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.teacher-coins__scroll { position: relative; max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
 .teacher-coins__grid td[data-state='open'] { color: var(--ds-text-mid); }
 .teacher-roster__activity { color: var(--ds-text-high); font-size: 12.5px; }
 
@@ -3609,3 +3613,30 @@
 .teacher-roster__shape-dot { width: 7em; border: 1px solid var(--ds-border); box-sizing: border-box; }
 .teacher-roster__shape-actions { min-height: var(--ds-control-touch-target); }
 .teacher-roster__plan-bar { display: block; width: min(100%, 12rem); }
+
+// The hidden copy of the owner's shape determines the row on every screen.
+// The answer can scroll without contributing its intrinsic size to the stack.
+.teacher-panel[aria-hidden="true"] { visibility: hidden; }
+.teacher-panel__space {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  > * { grid-area: 1 / 1; min-inline-size: 0; }
+  > .ds-slot__held { display: flex; flex-direction: column; }
+}
+.teacher-panel__answer {
+  contain: size;
+  min-block-size: 0;
+  overflow: auto;
+  > div { display: flow-root; }
+  &:focus-visible { outline-offset: -0.15em; }
+}
+@media print {
+  .teacher-panel__space > .ds-slot__held { display: none; }
+  .teacher-panel__answer { contain: none; overflow: visible; }
+}
+
+// Opening the word manager is a deliberate expansion. Leave its own word
+// table scrollable without also scrolling the enclosing deck list.
+.teacher-card-records > .teacher-panel > .teacher-panel__space:has(.teacher-manage-words[open]) {
+  > .teacher-panel__answer { contain: none; overflow: visible; }
+}

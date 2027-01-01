@@ -1,3 +1,4 @@
+import { MilestonesShape } from './shapes.jsx';
 import { useSchoolApi } from '../../runtime/useSchoolApi.js';
 import { SchoolDialogFrame } from '../../portal/SchoolDialogFrame.jsx';
 import { SchoolButton } from '../../portal/SchoolButton.jsx';
@@ -65,7 +66,7 @@ export default function MilestonesPanel({ learnerId, learnerName }) {
   }), { onSuccess: () => { setEditing(false); statuses.retry(); } });
 
   return (
-    <PanelFrame componentId="MilestonesPanel" regionId="Milestones" title="Milestones" state={statuses.state} resource={statuses} alwaysRender>
+    <PanelFrame componentId="MilestonesPanel" regionId="Milestones" reserve placeholder={MilestonesShape} title="Milestones" state={statuses.state} resource={statuses} alwaysRender>
       {(statuses.state === 'ok' || statuses.state === 'empty') && (
         <div aria-hidden={editing || undefined}>
           {statuses.state === 'empty' ? (

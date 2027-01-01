@@ -1,3 +1,4 @@
+import { CoinsShape } from './shapes.jsx';
 import { useSchoolApi } from '../../runtime/useSchoolApi.js';
 import { SchoolButton } from '../../portal/SchoolButton.jsx';
 /**
@@ -14,7 +15,7 @@ import { useEffect, useMemo, useState } from 'react';
 
 import { usePanelFetch } from "../usePanelFetch.js";
 import { useTeacherWrite } from "../useTeacherWrite.js";
-import PanelFrame from "./PanelFrame.jsx";
+import PanelFrame, { PanelScrollRegion } from "./PanelFrame.jsx";
 import {
   dayLabel, weekLabel, shiftWeek, workGrid, statusText, editableRate, ratePatch,
 } from "./earningsModel.js";
@@ -44,7 +45,7 @@ function amountText({ silver = 0, gems = 0 } = {}) {
 function WorkGrid({ work, from, today = null }) {
   const grid = useMemo(() => workGrid(work, from), [work, from]);
   return (
-    <div className="teacher-coins__scroll">
+    <PanelScrollRegion className="teacher-coins__scroll" title="The week's work">
     <table className="teacher-coins__grid" aria-label="The week's work">
       <thead>
         <tr><th scope="col">Subject</th>{grid.days.map((d) => <th key={d} scope="col">{dayLabel(d)}</th>)}</tr>
@@ -79,7 +80,7 @@ function WorkGrid({ work, from, today = null }) {
         <tfoot><tr><th scope="row">Rings</th><td colSpan={7}>{plural(work.rings, 'ring')} in the ring week (Mon 4am – Sat noon)</td></tr></tfoot>
       )}
     </table>
-    </div>
+    </PanelScrollRegion>
   );
 }
 
@@ -131,7 +132,7 @@ export default function CoinsPanel({ learnerId, learnerName }) {
   const multiplierChanged = multiplierValid && data && m !== (data.multiplier ?? 1);
 
   return (
-    <PanelFrame componentId="CoinsPanel" regionId="Coins-this-week" title="Coins this week" state={preview.state} resource={preview}>
+    <PanelFrame componentId="CoinsPanel" regionId="Coins-this-week" reserve placeholder={CoinsShape} title="Coins this week" state={preview.state} resource={preview}>
       {data && from && (
         <div className="teacher-coins">
           <div className="teacher-coins__week">
@@ -155,7 +156,7 @@ export default function CoinsPanel({ learnerId, learnerName }) {
 
           <WorkGrid work={data.work} from={from} today={data.today ?? null} />
 
-          <div className="teacher-coins__scroll">
+          <PanelScrollRegion className="teacher-coins__scroll" title="What it earns">
           <table className="teacher-coins__lines" aria-label="What it earns">
             <thead><tr><th scope="col">Rule</th><th scope="col">This week</th><th scope="col">Rate for {name}</th><th scope="col">Earns</th></tr></thead>
             <tbody>
@@ -176,7 +177,7 @@ export default function CoinsPanel({ learnerId, learnerName }) {
               ))}
             </tbody>
           </table>
-          </div>
+          </PanelScrollRegion>
 
           <div className="teacher-coins__multiplier">
             <label htmlFor={`coins-multiplier-${learnerId}`}>Multiplier for {name}</label>

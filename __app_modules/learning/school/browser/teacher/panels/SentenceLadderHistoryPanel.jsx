@@ -1,3 +1,4 @@
+import { SentencesShape } from './shapes.jsx';
 import { useLanguageApi } from '../../runtime/useSchoolFeatureApi.js';
 import { SchoolSelect } from '../../portal/SchoolSelect.jsx';
 /**
@@ -46,7 +47,7 @@ function Loaded({ learnerId, learnerName, actorId }) {
   } : null), [learnerId, chosen?.id, actorId, languageApi]); // eslint-disable-line react-hooks/exhaustive-deps -- chosen.id is the identity
 
   return (
-    <PanelFrame componentId="SentenceLadderHistoryPanel.Loaded" regionId="Sentence-ladder" title="Sentence ladder" state={courses.state} resource={courses}
+    <PanelFrame componentId="SentenceLadderHistoryPanel.Loaded" regionId="Sentence-ladder" reserve placeholder={SentencesShape} title="Sentence ladder" state={courses.state} resource={courses}
       emptyCopy={`${learnerName ?? learnerId} has not started a sentence-ladder course.`}
       unavailableCopy="Sentence ladder is not available on this install.">
       {started.length > 1 && (

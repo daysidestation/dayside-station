@@ -94,7 +94,7 @@ function Session({ session, onOpen }) {
  * @param {string[]} [props.enrolledDeckIds] - the learner's ordinary flashcard
  *   enrollments; each is listed even before its first review
  */
-export default function FlashcardReviewsPanel({ learnerId, learnerName = null, enrolledDeckIds = [] }) {
+export default function FlashcardReviewsPanel({ learnerId, learnerName = null, enrolledDeckIds = [], reserve = false }) {
   const schoolApi = useSchoolApi();
   const profile = useTeacherProfileOptional();
   const actorId = profile?.currentTeacher?.id ?? null;
@@ -109,9 +109,12 @@ export default function FlashcardReviewsPanel({ learnerId, learnerName = null, e
   const state = record.state === 'ok' && !decks.length ? 'empty' : record.state;
   if (!actorId) return <p className="teacher-muted">Pick a teacher to read {learnerName ?? learnerId}’s flashcard reviews.</p>;
   // Historical sessions can exist even after the last enrollment ends.
+  // In the learner stack one deck is visible at a time. Enrollment arrives
+  // independently and can change while the review report stays mounted.
+  const visibleDecks = reserve ? 1 : Math.max(1, enrolled.size);
   return (
     <PanelFrame componentId="FlashcardReviewsPanel" regionId="Flashcard-reviews" title="Flashcard reviews" state={state} resource={record}
-      suppressEmpty={!enrolled.size} placeholder={FlashcardReviewsShape} count={Math.max(1, enrolled.size)}
+      reserve={reserve} suppressEmpty={!enrolled.size} placeholder={FlashcardReviewsShape} count={visibleDecks}
       emptyCopy="No flashcard reviews yet."
       unavailableCopy="Flashcards are not available on this install.">
       {decks.map((deck) => (

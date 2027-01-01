@@ -1,3 +1,4 @@
+import { PacingShape } from './shapes.jsx';
 import { useSchoolApi } from '../../runtime/useSchoolApi.js';
 /**
  * PacingPanel — the on-screen progress report (wave 4, spec C2/C5): paced
@@ -22,7 +23,7 @@ export default function PacingPanel({ learnerId, periodId, periodLabel }) {
   const titles = curriculumTitles(catalog.data?.units ?? []);
   const data = report.data;
   return (
-    <PanelFrame componentId="PacingPanel" regionId="Progress-pacing"
+    <PanelFrame componentId="PacingPanel" regionId="Progress-pacing" reserve placeholder={PacingShape}
       title="Progress & pacing"
       state={report.state}
       resource={report}

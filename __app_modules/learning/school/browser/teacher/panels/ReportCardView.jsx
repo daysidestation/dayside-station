@@ -1,3 +1,4 @@
+import { ReportCardShape } from './shapes.jsx';
 import { useSchoolApi } from '../../runtime/useSchoolApi.js';
 /**
  * ReportCardView — the live period snapshot for one learner, recomputed on
@@ -31,7 +32,7 @@ export default function ReportCardView({ learnerId, periodId, periodLabel, close
   };
   const data = card.data;
   return (
-    <PanelFrame componentId="ReportCardView" regionId="Report-card"
+    <PanelFrame componentId="ReportCardView" regionId="Report-card" reserve placeholder={ReportCardShape}
       title="Report card"
       state={card.state}
       resource={card}

@@ -1,3 +1,4 @@
+import { DebriefsShape } from './shapes.jsx';
 import { useSchoolApi } from '../../runtime/useSchoolApi.js';
 import { SchoolButton } from '../../portal/SchoolButton.jsx';
 /**
@@ -35,7 +36,7 @@ function Loaded({ learnerId, learnerName, actorId }) {
     { onSuccess: () => { if (action !== 'discussed') setReason(''); record.retry(); } });
   const days = record.data?.days ?? [];
   return (
-    <PanelFrame componentId="DebriefsPanel.Loaded" regionId="Debriefs" title="Debriefs" state={record.state} resource={record}
+    <PanelFrame componentId="DebriefsPanel.Loaded" regionId="Debriefs" reserve placeholder={DebriefsShape} title="Debriefs" state={record.state} resource={record}
       emptyCopy={`No debriefs yet for ${learnerName ?? learnerId}.`}
       unavailableCopy="Debriefs are not available on this install.">
       <div className="teacher-debriefs">

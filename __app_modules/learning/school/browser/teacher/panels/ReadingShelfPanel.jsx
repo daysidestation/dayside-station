@@ -1,3 +1,4 @@
+import { ShelfShape } from './shapes.jsx';
 import { useTeacherWorkspaceApi } from '../../runtime/useSchoolFeatureApi.js';
 import { SchoolButton } from '../../portal/SchoolButton.jsx';
 /**
@@ -455,9 +456,10 @@ export default function ReadingShelfPanel({
 
   return (
     <>
-      <PanelFrame componentId="ReadingShelfPanel" regionId="Reading-shelf"
+      <PanelFrame componentId="ReadingShelfPanel" regionId="Reading-shelf" reserve placeholder={ShelfShape}
         title="Reading shelf"
         hideTitle
+        feedback={state === 'empty' && addBook}
         state={state}
         resource={shelf}
         emptyCopy="No books yet."
@@ -483,8 +485,6 @@ export default function ReadingShelfPanel({
           })}
         </div>
       </PanelFrame>
-      {/* The empty shelf permits the first book. A failed read permits no writes. */}
-      {state === 'empty' && addBook}
     </>
   );
 }

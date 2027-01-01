@@ -1,3 +1,4 @@
+import { HistoryShape, InsightsShape } from '../panels/shapes.jsx';
 import { useSchoolApi } from '../../runtime/useSchoolApi.js';
 import { SchoolButton } from '../../portal/SchoolButton.jsx';
 /**
@@ -131,7 +132,7 @@ export default function RecordsTab({ learnerId }) {
           child, so it folds (audit 2026-10-29: Reports ran to ~15,000px). */}
       <details className="teacher-panel teacher-fold teacher-records-history teacher-reports__anchor" id="report-curriculum" ref={historyRef}>
         <summary><h3 className="teacher-panel__title">Curriculum history</h3><span>{periodLabel ?? 'All periods'}</span></summary>
-        <PanelFrame componentId="RecordsTab" regionId="Recorded-work"
+        <PanelFrame componentId="RecordsTab" regionId="Recorded-work" reserve placeholder={HistoryShape}
           title="Recorded work"
           hideTitle
           state={history.state}
@@ -142,7 +143,7 @@ export default function RecordsTab({ learnerId }) {
         </PanelFrame>
       </details>
       <div className="teacher-reports__anchor" id="report-tutor" tabIndex={-1}>
-        <PanelFrame componentId="RecordsTab" regionId="Tutor-insights"
+        <PanelFrame componentId="RecordsTab" regionId="Tutor-insights" reserve placeholder={InsightsShape}
           title="Tutor insights"
           state={insights.state}
           resource={insights}

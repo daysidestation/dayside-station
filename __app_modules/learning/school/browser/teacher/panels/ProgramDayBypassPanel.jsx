@@ -1,3 +1,4 @@
+import { BypassShape } from './shapes.jsx';
 import { useSchoolApi } from '../../runtime/useSchoolApi.js';
 import { SchoolButton } from '../../portal/SchoolButton.jsx';
 /**
@@ -58,7 +59,7 @@ export default function ProgramDayBypassPanel({ learnerId, learnerName }) {
   ), { onSuccess: () => { setRetractReason(''); refreshBoth(); } });
 
   return (
-    <PanelFrame componentId="ProgramDayBypassPanel" regionId="Today-s-piano-lesson"
+    <PanelFrame componentId="ProgramDayBypassPanel" regionId="Today-s-piano-lesson" reserve placeholder={BypassShape}
       title="Today's piano lesson"
       state={log.state}
       resource={log}

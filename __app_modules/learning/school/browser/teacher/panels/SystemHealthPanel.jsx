@@ -1,3 +1,4 @@
+import { HealthShape } from './shapes.jsx';
 import { useSchoolApi } from '../../runtime/useSchoolApi.js';
 import { SchoolSelect } from '../../portal/SchoolSelect.jsx';
 import { SchoolButton } from '../../portal/SchoolButton.jsx';
@@ -101,7 +102,7 @@ export default function SystemHealthPanel({ kids = [] }) {
 
   return (
     <>
-      <PanelFrame componentId="SystemHealthPanel" regionId="Quiz-bank-health"
+      <PanelFrame componentId="SystemHealthPanel" regionId="Quiz-bank-health" reserve placeholder={HealthShape}
         title="Quiz bank health"
         state={banks.state}
         resource={banks}
@@ -147,7 +148,7 @@ export default function SystemHealthPanel({ kids = [] }) {
         {periods.state !== 'loading' && periods.state !== 'error' && kids.length > 0 && !periodList.length && (
           <p className="teacher-panel__empty">No academic periods configured — versions are period-scoped.</p>
         )}
-        <PanelFrame componentId="SystemHealthPanel" regionId="Superseded-report-card-versions"
+        <PanelFrame componentId="SystemHealthPanel" regionId="Superseded-report-card-versions" reserve placeholder={HealthShape}
           title="Superseded report-card versions"
           state={canReadVersions ? versions.state : 'ok'}
           resource={canReadVersions ? versions : null}

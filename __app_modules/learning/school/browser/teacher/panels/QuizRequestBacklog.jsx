@@ -1,3 +1,4 @@
+import { QuizRequestsShape } from './shapes.jsx';
 import { useSchoolApi } from '../../runtime/useSchoolApi.js';
 import { SchoolButton } from '../../portal/SchoolButton.jsx';
 /**
@@ -40,7 +41,7 @@ export default function QuizRequestBacklog({ kids, onChanged }) {
   };
 
   return (
-    <PanelFrame componentId="QuizRequestBacklog" regionId="Quiz-requests" title="Quiz requests" state={requests.state} resource={requests} emptyCopy="No quiz requests waiting." unavailableCopy="Quiz requests aren't enabled on this install.">
+    <PanelFrame componentId="QuizRequestBacklog" regionId="Quiz-requests" reserve placeholder={QuizRequestsShape} title="Quiz requests" state={requests.state} resource={requests} emptyCopy="No quiz requests waiting." unavailableCopy="Quiz requests aren't enabled on this install.">
       <ul className="teacher-quizreq">
         {items.map((r, i) => {
           const key = `${r.kind ?? 'quiz'}:${r.unitId ?? r.bankId}:${r.sessionId ?? ''}:${r.userId}`;

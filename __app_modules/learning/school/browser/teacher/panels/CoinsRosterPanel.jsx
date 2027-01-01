@@ -9,7 +9,7 @@ import { SchoolButton } from '../../portal/SchoolButton.jsx';
 import { useState } from 'react';
 
 import { usePanelFetch } from "../usePanelFetch.js";
-import PanelFrame from "./PanelFrame.jsx";
+import PanelFrame, { PanelScrollRegion } from "./PanelFrame.jsx";
 import { weekLabel, shiftWeek } from "./earningsModel.js";
 
 // The same count Home shows: days that are over, plus today once it is green.
@@ -46,7 +46,7 @@ export default function CoinsRosterPanel({ onSelectLearner }) {
             <SchoolButton variant="plain" type="button" aria-label="Next week" onClick={() => setWeek(shiftWeek(from, 1))}>›</SchoolButton>
             {week && <SchoolButton variant="plain" type="button" className="teacher-coins__today" onClick={() => setWeek(null)}>This week</SchoolButton>}
           </div>
-          <div className="teacher-coins__scroll">
+          <PanelScrollRegion className="teacher-coins__scroll" title="Everyone's week">
           <table className="teacher-coins__lines" aria-label="Everyone's week">
             <thead><tr><th scope="col">Learner</th><th scope="col">Silver</th><th scope="col">Gems</th><th scope="col">Pending</th><th scope="col">Green days</th><th scope="col">Rings</th><th scope="col"><span className="teacher-visually-hidden">Open</span></th></tr></thead>
             <tbody>
@@ -65,7 +65,7 @@ export default function CoinsRosterPanel({ onSelectLearner }) {
               ))}
             </tbody>
           </table>
-          </div>
+          </PanelScrollRegion>
           {/* The rules revision rides along as a tooltip, not as copy. */}
           <p className="teacher-coins__fine" title={`Earning rules revision ${data.rulesRevision}`}>Preview — nothing is paid yet</p>
         </div>

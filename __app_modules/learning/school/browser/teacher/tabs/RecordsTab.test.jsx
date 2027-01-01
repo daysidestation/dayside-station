@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import RecordsTab from "./RecordsTab.jsx";
 
 vi.mock("../../schoolApi.js", () => ({
@@ -81,6 +81,22 @@ describe('RecordsTab', () => {
     // Spec 4.2: materials progress and remediation arcs are part of the card.
     expect(screen.getByText(/3 \/ 24 units/)).toBeTruthy();
     expect(screen.getByText(/remediation passed/)).toBeTruthy();
+  });
+
+  it('ignores an all-period history answer after selecting the current period', async () => {
+    const all = Promise.withResolvers();
+    const current = Promise.withResolvers();
+    schoolApi.progress.mockImplementation(({ periodId }) => periodId ? current.promise : all.promise);
+    mount(<RecordsTab learnerId="user_4" kids={KIDS} />);
+    await waitFor(() => expect(schoolApi.progress).toHaveBeenCalledWith({ learnerId: 'user_4', periodId: '2026-fall' }));
+    expect(schoolApi.progress).toHaveBeenCalledWith({ learnerId: 'user_4', periodId: undefined });
+    await act(async () => current.resolve(ok({ curriculumHistory: { roots: [] } })));
+    expect(screen.getByText('No recorded evidence yet.')).toBeTruthy();
+    await act(async () => all.resolve(ok({ curriculumHistory: { roots: [
+      { id: 'old-course', kind: 'course', summary: { activityCount: 1, scorePercent: null } },
+    ] } })));
+    expect(screen.getByText('No recorded evidence yet.')).toBeTruthy();
+    expect(screen.queryByText('Old Course')).toBeNull();
   });
 
   it('a failed periods read surfaces a named error with retry, never a silently missing selector', async () => {

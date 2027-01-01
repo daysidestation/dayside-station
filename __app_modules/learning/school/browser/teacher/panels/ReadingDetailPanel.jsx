@@ -1,3 +1,4 @@
+import { ReadingRecordShape } from './shapes.jsx';
 import { useSchoolApi } from '../../runtime/useSchoolApi.js';
 import { useTeacherWorkspaceApi } from '../../runtime/useSchoolFeatureApi.js';
 import { SchoolButton } from '../../portal/SchoolButton.jsx';
@@ -427,7 +428,7 @@ export default function ReadingDetailPanel({
         </div>
       )}
 
-      <PanelFrame componentId="ReadingDetailPanel" regionId="Reading-record"
+      <PanelFrame componentId="ReadingDetailPanel" regionId="Reading-record" reserve placeholder={ReadingRecordShape}
         title="Reading record"
         state={detail.state}
         resource={detail}
