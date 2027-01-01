@@ -435,3 +435,37 @@ it('reuses a confirmed scoped session but retires snapshots on replacement and r
   expect(peekApiResource(path)).toBeUndefined();
   shows('Access denied');
 });
+
+const info = vi.hoisted(() => vi.fn());
+vi.mock('../../lib/ui/createAppLogger.js', () => ({ createAppLogger: () => ({ info }) }));
+it('settles setup, held and forced checks, then the scoped read', async () => {
+  info.mockClear();
+  await admitted();
+  await move('/admin/two');
+  await answer(signedIn('admin'));
+  await act(async () => window.dispatchEvent(new Event('dayside:feature-off')));
+  await answer({}, 503);
+  fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+  await answer(scoped);
+  await act(async () => sessions.at(-1)(me));
+  expect(info.mock.calls.filter(([e]) => e === 'ui.loading.complete')
+    .map(([, d]) => [d.componentId, d.waitType, d.outcome])).toEqual([
+    ['SetupCheck', 'api', 'loaded'],
+    ['BrowserAuthGate', 'refresh', 'loaded'],
+    ['BrowserAuthGate', 'api', 'failed'],
+    ['BrowserAuthGate', 'api', 'loaded'],
+    ['ScopedGate', 'api', 'loaded'],
+  ]);
+});
+
+it('cancels a replaced held address and settles the next one', async () => {
+  await admitted();
+  info.mockClear();
+  await move('/admin/two');
+  await move('/admin/three');
+  await answer(signedIn('admin'));
+  expect(info.mock.calls.filter(([e]) => e === 'ui.loading.complete')
+    .map(([, d]) => [d.waitType, d.outcome, d.visibleMs])).toEqual([
+    ['refresh', 'cancelled', 0], ['refresh', 'loaded', 0],
+  ]);
+});

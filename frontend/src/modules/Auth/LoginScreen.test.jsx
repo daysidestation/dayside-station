@@ -1,6 +1,6 @@
 import { MantineProvider } from '@mantine/core';
-import { cleanup, render, screen, within } from '@testing-library/react';
-import { afterEach, expect, it } from 'vitest';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { afterEach, expect, it, vi } from 'vitest';
 import LoginScreen from './LoginScreen.jsx';
 import { PublicAuthContext } from './PublicAuthContext.jsx';
 
@@ -37,4 +37,21 @@ it('is a panel, not a page, inside an app', () => {
   const { container } = show({}, { page: false });
   expect(container.querySelector('.auth-horizon')).toBeNull();
   expect(screen.queryByRole('heading', { level: 1 })).toBeNull();
+});
+
+const info = vi.hoisted(() => vi.fn());
+vi.mock('../../lib/ui/createAppLogger.js', () => ({ createAppLogger: () => ({ info }) }));
+it('settles the form read and keeps the draft during a failed refresh', async () => {
+  const page = value => <MantineProvider><PublicAuthContext.Provider value={value}>
+    <LoginScreen />
+  </PublicAuthContext.Provider></MantineProvider>;
+  const view = render(page({ pending: true }));
+  view.rerender(page({ data: { needsSetup: false } }));
+  fireEvent.change(screen.getByLabelText('Username'), { target: { value: 'draft' } });
+  view.rerender(page({ pending: true }));
+  view.rerender(page({ error: new Error() }));
+  await Promise.resolve();
+  expect(screen.getByLabelText('Username')).toHaveValue('draft');
+  expect(info.mock.calls.filter(([e]) => e === 'ui.loading.complete')
+    .map(([, d]) => [d.waitType, d.outcome])).toEqual([['api', 'loaded'], ['refresh', 'failed']]);
 });

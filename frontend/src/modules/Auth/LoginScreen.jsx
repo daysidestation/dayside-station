@@ -1,3 +1,5 @@
+import { useLoadingRegion } from '../../lib/ui/useLoadingRegion.js';
+import { Skeleton, SkeletonText } from '../../lib/ui/Skeleton.jsx';
 import { FormShape } from '../../lib/ui/LoadingLayouts.jsx';
 import { isPublicDisplay } from '../Station/isPublicDisplay.js';
 import { BootSurface } from '../../lib/ui/BootSurface.jsx';
@@ -25,10 +27,13 @@ function BrowserLoginScreen({ onLogin, onCancel, onSubmittingChange, preferFacto
   if (data && data !== formContext) setFormContext(data);
   const { regionProps, retry } = useRetryRegion(reload, !formContext && pending);
 
-  return <AuthFrame page={page} {...regionProps} aria-label="Sign-in setup">
+  const timing = useLoadingRegion('BrowserLoginScreen', 'form', formContext ? 'loaded' : error ? 'failed' : 'loading');
+  useLoadingRegion('BrowserLoginScreen', 'form', formContext && pending ? 'loading' : error ? 'failed' : 'loaded', 'refresh');
+
+  return <AuthFrame className="auth-login" page={page} {...regionProps} aria-label="Sign-in setup">
     {formContext ? <LoginForm context={formContext} onLogin={onLogin} onCancel={onCancel} onSubmittingChange={onSubmittingChange} preferFactors={preferFactors} page={page} />
       : error ? <ErrorState error={error} onRetry={retry} label="Sign-in setup" />
-      : <LoadingState componentId="BrowserLoginScreen" regionId="form" placeholder={BrowserLoginScreenFormShape} label="Sign-in setup" />}
+      : <LoadingState timing={timing} placeholder={BrowserLoginScreenFormShape} label="Sign-in setup" />}
   </AuthFrame>;
 }
 
@@ -197,5 +202,9 @@ function LoginForm({ context, onLogin, onCancel, onSubmittingChange, preferFacto
 }
 
 function BrowserLoginScreenFormShape() {
-  return <FormShape count={2} />;
+  return <Stack gap="md" aria-hidden="true">
+    <AuthTitle><SkeletonText width="40%" /></AuthTitle>
+    <FormShape count={2} />
+    <Skeleton height="var(--auth-control-height)" />
+  </Stack>;
 }
