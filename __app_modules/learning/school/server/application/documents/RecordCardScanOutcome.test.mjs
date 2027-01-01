@@ -120,6 +120,43 @@ const gradedCard = (over = {}) => ({
 });
 
 describe('attempt persistence', () => {
+  it('reuses the partial rows of a finished sheet after the session write failed', async () => {
+    const datastore = fakeDatastore();
+    const sessions = fakeSessions(seededSession('partial-retry'));
+    const recorder = new RecordCardScanOutcome({ datastore, sessions, logger: quietLogger });
+    const card = gradedCard({ sessionId: 'partial-retry' });
+    const args = { testId: card.cardId, card };
+    const partial = structuredClone(card);
+    partial.results[1] = { ...partial.results[1], status: 'blank', given: null };
+    await recorder.execute({ ...args, card: partial });
+    vi.spyOn(sessions, 'appendEvent').mockRejectedValueOnce(new Error('temporary outage'));
+    expect((await recorder.execute(args)).session.reason).toBe('bridge-failed');
+    expect((await recorder.execute(args)).session?.advancedTo).toBe('graded');
+    expect(datastore.readAllAttempts('learner4')).toHaveLength(2);
+  });
+
+  it('finishes an interrupted session update without appending the same attempts or grade twice', async () => {
+    const datastore = fakeDatastore();
+    const sessions = fakeSessions(seededSession('retry-session'));
+    const append = sessions.appendEvent;
+    let interrupted = true;
+    sessions.appendEvent = async (id, event) => {
+      if (interrupted && event.type === 'graded') { interrupted = false; throw new Error('temporary outage'); }
+      return append(id, event);
+    };
+    const recorder = new RecordCardScanOutcome({ datastore, sessions, logger: quietLogger });
+    const args = { testId: '1234567', card: gradedCard({ sessionId: 'retry-session' }) };
+    const first = await recorder.execute(args);
+    expect(first.session.reason).toBe('bridge-failed');
+    const retry = await recorder.execute(args);
+    expect(retry.session?.advancedTo).toBe('graded');
+    expect((await recorder.execute(args)).reason).toBe('duplicate-scan');
+    expect(datastore.readAllAttempts('learner4')).toHaveLength(2);
+    const events = await sessions.readEvents('retry-session');
+    expect(events.map(event => event.type)).toEqual(['created', 'issued', 'submitted', 'graded']);
+    expect(events.at(-1).attemptIds).toEqual(first.attemptIds);
+  });
+
   it('appends one paper-transport attempt per answered row, in the engine shape', async () => {
     const datastore = fakeDatastore();
     const useCase = new RecordCardScanOutcome({

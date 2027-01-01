@@ -72,6 +72,16 @@ import { shortId } from '#system/utils/id.mjs';
 /** Session states from which this bridge may advance toward `graded`. */
 const BRIDGEABLE = new Set(['issued', 'reprinted', 'submitted']);
 
+/** A partial scan can have an intentionally blank section. Every attempted
+ * section must have a durable result before this fingerprint can be closed. */
+export function scanRecordingComplete(outcome) {
+  if (outcome?.sectionOutcomes) {
+    return outcome.sectionOutcomes.length > 0 && outcome.sectionOutcomes.every(scanRecordingComplete);
+  }
+  if (['bridge-failed', 'session-missing'].includes(outcome?.session?.reason)) return false;
+  return outcome?.recorded === true || ['duplicate-scan', 'unattributed', 'no-marks'].includes(outcome?.reason);
+}
+
 /** Deterministic content key for one scan of one record — the idempotency unit. */
 export function scanKey(card) {
   const rows = [...card.results]
@@ -398,6 +408,28 @@ export class RecordCardScanOutcome {
           pendingReview: pending.length, reasons: [...new Set(pending.map(row => row.reason))],
           items: pending.map(row => row.itemId),
         } };
+      }
+      if (card.sessionId && this.#sessions && !preReadState?.sessionId) {
+        return { recorded: false, reason: 'duplicate-scan', session: {
+          sessionId: card.sessionId, advancedTo: null, reason: preReadState ? 'session-missing' : 'bridge-failed',
+        } };
+      }
+      // The attempts can survive a crash before submission or grading.
+      // Repair only this session's complete, identical scan and never append
+      // another attempt. A submitted human review remains with its reviewer.
+      if (BRIDGEABLE.has(preReadState?.state) && !card.results.some(row => row.status === 'blank')) {
+        const matching = card.results.map(row => priorAttempts.findLast(attempt =>
+          attempt.sessionId === card.sessionId && attempt.provenance.cardId === card.cardId
+          && attempt.itemId === row.itemId && attempt.provenance.row === row.row
+          && attempt.provenance.rowStatus === row.status && JSON.stringify(attempt.given) === JSON.stringify(row.given)));
+        // A complete feed may have reused rows from an earlier partial one.
+        // Still require evidence of this exact complete feed before retrying.
+        if (matching.every(attempt => attempt?.id) && matching.some(attempt => attempt.provenance.scanKey === key)) {
+          const ids = new Map(matching.map(attempt => [attempt.itemId, attempt.id]));
+          const attemptIds = matching.filter(attempt => attempt.provenance.scanKey === key).map(attempt => attempt.id);
+          const session = await this.#bridgeSession(card, attemptIds, ids, at, preReadState);
+          return { recorded: false, reason: 'duplicate-scan', session };
+        }
       }
       return { recorded: false, reason: 'duplicate-scan' };
     }
@@ -919,11 +951,8 @@ export class RecordCardScanOutcome {
         type: 'graded',
         at,
         sessionId,
-        // Always the rows freshly appended THIS call, and always at least
-        // one: `execute` returns at its `freshRows.length === 0` exit before
-        // ever calling this method, and the append loop pushes an id per
-        // fresh row (or returns early on a write failure). There is no
-        // reachable path here with an empty `attemptIds`, so no fallback.
+        // Newly appended rows, or the exact prior attempts on a retry
+        // following an interrupted session update.
         attemptIds,
         percent,
         correctCount: correctRows,

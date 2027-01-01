@@ -19,6 +19,7 @@
 import { scanNoticeDocument } from "../../domain/documents/scanNotices.mjs";
 import { composeSchoolPush } from "../../domain/notifications/schoolPush.mjs";
 import { courseDisplay } from "../../domain/curriculum/display.mjs";
+import { scanRecordingComplete } from "../documents/RecordCardScanOutcome.mjs";
 
 /**
  * @param {object} deps
@@ -96,6 +97,7 @@ export function createSchoolPrintScanConsumer({
     throw new Error('createSchoolPrintScanConsumer: resolveCardScan with execute required');
   }
 
+  const recording = new Map();
   const onPayload = (payload) => {
     const { testId, answers, testIdCandidates } = payload;
 
@@ -317,7 +319,10 @@ export function createSchoolPrintScanConsumer({
       return;
     }
 
-    resolveCardScan.execute({ testId, testIdCandidates, answers })
+    const deferred = recordCardScanOutcome && resolveCardScan.enforcesScanIdentity;
+    const processSheet = () => resolveCardScan.execute({
+      testId, testIdCandidates, answers, ...(deferred ? { deferRecording: true } : {}),
+    })
       .then(async (outcome) => {
         // A tracker that any `return` can skip past is not a guarantee. The
         // outcome handling now runs as a nested call whose returns cannot
@@ -359,6 +364,14 @@ export function createSchoolPrintScanConsumer({
           speak({ event: 'scan-not-recorded', testId, learnerId: null });
         }
       });
+
+    // Keep an immediate re-feed behind its first recording, including the
+    // fingerprint commit. A failed first feed leaves the second free to retry.
+    if (!deferred) return processSheet();
+    const previous = recording.get(testId);
+    const current = previous ? previous.then(processSheet, processSheet) : processSheet();
+    recording.set(testId, current);
+    return current.finally(() => { if (recording.get(testId) === current) recording.delete(testId); });
 
     /**
      * Handles one resolved outcome, speaking for it wherever it can.
@@ -646,6 +659,7 @@ export function createSchoolPrintScanConsumer({
       // sounds at a child standing at the scanner is not feedback, it is an
       // alarm.
       const settling = [];
+      const saved = new Set();
       // One log line PER resolution (a card can carry more than one
       // allocation record, e.g. two documents sharing one physical card
       // across a bank boundary — spec §5.4).
@@ -707,6 +721,7 @@ export function createSchoolPrintScanConsumer({
         // per-card so one failure never swallows a cardmate's recording.
         settling.push(recordCardScanOutcome.execute({ testId, card, cardIdInferred: outcome.cardIdInferred ?? null })
           .then(async (recorded) => {
+            if (scanRecordingComplete(recorded)) saved.add(card.recordId);
             // A composed worksheet records one outcome per independently
             // completable lesson section. A legacy/single worksheet still
             // returns the original single outcome shape.
@@ -994,6 +1009,7 @@ export function createSchoolPrintScanConsumer({
       // The sheet is finished. Whether anything spoke for it is decided by
       // the funnel in the caller, which no `return` in here can skip past.
       await Promise.all(settling);
+      await outcome.confirmRecorded?.(saved);
       // Owed an answer only when a recorder was actually wired. Without one
       // this consumer never attempted to record anything, so it is in no
       // position to announce that nothing was recorded — the

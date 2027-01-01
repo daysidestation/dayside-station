@@ -128,6 +128,21 @@ describe('ReviewHeldCardScan', () => {
     expect(h.allocationStore.quarantineRows).not.toHaveBeenCalled();
   });
 
+  it('keeps the original decision pending if a section lost its session update', async () => {
+    const heldScanId = await seed(h);
+    const args = {
+      heldScanId, action: 'confirm', targetRecordId: h.source.recordId,
+      reviewerId: 'parent', idempotencyKey: 'retry-session',
+    };
+    h.outcomeRecorder.execute.mockResolvedValueOnce({
+      recorded: true, sectionOutcomes: [{ recorded: true }, { recorded: true, session: { reason: 'bridge-failed' } }],
+    });
+    await expect(h.useCase.resolve(args)).rejects.toThrow();
+    expect((await h.heldScanStore.get(heldScanId)).pendingReview).toMatchObject({ idempotencyKey: args.idempotencyKey });
+    await expect(h.useCase.resolve({ ...args, action: 'redo' })).rejects.toThrow();
+    expect((await h.useCase.resolve(args)).review.terminal).toBe(true);
+  });
+
   it('teacher-gates list/inspect and presents both deterministic identicons and titles', async () => {
     const heldScanId = await seed(h);
     const [item] = await h.useCase.list({ reviewerId: 'parent' });

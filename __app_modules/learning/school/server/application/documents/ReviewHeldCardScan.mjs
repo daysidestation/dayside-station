@@ -1,5 +1,5 @@
 import { ValidationError } from '#domains/core/errors/index.mjs';
-import { scanKey } from './RecordCardScanOutcome.mjs';
+import { scanKey, scanRecordingComplete } from './RecordCardScanOutcome.mjs';
 import { answerSheetIdenticon } from "../../domain/documents/answerSheetIdentity.mjs";
 
 const ACTIONS = new Set(['confirm', 'reassign', 'redo']);
@@ -150,7 +150,8 @@ export class ReviewHeldCardScan {
     const outcome = await this.#resolver.execute({
       testId: targetRecord.cardId,
       answers: replayAnswers,
-      identityReview: { heldScanId, action, targetRecordId },
+      deferRecording: true,
+      identityReview: { heldScanId, action, targetRecordId, pending: !!held.pendingReview },
     });
     const card = outcome.results?.find((entry) => entry.recordId === targetRecordId);
     if (!card || card.error) throw new ValidationError('held scan replay did not produce a gradeable target result');
@@ -165,10 +166,10 @@ export class ReviewHeldCardScan {
       reviewerId, idempotencyKey, scanKey: scanKey(card), at,
     });
     const recorded = await this.#recorder.execute({ testId: targetRecord.cardId, card });
-    if (recorded.reason === 'attempt-write-failed'
-        || recorded.sectionOutcomes?.some(section => section.reason === 'attempt-write-failed')) {
-      throw new Error('Could not save all attempts. Retry the original held scan review.');
+    if (!scanRecordingComplete(recorded)) {
+      throw new Error('Could not save all attempts and session updates. Retry the original held scan review.');
     }
+    await outcome.confirmRecorded?.(new Set([targetRecordId]));
     const appended = await this.#held.appendReview({
       heldScanId, idempotencyKey: pending.idempotencyKey,
       review: {
