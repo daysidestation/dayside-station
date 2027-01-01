@@ -4,6 +4,7 @@ export class WidgetRegistry {
   }
 
   register(name, component, meta = null) {
+    if (meta && component?.isSourceEmpty) meta = { ...meta, isSourceEmpty: component.isSourceEmpty };
     this.widgets.set(name, { component, meta });
   }
 

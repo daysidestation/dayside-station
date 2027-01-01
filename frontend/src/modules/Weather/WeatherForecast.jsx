@@ -3,24 +3,22 @@ import Highcharts from 'highcharts';
 import HighchartsReact from 'highcharts-react-official';
 import moment from 'moment';
 import { StateMessage } from '../../lib/ui/states.jsx';
-import { ForecastShape } from './shapes.jsx';
-import { useWeatherNotice } from './useWeatherNotice.js';
 import { useScreenData } from "../../../../__capabilities/screen-host/browser/data.mjs";
 
 const EVERY_HOURS = 5;
 
 /** The next 36 hours, one bar for every five of them. */
-function nextHours(hourly = []) {
+function nextHours(hourly) {
+  if (!Array.isArray(hourly)) return [];
   const now = moment();
   const end = moment(now).add(36, 'hours');
-  const shown = hourly
+  return hourly
+    .filter(row => Number.isFinite(row?.temp) && typeof row.time === 'string' && moment(row.time, moment.ISO_8601, true).isValid())
     .filter(({ time }) => moment(time).isAfter(now) && moment(time).isBefore(end))
     .filter((_, i) => i % EVERY_HOURS === 0);
-  return {
-    temps: shown.map(({ temp, precip, time }) => ({ temp: Math.round(temp * 9 / 5 + 32), precip, day: moment(time).format('ddd') })),
-    times: shown.map(({ time }) => moment(time).format('ha')),
-  };
 }
+
+WeatherForecast.isSourceEmpty = data => !nextHours(data?.hourly).length;
 
 export default function WeatherForecast({ weatherData: weatherDataProp }) {
   const screenData = useScreenData('weather');
@@ -28,11 +26,8 @@ export default function WeatherForecast({ weatherData: weatherDataProp }) {
   const [chartHeight, setChartHeight] = useState(0);
   const containerRef = useRef(null);
   const chartRef = useRef(null);
-  const notice = useWeatherNotice(weatherData, !!weatherData?.hourly?.length);
-
-  // Read during render, so the first frame with an answer already shows it.
-  const { temps, times } = nextHours(weatherData?.hourly);
-  const drawn = temps.length > 0;
+  const shown = nextHours(weatherData?.hourly);
+  const drawn = shown.length > 0;
 
   // Measured before the first paint, so the chart is drawn once at its real height.
   useLayoutEffect(() => {
@@ -52,14 +47,19 @@ export default function WeatherForecast({ weatherData: weatherDataProp }) {
     return () => ro.disconnect();
   }, [drawn]);
 
-  if (notice) return <StateMessage role="status" title={notice} />;
-  const lastHour = weatherData?.hourly?.at(-1)?.time;
-  if (lastHour && !moment(lastHour).isAfter(moment())) {
-    return <StateMessage role="status" title="No forecast for today" detail="The last one saved has run out." />;
+  if (!drawn) {
+    if (!Array.isArray(weatherData?.hourly) || !weatherData.hourly.length) {
+      return <StateMessage role="status" title="Weather is not connected" />;
+    }
+    const last = moment(weatherData.hourly.at(-1)?.time, moment.ISO_8601, true);
+    return <StateMessage role="status" title="No forecast for today"
+      detail={last.isValid() && !last.isAfter(moment()) ? 'The last one saved has run out.' : undefined} />;
   }
 
-  if (!drawn) return <ForecastShape />;
-
+  const temps = shown.map(({ temp, precip, time }) => ({
+    temp: Math.round(temp * 9 / 5 + 32), precip, day: moment(time).format('ddd'),
+  }));
+  const times = shown.map(({ time }) => moment(time).format('ha'));
   const minTemp = Math.min(...temps.map(({temp}) => temp));
 
   // Responsive sizing
