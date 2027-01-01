@@ -16,6 +16,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { chromium } from 'playwright';
+import { faultsScript } from '../../../__backend/src/1_adapters/devices/pageHands.mjs';
 
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 const sass = createRequire(join(repo, 'frontend/package.json'))('sass-embedded');
@@ -202,6 +203,8 @@ try {
     await page.evaluate(() => document.fonts.ready);
     await page.waitForTimeout(400); // the module's fade-in
     await page.screenshot({ path: join(outDir, `${name}.png`) });
+    const { faults } = await page.evaluate(faultsScript({}));
+    check(`${name}: the check after a deploy finds nothing broken`, faults.length === 0, faults);
   };
 
   if (has('cards') || has('list')) {
@@ -302,6 +305,17 @@ try {
     });
     check('detail: the description ends at a full sentence', !text.cut && SENTENCES.some((_, i) => text.text === SENTENCES.slice(0, i + 1).join(' ')), text);
     check('detail: the description is clear of the buttons', text.clear >= 0, text);
+    // The check after a deploy has to notice a page that did break.
+    for (const [kind, css] of [
+      ['cut', '.session-detail__thumb-desc, .session-detail__thumb-desc * { -webkit-line-clamp: none !important; text-overflow: clip !important; mask: none !important } .session-detail__thumb-desc { height: 9px !important; overflow: hidden !important }'],
+      ['overlap', '.session-detail__meta-item:nth-of-type(n+2) { transform: translateX(-70px) }'],
+      ['wide', 'html, body { overflow: visible !important } #root { width: 130vw !important }'],
+      ['empty', '#root { visibility: hidden }'],
+    ]) {
+      const style = await page.addStyleTag({ content: css }), { faults } = await page.evaluate(faultsScript({}));
+      check(`broken on purpose: the check after a deploy says "${kind}"`, faults.some(fault => fault.kind === kind), faults);
+      await style.evaluate(el => el.remove());
+    }
   }
   if (has('bank')) {
     await page.evaluate(() => window.renderBank());

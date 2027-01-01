@@ -106,6 +106,55 @@ function measurePage({ seconds }) {
   });
 }
 
+/**
+ * What is broken on the page that is open, for a check nobody watches: a mistake in its code, no words at all, text that
+ * is cut off or lies over other text, and a page wider than the screen. It finds broken pages, not ugly ones: text a
+ * style shortens with three dots, or that scrolls, is meant to be that way.
+ */
+export function findFaults({ has = null } = {}) {
+  const faults = [], say = (kind, text) => { if (faults.length < 20) faults.push({ kind, text: String(text || '').replace(/\s+/g, ' ').trim().slice(0, 80) }); };
+  for (const error of window.__daysideErrors || []) say('error', error);
+  if (!document.body.innerText.trim()) say('empty', '');
+  if (has !== null && !document.querySelector(has)) say('missing', has);
+  const root = document.documentElement;
+  if (root.scrollWidth > root.clientWidth + 2) say('wide', `${root.scrollWidth - root.clientWidth} px`);
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT), texts = [];
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const el = node.parentElement;
+    if (!node.textContent.trim() || !el || el.closest('script,style,noscript,[aria-hidden=true]') || (el.checkVisibility && !el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }))) continue;
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    const box = range.getBoundingClientRect();
+    if (box.width < 2 || box.height < 2) continue;
+    let seen = { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight }, cut = false, meant = false;
+    for (let up = el; up && up !== document.body; up = up.parentElement) {
+      const style = getComputedStyle(up), frame = up.getBoundingClientRect();
+      if (style.textOverflow === 'ellipsis' || style.webkitLineClamp !== 'none' || /auto|scroll/.test(style.overflowX + style.overflowY) || (style.maskImage && style.maskImage !== 'none')) meant = true;
+      if (style.overflowX === 'visible' && style.overflowY === 'visible') continue;
+      if (!meant && (box.right > frame.right + 2 || box.left < frame.left - 2 || box.bottom > frame.bottom + 3 || box.top < frame.top - 3)) cut = true;
+      seen = { left: Math.max(seen.left, frame.left), top: Math.max(seen.top, frame.top), right: Math.min(seen.right, frame.right), bottom: Math.min(seen.bottom, frame.bottom) };
+    }
+    const shown = { left: Math.max(box.left, seen.left), top: Math.max(box.top, seen.top), right: Math.min(box.right, seen.right), bottom: Math.min(box.bottom, seen.bottom) };
+    if (shown.right - shown.left < 2 || shown.bottom - shown.top < 2) { if (!meant && cut) say('cut', node.textContent); continue; }
+    if (cut || (!meant && (box.right > window.innerWidth + 2 || box.left < -2))) say('cut', node.textContent);
+    // Under a window or a cover it is not read, so it overlaps nothing.
+    const top = document.elementFromPoint((shown.left + shown.right) / 2, (shown.top + shown.bottom) / 2);
+    texts.push({ el, text: node.textContent, box: shown, reached: !top || top === el || el.contains(top) || top.contains(el) });
+  }
+  for (let i = 0; i < texts.length; i++) {
+    for (let j = i + 1; j < texts.length; j++) {
+      const a = texts[i], b = texts[j];
+      if (a.el === b.el || (!a.reached && !b.reached)) continue;
+      const width = Math.min(a.box.right, b.box.right) - Math.max(a.box.left, b.box.left), height = Math.min(a.box.bottom, b.box.bottom) - Math.max(a.box.top, b.box.top);
+      const least = Math.min(a.box.bottom - a.box.top, b.box.bottom - b.box.top);
+      if (width > 3 && height > least * 0.45) say('overlap', `${a.text.trim().slice(0, 36)} / ${b.text.trim().slice(0, 36)}`);
+    }
+  }
+  // A rehearsal marks its pages. Without the mark this is the page of whoever is at the screen.
+  return { path: location.pathname, looking: Array.isArray(window.__daysideStopped), faults };
+}
+
 const call = (work, what) => `(${work.toString()})(${JSON.stringify(what)})`;
 export const machinesScript = what => call(workMachines, what);
 export const measureScript = what => call(measurePage, what);
+export const faultsScript = what => call(findFaults, what);

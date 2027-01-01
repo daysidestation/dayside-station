@@ -173,6 +173,7 @@ import { meetingAskBody, createMeetingApprovalsRouter } from '#api/v1/routers/me
 import { createDeviceApiRouter, createDeviceFleetControlService } from '#composition/modules/deviceApi.mjs';
 import { startHomeActivityWatchdog } from '#composition/modules/homeActivityWatchdog.mjs';
 import { createKioskLockWatch } from '#composition/modules/kioskLockWatch.mjs';
+import { createScreenChecks } from '#composition/modules/screenChecks.mjs';
 import { createDeviceStartStatusService } from '#composition/modules/deviceStartStatus.mjs';
 import { createTriggerApiRouter } from "../../__capabilities/device-dispatch/server/composition/triggerApi.mjs";
 import { createPhoneNfcTapIngress, createPhoneNfcTagAdmin } from "../../__capabilities/device-dispatch/server/composition/phoneNfcTaps.mjs";
@@ -5461,7 +5462,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
     readAndroidStatus: (deviceId) => deviceRemoteAdministrationService.getStatus(deviceId),
     readLock: (deviceId) => kioskLockWatch.describe(deviceId),
   });
-  v1Routers.fleet = createFleetRouter({ deviceRegistry, deviceCommands, hardwareManifests,
+  v1Routers.fleet = createFleetRouter({ deviceRegistry, deviceCommands, hardwareManifests, screenChecks: () => screenChecks,
     operatorOf: createOperatorCheck({ registry: pairAhead?.registry ?? workloads, householdId: configService.getDefaultHouseholdId(),
       enforced: rollout.required, scopedAuth: scopedAuthRuntime, identify: pairAhead?.identify }),
     hardwareChecks: createHardwareChecks({ eventBus, logDispatcher: getDispatcher(), dataService, logger: rootLogger.child?.({ module: 'hardware-checks' }) ?? rootLogger }) });
@@ -6008,6 +6009,19 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
     logger: rootLogger.child({ module: 'kiosk-lock-watch' }),
   });
   server?.once?.('close', () => kioskLockWatch.stop());
+  // Opens the important pages on the real screens after each deploy, and tells a phone when one is broken.
+  const screenChecks = createScreenChecks({
+    isDocker, enableScheduler, commands: deviceCommands,
+    folder: dataService.household.resolvePath('hardware/screen-checks', configService.getDefaultHouseholdId()),
+    readDevices: () => adminConfigStore.readDevices(), timezone: () => configService.getTimezone(),
+    sendPush: createPushSender({
+      notificationService: notificationStack?.notificationService,
+      category: 'household_alert', source: 'screen-checks',
+      recipient: () => configService.getHeadOfHousehold(),
+    }),
+    logger: rootLogger.child({ module: 'screen-checks' }),
+  });
+  server?.once?.('close', () => screenChecks.stop());
   const deviceRemoteAdministrationService = new DeviceRemoteAdministrationService({
     gateway: kioskGateway,
     readLock: (deviceId) => kioskLockWatch.describe(deviceId),

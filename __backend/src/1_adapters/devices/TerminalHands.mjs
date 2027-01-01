@@ -37,6 +37,7 @@ export class TerminalHands {
     if (action === 'open') {
       const { test, ...rest } = params;
       const opened = await send('open', { ...rest, ...(test && { js: testModeScript() }) });
+      if (opened.state === 'failed' && /^Somebody is using this screen/.test(opened.error ?? '')) return { state: 'in_use', reason: 'Somebody took the screen in the last five minutes' };
       return opened.state === 'done' && test ? { state: 'done', result: { ...opened.result, test: true } } : opened;
     }
     if (action === 'state' || action === 'move' || action === 'measure') {

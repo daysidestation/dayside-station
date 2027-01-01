@@ -7,11 +7,13 @@ import { setTimeout as sleep } from 'node:timers/promises'
  * Nobody at the screen and no page can reach it.
  *
  * A rehearsal is a page opened only to be looked at. It is muted, and what it would save or switch on over HTTP is
- * stopped here, so the household's records and devices stay as they are. `answers` puts made-up answers in the place of the
- * station's, `{ "/api/v1/…": body }`, which brings any page into any state. It ends with `home`, by itself when
- * nothing was asked for `REHEARSAL_MS`, and at once when somebody touches the screen.
+ * stopped here. So is what it sends over a live connection, but for what it needs to receive. The household's records
+ * and devices stay as they are. `answers` puts made-up answers in the place of the station's,
+ * `{ "/api/v1/…": body }`, which brings any page into any state. It ends with `home`, by itself when nothing was asked
+ * for `REHEARSAL_MS`, and at once when somebody touches the screen. After that there is none for `THEIRS_MS`.
  */
 export const REHEARSAL_MS = 180_000
+export const THEIRS_MS = 300_000
 const KEYS = { enter: 'Enter', ok: 'Enter', escape: 'Escape', tab: 'Tab', space: 'Space', backspace: 'Backspace', up: 'Up', down: 'Down', left: 'Left', right: 'Right' }
 
 /** Waits in the page until its pictures are in and nothing has changed for a moment. A page that never rests gets eight seconds. */
@@ -28,9 +30,25 @@ const SETTLED = `new Promise(done => {
   document.fonts.ready.then(look)
 })`
 
+/** Runs in every frame before the page's own code. A kind of message that is not known is stopped. Keeps the page's mistakes too. */
+const LISTEN_ONLY = `(() => {
+  const stopped = window.__daysideStopped = [], send = WebSocket.prototype.send;
+  const errors = window.__daysideErrors = [];
+  addEventListener('error', event => { if (event.message && errors.length < 20) errors.push(event.message) });
+  const needed = data => {
+    try { const { type, action } = JSON.parse(data); return type === 'ping' || type === 'bus_command' && ['subscribe', 'unsubscribe'].includes(action) } catch { return false }
+  };
+  WebSocket.prototype.send = function (data) {
+    if (needed(data)) return send.call(this, data);
+    let kind = 'other';
+    try { const said = JSON.parse(data); kind = String(said.topic || said.type || 'other').slice(0, 60) } catch {}
+    if (!stopped.includes('LIVE ' + kind) && stopped.length < 50) stopped.push('LIVE ' + kind)
+  }
+})()`
+
 /** `contents()` is the page on screen. `load(url)` shows another one, and `ready()` waits until it works. */
 export function hands({ config, contents, load, ready, hush, log = () => {}, clock = Date.now, pause = sleep }) {
-  let rehearsal = null, mine = 0, driven = null
+  let rehearsal = null, theirs = -Infinity, mine = 0, driven = null
 
   const page = () => {
     const now = contents()
@@ -99,7 +117,7 @@ export function hands({ config, contents, load, ready, hush, log = () => {}, clo
       return true
     },
     /** Somebody used the screen. Whoever that is gets the real page. */
-    person() { if (rehearsal && !mine) { log('somebody is at the screen'); return home() } },
+    person() { if (rehearsal && !mine) { log('somebody is at the screen'); theirs = clock(); return home() } },
     tick() { if (rehearsal && !mine && clock() >= rehearsal.until) return home() },
     commands: {
       async eval({ js }) {
@@ -138,6 +156,7 @@ export function hands({ config, contents, load, ready, hush, log = () => {}, clo
         for (const [name, value] of new URL(config.start).searchParams) if (!url.searchParams.has(name)) url.searchParams.set(name, value)
         if (!config.allowed(url.href)) throw new Error('This screen only shows ' + new URL(config.start).pathname + ' and below')
         if (answers && !rehearse) throw new Error('Made-up answers need a rehearsal')
+        if (rehearse && clock() - theirs < THEIRS_MS) throw new Error('Somebody is using this screen')
         if (rehearsal && !rehearse) await home()
         if (!rehearsal) letGo()
         if (rehearse) {
@@ -149,12 +168,18 @@ export function hands({ config, contents, load, ready, hush, log = () => {}, clo
           await load(url.href, async () => {
             // The page that was there has gone, with whatever it still had to save.
             if (rehearsal) rehearsal.on = true
-            if (answers) await (await drive()).sendCommand('Fetch.enable', { patterns: [{ urlPattern: '*/api/*' }] })
+            if (!rehearse) return
+            const control = await drive()
+            await control.sendCommand('Page.enable')
+            await control.sendCommand('Page.addScriptToEvaluateOnNewDocument', { source: LISTEN_ONLY })
+            if (answers) await control.sendCommand('Fetch.enable', { patterns: [{ urlPattern: '*/api/*' }] })
           })
           await ready()
           if (js) await page().executeJavaScript(js, true)
           const settled = await page().executeJavaScript(SETTLED)
-          return { opened: url.pathname + url.search, settled, ...(rehearse && { rehearsal: true, stopped: [...rehearsal?.stopped ?? []], answered: [...rehearsal?.answered ?? []] }) }
+          const live = rehearse ? await page().executeJavaScript('window.__daysideStopped || null') : []
+          if (!live) throw new Error('The live messages of this page could not be stopped')
+          return { opened: url.pathname + url.search, settled, ...(rehearse && { rehearsal: true, liveStopped: true, stopped: [...rehearsal?.stopped ?? [], ...live], answered: [...rehearsal?.answered ?? []] }) }
         } catch (error) {
           // Never a page that is not as it was asked for.
           if (rehearsal) await home()
