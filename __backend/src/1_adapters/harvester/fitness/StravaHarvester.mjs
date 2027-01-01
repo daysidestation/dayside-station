@@ -749,8 +749,8 @@ export class StravaHarvester extends IHarvester {
         // in one unbroken run blocked the event loop for 13-15 SECONDS on
         // 2026-09-11 (`system.event-loop.lag maxMs=13682`, p99 still 66ms: one
         // enormous tick, not general slowness). The container healthcheck is
-        // `curl localhost:3111/` with an 8s timeout and 3 retries, so a long
-        // enough scan fails it three times running and `autoheal` restarts the
+        // `curl localhost:3111/` with an 8s timeout and 8 retries, so a long
+        // enough scan fails it eight times running and `autoheal` restarts the
         // container — taking every kiosk's WebSocket down with it. The
         // device-liveness "offline" storm in the same second is the same cause:
         // every timer fired late at once.
