@@ -106,12 +106,12 @@ describe('the tablet side of a live chess game', () => {
     expect(container.textContent).toBe('');
   });
 
-  it('says when a Join is refused: out of game time takes Join away, a failure offers Try again', async () => {
+  it('says when a Join is refused: a game that is gone takes Join away, a failure offers Try again', async () => {
     const offer = { id: 'live-1', state: 'open', host: { id: 'kid-a', name: 'Kid A' }, guest: null, moves: [] };
-    const refused = vi.fn(async () => ({ error: 'out_of_time', game: offer }));
+    const refused = vi.fn(async () => ({ error: 'not_open', game: offer }));
     const { unmount } = render(<ChessPartner playerId="kid-b" live={liveWith([offer], refused)} />);
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Join' })); });
-    expect(screen.getByText('No game time left today.')).toBeTruthy();
+    expect(screen.getByText('That game has already started.')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Join' })).toBeNull();
     unmount();
 

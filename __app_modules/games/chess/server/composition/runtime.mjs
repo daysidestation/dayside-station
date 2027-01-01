@@ -59,13 +59,11 @@ const LIVE_SWEEP_MS = 15_000;
 
 /**
  * Live chess between the piano and the tablet (LiveChessService), on the house
- * event bus. `guestBudget` is the piano's game-time budget (open/settle/close/
- * balance) for the tablet player's seat; `boardGameDay` counts finished games
- * toward the match gate. Both optional: absent, a live game is simply unmetered.
+ * event bus. `boardGameDay` (optional) counts finished games toward the match gate.
  * `houseScreens` answers the station's own services for its screens (see HouseScreens), and `scheduler` times them;
  * without them a game cannot be shown on a screen.
  */
-export function createLiveChessRuntime({ eventBus, boardGameDay = null, guestBudget = null, rootLogger, server = null, houseScreens = null, scheduler = null, idFactory = () => crypto.randomUUID().slice(0, 12) }) {
+export function createLiveChessRuntime({ eventBus, boardGameDay = null, rootLogger, server = null, houseScreens = null, scheduler = null, idFactory = () => crypto.randomUUID().slice(0, 12) }) {
   const logger = rootLogger.child({ module: 'chess-live' });
   let service = null;
   let screens = null;
@@ -73,7 +71,7 @@ export function createLiveChessRuntime({ eventBus, boardGameDay = null, guestBud
     ? new EventBusLiveChessAnnouncer({ eventBus, games: () => service?.list() ?? [], logger })
     : null;
   const announcer = { changed: (event, game) => { bus?.changed(event, game); screens?.changed(event, game); } };
-  service = createLiveChessService({ announcer, boardGameDay, guestBudget, idFactory, logger });
+  service = createLiveChessService({ announcer, boardGameDay, idFactory, logger });
   if (houseScreens) {
     const house = new HouseScreens({ services: houseScreens, newId: () => crypto.randomUUID() });
     screens = new ChessScreens({ games: service, screens: house, busy: house.busy, scheduler, logger });
@@ -114,7 +112,7 @@ export function createChessRuntime({configService,dataService,rootLogger,server,
     logger: rootLogger.child({ module: 'chess-ladder' }),
   });
 
-  return {createRouter({pianoBoardGameDayService,sharedChessCommentary,sharedChessRivalry,guestBudget = null,houseScreens = null,scheduler = null}) {
+  return {createRouter({pianoBoardGameDayService,sharedChessCommentary,sharedChessRivalry,houseScreens = null,scheduler = null}) {
   // The server's copy of each player's unfinished game, so a reload, a cleared
   // localStorage or a deploy mid-game cannot lose it (see resumeSlot.mjs).
   const chessResumeService = createChessResumeService({
@@ -142,9 +140,9 @@ export function createChessRuntime({configService,dataService,rootLogger,server,
   });
 
     // Live chess (piano vs tablet) under /live. Counts toward the board-game
-    // day and game time, never the ladder: it never touches ladderService.
+    // day, never the ladder: it never touches ladderService.
     const live = createLiveChessRuntime({
-      eventBus, boardGameDay: pianoBoardGameDayService, guestBudget, rootLogger, server, houseScreens, scheduler,
+      eventBus, boardGameDay: pianoBoardGameDayService, rootLogger, server, houseScreens, scheduler,
     });
     pianoChessRouter.use('/live', live.router);
 

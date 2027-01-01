@@ -53,9 +53,6 @@ function outcomeLine(outcome, result, opponentName) {
   if (outcome === 'resigned') return result === 'win' ? `${opponentName} resigned.` : 'You resigned.';
   if (outcome === 'left') return 'The game was left before the end.';
   if (outcome === 'abandoned') return result === 'draw' ? 'Ended while one player was away. Nobody won.' : 'The game was ended while one player was away.';
-  // The server ends a live game when the friend on the tablet runs out; the
-  // piano player's own time is the host's lock, which never reaches this card.
-  if (outcome === 'out_of_time') return `${opponentName} is out of game time for today.`;
   if (outcome === 'checkmate') return result === 'win' ? `Checkmate — ${opponentName} is trapped.` : 'Checkmate.';
   if (outcome === 'stalemate') return 'Stalemate — no legal move, and no check.';
   if (outcome === 'insufficient_material') return 'Neither side has enough pieces left to checkmate.';
@@ -74,7 +71,7 @@ export function resultHeadline(result, outcome) {
   if (UNFINISHED_ENDINGS.has(outcome)) return 'Game over';
   return result === 'draw' ? drawHeadline(outcome) : null;
 }
-const UNFINISHED_ENDINGS = new Set(['left', 'abandoned', 'out_of_time']);
+const UNFINISHED_ENDINGS = new Set(['left', 'abandoned']);
 
 export function ChessResult({
   result, outcome, opponent, level, record, timing = null, ladder = null, speech = null, onPlayAgain, onDone = null,

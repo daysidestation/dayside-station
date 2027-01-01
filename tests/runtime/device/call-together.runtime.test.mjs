@@ -9,7 +9,7 @@ import { LiveChessService } from '../../../__app_modules/games/chess/server/appl
 import { createLiveChessRouter } from '../../../__app_modules/games/chess/server/api/liveChess.mjs'
 import { BROWSER_ARGS, bundlePages, createCallLease, lessonRoutes, PAGE, POST_JS, serveCallBus } from './callStation.mjs'
 
-let server, origin, browser, lease, context, tv, answer, chess, metered, plays
+let server, origin, browser, lease, context, tv, answer, chess, plays
 const sockets = new Map()
 
 test.beforeAll(async () => {
@@ -65,10 +65,9 @@ test.beforeAll(async () => {
 test.afterAll(async () => { await browser?.close(); server?.closeAllConnections(); server?.close() })
 
 test.beforeEach(async () => {
-  answer = 'drop-in'; tv = null; metered = []; plays = []
+  answer = 'drop-in'; tv = null; plays = []
   let next = 0
   chess = new LiveChessService({ idFactory: () => `g${next += 1}`,
-    guestBudget: { open: async session => { metered.push(session); return { enabled: false } } },
     announcer: { announce: message => { for (const socket of sockets.values()) if (socket.asked.has('chess-live')) socket.send(JSON.stringify({ topic: 'chess-live', ...message })) } } })
   context = await browser.newContext({ viewport: { width: 1280, height: 720 } })
   lease = createCallLease({ sockets, devices: ['den-tv', 'tablet'], open: async () => { tv = await context.newPage(); await tv.goto(origin + '/den-tv') } })
@@ -114,7 +113,6 @@ test('two people play chess in a call, through hiding, reloads and closing', asy
   await teacher.getByRole('button', { name: 'Put the board away' }).click()
   await expect(tv.locator('.shared-chess')).toHaveCount(0)
   expect(chess.list()).toMatchObject([{ id: 'live-g1', state: 'playing' }])
-  expect(metered).toEqual([])
   await teacher.getByRole('button', { name: /^Play chess/ }).click()
   await teacher.getByRole('button', { name: 'Alex' }).click()
   await stands(tv, 'b5', 'wB')

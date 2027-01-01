@@ -34,12 +34,14 @@ export function playerIdOf(currentUser) {
  * cost another gate. Once a game is on, it is the ordinary chess screen
  * (PianoChessGame with `live`): the same board, chords and rails.
  *
- * It counts toward game time and the match gate, not the ladder. The server
+ * It counts toward the match gate, not the ladder, and uses no game time. Against
+ * the computer it does, from the switch on: `onSocialChange(false)` tells the
+ * Games host, which keeps the clock. The server
  * records the day for both players; this screen hands the piano player's
  * receipt to the match gate, the way a saved game against the computer does.
  */
 export function PianoLiveChess(props) {
-  const { currentUser = null, playerName = null, onDeactivate = null, activeNotes = null } = props;
+  const { currentUser = null, playerName = null, onDeactivate = null, activeNotes = null, onSocialChange = null } = props;
   const hostId = playerIdOf(currentUser);
   const hostName = playerName || hostId;
   const live = useLiveChessGames({ enabled: Boolean(hostId) });
@@ -49,6 +51,7 @@ export function PianoLiveChess(props) {
   const [gameId, setGameId] = useState(null);
   const [offerError, setOfferError] = useState(null);
   const [vsComputer, setVsComputer] = useState(false);
+  useEffect(() => { onSocialChange?.(!vsComputer); }, [onSocialChange, vsComputer]);
 
   // The last board seen, kept so a game the server lost (a restart) can be put
   // back from this screen's own copy, and so a result stays on screen after the

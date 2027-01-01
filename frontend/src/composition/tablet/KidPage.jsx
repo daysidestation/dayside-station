@@ -67,8 +67,8 @@ function writePutAway(set) {
 /**
  * Which device this page runs on: its address's `?device=` when it has one,
  * else the tablet, whose composition this page is (the native home opens
- * `/tablet/kid/<id>` with no query). The server meters a guest's game time
- * against it.
+ * `/tablet/kid/<id>` with no query). A live game names it as the screen of the
+ * guest's seat.
  */
 const TABLET_DEVICE = 'tablet';
 const deviceFromAddress = () => {

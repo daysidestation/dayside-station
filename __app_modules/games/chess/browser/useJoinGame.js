@@ -3,7 +3,6 @@ import { liveChessLogger } from './useLiveChess.js';
 
 /** What a refused Join says, by the server's refusal code. Asking again would not change these. */
 const JOIN_REFUSALS = {
-  out_of_time: 'No game time left today.',
   not_open: 'That game has already started.',
 };
 const JOIN_FAILED = "Couldn't join. Try again.";

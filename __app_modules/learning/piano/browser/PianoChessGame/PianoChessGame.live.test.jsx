@@ -3,8 +3,8 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 
 /**
  * Chess with a friend: the same screen, playing a live game held by the server
- * against a player on the tablet (owner, 2026-12-15). It counts toward game time
- * but never the ladder, so nothing here is filed, archived or resumed.
+ * against a player on the tablet (owner, 2026-12-15). It never counts
+ * toward the ladder, so nothing here is filed, archived or resumed.
  */
 
 const { mockUsePianoMidi, mockUsePianoMidiNotes } = vi.hoisted(() => ({

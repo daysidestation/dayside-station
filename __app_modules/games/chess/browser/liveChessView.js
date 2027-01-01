@@ -83,7 +83,6 @@ const DRAWS = new Set(['stalemate', 'insufficient_material', 'fifty_move_rule', 
 function endingFor(reason) {
   switch (reason) {
     case 'abandoned': return 'Game over. Nobody won.';
-    case 'out_of_time': return 'Game time is up for today.';
     case 'withdrawn': return 'The game was called off.';
     case 'expired': return 'Nobody joined in time.';
     default: return DRAWS.has(reason) ? 'A draw. Good game!' : 'Game over.';

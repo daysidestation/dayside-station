@@ -3,24 +3,20 @@ import { LiveChessError, LiveChessService } from '../../server/application/LiveC
 import { startGame } from './startGame.js';
 
 const alex = { id: 'alex', name: 'Alex' }, robin = { id: 'robin', name: 'Robin' }, coach = { id: 'jordan', name: 'Jordan' };
-let service, api, opened;
+let service, api;
 beforeEach(() => {
   let next = 0;
-  opened = [];
-  service = new LiveChessService({ idFactory: () => String(next += 1),
-    guestBudget: { balance: async () => ({ enabled: true, limited: true, secondsLeft: 0 }), open: async session => { opened.push(session); return { enabled: true, sessionId: 's' }; }, close: async () => {}, settle: async () => ({}) } });
+  service = new LiveChessService({ idFactory: () => String(next += 1) });
   // The routes, without HTTP: a refusal carries the board.
   const answer = async run => { try { return { game: await run(), error: null }; } catch (error) { if (!(error instanceof LiveChessError)) throw error; return { game: error.game, error: error.code }; } };
   api = { list: async () => ({ games: service.list() }), offer: body => answer(() => service.offer(body)), join: (id, body) => answer(() => service.join(id, body)), leave: (id, body) => answer(() => service.leave(id, body)) };
 });
 const start = person => startGame(api, { person, caller: coach });
 
-it('seats the two at once, with the child on White, and uses nobody\'s game time', async () => {
+it('seats the two at once, with the child on White', async () => {
   const { game, joined } = await start(alex);
   expect(joined).toBe(true);
   expect(game).toMatchObject({ state: 'playing', host: { id: 'alex', color: 'w' }, guest: { id: 'jordan', color: 'b' } });
-  await service.presence(game.id, { by: 'jordan' });
-  expect(opened).toEqual([]);
 });
 
 it('comes back to the game that was put away, and takes an offer made at the piano', async () => {

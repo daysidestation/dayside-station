@@ -115,6 +115,7 @@ import crypto from 'node:crypto';
 import path, { join } from 'path';
 
 
+import { mayStartPianoGame } from "../../__app_modules/learning/piano/server/application/mayStartPianoGame.mjs";
 import { PianoConfigProjection } from "../../__app_modules/learning/piano/server/adapters/PianoConfigProjection.mjs";
 import { publicResourceUrl } from '#api/v1/presenters/publicResourceRefs.mjs';
 
@@ -2378,9 +2379,9 @@ export async function createApp({ server, logger, configPaths, configExists, ena
       if(declaration.owner==='school')return {allowed:declaration.id==='school:workspace'};
       if(declaration.owner==='arcade')return arcadeGameSessionTracking.checkEligibility?.execute({userId:context.learnerId,deviceId:context.deviceId,contentId:context.activityId})??{allowed:false};
       if(declaration.owner==='piano-game'){
-        const now=Date.now(),result=await stateGatesModule.container.getCurrentEntitlements(householdId,{capabilityId:'piano.games',subjectKind:'learner',subjectId:context.learnerId});
-        const eligible=result.items?.some(item=>item.decision==='granted' && item.period.startsAt<=now && (item.period.endsAt==null || item.period.endsAt>now) && (item.validUntil==null || item.validUntil>now));
-        const budget=await pianoGameBudgetService.balance({learnerId:context.learnerId});return {allowed:eligible===true && (budget.enabled===false || budget.secondsLeft>0)};
+        return {allowed:await mayStartPianoGame(context,{now:Date.now(),
+          readEntitlements:filters=>stateGatesModule.container.getCurrentEntitlements(householdId,filters),
+          readBalance:query=>pianoGameBudgetService.balance(query)})};
       }
       if(declaration.owner==='fitness-module' && ['fitness.skyline-glider','fitness.skyline-invaders','fitness.reflex-ball'].includes(declaration.baselineCapability)){
         const now=Date.now(),result=await stateGatesModule.container.getCurrentEntitlements(householdId,{capabilityId:declaration.baselineCapability,subjectKind:'learner',subjectId:context.learnerId});
@@ -2751,16 +2752,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
       });
     },
   };
-  // The tablet player's game time in a live chess game (piano vs tablet) is
-  // metered on the server, against the piano's game budget. The service is
-  // built further down; these run only once a game is joined, after startup.
-  const liveChessGuestBudget = {
-    balance: (args) => pianoGameBudgetService?.balance(args),
-    open: (args) => pianoGameBudgetService?.open(args),
-    settle: (args) => pianoGameBudgetService?.settle(args),
-    close: (args) => pianoGameBudgetService?.close(args),
-  };
-  const pianoChessRouter = chessRuntime.createRouter({pianoBoardGameDayService,sharedChessCommentary,sharedChessRivalry,guestBudget: liveChessGuestBudget,
+  const pianoChessRouter = chessRuntime.createRouter({pianoBoardGameDayService,sharedChessCommentary,sharedChessRivalry,
     scheduler: new NodeApplicationScheduler(),
     // For showing a live game on a screen. Read on request: most of these are built further down.
     houseScreens: () => ({

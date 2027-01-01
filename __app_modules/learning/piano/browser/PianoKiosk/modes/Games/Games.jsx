@@ -360,6 +360,14 @@ function AuthorizedGameHost({ earlyPass = null }) {
     setMatchId((value) => value + 1);
   }
 
+  // A game with a friend (`social` in the registry) uses no game time, until it
+  // says that this match is no longer with one. Keyed by match, so the next
+  // match starts out with a friend again.
+  const matchKey = `${gameId}:${matchId}`;
+  const [aloneMatch, setAloneMatch] = useState(null);
+  const onSocialChange = useCallback((social) => setAloneMatch(social ? null : matchKey), [matchKey]);
+  const withFriend = entry?.social === true && aloneMatch !== matchKey;
+
   // Gate 3 (below the school lock, gate 1, and below the match gate, gate 2):
   // meter the day's game-time budget. `active: true` only here — D13: only a
   // MOUNTED game is a match, so the picker and every other mode never open a
@@ -372,8 +380,9 @@ function AuthorizedGameHost({ earlyPass = null }) {
   const meter = useGameBudgetMeter({
     // Every match is counted, limit or not: "time today" must be right with no
     // limit configured (gameLimit.enabled now only decides whether a limit is
-    // ENFORCED — the server answers `limited`). Never while the challenge stands.
-    learnerId, deviceId, active: Boolean(learnerId) && !gatePending,
+    // ENFORCED — the server answers `limited`). Never while the challenge stands,
+    // and never with a friend.
+    learnerId, deviceId, active: Boolean(learnerId) && !gatePending && !withFriend,
   });
   // The day's clocks for the game, once the meter has an answer — never a
   // made-up "0:00 left" while it is still opening, off, or failed open.
@@ -528,7 +537,7 @@ function AuthorizedGameHost({ earlyPass = null }) {
           reset key so a fresh match also clears a caught crash — a rematch the
           child paid for must not land back on the error card. */}
       <GameBoundary
-        resetKey={`${gameId}:${matchId}`}
+        resetKey={matchKey}
         gameId={gameId}
         label={entry.label ?? 'This game'}
         onExit={exit}
@@ -554,6 +563,7 @@ function AuthorizedGameHost({ earlyPass = null }) {
                 onSubRoute={goSubRoute}
                 currentUser={currentUser}
                 playerName={playerName}
+                onSocialChange={onSocialChange}
                 onDeactivate={exit}
                 onNoteOn={pressNote}
                 onNoteOff={releaseNote}

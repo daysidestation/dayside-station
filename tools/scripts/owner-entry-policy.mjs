@@ -983,6 +983,7 @@ export const OWNER_ENTRY_POLICY = Object.freeze({
   '__app_modules/wellness/fitness/server/adapters/FitnessConfigProjection.mjs': 'adapters',
   '__app_modules/learning/piano/server/adapters/PianoConfigProjection.mjs': 'adapters',
   '__app_modules/learning/piano/server/application/screenHoldPolicy.mjs': 'application',
+  '__app_modules/learning/piano/server/application/mayStartPianoGame.mjs': 'application',
   '__app_modules/learning/piano/server/composition/screen-power-sync.mjs': 'composition',
   '__app_modules/learning/piano/server/composition/jamcorder-harvester.mjs': 'composition',
 });
