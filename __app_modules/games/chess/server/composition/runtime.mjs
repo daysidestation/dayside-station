@@ -101,6 +101,7 @@ export function createChessRuntime({configService,dataService,rootLogger,server,
   const chessLadderService = createChessLadderService({
     readConfig: async (userId) => chessLadderConfig(userId),
     readProgress: (userId) => dataService.user.read('apps/chess/ladder', userId) || null,
+    readProgressForUpdate: (userId) => dataService.user.readStrictEntry('apps/chess/ladder', userId),
     writeProgress: rungLoggedWriters.writeProgress,
     logger: rootLogger.child({ module: 'chess-ladder' }),
   });

@@ -500,6 +500,54 @@ describe("a player's chess files on disk", () => {
     });
   });
 
+  describe('the ladder', () => {
+    const finish = (s, over = {}) => request(s.app).post('/c/games?user=player-a').send({
+      game_id: 'g9', completed: true, result: 'win', level: 4, moves: 20, help: { hints: 0, best_moves: 0, takebacks: 0 }, ...over,
+    });
+    const climbed = {
+      unlocked_through: 4, applied_game_ids: ['g0', 'g1'],
+      results: [{ level: 4, result: 'win', counted: true, at: '2026-11-03T18:00:00.000Z', game_id: 'g1', tag: 'kept' }],
+    };
+
+    it('adds a result to the ones on file and keeps fields it does not know', async () => {
+      const s = station();
+      s.put('ladder', YAML.stringify(climbed));
+      const res = await finish(s);
+      expect([res.status, res.body.saved, res.body.ladder.status.wins]).toEqual([201, true, 2]);
+      const ladder = s.load('ladder');
+      expect(ladder).toMatchObject({ unlocked_through: 4, applied_game_ids: ['g0', 'g1'] });
+      expect(ladder.results).toEqual([climbed.results[0], expect.objectContaining({ game_id: 'g9', result: 'win', counted: true })]);
+    });
+
+    it('starts a ladder for a player who has none', async () => {
+      const s = station();
+      expect((await finish(s, { level: 0 })).status).toBe(201);
+      expect(s.load('ladder')).toMatchObject({ unlocked_through: 0, results: [{ game_id: 'g9', counted: true }] });
+    });
+
+    it.each([
+      ['cut off', 'unlocked_through: 4\nresults: [unclosed\n'],
+      ['empty', ''],
+      ['a list', '- level: 4\n'],
+      ['without the level reached', 'results: []\n'],
+      ['holding its results as text', 'unlocked_through: 4\nresults: many\n'],
+      ['holding a result that is cut short', 'unlocked_through: 4\nresults:\n  - \n'],
+    ])('never counts a game over a file that is %s, and counts it once it is repaired', async (_what, damaged) => {
+      const s = station();
+      s.put('ladder', damaged);
+      const refused = await finish(s);
+      expect([refused.status, refused.body]).toEqual([500, { error: 'save_failed' }]);
+      expect(s.bytes('ladder')).toBe(damaged);
+      expect(s.notes).toEqual([]);
+      expect(s.warnings).toContainEqual(expect.objectContaining({ event: 'chess.ladder.unusable', userId: 'player-a', gameId: 'g9' }));
+      expect((await request(s.app).get('/c/ladder?user=player-a')).status).toBe(200);
+      s.put('ladder', YAML.stringify(climbed));
+      const again = await finish(s);
+      expect([again.status, again.body.ladder.repeated, again.body.ladder.status.wins]).toEqual([201, undefined, 2]);
+      expect(s.load('ladder').results.map((entry) => entry.game_id)).toEqual(['g1', 'g9']);
+    });
+  });
+
   describe('the unfinished game', () => {
     it('adds a game beside the ones on file and keeps fields it does not know', async () => {
       const s = station();

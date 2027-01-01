@@ -400,6 +400,7 @@ export function useChessPersistenceLifecycle({
         matchGateRef.current?.registerCompletion?.(request);
         request.then((saved) => {
           if (saved?.ladder) closed?.resultReceived(record.game_id);
+          else loggerRef.current.warn?.('game-record-not-saved', { gameId });
           if (!mountedRef.current || lifecycleRef.current.gameId !== gameId) return;
           if (!saved?.ladder) return;
           // The head-to-head record rides with the ladder outcome: the result
@@ -416,7 +417,7 @@ export function useChessPersistenceLifecycle({
           loggerRef.current.warn?.('game-record-save-failed', { gameId, error: error?.message });
         });
       }
-      loggerRef.current.info('game-recorded', { ...(record || {}), persisted: !!(record && userId) });
+      loggerRef.current.info('game-recorded', { ...(record || {}), sent: !!(record && userId) });
       if (!active.archived) {
         const archive = buildGameArchive({ ...inputs, endedAt, endedBy: 'game_over' });
         if (archive) sendArchive(archive);

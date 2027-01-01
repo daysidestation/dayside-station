@@ -22,7 +22,7 @@ import { YamlGamingExperienceManifestStore } from '../../../__capabilities/gamin
 import { createGamingSessionRuntime } from '../../../__capabilities/gaming/server/composition/session-runtime.mjs';
 import { activityPartyRuleModule } from '../../../__capabilities/gaming/portable/rulesets/activity-party/index.mjs';
 import { jeopardyRuleModule } from '../../../__capabilities/gaming/portable/rulesets/jeopardy/index.mjs';
-import { loadYamlSafe, saveYaml } from '../../../__backend/src/0_system/utils/FileIO.mjs';
+import { loadYamlCachedEntry, loadYamlSafe, saveYaml } from '../../../__backend/src/0_system/utils/FileIO.mjs';
 import { readContent } from './content.mjs';
 import { CHARADES_CLUES, DRAWN, GAMES, MANIFESTS } from './gamesTexts.mjs';
 import { minutesOf } from './household/files.mjs';
@@ -90,6 +90,10 @@ async function writeChess(games, dataDir) {
   const ladder = createChessLadderService({
     readConfig,
     readProgress: (userId) => loadYamlSafe(ladderFile(userId)) || { ...createLadderProgress(), unlocked_through: startsAt },
+    readProgressForUpdate: (userId) => {
+      const { found, value } = loadYamlCachedEntry(ladderFile(userId));
+      return { found: true, value: found ? value : { ...createLadderProgress(), unlocked_through: startsAt } };
+    },
     writeProgress: (userId, progress) => { saveYaml(ladderFile(userId), progress); return true; },
   });
   const roster = resolveRoster(await readConfig());

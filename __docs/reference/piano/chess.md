@@ -771,6 +771,15 @@ mid-write would lose a rung a child had earned — the one piece of state here t
 mind losing. A guest climbs nothing and always faces the bottom of the roster, and the screen says
 so rather than showing a progress bar that resets on reload.
 
+A result is added to a strict read of `ladder.yml`. A missing file is a new climber. A file that is
+there but cannot be read, parsed or recognised is left as it is and the result is refused:
+`POST /games` answers 500 `save_failed`, logged `chess.ladder.unusable`. The result card still says
+who won, without the lines about the climb and with no message that the result was not kept, and the
+game does not count toward the day. The tablet keeps the result and sends it once at each launch
+of chess until it is on file (see [Resuming a game](#resuming-a-game-the-server-holds-it)). Until the
+file is repaired the player is shown at, and plays, the first level. A repaired file is used at the
+next request, without a restart. Fields the server does not know are kept.
+
 The roster is data. Each character is a name, a face, a colour, and a dialogue profile. The face defaults to an
 identicon generated from the name — the same generator the card game uses, so a name wears one face
 across this house's games — and the colour retints the board's dark squares, so arriving at a new
