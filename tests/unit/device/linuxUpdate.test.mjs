@@ -9,6 +9,9 @@ import { expect, it, vi } from 'vitest'
 import { updates } from '../../../__platforms/linux/terminal/update.mjs'
 import { pushedCommit, signed, signingKey, update } from '../../../tools/cli/_deviceUpdate.mjs'
 
+// It starts real programs, which a busy computer does slowly.
+vi.setConfig({ testTimeout: 30_000 })
+
 const ours = generateKeyPairSync('ec', { namedCurve: 'P-256' }), theirs = generateKeyPairSync('ec', { namedCurve: 'P-256' })
 // Stands in for the installer of a package: it moves the two links as the real one does.
 const INSTALLER = `import hashlib, os, sys
@@ -50,7 +53,7 @@ async function machine(ctx, { wait = 1, station = true } = {}) {
   const call = (said, body) => new Promise((done, fail) => {
     let text = ''
     const link = createConnection(socket, () => { link.write(JSON.stringify(said) + '\n'); if (body) link.write(body); if (said.half) link.end() })
-    link.on('data', part => { text += part }).on('end', () => { try { done(JSON.parse(text)) } catch (error) { fail(error) } }).on('error', error => text || fail(error))
+    link.on('data', part => { text += part }).on('end', () => { try { done(JSON.parse(text)) } catch (error) { fail(error) } }).on('error', fail)
   })
   const settled = async () => {
     for (let i = 0; i < 400; i++) { const { last } = await call({ action: 'check' }); if (last && !['installing', 'trying'].includes(last.state)) return last; await sleep(25) }
