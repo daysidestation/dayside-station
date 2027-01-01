@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { requestHttpMethods } from '../../../__backend/src/0_system/http/terminalHttpMount.mjs';
 import { check } from './operations.ts';
 import type { Context } from '../types.ts';
 
@@ -130,5 +131,39 @@ test('protect new addresses against the trusted owner, method, variant and path 
     assert.equal(address(legacy,fixture())[0]?.advisory,false);
     assert.equal(address(legacy,{...previous,files:new Set()})[0]?.advisory,false);
     assert.deepEqual(address(operation),[]);
+  }
+});
+
+test('check grouped developer routes for every installed HTTP method, preserving only exact legacy identities',()=>{
+  const {operation:address,operationId:id,...defaults}=operation;
+  const grouped=(methods:readonly string[])=>JSON.stringify({
+    owner:'__capabilities/example',version:1,permissions:[],operations:[],
+    operationGroups:[{defaults,methods,paths:[{path:'/api/v1/dev/notes',id:'notes'}]}],
+  });
+  const previous=fixture({[path]:grouped(['GET'])});
+  for (const full of [false,true]) {
+    const [out]=check({...fixture({[path]:grouped(requestHttpMethods)},full),previous,changed:new Set([path])});
+    const issues=out.findings.filter(f=>f.code==='audience-first');
+    assert.equal(issues.length,requestHttpMethods.length);
+    assert.deepEqual(issues.filter(f=>f.advisory).map(f=>f.subject),['notes.get']);
+    assert.ok(issues.some(f=>f.subject==='notes.m-search' && !f.advisory));
+  }
+});
+
+test('detect audience segments across HTTP method tokens, mount boundaries, case and optional children',()=>{
+  for(const address of [
+    'M-SEARCH /api/v1/admin/notes', '* /api/v1/admin/{*splat}', 'GET /api/v1/dev',
+    'GET /API/V2/Admin', 'POST //api/v1/dev/notes', 'HEAD /api//v1//ADMIN/notes',
+    'GET /api/v1/admin{/:id}', 'GET /api/v1/dev{/*splat}',
+  ]) {
+    const [out]=check({...fixture({[path]:declaration({...operation,operation:address})}),previous:fixture()});
+    assert.deepEqual(out.findings.map(f=>[f.code,f.advisory]),[['audience-first',false]],address);
+  }
+  for(const address of [
+    'GET /api/v1/device', 'GET /api/v1/administrator', 'GET /api/v1/dev-tools',
+    'GET /api/v1/notes/dev', 'GET /api/v1/notes/admin',
+  ]) {
+    const [out]=check({...fixture({[path]:declaration({...operation,operation:address})}),previous:fixture()});
+    assert.deepEqual(out.findings,[],address);
   }
 });

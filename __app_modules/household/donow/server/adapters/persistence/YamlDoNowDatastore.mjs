@@ -139,9 +139,18 @@ export class YamlDoNowDatastore {
    * pending-file method funnels through this, so a "just reading" call and
    * a concurrent upsert can never interleave into a lost update.
    */
-  async #loadPrunedPending(nowIso) {
+  async #loadPrunedPending(nowIso, { lookup = false } = {}) {
     const file = this.#pendingFile();
-    const rows = await readList(file);
+    let rows;
+    try {
+      rows = await readList(file);
+    } catch (error) {
+      // This lookup only suppresses duplicate prompts. Occupancy and approval
+      // decisions still run, and a new request still requires a strict write.
+      if (!lookup) throw error;
+      this.#logger.warn?.('donow.pending.lookup-unavailable', { code: error.code ?? 'invalid_list' });
+      return [];
+    }
     const kept = this.#unexpired(rows, nowIso);
     if (kept.length !== rows.length) saveYaml(file, kept, { noRefs: true });
     return kept;
@@ -190,7 +199,7 @@ export class YamlDoNowDatastore {
    */
   async findPending({ surface, ref, nowIso = new Date().toISOString() } = {}) {
     return this.#enqueue(async () => {
-      const kept = await this.#loadPrunedPending(nowIso);
+      const kept = await this.#loadPrunedPending(nowIso, { lookup: true });
       return kept.find((row) => row.surface === surface && row.ref === ref) ?? null;
     });
   }

@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { ManageAccess } from './usecases/ManageAccess.mjs';
 import { YamlUserProfileDatastore } from '#adapters/persistence/yaml/YamlUserProfileDatastore.mjs';
 import {
   addFingerprintEntry,
@@ -55,8 +56,33 @@ test('writer.removeFingerprint reads → removes → writes → reloads cache', 
   assert.equal(reloaded, 'test-user');
 });
 
+test('accepts empty identity blocks and retains sibling flags', () => {
+  for (const identities of [null, { fingerprints: null, admin: true }]) {
+    const result = addFingerprintEntry({ identities }, { id: 'added' });
+    expect(result.identities.fingerprints[0].id).toBe('added');
+    expect(result.identities.admin).toBe(identities?.admin);
+  }
+});
+
+test('checks the stored profile before enrolling or removing a template on the reader', async () => {
+  const datastore = { readProfile: () => ({ identities: { fingerprints: [null] } }), writeProfile: vi.fn() };
+  const requestEnroll = vi.fn(), requestDelete = vi.fn();
+  const access = new ManageAccess({
+    userService: { getProfile: () => ({ identities: { fingerprints: [{ id: 'p1', finger: 'left' }] } }) },
+    fitnessConfigService: { getAccessPolicy: () => ({ users: { primary: ['kid'] } }) },
+    fingerprintProfileWriter: createFingerprintProfileWriter({ datastore, profileCache: { refresh: vi.fn() } }),
+    resolveManageService: () => ({ requestEnroll, requestDelete }), logger: {},
+  });
+  vi.spyOn(access, 'gate').mockResolvedValue({ kind: 'authorized' });
+  expect(await access.enroll('home', { username: 'kid', finger: 'right' })).toMatchObject({ kind: 'enrollment_failed' });
+  expect(await access.remove('home', { username: 'kid', finger: 'left' })).toMatchObject({ kind: 'deletion_failed' });
+  expect(requestEnroll).not.toHaveBeenCalled();
+  expect(requestDelete).not.toHaveBeenCalled();
+  expect(datastore.writeProfile).not.toHaveBeenCalled();
+});
+
 test('invalid stored identities prevent fingerprint changes and cache refresh', async () => {
-  for (const profile of [false, [], 'bad', {identities:null}, {identities:[]},
+  for (const profile of [false, [], 'bad', {identities:[]},
     {identities:{fingerprints:'bad'}}, {identities:{fingerprints:[null]}}]) {
     const datastore = {readProfile:()=>profile, writeProfile:vi.fn()};
     const profileCache = {refresh:vi.fn()};

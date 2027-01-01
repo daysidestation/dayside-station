@@ -795,15 +795,15 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   // ==========================================================================
 
   const authService = new AuthService({
-    accounts: new DataServiceAuthAccountRepository({ dataService, configService }),
+    accounts: new DataServiceAuthAccountRepository({ dataService, configService, logger: rootLogger }),
     authentication: new NodeAuthenticationPrimitives(),
     setupClaims: new SetupClaims({ store: new YamlSetupClaimStore({ dataService }), authentication: new NodeAuthenticationPrimitives() }),
     logger: rootLogger.child({ module: 'auth' }),
   });
   // A fresh install gets the default role map and a signing secret before the
   // gate is built, so the admin routes are never unmapped (public).
-  authService.ensureAuthenticationConfiguration();
-  const authConfig = withHomeAssistantBridgeAuthenticationConfiguration(withApprovalsAuthenticationConfiguration(withDeviceTrustAuthenticationConfiguration(withLocationAuthenticationConfiguration(withStateGatesAuthenticationConfiguration(dataService.system.read('config/auth') || {})))));
+  const installedAuth = authService.ensureAuthenticationConfiguration();
+  const authConfig = withHomeAssistantBridgeAuthenticationConfiguration(withApprovalsAuthenticationConfiguration(withDeviceTrustAuthenticationConfiguration(withLocationAuthenticationConfiguration(withStateGatesAuthenticationConfiguration(installedAuth)))));
   const jwtSecret = authConfig?.jwt?.secret || '';
   // Study links, game tickets and the like. Sign-ins keep the plain secret.
   const grantSecret = demo ? demo.grantSecret(jwtSecret) : jwtSecret;
@@ -4369,6 +4369,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
     contentIdResolver: contentServices.contentIdResolver,
     broadcast: broadcastEvent,
     loadFile,
+    loadForUpdate: householdYamlDocuments.loadForUpdate,
     saveFile,
     contentDispatcher: barcodeContentDispatcher,
     // First refusal on a book tap at a reader with a session open — and the

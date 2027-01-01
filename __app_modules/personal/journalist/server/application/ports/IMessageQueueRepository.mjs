@@ -32,6 +32,7 @@
  * @name IMessageQueueRepository#markSent
  * @param {string} uuid - Queue item UUID
  * @param {string} messageId - Message ID from messaging platform
+ * @param {string} chatId - Conversation whose queue owns this entry
  * @returns {Promise<void>}
  */
 

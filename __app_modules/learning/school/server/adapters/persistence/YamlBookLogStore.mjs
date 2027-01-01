@@ -139,7 +139,8 @@ export class YamlBookLogStore extends IBookLogStore {
         if (!Array.isArray(parsed.readings)) {
           return { status: 'corrupt', readings: [], legacy: false, text, file, reason: 'readings must be a list' };
         }
-        return { status: 'ok', readings: parsed.readings.filter(Boolean), legacy: false, text, file };
+        const { readings, ...fields } = parsed;
+        return { status: 'ok', readings: readings.filter(Boolean), fields, legacy: false, text, file };
       }
       if (!Array.isArray(parsed.items)) {
         return {
@@ -148,9 +149,10 @@ export class YamlBookLogStore extends IBookLogStore {
         };
       }
       // v1, mapped for this read only. The bytes on disk are not touched.
-      const readings = parsed.items.filter(Boolean)
+      const { items, ...fields } = parsed;
+      const readings = items.filter(Boolean)
         .map((item) => readingFromLegacyItem(item, { learnerId, dayOf: this.#dayOf }));
-      return { status: 'ok', readings, legacy: true, text, file };
+      return { status: 'ok', readings, fields, legacy: true, text, file };
     } catch (error) {
       return { status: 'corrupt', readings: [], legacy: false, text, file, reason: error.message };
     }
@@ -182,7 +184,7 @@ export class YamlBookLogStore extends IBookLogStore {
       writeFileAtomic(this.#backupFor(learnerId), loaded.text);
       this.#logger.info?.('school.book-log.v1-converted', { learnerId, backup: this.#backupFor(learnerId) });
     }
-    writeFileAtomic(file, yaml.dump({ schema: SCHEMA, readings }, { lineWidth: 120 }));
+    writeFileAtomic(file, yaml.dump({ ...loaded.fields, schema: SCHEMA, readings }, { lineWidth: 120 }));
   }
 
   /** A deep-enough copy that a caller cannot edit the store's own arrays. */

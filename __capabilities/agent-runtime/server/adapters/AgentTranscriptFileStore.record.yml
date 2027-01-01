@@ -1,0 +1,20 @@
+version: 1
+id: agent-runtime.transcripts
+compatibility: >-
+  Keep logs/agents/<agent>/<UTC day>/<user>/HHMMSS-mmm-<turn prefix>.json for
+  the first turn. If another ID has the same millisecond and eight-character
+  prefix, insert its SHA-256 digest before the prefix. Repeating an identical
+  save keeps the original file.
+migration: >-
+  Keep older files in place. Search the UTC start day and the next day for
+  the exact turn ID before falling back to a legacy prefix-only record.
+recovery: >-
+  Publish complete transcripts by hard link without replacing another turn.
+  Malformed files and conflicting data for the same turn stop the save.
+  Check the transcript warning, verify file access and hard-link support, and
+  reconcile the existing record before retrying. A prefix alone cannot prove
+  which turn an older file without an ID belongs to.
+test: __capabilities/agent-runtime/server/adapters/AgentTranscriptFileStore.test.mjs
+cases:
+  compatibility: keeps distinct same-time turns with a shared prefix and replays each save once
+  recovery: refuses to replace a damaged transcript or a different payload for the same turn

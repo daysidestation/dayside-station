@@ -31,6 +31,7 @@ import {
   readYamlFromPathCached,
   saveYamlToPath,
   saveYamlToPathAtomic,
+  strictYamlExists,
   getStats,
 } from '#system/utils/FileIO.mjs';
 
@@ -81,7 +82,8 @@ function readStrictYamlEntry(fullPath) {
   try {
     return { found: true, value: readYamlFromPathCached(fullPath) };
   } catch (error) {
-    if (error?.code === 'ENOENT') return { found: false, value: null };
+    // Only probe a missing path. A dangling link still owns its exact name.
+    if (error?.code === 'ENOENT' && !strictYamlExists(fullPath)) return { found: false, value: null };
     throw error;
   }
 }

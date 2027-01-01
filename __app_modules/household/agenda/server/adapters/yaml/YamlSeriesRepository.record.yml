@@ -1,0 +1,9 @@
+version: 1
+id: agenda.series
+compatibility: Preserve unmodeled fields on the series and unchanged nested data while applying versioned edits.
+migration: None. Retain the existing schema and filenames.
+recovery: Refuse malformed or mismatched series and ambiguous edits to nested extensions. Repair the original and retry at its stored version.
+test: __app_modules/household/agenda/server/adapters/yaml/YamlSeriesRepository.test.mjs
+cases:
+  compatibility: "preserves series extensions and clears an optional field on a versioned save"
+  recovery: "refuses malformed series bytes and can save after repair in the same repository"

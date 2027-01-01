@@ -1,0 +1,17 @@
+version: 1
+id: connectivity.relay-store
+compatibility: >-
+  Keep signer, pairing and installation records in the container's relay.json
+  object. Existing installation fields survive partial updates. Reset active
+  connections when starting a new process.
+migration: >-
+  Only an absent file starts empty. No conversion is required. The single
+  container process serializes updates to the shared snapshot.
+recovery: >-
+  Refuse unreadable or non-object snapshots at startup. Failed writes do not
+  publish the proposed change in memory. Restore the prior valid snapshot or
+  repair file access before retrying. Keep transient connections out of recovery.
+test: __capabilities/connectivity/conformance/fileStore.test.mjs
+cases:
+  compatibility: retains existing installation fields across updates and clears transient connections on restart
+  recovery: keeps failed relay mutations invisible and the previous bytes intact

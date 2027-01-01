@@ -331,7 +331,7 @@ export class YamlTriggerConfigRepository {
    * @param {string} uid lowercased tag UID
    * @param {string} note the user-supplied freeform name
    * @param {string} scannedAtIfNew timestamp to record in history
-   * @returns {Promise<{created: boolean}>} created = binding newly created
+   * @returns {Promise<{created: boolean, observationErrorCode?: string}>} created = binding newly created
    */
   setNfcNote(uid, note, scannedAtIfNew) {
     return this.#enqueue(async () => {
@@ -350,7 +350,12 @@ export class YamlTriggerConfigRepository {
         this.#tagSource.set(key, this.#tagFileMode === 'dir' ? DEFAULT_TAG_FILE : null);
       }
       await this.#flushBindings(key);
-      if (this.#observedStore) await this.#observedStore.record(key, scannedAtIfNew);
+      // The note is already on disk. Report a history error separately so
+      // the caller can acknowledge the note without retrying the save.
+      if (this.#observedStore) {
+        try { await this.#observedStore.record(key, scannedAtIfNew); }
+        catch (error) { return { created, observationErrorCode: error?.code || 'OBSERVATION_FAILED' }; }
+      }
       return { created };
     });
   }

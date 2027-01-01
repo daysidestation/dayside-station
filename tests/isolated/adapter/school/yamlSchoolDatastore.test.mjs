@@ -22,6 +22,44 @@ beforeEach(() => {
 const att = (over = {}) => ({ id: 'att_1', at: '2026-07-21T10:00:00.000Z', sessionId: 'ses_1', bankId: 'b', itemId: 'q1', itemType: 'multiple_choice', mode: 'quiz', given: 'x', correct: true, attributedTo: USER, ...over });
 
 describe('attempt log', () => {
+  it('includes legacy attempt days once and keeps both learners on the original extension when reassigning', () => {
+    const day = '2026-07-21', to = 'other';
+    const file = user => path.join(tmp, 'users', user, 'apps/school/attempts', day + '.yaml');
+    const store = new YamlSchoolDatastore({ configService: {
+      getUserProfile: id => ({ id }), getUserDir: id => path.join(tmp, 'users', id),
+    } });
+    for (const user of [USER, to]) fs.mkdirSync(path.dirname(file(user)), { recursive: true });
+    const previous = att({ extra: { source: 'old' } });
+    const neighbor = att({ id: 'neighbor', sessionId: 'other', attributedTo: to });
+    fs.writeFileSync(file(USER), JSON.stringify([previous]));
+    fs.writeFileSync(file(to), JSON.stringify([neighbor]));
+    expect(store.listAttemptDays(USER)).toEqual([day]);
+    expect(store.readAllAttempts(USER)).toEqual([previous]);
+    expect(store.readAttemptsInRange(USER, day, day)).toEqual([previous]);
+    const added = att({ id: 'added', sessionId: 'keep' });
+    store.appendAttempt(USER, added);
+    expect(store.moveAttempts({ fromUserId: USER, toUserId: to, day, assessmentId: previous.sessionId })).toBe(1);
+    expect(store.readAllAttempts(USER)).toEqual([added]);
+    expect(store.readAllAttempts(to)).toMatchObject([neighbor, { ...previous, attributedTo: to, reassignedFrom: USER }]);
+    for (const user of [USER, to]) expect(fs.readdirSync(path.dirname(file(user)))).toEqual([day + '.yaml']);
+  });
+
+  it('refuses to append to competing attempt files or a damaged legacy day', () => {
+    const dir = path.join(tmp, 'users', USER, 'apps/school/attempts');
+    const base = path.join(dir, '2026-07-21');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(base + '.yaml', 'attempts: [broken');
+    expect(() => ds.appendAttempt(USER, att())).toThrow(/corrupt/);
+    expect(fs.readFileSync(base + '.yaml', 'utf8')).toBe('attempts: [broken');
+    expect(fs.existsSync(base + '.yml')).toBe(false);
+    fs.writeFileSync(base + '.yaml', '[]');
+    fs.writeFileSync(base + '.yml', JSON.stringify([att()]));
+    expect(ds.listAttemptDays(USER)).toEqual(['2026-07-21']);
+    expect(ds.readAllAttempts(USER)).toEqual([att()]);
+    expect(() => ds.appendAttempt(USER, att({ id: 'new' }))).toThrow(/corrupt|multiple/i);
+    expect(fs.readFileSync(base + '.yaml', 'utf8')).toBe('[]');
+    expect(fs.readFileSync(base + '.yml', 'utf8')).toBe(JSON.stringify([att()]));
+  });
   it('appends two attempts on one day and both survive', () => {
     ds.appendAttempt(USER, att({ id: 'att_1' }));
     ds.appendAttempt(USER, att({ id: 'att_2' }));

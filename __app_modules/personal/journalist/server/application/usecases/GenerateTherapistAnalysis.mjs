@@ -9,6 +9,7 @@ import {
   formatAsChat,
   truncateToLength,
 } from "../../domain/services/HistoryFormatter.mjs";
+import { tryQueueOperation } from '../services/optionalMessageQueue.mjs';
 
 /**
  * Generate therapist analysis use case
@@ -63,7 +64,7 @@ export class GenerateTherapistAnalysis {
     try {
       // 1. Delete pending unanswered messages
       if (this.#messageQueueRepository) {
-        await this.#messageQueueRepository.deleteUnprocessed(chatId);
+        await tryQueueOperation(this.#logger, 'deleteUnprocessed', () => this.#messageQueueRepository.deleteUnprocessed(chatId));
       }
 
       // 2. Load extended conversation history

@@ -231,6 +231,7 @@ describe('dispatch log', () => {
       await expect(ds.putPending(pending())).rejects.toThrow();
       await expect(ds.removePending('req_1')).rejects.toThrow();
       await expect(ds.prunePending()).rejects.toThrow();
+      expect(await ds.findPending({ surface: 'garage-fitness', ref: 'ses_abc' })).toBeNull();
       expect(fs.readFileSync(log, 'utf8')).toBe(source);
       expect(fs.readFileSync(pendingFile(), 'utf8')).toBe(source);
     }

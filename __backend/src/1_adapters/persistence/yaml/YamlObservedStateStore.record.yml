@@ -1,0 +1,18 @@
+version: 1
+id: triggers.nfc-observed
+compatibility: >-
+  Track NFC sightings under triggers/nfc.observed separately from tag bindings.
+  Keep first_seen and additional fields when updating last_seen and count.
+migration: >-
+  Fold separated and packed tag IDs onto their canonical keys, combining counts
+  and retaining the earliest first_seen and latest last_seen by time, including
+  unquoted YAML timestamps. Keep the household file's existing
+  .yaml or .yml extension.
+recovery: >-
+  The trigger router reads the current document again before saving. A failed
+  read, ambiguous files or malformed history blocks the update even if the
+  display cache is available. Restore one verified history file before retrying.
+test: tests/isolated/adapter/persistence/YamlObservedStateStore.test.mjs
+cases:
+  compatibility: merges legacy tag spellings while preserving extra fields and first sighting
+  recovery: refuses to record over unreadable tag history even when a display cache exists

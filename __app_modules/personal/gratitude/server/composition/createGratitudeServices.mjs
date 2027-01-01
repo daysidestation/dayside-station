@@ -4,7 +4,7 @@ import { YamlGratitudeDatastore } from '../adapters/persistence/YamlGratitudeDat
 /** Explicit installed owner factory; the caller supplies its actual persistence authority. */
 export function createGratitudeServices({dataService, logger=console}) {
   const gratitudeStore=new YamlGratitudeDatastore({dataService,logger});
-  const gratitudeService=new GratitudeService({store:gratitudeStore});
+  const gratitudeService=new GratitudeService({store:gratitudeStore,logger});
   return {
     gratitudeStore, gratitudeService,
     publishSchoolGratitude: args => gratitudeService.publishSchoolGratitude(args),

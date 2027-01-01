@@ -552,7 +552,8 @@ describe('Quiz Use Cases', () => {
 
         expect(mockMessageQueueRepository.markSent).toHaveBeenCalledWith(
           'queue-item-uuid',
-          'msg-456'
+          'msg-456',
+          'chat-123'
         );
       });
 
@@ -714,6 +715,7 @@ describe('Quiz Use Cases', () => {
           {
             uuid: 'queue-item-uuid',
             queuedMessage: 'Next question text?',
+            choices: [['Yes'], ['No']],
             foreignKey: { quiz: 'next-question-uuid' },
             isSent: () => false,
           },
@@ -733,6 +735,8 @@ describe('Quiz Use Cases', () => {
           'msg-456',
           expect.objectContaining({
             text: expect.stringContaining('Next question text?'),
+            choices: [['Yes'], ['No']],
+            foreignKey: { quiz: 'next-question-uuid' },
           })
         );
       });
@@ -742,6 +746,7 @@ describe('Quiz Use Cases', () => {
           {
             uuid: 'queue-item-uuid',
             queuedMessage: 'Next question?',
+            choices: [['Yes'], ['No']],
             foreignKey: { quiz: 'next-q-uuid' },
             isSent: () => false,
           },
@@ -754,7 +759,8 @@ describe('Quiz Use Cases', () => {
 
         expect(mockMessageQueueRepository.markSent).toHaveBeenCalledWith(
           'queue-item-uuid',
-          'msg-456'
+          'msg-456',
+          'chat-123'
         );
       });
 
@@ -796,12 +802,14 @@ describe('Quiz Use Cases', () => {
           {
             uuid: 'sent-item',
             queuedMessage: 'Already sent',
+            choices: [['Yes'], ['No']],
             foreignKey: { quiz: 'sent-q' },
             isSent: () => true, // Already sent
           },
           {
             uuid: 'unsent-item',
             queuedMessage: 'Next question',
+            choices: [['Yes'], ['No']],
             foreignKey: { quiz: 'unsent-q' },
             isSent: () => false,
           },
@@ -820,6 +828,7 @@ describe('Quiz Use Cases', () => {
           {
             uuid: 'non-quiz-item',
             queuedMessage: 'Not a quiz',
+            choices: [['Yes'], ['No']],
             foreignKey: { journal: 'some-journal' },
             isSent: () => false,
           },
@@ -866,6 +875,7 @@ describe('Quiz Use Cases', () => {
           {
             uuid: 'queue-item',
             queuedMessage: 'Next question',
+            choices: [['Yes'], ['No']],
             foreignKey: { quiz: 'next-q' },
             isSent: () => false,
           },

@@ -51,7 +51,8 @@ const HANDS = {
     if (answers !== undefined && !(rehearse === true && answers && typeof answers === 'object' && !Array.isArray(answers) && Object.keys(answers).every(key => key.startsWith('/api/')))) return null;
     return { path, ...(test === true && { test }), ...(rehearse === true && { rehearse }), ...(answers && { answers }) };
   },
-  hold: ({ seconds }) => (time(seconds, 3_600) ? { seconds } : null),
+  // 0 ends it.
+  hold: ({ seconds }) => (seconds === 0 || time(seconds, 3_600) ? { seconds } : null),
   state: ({ machine }) => (machine === undefined ? {} : words(machine, 60) ? { machine } : null),
   move: ({ machine, move, value }) => (words(machine, 60) && words(move, 60) ? { machine, move, ...(value !== undefined && { value }) } : null),
   measure: ({ seconds = 5 }) => (time(seconds, 20) ? { seconds } : null),
