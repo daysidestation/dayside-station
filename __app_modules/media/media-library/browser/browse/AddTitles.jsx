@@ -81,7 +81,7 @@ function Find({ visit, settings, search, onFrom, onTitle, onRule }) {
       <input ref={first} data-autofocus className="arrange-input arrange-find" type="search" autoComplete="off" aria-label="Search the library"
         placeholder="A collection, series, menu or title" value={typed} onChange={(event) => handleInput(event.target.value)} />
       {asked ? (
-        <ReadSlot name="what was found" outcome={outcome} error={streamError} placeholder={Wait} onRetry={() => retrySource()}
+        <ReadSlot componentId="AddTitles.Find" regionId="content" name="what was found" outcome={outcome} error={streamError} placeholder={Wait} onRetry={() => retrySource()}
           empty={<p className="arrange-facts">Nothing in the library is called that.</p>}>
           <ul className="arrange-found" aria-label="Found" {...handProps}>
             {shown.map((item) => <Found key={item.id} item={item} here={there(item.id)} onFrom={onFrom} onTitle={onTitle} />)}
@@ -123,7 +123,7 @@ function From({ visit, settings, item, onBack, onLine, onTitle }) {
     <>
       <Back ref={first} onClick={onBack} />
       <h4 className="arrange-from">{name}<span className="arrange-facts">{resultSubtitle(item)}</span></h4>
-      <ReadSlot name={name} outcome={outcome} error={error} placeholder={Wait} onRetry={retry}>
+      <ReadSlot componentId="AddTitles.From" regionId="content" name={name} outcome={outcome} error={error} placeholder={Wait} onRetry={retry}>
         <ul className="arrange-found">
           {choices.map((choice, i) => tried && (
             <li key={choice.key}>
@@ -148,7 +148,7 @@ function Rule({ visit, settings, onBack, onLine }) {
   return (
     <>
       <Back ref={first} onClick={onBack} />
-      <ReadSlot name="the film libraries" outcome={dataOutcome({ data: libraries, loading: read.loading, error: read.error })} error={read.error} placeholder={Wait} onRetry={read.reload}
+      <ReadSlot componentId="AddTitles.Rule" regionId="content" name="the film libraries" outcome={dataOutcome({ data: libraries, loading: read.loading, error: read.error })} error={read.error} placeholder={Wait} onRetry={read.reload}
         empty={<p className="arrange-facts">There is no library of films.</p>}>
         {from && (
           <div className="arrange-rule">
@@ -183,7 +183,7 @@ function RuleCount({ visit, settings, line, onLine }) {
   const words = !one ? null : here ? 'Already on this display' : one.count === null ? 'It could not be read just now' : one.count ? howMany(one.count) : 'No film is like that now';
   return (
     <div className="arrange-rule__end">
-      <ReadSlot name="how many films" outcome={outcome} error={error} placeholder={CountWait} onRetry={retry}><span role="status">{words}</span></ReadSlot>
+      <ReadSlot componentId="AddTitles.RuleCount" regionId="CountWait" name="how many films" outcome={outcome} error={error} placeholder={CountWait} onRetry={retry}><span role="status">{words}</span></ReadSlot>
       {one?.count === null && <Button variant="secondary" density="compact" onClick={retry}>Try again</Button>}
       <Button variant="primary" density="compact" disabled={!one?.count || here} onClick={() => onLine(one)}>Add</Button>
     </div>

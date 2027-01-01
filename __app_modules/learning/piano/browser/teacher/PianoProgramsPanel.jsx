@@ -50,7 +50,7 @@ export default function PianoProgramsPanel({ learnerId, learnerName }) {
   }), { onSuccess: () => { setEditing(false); record.retry(); } });
 
   return (
-    <PanelFrame title="Piano programs" state={record.state} retry={record.retry}
+    <PanelFrame componentId="PianoProgramsPanel" regionId="Piano-programs" title="Piano programs" state={record.state} retry={record.retry}
       unavailableCopy="Piano learning is not installed on this station."
       emptyCopy="No piano programs are published yet.">
       {record.state === 'ok' && (

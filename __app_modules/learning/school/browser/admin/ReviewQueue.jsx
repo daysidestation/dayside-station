@@ -1,3 +1,5 @@
+import { DataSlot } from '#frontend/lib/ui/DataSlot.jsx';
+import { ListShape } from '#frontend/lib/ui/LoadingLayouts.jsx';
 import { useSchoolAdminApi } from '../runtime/useSchoolFeatureApi.js';
 import { IconCheck } from '@tabler/icons-react';
 import { SchoolButton } from '../portal/SchoolButton.jsx';
@@ -36,7 +38,7 @@ import SchoolAdminFrame from './SchoolAdminFrame.jsx';
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Alert, Badge, Card, Code, Divider, Group, Loader, SegmentedControl,
+  Alert, Badge, Card, Code, Divider, Group, SegmentedControl,
   Stack, Text, Textarea, Tooltip,
 } from '@mantine/core';
 import getLogger from "../../../../../frontend/src/lib/logging/Logger.js";
@@ -244,7 +246,8 @@ export default function ReviewQueue() {
         </Alert>
       )}
 
-      {loading && <Loader />}
+      {loading && <DataSlot componentId="ReviewQueue" regionId="content" name="reviews" outcome="loading"
+        placeholder={ReviewQueueShape} role="status" aria-label="Loading reviews" />}
       {signedOff && <Text size="sm" c="green" role="status">{signedOff}</Text>}
 
       {!loading && !loadError && ordered.length === 0 && (
@@ -384,4 +387,8 @@ export default function ReviewQueue() {
       </Stack>
     </SchoolAdminFrame>
   );
+}
+
+function ReviewQueueShape() {
+  return <ListShape count={4} detail trailing />;
 }

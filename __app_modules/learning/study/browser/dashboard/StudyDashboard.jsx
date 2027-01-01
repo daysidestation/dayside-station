@@ -1,3 +1,4 @@
+import { GridShape } from '#frontend/lib/ui/LoadingLayouts.jsx';
 import { useState } from 'react';
 import { EmptyState, ErrorState, LoadingState, Sheet } from '@/lib/ui';
 import { Button } from '@/lib/ui/Button.jsx';
@@ -61,11 +62,16 @@ export function StudyDashboard({ tab, scope, sources, server, settings, canEdit,
     {!server && error && <ErrorState title="Layout unavailable" error={error} onRetry={() => reload().catch(() => {})} />}
     {server?.status === 'invalid' && <InvalidLayout {...{ server, save, reload }} onDirtyChange={setDirty} />}
     {catalogError ? <ErrorState label="Watchlists" error={catalogError} onRetry={refreshCatalog} />
-      : !sources || (!server && !error) ? <LoadingState label="watchlists" />
+      : !sources || (!server && !error) ? <LoadingState componentId="StudyDashboard" regionId="grid"
+        placeholder={StudyDashboardGridShape} label="watchlists" />
       : !tab ? <EmptyState title="No study watchlists yet" hint="Set up a watchlist in Admin to start studying."
           action={{ label: 'Refresh', onClick: refreshCatalog }} />
       : settings && canEdit ? <StudyLayoutEditor {...{ sources, defaults, server }}
           onSave={save} onReload={reload} onDirtyChange={setDirty} onDone={done} />
       : <Board {...{ scope, sources, tab, openSettings }} />}
   </>;
+}
+
+function StudyDashboardGridShape() {
+  return <GridShape count={4} ratio="2 / 1" />;
 }

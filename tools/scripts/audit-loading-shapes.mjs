@@ -10,8 +10,9 @@ import { needsPlaceholder, shellTarget } from './registration/resolve.mjs';
 const files = execFileSync('git', ['ls-files','-co','--exclude-standard','-z','--',
   'frontend/src','__capabilities','__app_modules','shared'], {maxBuffer: 32e6})
   .toString().split('\0').filter(f => /\.[cm]?[jt]sx?$/.test(f)).sort();
-const modules = new Map(), skipped = [], entries = [];
-const functions = [];
+const modules = new Map(), skipped = [], entries = [], excluded = [];
+import { declarations, census } from './loading-declarations.mjs';
+const functions = [], scans = [];
 const line = n => n.loc.start.line;
 const label = n => n?.name ?? n?.property?.name ?? n?.id?.name;
 const children = n => (VISITOR_KEYS[n.type] ?? []).flatMap(k => n[k] ?? []).filter(Boolean);
@@ -21,10 +22,11 @@ const generic = /^(?:LoadingState|Spinner|Loader|Loading|LoadingOverlay|Progress
 
 function scan(file, source) {
   const ast = parse(source, { sourceType:'unambiguous', plugins:['jsx','typescript','decorators-legacy'] });
+  scans.push(declarations(ast.program,file,source));
   const mod = { imports:new Map(), exports:new Map(), defs:new Map() };
   modules.set(file,mod);
   const text = n => source.slice(n.start,n.end);
-  function visit(n, owner, hint, parent) {
+  function visit(n, owner, hint, parent, control = false, callback = false) {
     if (n.type === 'ImportDeclaration' || n.type === 'ExportNamedDeclaration') {
       for (const s of n.specifiers) {
         const name = s.local?.name ?? s.exported.name;
@@ -38,7 +40,7 @@ function scan(file, source) {
       mod.exports.set('default',name);
       return visit(n.declaration,owner,name,n);
     }
-    if (n.type === 'VariableDeclarator' && n.init) return visit(n.init,owner,label(n.id),n);
+    if (n.type === 'VariableDeclarator' && n.init) return visit(n.init,owner,label(n.id),n,control,callback);
     if (n.type === 'JSXAttribute' && action.test(label(n.name))) return;
     if (n.type === 'ClassDeclaration' && n.superClass) {
       const render = n.body.body.find(x => x.key?.name === 'render');
@@ -47,17 +49,22 @@ function scan(file, source) {
     if (/^(FunctionDeclaration|FunctionExpression|ArrowFunctionExpression|ClassMethod)$/.test(n.type)) {
       const name = label(n) ?? hint;
       if (name && action.test(name)) return;
+      callback = Boolean(owner);
       if (name && (!owner || /^[A-Z]|^use[A-Z]/.test(name))) {
         owner = {file,name,line:line(n),jsx:false,reads:[],calls:[],tags:[],regions:[],guards:[],timers:[]};
+        callback = false;
         functions.push(owner);
         mod.defs.set(name,owner);
       }
     }
     if (n.type === 'CallExpression' && ['memo','forwardRef','observer'].includes(label(n.callee)) && n.arguments[0])
       return visit(n.arguments[0],owner,hint,n);
+    if (n.type === 'JSXElement' && /(?:[Bb]utton|ActionIcon|IconButton)$/.test(text(n.openingElement.name))) control = true;
     if (owner) {
-      if (['JSXText','StringLiteral'].includes(n.type) && /^loading(…|\.\.\.)$/i.test(n.value.trim()) && parent.type !== 'JSXAttribute')
-        owner.regions.push({line:line(n),tag:'loading text',generic:true,timing:'review'});
+      if (['JSXText','StringLiteral'].includes(n.type) && /^loading(…|\.\.\.)$/i.test(n.value.trim()) && parent.type !== 'JSXAttribute') {
+        if (control) excluded.push({file,line:line(n),reason:'button progress'});
+        else owner.regions.push({line:line(n),tag:'loading text',generic:true,timing:'review'});
+      }
       if (n.type === 'CallExpression' || n.type === 'OptionalCallExpression') {
         const name = label(n.callee);
         const call = text(n.callee);
@@ -75,26 +82,35 @@ function scan(file, source) {
         const tag = text(n.name);
         const props = new Map(n.attributes.map(a => [a.name?.name,a.value]));
         if (/^[A-Z]/.test(tag)) owner.tags.push(tag);
-        const placeholder = props.get('placeholder');
-        const slot = /^(DataSlot|ReadSlot|PlanReadSlot|SchoolRead)$/.test(tag);
-        const shape = /(?:Shape|Skeleton|SkeletonText|SkeletonRows)$/.test(tag);
+        if (control && generic.test(tag)) {
+          excluded.push({file,line:line(n),reason:'button progress'});
+          return;
+        }
+        const slot = /^(DataSlot|LoadingState|ReadSlot|PlanReadSlot|SchoolRead|PanelFrame)$/.test(tag);
+        // Form inputs use placeholder for hints, including translated strings.
+        const raw = props.get('placeholder');
+        const placeholder = raw?.type === 'JSXExpressionContainer' &&
+          (slot || /(?:Shape|Skeleton)\b/.test(text(raw))) ? raw : undefined;
+        const shape = /(?:Shape|Skeleton|SkeletonText|SkeletonRows|SkeletonGrid|SkeletonList|SkeletonStage|SkeletonPoster)$/.test(tag);
+        const literal = key => props.get(key)?.type === 'StringLiteral' ? props.get(key).value : undefined;
         if (slot || shape || generic.test(tag) || tag === 'Suspense' || placeholder && /^[A-Z]/.test(tag)) {
-          owner.regions.push({line:line(n),tag,shape:shape || Boolean(placeholder && !/^{(?:null|undefined)}$/.test(text(placeholder))),
+          owner.regions.push({line:line(n),tag,componentId:literal('componentId'),regionId:literal('regionId'),
+            waitType:literal('waitType'), outcome:literal('outcome'), shape:shape || Boolean(placeholder && !/^{(?:null|undefined)}$/.test(text(placeholder))),
             placeholder:placeholder ? text(placeholder).slice(0,100) : undefined,
-            generic:generic.test(tag) || (tag === 'DataSlot' && !placeholder && !n.attributes.some(a => a.type === 'JSXSpreadAttribute')),
-            timing:tag === 'DataSlot' ? (props.has('timing') ? 'owner' : props.has('componentId') ? 'slot' : 'shared') : 'review'});
+            generic:generic.test(tag) && !placeholder || (tag === 'DataSlot' && !placeholder && literal('outcome') !== 'empty' && !n.attributes.some(a => a.type === 'JSXSpreadAttribute')),
+            timing:['DataSlot','LoadingState'].includes(tag) ? (props.has('timing') ? 'owner' : props.has('componentId') ? 'slot' : 'shared') : 'review'});
         }
       }
       const test = n.test ?? (n.type === 'LogicalExpression' && n.operator === '&&' ? n.left : null);
       if (test && /^(IfStatement|ConditionalExpression|LogicalExpression)$/.test(n.type)) {
         const condition = text(test);
         const branch = n.consequent ?? n.right;
-        const blank = /^(?:\{\s*)?(?:return\s+)?(?:null|false)\b/.test(text(branch)) && (parent?.type === 'ReturnStatement' || n.type === 'IfStatement' || parent?.type === 'JSXExpressionContainer');
+        const blank = !callback && !/^!(?:pending|loading|isLoading)\b/.test(condition) && /^(?:\{\s*)?(?:return\s+)?null\b/.test(text(branch)) && (parent?.type === 'ReturnStatement' || n.type === 'IfStatement' || parent?.type === 'JSXExpressionContainer');
         if (wait.test(condition) || blank && /^!\w+$/.test(condition))
           owner.guards.push({line:line(n),blank,loading:wait.test(condition)});
       }
     }
-    for (const child of children(n)) visit(child,owner,undefined,n);
+    for (const child of children(n)) visit(child,owner,undefined,n,control,callback);
   }
   visit(ast.program);
 }
@@ -125,7 +141,7 @@ for (const {path,manifest} of discover(process.cwd())) for (const app of manifes
     const shapeFile = part.placeholder && (shellTarget(path,part.placeholder.file,role+'.placeholder') ??
       join(dirname(path),part.placeholder.file));
     const definition = shapeFile && resolve(shapeFile,part.placeholder.exported);
-    const entry = { id:app.id, shapeDefinition:definition?.name, nestedShapes:definition ? childShapes(definition) : [], role, data:part.data, required:needsPlaceholder(part), shape:part.placeholder?.exported,
+    const entry = { id:app.id, key:part.key, appContainer:part.appContainer, waitsFor:part.waitsFor, shapeDefinition:definition?.name, nestedShapes:definition ? childShapes(definition) : [], role, data:part.data, required:needsPlaceholder(part), shape:part.placeholder?.exported,
       target, component:fn?.name };
     entries.push(entry);
     if (fn) (fn.entries ??= []).push(entry);
@@ -140,7 +156,7 @@ function trace(fn,seen=new Set(),depth=0) {
   });
 }
 function childShapes(fn,seen=new Set(),depth=0) {
-  if (!fn || depth>4 || seen.has(fn)) return [];
+  if (!fn || depth>7 || seen.has(fn)) return [];
   seen.add(fn);
   return [...fn.regions.filter(r=>r.shape).map(r=>r.placeholder ?? r.tag),
     ...[...new Set(fn.tags)].flatMap(name => childShapes(resolve(fn.file,name),seen,depth+1))];
@@ -164,7 +180,7 @@ for (const fn of functions) {
   const status = /(?:Shape|Skeleton|SkeletonText)$/.test(name) ? 'no initial wait detected'
     : fallback ? 'generic or blank fallback'
     : unconfirmed?.length ? 'needs review'
-    : shape || host && !declared.length || declared?.length && children.length ? 'shape present'
+    : shape || (host && !declared.length) || (declared?.length && children.length) ? 'shape present'
     : dependent ? guards.length || children.length || regions.length ? 'needs review' : 'no loading branch'
     : uncertain.length ? 'needs review' : 'no initial wait detected';
   const module = file.startsWith('__app_modules/') ? file.split('/').slice(1,3).join('/') : file.split('/').slice(0,2).join('/');
@@ -180,6 +196,12 @@ const overall = counts(components);
 const byModule = Object.fromEntries(Object.entries(Object.groupBy(components,c=>c.module)).map(([k,v])=>[k,counts(v)]));
 console.log(overall);
 console.log('Required entries',entries.filter(e=>e.required).length,'missing',entries.filter(e=>e.required&&!e.shape).length);
-const report = {overall,byModule,entries,scanned:modules.size,skipped,components};
-if (process.argv[2]) writeFileSync(process.argv[2],JSON.stringify(report,null,2)+'\n');
-else console.table(byModule);
+const inventory = census(scans);
+console.log('Declared local regions',inventory.regions.length,'contract errors',inventory.errors.length);
+if (process.argv.includes('--check') && inventory.errors.length) {
+  console.error(inventory.errors.join('\n'));
+  process.exitCode = 1;
+}
+const report = {inventory,overall,byModule,entries,scanned:modules.size,skipped,excluded,components};
+if (process.argv[2] && process.argv[2] !== '--check') writeFileSync(process.argv[2],JSON.stringify(report,null,2)+'\n');
+else if (!process.argv.includes('--check')) console.table(byModule);

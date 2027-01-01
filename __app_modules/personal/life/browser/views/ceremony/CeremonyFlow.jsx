@@ -93,7 +93,7 @@ export function CeremonyFlow({ type, username, onComplete }) {
 
   return (
     <CeremonyFrame type={type} step={step} steps={implemented && !noPlan ? steps : null} periodId={content?.periodId}>
-      <PlanReadSlot label="Ceremony" regionLabel="Life ceremony" failureTitle="Ceremony unavailable"
+      <PlanReadSlot componentId="CeremonyFlow" regionId="content" label="Ceremony" regionLabel="Life ceremony" failureTitle="Ceremony unavailable"
         data={noPlan ? [] : content} loading={loading} error={noPlan ? null : error}
         refetch={ceremony.reload} empty={onboarding}
         placeholder={() => <CeremonyStepShape type={type} goals={enabled('goals')} />}>

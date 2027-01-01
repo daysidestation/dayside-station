@@ -1,3 +1,4 @@
+import { FormShape } from '#frontend/lib/ui/LoadingLayouts.jsx';
 import { lazy, Suspense, useContext, useState } from 'react';
 import { LayoutEditor } from '../dashboard/editor/LayoutEditor.jsx';
 import { canEditLayout, useLayoutSave } from '../dashboard/editor/useLayoutSave.js';
@@ -27,7 +28,8 @@ function HealthAccount({ owner, recording }) {
     </div>
     {canSwitch && <Button variant="subtle" onClick={() => setSwitching(true)}>Switch account</Button>}
     <Sheet title="Switch account" open={canSwitch && switching} onClose={() => setSwitching(false)}>
-      {switching && <Suspense fallback={<LoadingState label="Sign in" />}>
+      {switching && <Suspense fallback={<LoadingState componentId="HealthAccount" regionId="form"
+        placeholder={HealthAccountFormShape} waitType="code" label="Sign in" />}>
         <Text size="sm">Signing in changes the account for this browser. Unsent drafts will be lost.</Text>
         <LoginScreen onLogin={() => window.location.replace('/health')} />
       </Suspense>}
@@ -51,7 +53,8 @@ function AuditorStatus({ resource }) {
   const navigate = useNavigate();
   const { regionProps, retry } = useRetryRegion(resource.reload, !resource.data && resource.loading);
   if (!resource.data) return <div role="group" aria-label="Nutrition cleanup" {...regionProps}>
-    {resource.error ? <ErrorState error={resource.error} onRetry={retry} label="Cleanup settings" /> : <LoadingState label="Cleanup settings" rows={1} />}
+    {resource.error ? <ErrorState error={resource.error} onRetry={retry} label="Cleanup settings" /> : <LoadingState componentId="AuditorStatus" regionId="form"
+      placeholder={AuditorStatusFormShape} label="Cleanup settings" />}
   </div>;
   const { settings } = resource.data;
   const lastRun = resource.data.runs[0];
@@ -134,3 +137,11 @@ export function HealthSettings(props) {
 }
 
 export default HealthSettings;
+
+function HealthAccountFormShape() {
+  return <FormShape count={2} />;
+}
+
+function AuditorStatusFormShape() {
+  return <FormShape count={2} inline />;
+}

@@ -1,3 +1,4 @@
+import { GridShape } from '#frontend/lib/ui/LoadingLayouts.jsx';
 import { useSchoolApi } from '../../runtime/useSchoolApi.js';
 import { useSchoolResource } from '../../runtime/useSchoolResource.js';
 import { useSchoolSurface } from '../../portal/SchoolSurface.jsx';
@@ -40,7 +41,8 @@ export default function FlashcardDeckBrowser({ onLaunch }) {
   return (
     <section className="school-browse" aria-label="Flashcard decks">
       <h2 className="school-browse__heading">Flashcard decks</h2>
-      {catalogue.state === 'loading' && <LoadingState label="Loading flashcards…" />}
+      {catalogue.state === 'loading' && <LoadingState componentId="FlashcardDeckBrowser" regionId="grid"
+        placeholder={FlashcardDeckBrowserGridShape} label="Loading flashcards…" />}
       {catalogue.error && (
         <div className="school-browse__inline-status">
           <p role="alert">The flashcard shelf wouldn’t load.</p>
@@ -74,4 +76,8 @@ export default function FlashcardDeckBrowser({ onLaunch }) {
       )}
     </section>
   );
+}
+
+function FlashcardDeckBrowserGridShape() {
+  return <GridShape count={6} className="school-browse__grid" itemClass="school-browse__card" />;
 }

@@ -8,6 +8,7 @@
 // rather than a coordinate — a lat/lon tells the reader nothing, but the button
 // beside it is worth tapping.
 
+import { ListShape } from '#frontend/lib/ui/LoadingLayouts.jsx';
 import { useState } from 'react';
 import { addCalendarDays, localDateKey } from '@/lib/calendarDay.js';
 import { Button, LoadingState, ErrorState, EmptyState, Sheet, Select, useRetryRegion, useSheetSubmission } from '@/lib/ui';
@@ -37,7 +38,7 @@ export default function DrivesPanel({
     onToggleShuffles();
   };
 
-  const content = loading ? <LoadingState label="drives" />
+  const content = loading ? <LoadingState componentId="DrivesPanel" regionId="list" placeholder={DrivesPanelListShape} label="drives" />
     : error ? <ErrorState error={error} onRetry={retry} label="Drives" />
     : <>
       {rows.length === 0 ? (
@@ -261,4 +262,8 @@ function NamePlaceSheet({ point, onClose }) {
       </form>
     </Sheet>
   );
+}
+
+function DrivesPanelListShape() {
+  return <ListShape count={5} detail trailing className="auto-list auto-list--journeys" />;
 }

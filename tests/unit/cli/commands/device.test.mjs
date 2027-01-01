@@ -220,3 +220,23 @@ it('works a screen as a person would, and refuses what is incomplete before it a
     ['touch', { name: 'Play', ms: 800 }], ['touch', { at: { x: 0.5, y: 1 }, to: { x: 0.5, y: 0 } }],
     ['notes', { notes: [{ note: 60, ms: 450 }, { note: 64, ms: 450 }, { note: 72, at: 600, ms: 450 }] }], ['screen-off', undefined], ['page', {}]]);
 });
+
+it('looks at, moves and loads a page, and refuses what is incomplete before it asks', async () => {
+  const sent = [], writeFile = vi.fn();
+  const results = { page: { text: 'Hi', controls: [], has: ['x'] }, screenshot: { type: 'image/jpeg', data: 'eA==' }, measure: { fps: 60 } };
+  const on = (line, allowWrite = true, more = {}) => run(line, { allowWrite, writeFile, ...more, answersFrom: () => ({ '/api/v1/a': 1 }),
+    fetch: async (_url, { body }) => { const asked = JSON.parse(body); sent.push(asked); return Response.json({ ok: true, state: 'done', result: results[asked.action] ?? {} }); } });
+  for (const line of ['see gym /x', 'see gym --out a.jpg', 'eval gym', 'move gym gearbox', 'move gym gearbox shift --value {', 'state gym a b', 'load gym', 'load gym /x --times 900', 'measure gym --for 60', 'watch']) expect([line, (await on(line)).exitCode]).toEqual([line, 2]);
+  expect((await on('see gym /x --out a.jpg', false)).err.error).toBe('allow_write_required');
+  expect(sent).toEqual([]);
+  expect((await on('see gym /x --out a.jpg --answers f.json')).out).toMatchObject({ id: 'gym', out: 'a.jpg', kept: false });
+  expect(sent[0]).toMatchObject({ action: 'open', params: { path: '/x', rehearse: true, answers: { '/api/v1/a': 1 } } });
+  expect([sent.at(-1).action, writeFile.mock.calls[0][0]]).toEqual(['home', 'a.jpg']);
+  sent.length = 0;
+  for (const line of ['state gym', 'state gym gearbox', 'move gym gearbox shift --value 3', 'eval gym 1+1', 'measure gym --for 9', 'home gym']) await on(line);
+  expect(sent.map(({ action, params }) => [action, params])).toEqual([['state', {}], ['state', { machine: 'gearbox' }], ['move', { machine: 'gearbox', move: 'shift', value: 3 }],
+    ['eval', { js: '1+1' }], ['measure', { seconds: 9 }], ['home', undefined]]);
+  const lines = [];
+  expect((await on('load gym /x --times 1', true, { stderr: { write: line => lines.push(line) } })).out).toMatchObject({ ok: true, opened: 1 });
+  expect(lines).toEqual([expect.stringContaining('60 fps')]);
+});

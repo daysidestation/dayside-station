@@ -1,3 +1,6 @@
+import { DataSlot } from '../../../lib/ui/DataSlot.jsx';
+import { SkeletonText } from '../../../lib/ui/Skeleton.jsx';
+import { useLoadingRegion } from '../../../lib/ui/useLoadingRegion.js';
 import ContractCoverage from './ContractCoverage.jsx';
 import React, { useLayoutEffect, useMemo, useRef } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
@@ -30,7 +33,19 @@ export function operationHead(data) {
 /** The way to try a request, where this station has the API catalog. Nothing is said where it has not. */
 export function TryIt({ row }) {
   const { catalog, loading, viewer } = useExplorerCatalog();
-  return loading || !viewer ? null : <ExplorerLink row={row} catalog={catalog} />;
+  const timing = useLoadingRegion('OperationPage', 'explorer', loading ? 'loading' : catalog ? 'loaded' : viewer ? 'failed' : 'cancelled');
+  if (!viewer) return null;
+  if (loading) return <li className="access-through__row">
+    <DataSlot name="explorer" timing={timing} outcome="loading" placeholder={ExplorerLinkShape} style={{ width: '100%', gridColumn: '1 / -1' }} />
+  </li>;
+  return <ExplorerLink row={row} catalog={catalog} />;
+}
+
+function ExplorerLinkShape() {
+  return <div className="access-through__row" aria-hidden="true">
+    <span className="access-through__label"><SkeletonText width="6ch" /></span>
+    <span className="access-through__value"><SkeletonText width="15ch" /></span>
+  </div>;
 }
 
 export function ExplorerLink({ row, catalog }) {

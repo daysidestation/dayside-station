@@ -1,3 +1,5 @@
+import { DataSlot } from '#frontend/lib/ui/DataSlot.jsx';
+import { TableShape } from '#frontend/lib/ui/LoadingLayouts.jsx';
 // ChangesModal.jsx — "Changes this week": the changes made to one meeting
 // date, newest first, each with Restore (which undoes it). A date's own
 // change (an entry naming its `aggregate`) is undone as one.
@@ -111,7 +113,8 @@ export default function ChangesModal({
     <Modal opened={opened} onClose={onClose} title={title} size="md">
       <Stack gap="xs">
         {error && <Text size="sm" c="red">{error}</Text>}
-        {!error && !entries && <Text size="sm" c="dimmed">Loading…</Text>}
+        {!error && !entries && <DataSlot componentId="ChangesModal" regionId="content" name="changes" outcome="loading"
+          placeholder={ChangesModalShape} role="status" aria-label="Loading changes" />}
         {entries?.length === 0 && <Text size="sm" c="dimmed">No changes yet.</Text>}
         {entries?.map((entry) => (
           <ChangeLine key={entry.op_id} entry={entry} words={words} onRestore={restore} />
@@ -119,4 +122,8 @@ export default function ChangesModal({
       </Stack>
     </Modal>
   );
+}
+
+function ChangesModalShape() {
+  return <TableShape count={5} columns={['20%', '40%', '40%']} />;
 }

@@ -1,3 +1,4 @@
+import { FormShape } from '../../lib/ui/LoadingLayouts.jsx';
 import { isPublicDisplay } from '../Station/isPublicDisplay.js';
 import { BootSurface } from '../../lib/ui/BootSurface.jsx';
 // frontend/src/modules/Auth/LoginScreen.jsx
@@ -27,7 +28,7 @@ function BrowserLoginScreen({ onLogin, onCancel, onSubmittingChange, preferFacto
   return <AuthFrame page={page} {...regionProps} aria-label="Sign-in setup">
     {formContext ? <LoginForm context={formContext} onLogin={onLogin} onCancel={onCancel} onSubmittingChange={onSubmittingChange} preferFactors={preferFactors} page={page} />
       : error ? <ErrorState error={error} onRetry={retry} label="Sign-in setup" />
-      : <LoadingState label="Sign-in setup" rows={2} />}
+      : <LoadingState componentId="BrowserLoginScreen" regionId="form" placeholder={BrowserLoginScreenFormShape} label="Sign-in setup" />}
   </AuthFrame>;
 }
 
@@ -193,4 +194,8 @@ function LoginForm({ context, onLogin, onCancel, onSubmittingChange, preferFacto
       </Stack>
     </form>
   );
+}
+
+function BrowserLoginScreenFormShape() {
+  return <FormShape count={2} />;
 }

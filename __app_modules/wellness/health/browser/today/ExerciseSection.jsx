@@ -1,3 +1,4 @@
+import { SkeletonText } from '#frontend/lib/ui/Skeleton.jsx';
 import { ExerciseMetric, useExerciseMetric, exerciseSummary, formatExercise, PulseMark, pulseLabel } from '../history/ExerciseMetric.jsx';
 import { useMemo, useState } from 'react';
 import { UnstyledButton } from '@mantine/core';
@@ -116,7 +117,7 @@ export function ExerciseTrend({ date, selected = date, recent, minutes }) {
       <span className="health-exercise-trend__value" role="status">
         {query?.error ? 'History unavailable'
           : available ? <>{active.length} active {active.length === 1 ? 'day' : 'days'} · <strong>{exerciseSummary(known, metric)}</strong></>
-          : loading ? 'Loading…' : metric === 'minutes' ? 'History unavailable' : 'No readings'}
+          : loading ? <SkeletonText width="16ch" /> : metric === 'minutes' ? 'History unavailable' : 'No readings'}
       </span>
     </div>
     <div className="health-exercise-trend__bars" role="img"

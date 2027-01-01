@@ -1,8 +1,10 @@
+import { DataSlot } from '#frontend/lib/ui/DataSlot.jsx';
+import { GridShape } from '#frontend/lib/ui/LoadingLayouts.jsx';
 import { useApiResource, invalidateApiResources } from '../../../../frontend/src/lib/hooks/useApiResource.js';
 import { FormDialog } from '../../../../frontend/src/lib/ui/FormDialog.jsx';
 import { ErrorState } from '../../../../frontend/src/lib/ui/states.jsx';
 import React, { useState, useEffect, useCallback, useLayoutEffect, useRef } from 'react';
-import { Tabs, Image, Button, TextInput, Group, Stack, Text, Box, Loader } from '@mantine/core';
+import { Tabs, Image, Button, TextInput, Group, Stack, Text, Box } from '@mantine/core';
 import { Dropzone, IMAGE_MIME_TYPE } from '@mantine/dropzone';
 import { notifications } from '@mantine/notifications';
 import { IconUpload, IconPhoto, IconLink, IconX, IconTrash } from '@tabler/icons-react';
@@ -249,7 +251,8 @@ function ImagePickerModal({ opened, onClose, currentImage, inheritedImage, onSav
 
 function ImageInventory({ currentImage, inUseImages, onSelect }) {
   const { data, loading, error, reload } = useApiResource(imageListPath, { swr: true });
-  if (loading) return <Group justify="center" mih={120}><Loader size="sm" /></Group>;
+  if (loading) return <DataSlot componentId="ImageInventory" regionId="content" name="uploaded images" outcome="loading"
+    placeholder={ImageInventoryShape} role="status" aria-label="Loading uploaded images" />;
   if (error) return <ErrorState label="Uploaded images" error={error} onRetry={reload} />;
   const images = data?.images || [];
   if (!images.length) return <Text size="sm" c="dimmed" ta="center" py="xl">No uploaded images yet</Text>;
@@ -278,3 +281,7 @@ function ImageInventory({ currentImage, inUseImages, onSelect }) {
 }
 
 export default ImagePickerModal;
+
+function ImageInventoryShape() {
+  return <GridShape count={6} min="7em" ratio="1 / 1" detail={false} />;
+}

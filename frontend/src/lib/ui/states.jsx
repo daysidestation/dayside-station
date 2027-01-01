@@ -3,7 +3,7 @@
 // states. ErrorState REQUIRES a retry action: a dead-end error screen is a
 // spec violation (anti-slop Tier 2), so its absence throws loudly.
 import { Button } from './Button.jsx';
-import Skeleton from './Skeleton.jsx';
+import { DataSlot } from './DataSlot.jsx';
 import './ds.scss';
 
 /** Shared root/typography for async states, including domain unavailable/partial notices. */
@@ -16,15 +16,16 @@ export function StateMessage({ state = 'empty', title, titleAs: Title = 'p', det
   </div>;
 }
 
-/** `text` adds a visible line above the placeholder rows, for a status region that is read aloud. */
-export function LoadingState({ label = 'content', rows = 3, text, children, className = '', ...props }) {
+// A loading-only region. Keep DataSlot mounted across outcomes whenever possible.
+export function LoadingState({
+  componentId, regionId, placeholder, label = 'content', rows, text, children, className = '', ...props
+}) {
+  const Shape = placeholder ?? (children == null ? undefined : () => <div aria-hidden="true">{children}</div>);
   return (
-    <StateMessage {...props} state="loading" className={className} aria-busy="true" aria-label={`Loading ${label}`}>
-      {text != null && <p className="ds-state__detail">{text}</p>}
-      {children ?? Array.from({ length: rows }, (_, i) => (
-        <Skeleton key={i} height={20} width={`${90 - i * 15}%`} />
-      ))}
-    </StateMessage>
+    <DataSlot {...props} name={label} outcome="loading" count={rows}
+      componentId={componentId} regionId={regionId} placeholder={Shape}
+      className={`ds-state--loading ${className}`.trim()} aria-label={`Loading ${label}`}
+      header={text != null && <p className="ds-state__detail">{text}</p>} />
   );
 }
 

@@ -7,6 +7,7 @@
 // so a rise between trips is a purchase — no place needs naming, and it works
 // at a station you'll never visit again. A known place only labels the result.
 
+import { ListShape } from '#frontend/lib/ui/LoadingLayouts.jsx';
 import { useState } from 'react';
 import { localDateKey } from '@/lib/calendarDay.js';
 import { Button, LoadingState, ErrorState, EmptyState, useRetryRegion } from '@/lib/ui';
@@ -24,7 +25,7 @@ export default function FuelPanel({ vehicleId, fuel, loading, busy, error, onRel
     return { ...fill, date: Number.isNaN(instant.getTime()) ? fill.date : localDateKey(instant) };
   });
 
-  const content = loading ? <LoadingState label="fill-ups" />
+  const content = loading ? <LoadingState componentId="FuelPanel" regionId="list" placeholder={FuelPanelListShape} label="fill-ups" />
     : error ? <ErrorState error={error} onRetry={retry} label="Fill-ups" />
     : <div className="auto-panel">
       <Button density="compact" className="auto-btn--block" onClick={() => setSheet({})}>
@@ -121,4 +122,8 @@ export default function FuelPanel({ vehicleId, fuel, loading, busy, error, onRel
       )}
     </>
   );
+}
+
+function FuelPanelListShape() {
+  return <ListShape count={4} detail trailing className="auto-list" itemClass="auto-card" />;
 }

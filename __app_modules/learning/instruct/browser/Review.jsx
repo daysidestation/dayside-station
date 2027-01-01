@@ -18,7 +18,7 @@ const actions = {
 };
 
 export function Review({ api, deny }) {
-  return <SchoolRead load={api.reviews} onDenied={deny} label="Activity reviews" placeholder={ReviewShape}>{data =>
+  return <SchoolRead componentId="Review" regionId="Review" load={api.reviews} onDenied={deny} label="Activity reviews" placeholder={ReviewShape}>{data =>
     <Queue initial={data} api={api} deny={deny} />}</SchoolRead>;
 }
 

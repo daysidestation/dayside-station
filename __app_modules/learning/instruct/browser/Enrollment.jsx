@@ -4,7 +4,7 @@ import { Button, FieldRow, Select, useKeyedSubmission } from '@/lib/ui';
 import { choices, forecast } from '../portable/term.mjs';
 import { addDays } from '../../../../__capabilities/series-planning/portable/planner.mjs';
 import { SchoolRead } from './SchoolRead.jsx';
-import { EnrollmentShape } from './shapes.jsx';
+import { AssignmentsShape, EnrollmentShape } from './shapes.jsx';
 import { Identity, Status } from './Progress.jsx';
 import { instructLocation } from './teacherLocation.js';
 
@@ -16,9 +16,6 @@ const labels = {
 const when = item => item.effectiveDate ?? 'Step ' + item.position;
 const describe = config => config.instructions || config.material?.id || 'Activity';
 
-// Most learners have none, and the list is the last thing on its panel.
-const Nothing = () => null;
-
 export function AssignmentList({ api, participantId, deny }) {
   const location = useLocation();
   const load = useCallback(async signal => {
@@ -26,7 +23,7 @@ export function AssignmentList({ api, participantId, deny }) {
     if (value && value.participantId !== participantId) throw new Error('Learner changed');
     return value;
   }, [api, participantId]);
-  return <SchoolRead load={load} onDenied={deny} label="Assignments" placeholder={Nothing}>{({ assignments }) =>
+  return <SchoolRead componentId="Enrollment.AssignmentList" regionId="content" load={load} onDenied={deny} label="Assignments" placeholder={AssignmentsShape}>{({ assignments }) =>
     assignments.length > 0 && <section aria-label="Instruct assignments">
       <h3>Instruct assignments</h3>
       <ul>{assignments.map(entry => <li key={entry.key}>
@@ -40,7 +37,7 @@ export function AssignmentList({ api, participantId, deny }) {
 
 export function Enrollment(props) {
   const { api, deny } = props;
-  return <SchoolRead load={api.enrollments} label="Enrollments" placeholder={EnrollmentShape} onDenied={deny}>{data =>
+  return <SchoolRead componentId="Enrollment" regionId="Enrollment" load={api.enrollments} label="Enrollments" placeholder={EnrollmentShape} onDenied={deny}>{data =>
     <Manage {...props} initial={data} />}</SchoolRead>;
 }
 

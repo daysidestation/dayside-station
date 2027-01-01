@@ -1,3 +1,4 @@
+import { ListShape } from '#frontend/lib/ui/LoadingLayouts.jsx';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ActionIcon, Menu, VisuallyHidden } from '@mantine/core';
@@ -140,7 +141,8 @@ export function FollowUpTray({ active = true, target = null, observations = [], 
             onFeedback={setFeedback} onChanged={() => { cleanup.reload(); onChanged?.(); }} />
         ) : null}
         {sheet?.startId && scale}
-        {loadingQuestions && empty ? <LoadingState label="follow-up questions" rows={1} /> : null}
+        {loadingQuestions && empty ? <LoadingState componentId="FollowUpTray" regionId="list"
+          placeholder={FollowUpTrayListShape} label="follow-up questions" /> : null}
         {questionLoadError ? <ErrorState error={cleanup.error} onRetry={cleanup.reload} label="Follow-up questions" /> : null}
         {confirmedEmpty ? <p className="health-qdeck__done">All caught up.</p> : null}
       </Sheet>
@@ -149,3 +151,7 @@ export function FollowUpTray({ active = true, target = null, observations = [], 
 }
 
 export default FollowUpTray;
+
+function FollowUpTrayListShape() {
+  return <ListShape count={1} detail trailing />;
+}

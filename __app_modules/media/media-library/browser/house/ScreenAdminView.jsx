@@ -454,7 +454,7 @@ export function ScreenAdminView() {
       </header>
       <div className="screens-cols">
         <div className="screens-main" data-testid="screen-admin-list">
-          <ReadSlot name="the list of devices" error={registry?.error} placeholder={DevicesShape} outcome={list.outcome}
+          <ReadSlot componentId="ScreenAdminView" regionId="Devices" name="the list of devices" error={registry?.error} placeholder={DevicesShape} outcome={list.outcome}
             onRetry={list.retry} refreshFailed={!!registry?.error} data-testid={registry?.error ? 'screen-admin-error' : undefined}>
           {groups.map(({ kind, rows }) => (
             <section key={kind} className="screens-group" aria-labelledby={`screen-admin-group-${kind}`}>

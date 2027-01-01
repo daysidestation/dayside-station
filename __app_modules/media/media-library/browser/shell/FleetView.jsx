@@ -195,7 +195,7 @@ export function FleetView() {
           Couldn’t read the names and rooms your household gave its devices. They are listed under their set-up names.
         </Callout>
       )}
-      <ReadSlot name="your devices" error={error} data-testid="fleet-slot" outcome={outcome} placeholder={FleetShape} count={devices.length}
+      <ReadSlot componentId="FleetView" regionId="Fleet" name="your devices" error={error} data-testid="fleet-slot" outcome={outcome} placeholder={FleetShape} count={devices.length}
         onRetry={loading ? retryList : refresh} refreshFailed={refreshFailed}
         empty={<StateMessage state="empty" data-testid="fleet-empty" title="No devices set up yet" />}>
         {signedOut}

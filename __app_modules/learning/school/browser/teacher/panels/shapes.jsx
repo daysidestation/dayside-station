@@ -6,7 +6,7 @@ import { Skeleton, SkeletonText } from '#frontend/lib/ui';
 const cells = (count, draw) => Array.from({ length: count }, (_, i) => draw(i));
 
 export function LinesShape({ count = 3 }) {
-  return <div className="teacher-panel__lines">{cells(count, i => <SkeletonText key={i} width={`${90 - (i % 3) * 20}%`} />)}</div>;
+  return <div aria-hidden="true" className="teacher-panel__lines">{cells(count, i => <SkeletonText key={i} width={`${90 - (i % 3) * 20}%`} />)}</div>;
 }
 
 /** One learner's summary line and progress, then the day's subjects, before the plan is known. */
@@ -21,7 +21,7 @@ export function RosterDotsShape({ count = 5 }) {
 
 /** The dashboard's learners: portrait, name, and the day's subjects below. */
 export function RosterShape({ count = 4 }) {
-  return <div className="teacher-roster">{cells(count, i => <div key={i} className="teacher-roster__entry">
+  return <div aria-hidden="true" className="teacher-roster">{cells(count, i => <div key={i} className="teacher-roster__entry">
     <div className="teacher-roster__card">
       <span className="teacher-roster__shape-portrait"><Skeleton circle width="100%" height="100%" /></span>
       <span className="teacher-roster__identity"><span className="teacher-roster__name"><SkeletonText width="8em" /></span><RosterPlanShape /></span>
@@ -32,7 +32,7 @@ export function RosterShape({ count = 4 }) {
 }
 
 export function WeekShape({ count = 5 }) {
-  return <div className="teacher-week__scroll"><table className="teacher-week teacher-week--shape">
+  return <div aria-hidden="true" className="teacher-week__scroll"><table className="teacher-week teacher-week--shape">
     <thead><tr><th />{cells(7, i => <th key={i}><span className="teacher-week__shape-day"><Skeleton width="100%" height="100%" /></span></th>)}</tr></thead>
     <tbody>{cells(count, row => <tr key={row}><th scope="row"><SkeletonText width="80%" /></th>
       {cells(7, i => <td key={i} className="teacher-week__cell"><span className="teacher-week__shape-cell"><Skeleton width="100%" height="100%" animate={false} /></span></td>)}</tr>)}</tbody>
@@ -40,7 +40,7 @@ export function WeekShape({ count = 5 }) {
 }
 
 export function DayShape({ count = 5 }) {
-  return <div>
+  return <div aria-hidden="true">
     <p className="teacher-day__summary"><SkeletonText width="14em" /></p>
     <ul className="teacher-day-rows">{cells(count, i => <li key={i} className="teacher-day-row">
       <span className="teacher-day-row__chips"><SkeletonText width="80%" /></span>

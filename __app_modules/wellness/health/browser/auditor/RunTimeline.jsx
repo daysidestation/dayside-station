@@ -1,3 +1,4 @@
+import { ListShape } from '#frontend/lib/ui/LoadingLayouts.jsx';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Badge, Button, Group, NumberInput, Select, Stack, Switch, Text, UnstyledButton } from '@mantine/core';
 import { SectionCard, LoadingState, ErrorState, EmptyState, useRetryRegion } from "../../../../../frontend/src/lib/ui/index.js";
@@ -118,7 +119,8 @@ function JournalPage({ filters, offset, minCost, isLast, onMore, onOpen, onShown
         onFocusExit?.(offset / PAGE_SIZE);
       }
     }}>
-    {!page.data ? (page.error ? <ErrorState error={page.error} onRetry={retry} label="Run timeline" /> : <LoadingState label="Run timeline" />)
+    {!page.data ? (page.error ? <ErrorState error={page.error} onRetry={retry} label="Run timeline" /> : <LoadingState componentId="JournalPage" regionId="list"
+      placeholder={JournalPageListShape} label="Run timeline" />)
       : firstPageEmpty ? firstPageEmptyState
       : <>
         {rows.map((row, i) => (row.runId
@@ -173,3 +175,7 @@ export function RunTimeline({ onOpen, onFirstPageSettled }) {
 }
 
 export default RunTimeline;
+
+function JournalPageListShape() {
+  return <ListShape count={5} detail trailing />;
+}

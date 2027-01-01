@@ -50,10 +50,10 @@ export function Places({ calls, resumeId, activities, onVisiting }) {
   useEffect(() => { onVisiting?.(away); return () => onVisiting?.(false); }, [away, onVisiting]);
   const done = said => { setVisiting(null); setResumed(null); setMessage(said); setVersion(value => value + 1); };
   const { Tutor } = calls;
-  return <SchoolRead load={load} label="Places" placeholder={PlacesShape}>{(data, deny) => {
+  return <SchoolRead componentId="Places" regionId="Places" load={load} label="Places" placeholder={PlacesShape}>{(data, deny) => {
     if (visiting) {
       const end = { place: visiting, calls: { ...calls, resumed }, onDone: done, onDenied: deny };
-      return <Suspense fallback={<Waiting label={visiting.name} placeholder={PlacesShape} />}>
+      return <Suspense fallback={<Waiting componentId="Places" regionId="Places2" waitType="code" label={visiting.name} placeholder={PlacesShape} />}>
         {visiting.kind === 'piano' ? <Tutor {...end} /> : <CallConsole {...end} providers={activities}>{({ item, place, open, answered }) =>
           <Lineup providers={activities} lineup={lineup} item={item} place={place} onOpen={open} answered={answered} />}</CallConsole>}</Suspense>;
     }

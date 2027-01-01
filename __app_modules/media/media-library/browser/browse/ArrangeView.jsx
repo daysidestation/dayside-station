@@ -88,7 +88,7 @@ function Page({ visit, tab, display }) {
         <>
           <Head>{facts}</Head>
           {!house && <p className="arrange-facts">Only you see what you put on display here.</p>}
-          <ReadSlot name={DISPLAYS_OF[lacking] ?? 'the tabs'} outcome={outcome} error={error} placeholder={ListShape} onRetry={retry} refreshFailed={refreshFailed}>
+          <ReadSlot componentId="ArrangeView.Page" regionId="List" name={DISPLAYS_OF[lacking] ?? 'the tabs'} outcome={outcome} error={error} placeholder={ListShape} onRetry={retry} refreshFailed={refreshFailed}>
             {all && (
               <div className="arrange-parts">
                 <ArrangeTabs all={all} house={house} mine={mine} open={open?.id ?? null} onOpen={openTab} wide={wide} selected={chosen?.id ?? null} onDisplay={choose} />

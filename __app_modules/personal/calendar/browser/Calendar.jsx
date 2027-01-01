@@ -1,19 +1,20 @@
-import { useState } from 'react';
-import { DaysideAPI } from "../../../../frontend/src/lib/api.mjs";
+import { useApiResource } from '#frontend/lib/hooks/useApiResource.js';
+import { DataSlot } from '#frontend/lib/ui/DataSlot.jsx';
+import { dataOutcome } from '#frontend/lib/ui/dataOutcome.js';
+import { SkeletonText } from '#frontend/lib/ui/Skeleton.jsx';
 
-export default function Calendar(){
+function CalendarShape() {
+  return <div aria-hidden="true"><SkeletonText /><SkeletonText /><SkeletonText width="65%" /></div>;
+}
 
-    const [data, setData] = useState('Loading...');
-    DaysideAPI('/api/v1/home/calendar').then((response) => {
-        setData(JSON.stringify(response));
-    }
-    );
-
-    return <div><h2>
-        Calendar
-    </h2>
-    <div>
-        {data}
-    </div>
-    </div>
+export default function Calendar() {
+  const { data, error, loading, reload, revalidating } = useApiResource('/api/v1/home/calendar');
+  return <div>
+    <h2>Calendar</h2>
+    <DataSlot componentId="Calendar" regionId="entries" name="calendar" placeholder={CalendarShape}
+      outcome={dataOutcome({ data, error, loading })} refreshing={revalidating}
+      refreshFailed={!!error && data != null} onRetry={reload} empty={<p>No events</p>}>
+      <div>{JSON.stringify(data)}</div>
+    </DataSlot>
+  </div>;
 }

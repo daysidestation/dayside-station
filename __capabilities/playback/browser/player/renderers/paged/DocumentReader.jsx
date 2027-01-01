@@ -1,3 +1,6 @@
+import { useLoadingRegion } from '#frontend/lib/ui/useLoadingRegion.js';
+import { DataSlot } from '#frontend/lib/ui/DataSlot.jsx';
+import { PlotShape } from '#frontend/lib/ui/LoadingLayouts.jsx';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import {
   IconArrowsMaximize, IconArrowsHorizontal, IconChevronLeft, IconChevronRight, IconKeyboard, IconLayoutGrid, IconX, IconZoomIn, IconZoomOut,
@@ -480,8 +483,10 @@ export default function DocumentReader({ contentId, manifestUrl, source, page: o
   }, [settled, manifest]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => { started.current = null; }, []);
 
+  const timing = useLoadingRegion('DocumentReader', 'content', failed ? 'failed' : !manifest || page == null ? 'loading' : 'loaded');
   if (failed) return <div className="paged-reader paged-reader--placeholder paged-reader--document"><p role="status">{typeof failed === 'string' ? failed : 'Document unavailable'}</p></div>;
-  if (!manifest || page == null) return <div className="paged-reader paged-reader--placeholder paged-reader--document"><p role="status">Loading…</p></div>;
+  if (!manifest || page == null) return <div className="paged-reader paged-reader--placeholder paged-reader--document"><DataSlot timing={timing} name="document" outcome="loading"
+    placeholder={DocumentReaderShape} role="status" aria-label="Loading document" /></div>;
 
   const widthFit = view.fit === 'width';
   const transform = `translate(${-view.x * box.width}px, ${-view.y * box.height}px) scale(${view.zoom})`;
@@ -563,4 +568,8 @@ export default function DocumentReader({ contentId, manifestUrl, source, page: o
       </table>
     </div>}
   </section>;
+}
+
+function DocumentReaderShape() {
+  return <PlotShape ratio="3 / 4" />;
 }

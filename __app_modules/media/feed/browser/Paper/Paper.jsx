@@ -1,6 +1,7 @@
 // /feed/paper — the newsstand for the office paper: today's edition as the
 // image that printed, print / print to / recompose / preview, back issues at
 // /feed/paper/:date. Spec: ops:docs/superpowers/specs/2026-11-23-office-paper-design.md §7.
+import { ListShape, PlotShape } from '#frontend/lib/ui/LoadingLayouts.jsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom';
 import { showFeedToast } from '../feedToasts.jsx';
@@ -74,7 +75,8 @@ export default function Paper() {
     </div>;
   }
   if (!reportersResource.hasResult) {
-    return <div className="feed-paper feed-paper--state"><LoadingState label="the paper" /></div>;
+    return <div className="feed-paper feed-paper--state"><LoadingState componentId="Paper" regionId="plot"
+      placeholder={PaperPlotShape} label="the paper" /></div>;
   }
   if (!reporter) {
     return <div className="feed-paper feed-paper--state">
@@ -325,7 +327,7 @@ function PaperDesk({ reporter, reporters, routeDate, onPickReporter }) {
               </figure>
             </>
           ) : loadingEdition ? (
-            <LoadingState label="the edition" rows={6} />
+            <LoadingState componentId="PaperDesk" regionId="plot" placeholder={PaperDeskPlotShape} label="the edition" />
           ) : hasEdition ? (
             imageFailed ? (
               <StateMessage state="error" title="The image for this edition could not be loaded"
@@ -381,7 +383,7 @@ function PaperDesk({ reporter, reporters, routeDate, onPickReporter }) {
         {editionsResource.error && !editionsResource.hasResult ? (
           <ErrorState label="Back issues" error={editionsResource.error} onRetry={editionsResource.reload} />
         ) : !editionsResource.hasResult ? (
-          <LoadingState label="back issues" />
+          <LoadingState componentId="PaperDesk" regionId="list" placeholder={PaperDeskListShape} label="back issues" />
         ) : summaries.length ? (
           <ol>
             <TopMoreList items={summaries} n={foldAt} getId={row => row.date} keepIds={[viewingDate]}
@@ -415,4 +417,16 @@ function PaperDesk({ reporter, reporters, routeDate, onPickReporter }) {
       </nav>
     </div>
   );
+}
+
+function PaperPlotShape() {
+  return <PlotShape ratio="4 / 5" />;
+}
+
+function PaperDeskPlotShape() {
+  return <PlotShape ratio="4 / 5" />;
+}
+
+function PaperDeskListShape() {
+  return <ListShape count={4} icon="cover" detail />;
 }

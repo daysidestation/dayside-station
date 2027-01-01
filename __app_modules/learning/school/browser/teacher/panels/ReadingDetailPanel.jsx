@@ -427,7 +427,7 @@ export default function ReadingDetailPanel({
         </div>
       )}
 
-      <PanelFrame
+      <PanelFrame componentId="ReadingDetailPanel" regionId="Reading-record"
         title="Reading record"
         state={detail.state}
         retry={detail.retry}

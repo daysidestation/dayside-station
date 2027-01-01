@@ -1,3 +1,4 @@
+import { ArticleShape } from '../../../lib/ui/LoadingLayouts.jsx';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Anchor, Button, Group, Stack, Text } from '@mantine/core';
@@ -340,7 +341,7 @@ function FilmReview({ ratingKey, rowId, owner }) {
     previewStore.jumpToCue({ in: first.in }, { play: false });
   }, [rowId, selected, data, ratingKey, station.scoped, station.scope]);
 
-  if (loading && !data) return <LoadingState label="review" rows={6} />;
+  if (loading && !data) return <LoadingState componentId="FilmReview" regionId="article" placeholder={FilmReviewArticleShape} label="review" />;
   if (error && (!data || !approval.blocked)) return <ErrorState error={error} onRetry={reload} label="Review" />;
   if (notMatched && !Array.isArray(data.rows)) return <UnmatchedFilm ratingKey={ratingKey} data={data} />;
   if (data.pending === 'subtitles') return <PendingSubtitles ratingKey={ratingKey} data={data} reload={reload} />;
@@ -495,3 +496,7 @@ function UnmatchedFilm({ ratingKey, data }) {
 }
 
 export default ReviewPage;
+
+function FilmReviewArticleShape() {
+  return <ArticleShape count={4} cover />;
+}

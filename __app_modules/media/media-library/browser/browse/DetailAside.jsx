@@ -83,7 +83,7 @@ export function DetailContentsShape() {
 export function DetailContents({ item, contentId, onOpen, onOpenAll }) {
   const { data, items, total, settled, error, refusal, reload } = useShelfRows(contentId ? browseListUrl(pathFor(contentId), { modifiers: { expand: true }, take: 50 }) : null);
   return (
-    <ReadSlot name="what is in it" refusal={refusal} data-testid="detail-contents-slot" placeholder={DetailContentsShape} onRetry={reload}
+    <ReadSlot componentId="DetailAside.DetailContents" regionId="DetailContents" name="what is in it" refusal={refusal} data-testid="detail-contents-slot" placeholder={DetailContentsShape} onRetry={reload}
       outcome={dataOutcome({ data, loading: !settled, error, isEmpty: (found) => !found.items?.length })}>
       {items?.length > 0 && <ContentsRows heading={contentsHeading(item, items)} items={items} total={total} onOpen={onOpen} onOpenAll={onOpenAll} />}
     </ReadSlot>
@@ -101,7 +101,7 @@ export function OtherIssues({ item, contentId, onOpen, onOpenAll }) {
   const { data, items, total, settled, error, refusal, reload } = useShelfRows(siblingsUrl(contentId));
   const others = nearestOthers(items, contentId, SHOWN);
   return (
-    <ReadSlot name="the rest of its series" refusal={refusal} data-testid="detail-others-slot" placeholder={DetailContentsShape} onRetry={reload}
+    <ReadSlot componentId="DetailAside.OtherIssues" regionId="DetailContents" name="the rest of its series" refusal={refusal} data-testid="detail-others-slot" placeholder={DetailContentsShape} onRetry={reload}
       outcome={dataOutcome({ data, loading: !settled, error, isEmpty: () => !others.length })}>
       <ContentsRows heading={`Other ${item.terms?.units ?? 'issues'} of ${seriesOf(item).title}`} items={others} total={total} frame="tall" named onOpen={onOpen} onOpenAll={onOpenAll} />
     </ReadSlot>

@@ -1,3 +1,4 @@
+import { GridShape } from '#frontend/lib/ui/LoadingLayouts.jsx';
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import '@mantine/core/styles.css'
@@ -170,7 +171,7 @@ function FinanceShell({ scope }) {
       <AppView active={!settings}>
         {!data ? finance.error
           ? <ErrorState label="Finance data" error={finance.error.error} onRetry={finance.retry} />
-          : <LoadingState label="finance data" />
+          : <LoadingState componentId="FinanceShell" regionId="grid" placeholder={FinanceShellGridShape} label="finance data" />
         : !year ? <EmptyState title="No budgets available" />
         : <DashboardGrid namespace="finance-dashboard" tab={tab} catalog={catalog} classes={gridClasses} viewportLayout
             owner={JSON.stringify([owner, household])}
@@ -190,4 +191,8 @@ function FinanceShell({ scope }) {
       {route.guard}
     </AppChrome>
   </FinanceDataContext.Provider>
+}
+
+function FinanceShellGridShape() {
+  return <GridShape count={6} ratio="2 / 1" />;
 }

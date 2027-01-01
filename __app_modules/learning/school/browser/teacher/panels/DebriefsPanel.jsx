@@ -35,7 +35,7 @@ function Loaded({ learnerId, learnerName, actorId }) {
     { onSuccess: () => { if (action !== 'discussed') setReason(''); record.retry(); } });
   const days = record.data?.days ?? [];
   return (
-    <PanelFrame title="Debriefs" state={record.state} retry={record.retry}
+    <PanelFrame componentId="DebriefsPanel.Loaded" regionId="Debriefs" title="Debriefs" state={record.state} retry={record.retry}
       emptyCopy={`No debriefs yet for ${learnerName ?? learnerId}.`}
       unavailableCopy="Debriefs are not available on this install.">
       <div className="teacher-debriefs">

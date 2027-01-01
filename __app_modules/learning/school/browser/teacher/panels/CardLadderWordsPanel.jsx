@@ -437,7 +437,7 @@ export default function CardLadderWordsPanel({ learnerId, deckId, title = null, 
     ?? labelize(String(id).split('/').pop());
 
   return (
-    <PanelFrame
+    <PanelFrame componentId="CardLadderWordsPanel" regionId="content"
       title={deckLabel(deckId)}
       state={record.state}
       retry={record.retry}

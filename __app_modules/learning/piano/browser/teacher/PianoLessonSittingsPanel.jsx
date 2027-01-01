@@ -69,7 +69,7 @@ export default function PianoLessonSittingsPanel({ learnerId }) {
   });
   const rows = (record.data?.sittings ?? []).map((r) => ({ id: r.sittingId, ...lessonSittingRow(r) }));
   return (
-    <PanelFrame title="Piano lesson sittings" state={record.state} retry={record.retry}
+    <PanelFrame componentId="PianoLessonSittingsPanel" regionId="Piano-lesson-sittings" title="Piano lesson sittings" state={record.state} retry={record.retry}
       unavailableCopy="Piano lessons are not installed on this station."
       emptyCopy="No piano lessons in the last two weeks.">
       {record.state === 'ok' && (

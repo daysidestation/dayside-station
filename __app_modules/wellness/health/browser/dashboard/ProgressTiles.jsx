@@ -1,3 +1,4 @@
+import { FormShape, GridShape, PlotShape } from '#frontend/lib/ui/LoadingLayouts.jsx';
 import { useMemo, useState } from 'react';
 import { Button, NumberInput, SegmentedControl, Stack, Text } from '@mantine/core';
 import { SectionCard, StatCard, Sheet, LoadingState, ErrorState, useRetryRegion } from '@/lib/ui';
@@ -51,7 +52,8 @@ export function GoalsSummary({ goalsRes, onEdit, embedded = false }) {
     <SectionCard title={embedded ? null : 'Goals'}>
       <section {...goalsRegion} aria-label="Goals">
         {goalsError ? <ErrorState error={goalsError} onRetry={retryGoals} label="Goals" />
-          : goalsRes.loading && !goalsRes.data ? <LoadingState label="goals" rows={1} />
+          : goalsRes.loading && !goalsRes.data ? <LoadingState componentId="GoalsSummary" regionId="grid"
+            placeholder={GoalsSummaryGridShape} label="goals" />
             : embedded && goals ? <div className="health-progress__stats">
               <StatCard label="Target" value={shown(goals.targetWeightLbs) ?? '—'} unit={unitLabel} />
               <StatCard label="Weekly rate" value={shown(goals.weeklyRateLbs, 2) ?? '—'} unit={unitLabel + '/wk'} />
@@ -230,7 +232,7 @@ export function GoalEditor({ open, onClose, resource }) {
   if (error || !goalsRes.data) return <Sheet open title="Edit goals" onClose={onClose}>
     <section aria-label="Goals" {...regionProps}>
       {error ? <ErrorState error={error} onRetry={retry} label="Goals" />
-        : <LoadingState label="goals" rows={1} />}
+        : <LoadingState componentId="GoalEditor" regionId="form" placeholder={GoalEditorFormShape} label="goals" />}
     </section>
   </Sheet>;
   return <GoalForm goalsRes={goalsRes} onClose={onClose} />;
@@ -253,7 +255,7 @@ export function ProgressTile({ tile, frame, session }) {
   if (tile.type === 'bodyComposition') {
     const weightRes = history.weights;
     if (unavailableError(weightRes)) return <ErrorState error={weightRes.error} onRetry={weightRes.reload} label="Weight history" />;
-    if (weightRes.loading) return <LoadingState label="weight" rows={1} />;
+    if (weightRes.loading) return <LoadingState componentId="ProgressTile" regionId="plot" placeholder={ProgressTilePlotShape} label="weight" />;
     return <BodyComposition embedded={tile.collapsible} weightRes={weightRes} goalsRes={goalsRes} today={session.date} />;
   }
   if (tile.type === 'balanceHistory') return <HistoryPanel history={history} today={today}
@@ -261,4 +263,16 @@ export function ProgressTile({ tile, frame, session }) {
     {args => <BalanceDetail {...args} session={session} />}
   </HistoryPanel>;
   return null;
+}
+
+function GoalsSummaryGridShape() {
+  return <GridShape count={4} min="8em" />;
+}
+
+function GoalEditorFormShape() {
+  return <FormShape count={3} inline />;
+}
+
+function ProgressTilePlotShape() {
+  return <PlotShape ratio="2 / 1" />;
 }

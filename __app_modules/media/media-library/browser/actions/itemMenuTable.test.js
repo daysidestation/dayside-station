@@ -117,6 +117,10 @@ describe('itemMenuEntries: the info view More ⋯', () => {
 });
 
 describe('splitItemMenu (smart long lists)', () => {
+  it.each(['row', 'title', 'tile'])('puts the window beside Play on in the %s menu', surface => {
+    const entries = splitItemMenu(itemMenuEntries({ surface, kind: 'leaf', windows: true }), surface);
+    expect(kinds(entries.filter(entry => !entry.more))).toEqual(['playNow', 'playOn', 'openWindow', 'playNext', 'add']);
+  });
   it('Play, Play on…, Play Next and Add to Queue first; the rest behind More with tidy dividers', () => {
     const where = { elsewhere: true, short: 'Office Screen', sentence: 'Play on Office Screen' };
     const entries = splitItemMenu(itemMenuEntries({ surface: 'row', kind: 'leaf', where }));

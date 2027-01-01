@@ -51,7 +51,7 @@ export default function AttestationPanel({ learnerId, learnerName, initialUnitId
   }), { onSuccess: () => { setOpen(false); setReason(''); log.retry(); } });
 
   return (
-    <PanelFrame title="Give credit for completed work" state={log.state} retry={log.retry} alwaysRender>
+    <PanelFrame componentId="AttestationPanel" regionId="credit" title="Give credit for completed work" state={log.state} retry={log.retry} alwaysRender>
       {(log.state === 'ok' || log.state === 'empty') && (
         <>
           {log.state === 'empty' ? (

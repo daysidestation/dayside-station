@@ -2,6 +2,7 @@
 // its picture, title, meeting day and next meeting. "New Agenda" creates a
 // series planned as one program and opens its planner. Archived series sit
 // in a collapsed group below.
+import { GridShape } from '#frontend/lib/ui/LoadingLayouts.jsx';
 import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Badge, Box, Button, Group, SimpleGrid, Stack, Text, UnstyledButton } from '@mantine/core';
@@ -128,7 +129,7 @@ export default function AgendasIndex({ client = agendaClient, now = () => new Da
         </Button>
       </Group>
       {error && <ErrorState label="Agendas" error={error} onRetry={reload} />}
-      {!rows && !error && <LoadingState label="agendas" />}
+      {!rows && !error && <LoadingState componentId="AgendasIndex" regionId="grid" placeholder={AgendasIndexGridShape} label="agendas" />}
       {rows && <SeriesGrid rows={active} now={at} />}
       {rows && !active.length && (
         <EmptyState title="No agendas yet" hint="Create one to get started." />
@@ -137,4 +138,8 @@ export default function AgendasIndex({ client = agendaClient, now = () => new Da
       <NewAgendaModal opened={creating} onClose={() => setCreating(false)} onCreate={create} now={now} />
     </Stack>
   );
+}
+
+function AgendasIndexGridShape() {
+  return <GridShape count={6} min="17em" />;
 }

@@ -1,3 +1,4 @@
+import { ListShape } from '../../../lib/ui/LoadingLayouts.jsx';
 import React, { useContext, useState } from 'react';
 import { Alert, Collapse, Group, Paper, Stack, Switch, Text, UnstyledButton } from '@mantine/core';
 import { IconChevronRight } from '@tabler/icons-react';
@@ -72,7 +73,8 @@ export default function FeaturesIndex() {
   const [saving, setSaving] = useState(null);
   const [failure, setFailure] = useState(null);
 
-  if (loading && !data) return <LoadingState label="features" />;
+  if (loading && !data) return <LoadingState componentId="FeaturesIndex" regionId="list"
+    placeholder={FeaturesIndexListShape} label="features" />;
   if (!data?.features) return <ErrorState label="Features" error={error} onRetry={reload} />;
 
   const save = async (feature, on) => {
@@ -117,4 +119,8 @@ export default function FeaturesIndex() {
       />
     </Stack>
   );
+}
+
+function FeaturesIndexListShape() {
+  return <ListShape count={6} trailing detail />;
 }

@@ -1,5 +1,7 @@
+import { DataSlot } from '#frontend/lib/ui/DataSlot.jsx';
+import { ListShape } from '#frontend/lib/ui/LoadingLayouts.jsx';
 import React, { useEffect, useMemo, useState } from 'react';
-import { Alert, Button, Group, Loader, Stack } from '@mantine/core';
+import { Alert, Button, Group, Stack } from '@mantine/core';
 import { DaysideAPI } from '../../../../frontend/src/lib/api.mjs';
 import { invalidateApiResources } from '../../../../frontend/src/lib/hooks/useApiResource.js';
 import { useUnsavedGuard } from '../../../../frontend/src/modules/Admin/shared/useUnsavedGuard.js';
@@ -62,7 +64,8 @@ export default function WatchlistWorkspace({ name, children }) {
     setOpenUid(null);
   }
 
-  if (!ready) return <Loader aria-label="Loading watchlist" />;
+  if (!ready) return <DataSlot componentId="WatchlistWorkspace" regionId="content" name="watchlist" outcome="loading"
+    placeholder={WatchlistWorkspaceShape} role="status" aria-label="Loading watchlist" />;
   const schedule = source?.schedule;
   const Editor = schedule?.eligible && editors.scripture;
   const showSchedule = Editor && (mode === 'schedule' || (mode === 'auto' && schedule.presentation !== 'standard'));
@@ -175,4 +178,8 @@ function EditorDraft({ Editor, source, resource, saved, reload, previous, openYa
     <Editor {...{ schedule, edit, dirty, openYaml, openStandard, pending, saving }}
       previewDate={date} onDate={next => { setError(null); setDate(next); }} />
   </div>;
+}
+
+function WatchlistWorkspaceShape() {
+  return <ListShape count={4} icon="cover" detail trailing />;
 }

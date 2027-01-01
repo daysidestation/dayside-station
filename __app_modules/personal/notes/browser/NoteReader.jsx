@@ -1,3 +1,4 @@
+import { ArticleShape } from '#frontend/lib/ui/LoadingLayouts.jsx';
 import { useEffect, useId, useState } from 'react';
 import ReactMarkdown, { defaultUrlTransform } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -99,7 +100,8 @@ export default function NoteReader({
       </div>
     </form> : opening ? <>
       {back && <header className="notes-reader__header">{back}</header>}
-      <LoadingState label="note" className="notes-reader__pending" />
+      <LoadingState componentId="NoteReader" regionId="article"
+        placeholder={NoteReaderArticleShape} label="note" className="notes-reader__pending" />
     </> : detailError ? <>
       {back && <header className="notes-reader__header">{back}</header>}
       <div className="notes-reader__pending"><ErrorState label="Note" error={detailError.error} onRetry={onRetry} /></div>
@@ -130,4 +132,8 @@ export default function NoteReader({
       {empty && <ReaderMessage {...empty} />}
     </>}
   </section>;
+}
+
+function NoteReaderArticleShape() {
+  return <ArticleShape count={7} className="notes-reader__note" />;
 }

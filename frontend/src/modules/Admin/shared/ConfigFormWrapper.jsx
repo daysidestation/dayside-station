@@ -1,5 +1,7 @@
+import { DataSlot } from '../../../lib/ui/DataSlot.jsx';
+import { FormShape } from '../../../lib/ui/LoadingLayouts.jsx';
 import React from 'react';
-import { Stack, Alert, Center, Loader, Button, Group, Anchor, Text } from '@mantine/core';
+import { Stack, Alert, Center, Button, Group, Anchor, Text } from '@mantine/core';
 import { IconAlertCircle } from '@tabler/icons-react';
 import { useAdminConfig } from '../../../hooks/admin/useAdminConfig.js';
 import { useRetryRegion } from '../../../lib/ui/useRetryRegion.js';
@@ -58,7 +60,8 @@ function ConfigFormWrapper({ filePath, title, children, validate, isDataSupporte
     <Stack component="section" gap="md" aria-label={`${title} editor`} {...regionProps}>
       {loading && !hasEditor ? (
         <Center h="60vh">
-          <Loader size="lg" />
+          <DataSlot componentId="ConfigFormWrapper" regionId="content" name="settings" outcome="loading"
+            placeholder={ConfigFormWrapperShape} role="status" aria-label="Loading settings" />
         </Center>
       ) : (
         <>
@@ -119,3 +122,7 @@ function ConfigFormWrapper({ filePath, title, children, validate, isDataSupporte
 }
 
 export default ConfigFormWrapper;
+
+function ConfigFormWrapperShape() {
+  return <FormShape count={5} />;
+}

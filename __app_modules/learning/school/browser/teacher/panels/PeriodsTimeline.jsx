@@ -81,7 +81,7 @@ export default function PeriodsTimeline() {
   };
 
   return (
-    <PanelFrame title="Academic periods" state={periods.state} retry={periods.retry} alwaysRender>
+    <PanelFrame componentId="PeriodsTimeline" regionId="Academic-periods" title="Academic periods" state={periods.state} retry={periods.retry} alwaysRender>
       {!editing && (periods.state === 'ok' || periods.state === 'empty') && (
         <>
           {periods.state === 'empty' ? (

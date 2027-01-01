@@ -1,3 +1,4 @@
+import { GridShape } from '#frontend/lib/ui/LoadingLayouts.jsx';
 import { SubmitButton } from '#frontend/lib/ui/SubmitButton.jsx';
 import './PrintCenter.scss';
 import { useSchoolApi } from '../runtime/useSchoolApi.js';
@@ -479,7 +480,8 @@ function PrintReadError({
   }, [retrying, loading, resource.error, resultRef, fallbackRef]);
 
   if (!(retrying && loading) && !(showError && resource.error)) {
-    return initialLoadingLabel && resource.state === 'loading' ? <LoadingState label={initialLoadingLabel} /> : null;
+    return initialLoadingLabel && resource.state === 'loading' ? <LoadingState componentId="PrintReadError" regionId="grid"
+      placeholder={PrintReadErrorGridShape} label={initialLoadingLabel} /> : null;
   }
 
   return (
@@ -501,4 +503,8 @@ function PrintFeedback({ message }) {
   return <div className="school-print__feedback" role="status" tabIndex={message?.sent ? -1 : undefined} data-tone={message?.kind}>
     {message?.text}
   </div>;
+}
+
+function PrintReadErrorGridShape() {
+  return <GridShape count={4} ratio="3 / 4" />;
 }

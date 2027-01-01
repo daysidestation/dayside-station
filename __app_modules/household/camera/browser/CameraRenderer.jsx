@@ -1,3 +1,4 @@
+import { Skeleton } from '#frontend/lib/ui/Skeleton.jsx';
 // frontend/src/modules/CameraFeed/CameraRenderer.jsx
 import { useRef, useState, useMemo, useCallback } from 'react';
 import { getChildLogger } from "../../../../frontend/src/lib/logging/singleton.js";
@@ -149,7 +150,7 @@ export function CameraView({ cameraId, detections, crop = true, interactive = fa
       {/* Loading skeleton */}
       {loading && !src && (
         <div className="camera-renderer__skeleton">
-          <span className="camera-renderer__skeleton-text">Loading camera...</span>
+          <Skeleton height="100%" radius="0" />
         </div>
       )}
 

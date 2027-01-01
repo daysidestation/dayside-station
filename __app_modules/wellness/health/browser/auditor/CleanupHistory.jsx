@@ -1,3 +1,4 @@
+import { ListShape } from '#frontend/lib/ui/LoadingLayouts.jsx';
 import { useState } from 'react';
 import { Button, Group, Stack, Text } from '@mantine/core';
 import { SectionCard, Sheet, LoadingState, ErrorState, useRetryRegion } from "../../../../../frontend/src/lib/ui/index.js";
@@ -51,7 +52,8 @@ export function CleanupHistory({ resource }) {
       <details><summary>View repairs ({history.data?.total ?? '—'})</summary>
         <section {...regionProps} aria-label="Repair history">
           {unavailableError(history) ? <ErrorState error={history.error} onRetry={retry} /> : null}
-          {!history.data && history.loading ? <LoadingState label="Repair history" /> : null}
+          {!history.data && history.loading ? <LoadingState componentId="CleanupHistory" regionId="list"
+            placeholder={CleanupHistoryListShape} label="Repair history" /> : null}
           {history.data?.records.map(record => (
             <Group key={record.id} justify="space-between">
               <Text id={`repair-history-${record.id}`} size="sm">{new Date(record.at).toLocaleString()} · {record.reason}</Text>
@@ -80,3 +82,7 @@ export function CleanupHistory({ resource }) {
 }
 
 export default CleanupHistory;
+
+function CleanupHistoryListShape() {
+  return <ListShape count={5} detail trailing />;
+}

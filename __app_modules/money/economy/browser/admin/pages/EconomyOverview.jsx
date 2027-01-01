@@ -4,6 +4,7 @@
  * the journal check, the reserve, promised interest, open games and which
  * ledger store the backend booted with.
  */
+import { GridShape } from '#frontend/lib/ui/LoadingLayouts.jsx';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Alert, Anchor, Badge, Button, Collapse, Group, List, Stack, Table, Text, Title } from '@mantine/core';
@@ -41,7 +42,8 @@ export default function EconomyOverview() {
     if (o) logger.debug('economy.admin.overview.loaded', { mode: o.mode, valid: o.valid, problems: o.integrity?.length ?? 0 });
   }, [o, logger]);
 
-  if (loading && !o) return <LoadingState label="economy overview" />;
+  if (loading && !o) return <LoadingState componentId="EconomyOverview" regionId="grid"
+    placeholder={EconomyOverviewGridShape} label="economy overview" />;
   if (error) return <ErrorState label="The economy overview" error={error} onRetry={reload} />;
 
   const names = Object.fromEntries(rosterKids(o).map((k) => [k.person, k.name]));
@@ -157,3 +159,6 @@ export default function EconomyOverview() {
   );
 }
 
+function EconomyOverviewGridShape() {
+  return <GridShape count={4} className="economy-admin economy-admin-overview" />;
+}

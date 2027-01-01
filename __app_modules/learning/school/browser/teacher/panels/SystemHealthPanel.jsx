@@ -102,7 +102,7 @@ export default function SystemHealthPanel({ kids = [] }) {
 
   return (
     <>
-      <PanelFrame
+      <PanelFrame componentId="SystemHealthPanel" regionId="Quiz-bank-health"
         title="Quiz bank health"
         state={banks.state}
         retry={banks.retry}
@@ -148,7 +148,7 @@ export default function SystemHealthPanel({ kids = [] }) {
         {periods.state !== 'loading' && periods.state !== 'error' && kids.length > 0 && !periodList.length && (
           <p className="teacher-panel__empty">No academic periods configured — versions are period-scoped.</p>
         )}
-        <PanelFrame
+        <PanelFrame componentId="SystemHealthPanel" regionId="Superseded-report-card-versions"
           title="Superseded report-card versions"
           state={versions.state}
           retry={versions.retry}

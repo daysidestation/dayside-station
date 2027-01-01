@@ -1,3 +1,5 @@
+import { DataSlot } from '#frontend/lib/ui/DataSlot.jsx';
+import { GridShape } from '#frontend/lib/ui/LoadingLayouts.jsx';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { TextInput, Group, Switch, Badge, Button } from '@mantine/core';
 import getLogger from "../../../../../frontend/src/lib/logging/Logger.js";
@@ -165,11 +167,16 @@ export default function ArtLibrary() {
       {settingsError && <ErrorState label="Artwork settings" error={settingsError} onRetry={reloadSettings} />}
       <ArtErrorBoundary>
         {error ? <ErrorState label="Artwork" error={error} onRetry={reload} />
-          : loading ? <div className="art-library__loading">Loading…</div>
+          : loading ? <DataSlot componentId="ArtLibrary" regionId="content" name="artwork" outcome="loading"
+            placeholder={ArtLibraryShape} role="status" aria-label="Loading artwork" />
           : view === 'loupe'
             ? <Loupe work={focused} total={works.length} index={index} saved={saved} onAnchor={setAnchor} onCrop={setCrop} />
             : <GridView works={works} index={index} onPick={(i) => { goto(i); setView('loupe'); }} />}
       </ArtErrorBoundary>
     </div>
   );
+}
+
+function ArtLibraryShape() {
+  return <GridShape count={8} min="10em" ratio="4 / 3" />;
 }

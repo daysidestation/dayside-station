@@ -1,3 +1,4 @@
+import { ListShape } from '../../../lib/ui/LoadingLayouts.jsx';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button, UnstyledButton } from '@mantine/core';
 import { DaysideAPI } from '../../../lib/api.mjs';
@@ -78,7 +79,8 @@ export default function HardwareCheck() {
   checksRef.current = checks;
 
   if (!view) {
-    if (!error) return <LoadingState label="Loading the checklist" />;
+    if (!error) return <LoadingState componentId="HardwareCheck" regionId="list"
+      placeholder={HardwareCheckListShape} label="Loading the checklist" />;
     return <ErrorState title={error.status === 403 ? 'Only the owner can check hardware' : 'The checklist did not load'} onRetry={reload} />;
   }
   if (!checks.length) {
@@ -220,4 +222,8 @@ function DeviceRows({ list, current, choose, busy, places = false }) {
       ))}
     </ul>
   );
+}
+
+function HardwareCheckListShape() {
+  return <ListShape count={4} icon="check" detail className="hardware-check" itemClass="hardware-check__step" />;
 }

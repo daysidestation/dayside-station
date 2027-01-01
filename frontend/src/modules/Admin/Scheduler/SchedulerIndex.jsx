@@ -1,7 +1,8 @@
+import { TableShape } from '../../../lib/ui/LoadingLayouts.jsx';
 import React, { useLayoutEffect, useState, useMemo } from 'react';
-import { FormDialog } from '@/lib/ui/FormDialog.jsx';
-import { SubmitButton } from '@/lib/ui/SubmitButton.jsx';
-import { useKeyedSubmission } from '@/lib/ui/useKeyedSubmission.js';
+import { FormDialog } from '../../../lib/ui/FormDialog.jsx';
+import { SubmitButton } from '../../../lib/ui/SubmitButton.jsx';
+import { useKeyedSubmission } from '../../../lib/ui/useKeyedSubmission.js';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAdminNavigationType } from '../../Auth/heldRoute.jsx';
 import { Stack, Text, Table, Badge, Button, Group, TextInput, Center, Alert, Anchor }  from '@mantine/core';
@@ -170,7 +171,8 @@ function SchedulerIndex() {
       )}
       <Stack component="section" gap="lg" aria-label="Scheduler jobs" {...regionProps} {...focusHandlers}>
         {readError && <ErrorState error={readError} label="Scheduler jobs" onRetry={retry} />}
-        {loading && jobs.length === 0 && <LoadingState label="scheduler jobs" />}
+        {loading && jobs.length === 0 && <LoadingState componentId="SchedulerIndex" regionId="table"
+          placeholder={SchedulerIndexTableShape} label="scheduler jobs" />}
 
         {groupedJobs.map(group => (
           <Stack key={group.band} gap="xs">
@@ -319,3 +321,7 @@ function SchedulerIndex() {
 }
 
 export default SchedulerIndex;
+
+function SchedulerIndexTableShape() {
+  return <TableShape count={6} columns={['31%', '18%', '18%', '18%', '15%']} />;
+}

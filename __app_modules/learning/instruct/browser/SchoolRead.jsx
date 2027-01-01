@@ -1,19 +1,20 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { DataSlot, ErrorState } from '@/lib/ui';
 import { Link, useLocation, useNavigationType } from 'react-router-dom';
+import { useLoadingRegion } from '@/lib/ui/useLoadingRegion.js';
 import { useRefreshableRead } from '@/lib/hooks/useRefreshableRead.js';
 
-export function Roster({ api, placeholder, children }) {
+export function Roster({ componentId, regionId, api, placeholder, children }) {
   const load = useCallback(async signal => {
     const data = await api.today(signal);
     if (data === null) return null;
     if (!Array.isArray(data?.roster) || !Number.isFinite(Date.parse(data.studyDay))) throw new Error('Unexpected School roster');
     return data;
   }, [api]);
-  return <SchoolRead load={load} placeholder={placeholder}>{children}</SchoolRead>;
+  return <SchoolRead componentId={componentId} regionId={regionId} load={load} placeholder={placeholder}>{children}</SchoolRead>;
 }
 
-export function SchoolRead({ load, placeholder, children, navigation, onDenied, label = 'School', deniedTitle }) {
+export function SchoolRead({ componentId, regionId, load, placeholder, children, navigation, onDenied, label = 'School', deniedTitle }) {
   const [view, setView] = useState({});
   const failed = useCallback(() => setView({ load, failed: true }), [load]);
   const read = useCallback(async (current, signal) => {
@@ -31,14 +32,15 @@ export function SchoolRead({ load, placeholder, children, navigation, onDenied, 
   useEffect(() => { void reload(); }, [reload]);
 
   const deny = useCallback(() => setView({ load, data: null }), [load]);
-  if (view.load !== load) return <>{navigation}<Waiting label={label} placeholder={placeholder} /></>;
+  const timing = useLoadingRegion(componentId, regionId, view.load !== load ? 'loading' : view.data ? 'loaded' : 'failed');
+  if (view.load !== load) return <>{navigation}<Waiting componentId={componentId} regionId={regionId} timing={timing} label={label} placeholder={placeholder} /></>;
   if (view.data) return <>{navigation}{children(view.data, deny)}</>;
   return <Refused denied={view.data === null} label={label} title={deniedTitle} onRetry={() => reload()} />;
 }
 
 /** The space a view is about to fill, in the view's own layout (shapes.jsx). */
-export function Waiting({ label, placeholder }) {
-  return <DataSlot componentId="SchoolRead.Waiting" regionId="placeholder" role="status" aria-label={'Loading ' + label} name={label} outcome="loading" placeholder={placeholder} />;
+export function Waiting({ componentId, regionId, timing, waitType, label, placeholder }) {
+  return <DataSlot componentId={componentId} regionId={regionId} timing={timing} waitType={waitType} role="status" aria-label={'Loading ' + label} name={label} outcome="loading" placeholder={placeholder} />;
 }
 
 export function Refused({ denied, label, title, onRetry }) {

@@ -1,4 +1,5 @@
 // frontend/src/modules/Auth/InviteAccept.jsx
+import { FormShape } from '../../lib/ui/LoadingLayouts.jsx';
 import { useState, useEffect } from 'react';
 import useDocumentTitle from '../../hooks/useDocumentTitle.js';
 import { useParams, useNavigate } from 'react-router-dom';
@@ -57,7 +58,8 @@ export default function InviteAccept() {
     }
   };
 
-  if (loading) return <AuthFrame page><LoadingState label="invite" rows={2} /></AuthFrame>;
+  if (loading) return <AuthFrame page><LoadingState componentId="InviteAccept" regionId="form"
+    placeholder={InviteAcceptFormShape} label="invite" /></AuthFrame>;
 
   if (invalid) return (
     <AuthFrame page>
@@ -117,4 +119,8 @@ export default function InviteAccept() {
       </form>
     </AuthFrame>
   );
+}
+
+function InviteAcceptFormShape() {
+  return <FormShape count={2} />;
 }

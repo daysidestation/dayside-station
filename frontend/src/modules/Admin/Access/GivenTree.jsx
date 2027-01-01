@@ -1,3 +1,4 @@
+import { ListShape } from '../../../lib/ui/LoadingLayouts.jsx';
 import React, { createContext, useContext, useId, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Checkbox, TextInput } from '@mantine/core';
@@ -178,7 +179,7 @@ export default function GivenTree({ name, ids, through = () => null, pick = null
   const short = rows.length <= OPEN_UP_TO;
   const openRows = useOpenRows(short ? null : name, { filtering: short || words.length > 0, filterKey: query });
   if (error) return <AccessProblem error={error} what={capital(COMMON.thing.permissions)} onRetry={reload} />;
-  if (!data) return <LoadingState label={COMMON.thing.permissions} rows={4} />;
+  if (!data) return <LoadingState componentId="GivenTree" regionId="list" placeholder={GivenTreeListShape} label={COMMON.thing.permissions} />;
   // A permission the contracts no longer declare still shows, by its id, so nothing held is hidden.
   const undeclared = ids.filter(id => !data.permissions.some(row => row.id === id));
   if (!rows.length && !undeclared.length) return <p className="access__none">{none}</p>;
@@ -274,4 +275,8 @@ export default function GivenTree({ name, ids, through = () => null, pick = null
     {total ? <TreeRows nodes={groupsShown} rows={treeRows} /> : <p className="access__none">{TREE.nothingMatches(query)}</p>}
     {undeclared.length > 0 && <p className="access__row-note">{WHO.undeclared} <span className="access__run">{undeclared.map(id => <span key={id} className="access__id">{id}</span>)}</span></p>}
   </div>;
+}
+
+function GivenTreeListShape() {
+  return <ListShape count={5} icon="check" trailing />;
 }

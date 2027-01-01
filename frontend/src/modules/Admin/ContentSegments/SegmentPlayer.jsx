@@ -1,3 +1,4 @@
+import { VideoShape } from '../../../lib/ui/LoadingLayouts.jsx';
 import { Suspense, lazy, useEffect, useMemo } from 'react';
 import { LoadingState } from '../../../lib/ui/index.js';
 import { previewStore } from '../../../../../__app_modules/media/media-library/browser/content-filter/adminWorkspace.mjs';
@@ -17,7 +18,8 @@ export function SegmentPlayer({ contentId }) {
   useEffect(() => () => previewStore.stopSpan(), []);
   return (
     <div className="cs-player">
-      <Suspense fallback={<LoadingState label="player" rows={1} />}>
+      <Suspense fallback={<LoadingState componentId="SegmentPlayer" regionId="video"
+        placeholder={SegmentPlayerVideoShape} waitType="code" label="player" />}>
         <Player play={play} clear={() => {}} playerType="preview" auxiliary ignoreKeys
           maxResolution={REVIEW_QUALITY.maxResolution} maxVideoBitrate={REVIEW_QUALITY.maxVideoBitrate} />
       </Suspense>
@@ -26,3 +28,7 @@ export function SegmentPlayer({ contentId }) {
 }
 
 export default SegmentPlayer;
+
+function SegmentPlayerVideoShape() {
+  return <VideoShape />;
+}

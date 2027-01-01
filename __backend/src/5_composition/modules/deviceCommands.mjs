@@ -11,6 +11,7 @@ import { HardwareManifests } from '#apps/devices/services/HardwareManifests.mjs'
 import { HardwareNames } from '#apps/devices/services/HardwareNames.mjs';
 import { StationHardwareService } from '#apps/devices/services/StationHardwareService.mjs';
 import { DeviceCommandService } from '#apps/devices/services/DeviceCommandService.mjs';
+import { TerminalHands } from '#adapters/devices/TerminalHands.mjs';
 import * as backgroundService from '#apps/auth/backgroundService.mjs';
 import { readService } from '#api/middleware/serviceAccess.mjs';
 import { accessModelAuthority } from '../access/accessModelSources.mjs';
@@ -37,7 +38,7 @@ export function createDeviceCommands({ reports, configService, readHeld, readCon
   const sink = configService.get?.('logging.remoteSink');
   const base = sink?.enabled ? logStoreBaseFromSinkUrl(sink.url) : null;
   const unread = async () => { throw new Error('The log store is not set up'); };
-  return new DeviceCommandService({ reports, logger,
+  return new DeviceCommandService({ reports, logger, terminals: new TerminalHands({ reports }),
     equipment: id => names?.equipment(configService.getDefaultHouseholdId(), id) ?? null,
     isRemote: id => configService.getDeviceConfig?.(id)?.content_control?.provider === 'dayside-android',
     remote: { performAction: (...args) => android().performAction(...args), getScreenshot: id => android().getScreenshot(id),

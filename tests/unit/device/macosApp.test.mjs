@@ -148,6 +148,9 @@ async function checkPageScript(script) {
   body.innerHTML = ''
   await wait(500)
   expect(said).toEqual(['open', 'close'])
+  body.innerHTML = '<div class="screen-game"></div>'
+  await wait(20)
+  expect(said).toEqual(['open', 'close', 'open'])
   window.close()
 }
 

@@ -1,9 +1,9 @@
 const column = { display: 'flex', flexDirection: 'column', alignItems: 'center' };
 
 /** Two halves: the sky and the air. The reading and its loading shape share it, so neither moves the other. */
-export function WeatherLayout({ icon, temperature, description, air, airLabel, airQuality }) {
+export function WeatherLayout({ icon, temperature, description, air, airLabel, airQuality, decorative = false }) {
   return (
-    <table
+    <table aria-hidden={decorative || undefined}
       style={{
         width: '100%',
         tableLayout: 'fixed',

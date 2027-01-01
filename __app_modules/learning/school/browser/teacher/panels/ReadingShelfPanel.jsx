@@ -454,7 +454,7 @@ export default function ReadingShelfPanel({
 
   return (
     <>
-      <PanelFrame
+      <PanelFrame componentId="ReadingShelfPanel" regionId="Reading-shelf"
         title="Reading shelf"
         hideTitle
         state={state}

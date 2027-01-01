@@ -69,7 +69,7 @@ export function BrowseLook({ row, title, facts, place = null, about = null, cont
       </div>
       {about && <p className="browse-look__about">{about}</p>}
       {id && (
-        <WaitSlot name="the first verse" of={id} error={error} placeholder={VerseShape} onRetry={reload}
+        <WaitSlot componentId="BrowseLook" regionId="Verse" name="the first verse" of={id} error={error} placeholder={VerseShape} onRetry={reload}
           outcome={dataOutcome({ data: known ? verse ?? [] : null, error: settledId === id ? error : null, isEmpty: (lines) => lines.length === 0 })}>
           <p className="browse-look__verse" data-testid="browse-look-verse">
             {verse?.map((line, at) => <span key={at}>{line}</span>)}

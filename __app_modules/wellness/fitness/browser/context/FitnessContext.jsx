@@ -56,6 +56,7 @@ import { buildConfiguredDeviceIdSet, filterGhostRpmDevices } from "../hooks/fitn
 // Phase 5 SSOT: Zone metadata — single source for zone system info
 import { buildZoneMetadata } from "../hooks/fitness/zoneMetadata.js";
 import { buildReviewOverlayState, isOverlayMemoMissing } from "../player/overlays/voiceMemoReviewState.js";
+import { exposeMachines } from "../../../../../frontend/src/lib/operatorMachines.js";
 import { sensorRenderSignature, SENSOR_KEEPALIVE_MS } from "./fitnessRenderGate.js";
 
 // Phase 4 SSOT: Display name resolution
@@ -931,6 +932,12 @@ export const FitnessProvider = ({ children, fitnessConfiguration, fitnessPlayQue
     if (typeof window !== 'undefined') {
       window.__governanceEngine = session.governanceEngine;
       window.__fitnessSession = session;
+      const engine = session.governanceEngine;
+      exposeMachines({
+        governance: { read: () => ({ ...window.__fitnessGovernance, challenges: engine.challengeState?.challengeHistory?.length ?? 0 }),
+          actions: { challenge: payload => engine.triggerChallenge(payload ?? {}), abandon: () => engine.abandonActiveChallenge(), reset: () => engine.reset() } },
+        session: { read: () => window.__fitnessMemoryStats() },
+      });
       // Test hook: drive a strap reassignment exactly as the sidebar does.
       window.__fitnessAssignGuest = (deviceId, assignment) =>
         guestAssignmentServiceRef.current?.assignGuest(deviceId, assignment) ?? null;

@@ -31,7 +31,7 @@ export default function ReportCardView({ learnerId, periodId, periodLabel, close
   };
   const data = card.data;
   return (
-    <PanelFrame
+    <PanelFrame componentId="ReportCardView" regionId="Report-card"
       title="Report card"
       state={card.state}
       retry={card.retry}

@@ -4,6 +4,7 @@
  * paid), recording cash a child handed in, family time on a device, and the
  * household switch that pauses spending. The admin session is the proof.
  */
+import { ListShape } from '#frontend/lib/ui/LoadingLayouts.jsx';
 import { useEffect, useState } from 'react';
 import { Alert, Autocomplete, Badge, Button, Grid, Group, Modal, NumberInput, Select, SimpleGrid, Stack, Switch, Table, Text, TextInput, Title } from '@mantine/core';
 import { LoadingState, ErrorState } from '@/lib/ui/states.jsx';
@@ -128,7 +129,8 @@ export default function EconomyWaiting() {
 
   useEffect(() => { logger.info('economy.admin.waiting.mounted', {}); }, [logger]);
 
-  if (loading && !o) return <LoadingState label="what is waiting" />;
+  if (loading && !o) return <LoadingState componentId="EconomyWaiting" regionId="list"
+    placeholder={EconomyWaitingListShape} label="what is waiting" />;
   if (error) return <ErrorState label="What is waiting" error={error} onRetry={reload} />;
 
   const kids = rosterKids(o);
@@ -228,4 +230,8 @@ export default function EconomyWaiting() {
       <PayOutModal cert={paying} names={names} logger={logger} onClose={() => setPaying(null)} onPaid={() => { setPaying(null); reload(); }} />
     </Stack>
   );
+}
+
+function EconomyWaitingListShape() {
+  return <ListShape count={3} detail trailing className="economy-admin economy-admin-waiting" />;
 }

@@ -3,6 +3,7 @@ import Foundation
 /// A paged document to open: which one, the page it opens at and the article within it.
 struct ReaderDocument: Equatable {
     let contentId: String
+    var isGame: Bool { contentId.hasPrefix("app:game/") }
     var page: Int? = nil
     /// The first and last page of the article being read.
     var range: ClosedRange<Int>? = nil

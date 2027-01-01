@@ -36,7 +36,7 @@ export default function CoinsRosterPanel({ onSelectLearner }) {
   const data = roster.data;
   const from = data?.windows?.school?.from ?? null;
   return (
-    <PanelFrame title="Coins this week" state={roster.state} retry={roster.retry}
+    <PanelFrame componentId="CoinsRosterPanel" regionId="Coins-this-week" title="Coins this week" state={roster.state} retry={roster.retry}
       emptyCopy="No learners on the roster." unavailableCopy="Weekly earnings are not enabled on this install.">
       {data && from && (
         <div className="teacher-coins">

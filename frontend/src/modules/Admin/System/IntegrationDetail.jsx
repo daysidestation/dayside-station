@@ -1,3 +1,4 @@
+import { FormShape } from '../../../lib/ui/LoadingLayouts.jsx';
 import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { Stack, Group, Text, Badge, Button, Paper, Alert, Anchor }  from '@mantine/core';
@@ -117,7 +118,7 @@ function ProviderDetail({ provider }) {
 
   let body;
   if (loading && !integration) {
-    body = <LoadingState label="integration details" />;
+    body = <LoadingState componentId="ProviderDetail" regionId="form" placeholder={ProviderDetailFormShape} label="integration details" />;
   } else if (loadError?.status === 404 && !integration) {
     body = (
       <>
@@ -279,3 +280,7 @@ function ProviderDetail({ provider }) {
 }
 
 export default IntegrationDetail;
+
+function ProviderDetailFormShape() {
+  return <FormShape count={3} inline />;
+}

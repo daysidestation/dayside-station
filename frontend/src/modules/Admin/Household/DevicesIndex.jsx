@@ -1,3 +1,4 @@
+import { ListShape } from '../../../lib/ui/LoadingLayouts.jsx';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Anchor, TextInput, UnstyledButton } from '@mantine/core';
 import { IconSearch } from '@tabler/icons-react';
@@ -183,7 +184,8 @@ export default function DevicesIndex() {
 
           <section aria-label="Devices" {...regionProps}>
             {fleet.error && <ErrorState label="Devices" error={fleet.error} onRetry={retry} />}
-            {!devices && !fleet.error && <LoadingState label="devices" />}
+            {!devices && !fleet.error && <LoadingState componentId="DevicesIndex" regionId="list"
+              placeholder={DevicesIndexListShape} label="devices" />}
             {shown?.playing.length > 0 && (
               <Section title="Playing now">
                 {shown.playing.map(device => <PlayingRow key={device.id} device={device} selected={selected} busy={busy === device.id} onTransport={transport} />)}
@@ -238,4 +240,8 @@ export default function DevicesIndex() {
       <AddDevice opened={adding} onClose={() => setAdding(false)} onAdded={roster.invalidateAfterWrite} />
     </div>
   );
+}
+
+function DevicesIndexListShape() {
+  return <ListShape count={5} icon="screen" detail trailing className="devices__list" />;
 }

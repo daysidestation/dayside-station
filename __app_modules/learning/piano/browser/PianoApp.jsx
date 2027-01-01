@@ -1,3 +1,4 @@
+import { SkeletonStage } from './PianoKiosk/Skeleton.jsx';
 import {useActivityStop} from '../../../household/supervision/browser/index.js';
 import { StationApp } from '../../../../__capabilities/screen-host/browser/station.mjs';
 import { PlaybackSurfaceProvider } from '../../../../__capabilities/playback/browser/public.mjs';
@@ -466,7 +467,7 @@ function ActivePiano({ pianoId: pianoIdProp, basePath: basePathProp }) {
  */
 function PianoRoutes() {
   const { loading, pianos } = usePianoRoster();
-  if (loading) return null;
+  if (loading) return <SkeletonStage />;
   const single = pianos.length === 1;
   return single ? (
     <Routes>

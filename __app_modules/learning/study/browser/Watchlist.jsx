@@ -1,3 +1,4 @@
+import { ListShape } from '#frontend/lib/ui/LoadingLayouts.jsx';
 import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { ProportionBar } from '@/lib/ui/ProportionBar.jsx';
@@ -44,7 +45,7 @@ export default function Watchlist({ tileId, tile, source, scope }) {
   useEffect(() => () => request.current?.abort(), []);
 
   if (!data) return error ? <ErrorState label="Watchlist" onRetry={reload} error={error} />
-    : <LoadingState label="watchlist" />;
+    : <LoadingState componentId="Watchlist" regionId="list" placeholder={WatchlistListShape} label="watchlist" />;
   const model = tileModel(tile, source, data);
   const selected = selection && data.items.find(item => item.uid === selection.uid);
   const chapter = selected || model.primary;
@@ -150,4 +151,8 @@ export default function Watchlist({ tileId, tile, source, scope }) {
     {reading && chapter && readable && <ReadingDialog chapter={chapter} edition={edition || chapter} busy={pending}
       feedback={feedback} onSave={scripture ? save : undefined} onClose={() => navigate(-1)} />}
   </section>;
+}
+
+function WatchlistListShape() {
+  return <ListShape count={4} icon="cover" detail trailing />;
 }

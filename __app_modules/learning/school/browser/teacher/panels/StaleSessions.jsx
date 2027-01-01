@@ -93,7 +93,7 @@ export default function StaleSessions({ kids = [] }) {
   };
 
   return (
-    <PanelFrame
+    <PanelFrame componentId="StaleSessions" regionId="Stuck-sessions"
       title="Stuck sessions"
       state={stale.state}
       retry={stale.retry}

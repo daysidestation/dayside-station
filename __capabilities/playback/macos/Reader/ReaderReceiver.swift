@@ -39,6 +39,21 @@ import Foundation
     /// Loads the page again.
     var reload: () -> Void = {}
 
+    var readGames: ((Session) async throws -> [String])?
+    private(set) var gameRequest: Task<Void, Never>?
+    private var games: [String] = []
+
+    private func refreshGames(_ session: Session) {
+        guard let readGames else { return }
+        gameRequest?.cancel()
+        gameRequest = Task { [weak self] in
+            guard let words = try? await readGames(session), !Task.isCancelled, let self,
+                  self.session == session, self.games != words else { return }
+            self.games = words
+            if self.isOpen && !self.pageHasScreen { self.send(self.presence(online: true)) }
+        }
+    }
+
     private var session: Session?
     private var connection: LiveConnection?
     private var isOpen = false
@@ -83,6 +98,8 @@ import Foundation
         drop()
         cancelRetry?(); cancelRetry = nil
         cancelEcho?(); cancelEcho = nil
+        gameRequest?.cancel()
+        games = []
         session = nil
         resting = false
         pageHasScreen = false
@@ -122,6 +139,7 @@ import Foundation
         guard let session else { return }
         connection = environment.connect(session, self)
         environment.announce(session, identity)
+        refreshGames(session)
     }
 
     private func drop() {
@@ -257,7 +275,10 @@ import Foundation
                 self.send(self.state(reason: "heartbeat"))
                 if self.beats % 2 == 0 { self.send(self.presence(online: true)) }
             }
-            if self.beats % 12 == 0, let session = self.session { self.environment.announce(session, self.identity) }
+            if self.beats % 12 == 0, let session = self.session {
+                self.environment.announce(session, self.identity)
+                if self.games.isEmpty || self.beats % 120 == 0 { self.refreshGames(session) }
+            }
             self.nextBeat()
         }
     }
@@ -273,7 +294,11 @@ import Foundation
     private func presence(online: Bool) -> [String: Any] {
         var frame: [String: Any] = ["topic": "command-handler-presence:" + identity.id, "deviceId": identity.id,
                                     "online": online, "ts": Self.stamp(environment.now())]
-        if online { frame["capabilities"] = Self.capabilities }
+        if online {
+            var words = Self.capabilities
+            words["games"] = games
+            frame["capabilities"] = words
+        }
         return frame
     }
 

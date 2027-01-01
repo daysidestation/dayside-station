@@ -1,3 +1,5 @@
+import { DataSlot } from '#frontend/lib/ui/DataSlot.jsx';
+import { TableShape } from '#frontend/lib/ui/LoadingLayouts.jsx';
 import React, { useCallback, useEffect, useState } from 'react';
 import { Button, Group, Stack, Table, Text, Title } from '@mantine/core';
 import { DaysideAPI } from '@/lib/api.mjs';
@@ -41,7 +43,8 @@ export default function ReflexBallReview() {
   );
 
   if (error) return <Text c="red" size="sm">{`Review unavailable: ${error}`}</Text>;
-  if (!data) return <Text size="sm" c="dimmed">Loading…</Text>;
+  if (!data) return <DataSlot componentId="ReflexBallReview" regionId="content" name="runs" outcome="loading"
+    placeholder={ReflexBallReviewShape} role="status" aria-label="Loading runs" />;
   const { runs, bests } = data;
   return (
     <Stack gap="md">
@@ -93,4 +96,8 @@ export default function ReflexBallReview() {
       </Stack>
     </Stack>
   );
+}
+
+function ReflexBallReviewShape() {
+  return <TableShape count={5} columns={['25%', '30%', '25%', '20%']} />;
 }

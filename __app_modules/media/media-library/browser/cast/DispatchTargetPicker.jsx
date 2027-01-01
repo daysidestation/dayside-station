@@ -317,7 +317,7 @@ export function DispatchTargetPicker({ source, onComplete, autoFocus = true, ver
       {heading && <div className="cast-picker__heading">{heading}</div>}
       {why && !hasMoveSnapshot && !isDestination && <Note testId="picker-why">{why}</Note>}
       {pickable.length === 0 && (fleet?.loading || fleet?.error) && (
-        <ReadSlot name="the devices" data-testid="picker-devices-slot" error={fleet.error} placeholder={PickerRowsShape} onRetry={fleet.retryList ?? fleet.refresh}
+        <ReadSlot componentId="DispatchTargetPicker" regionId="PickerRows" name="the devices" data-testid="picker-devices-slot" error={fleet.error} placeholder={PickerRowsShape} onRetry={fleet.retryList ?? fleet.refresh}
           outcome={dataOutcome({ loading: fleet.loading && !fleet.unread?.list, error: fleet.error || fleet.unread?.list })} />
       )}
       {pickable.length === 0 && !fleet?.loading && !fleet?.error && (

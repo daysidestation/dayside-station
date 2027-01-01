@@ -1,3 +1,4 @@
+import { PlotShape } from '#frontend/lib/ui/LoadingLayouts.jsx';
 import { useLayoutEffect, useMemo } from 'react';
 import { useApiResource } from '../../../../../frontend/src/lib/hooks/useApiResource.js';
 import { EmptyState, ErrorState, LoadingState, useRetryRegion } from '@/lib/ui';
@@ -51,11 +52,15 @@ function Panel({ history, today, state, dispatch, onOpenDay, returnTo, children,
     {unavailableError(weights) && <ErrorState error={weights.error} onRetry={retry} label="Weight history" />}
     {(!weightArchive && timeline.loading) || (loading && !days.length && !entries.length) ? (
       <div className="history-loading">
-        <LoadingState label="history" rows={3} />
+        <LoadingState componentId="Panel" regionId="plot" placeholder={PanelPlotShape} label="history" />
       </div>
     )
       : weightArchive && unavailableError(weights) ? null : <HistoryExplorer weightOnly={!!weightArchive} days={days} weights={entries} today={today} state={state} dispatch={dispatch} onOpenDay={onOpenDay}>
         {!weightArchive && children ? period => children({ period, days, entries }) : null}
       </HistoryExplorer>}
   </section>;
+}
+
+function PanelPlotShape() {
+  return <PlotShape ratio="2 / 1" />;
 }

@@ -109,7 +109,7 @@ function LibraryAreas() {
   return (
     <section className="keeps-section keeps-areas" aria-labelledby="phone-keeps-areas-title" data-testid="phone-keeps-areas">
       <Title order={2} id="phone-keeps-areas-title">Music and books in the library</Title>
-      <WaitSlot name="the areas" placeholder={AreasShape} onRetry={overview.reload} outcome={dataOutcome({ data: overview.data, loading: !overview.settled, error: overview.error, isEmpty: () => areas.length === 0 })}>
+      <WaitSlot componentId="PhoneKeepsView.LibraryAreas" regionId="Areas" name="the areas" placeholder={AreasShape} onRetry={overview.reload} outcome={dataOutcome({ data: overview.data, loading: !overview.settled, error: overview.error, isEmpty: () => areas.length === 0 })}>
       <ul className="keeps-items">
         {areas.map((area) => {
           const Icon = AREA_ICONS[area.kind];
@@ -212,7 +212,7 @@ function PhonePage({ deviceId }) {
           {ended.outcome === 'loading' ? `Asking home what ${page.name} keeps…` : refusal ? cannotSee(refusal, `what ${page.name} keeps`) : missing ? `${page.name} is not among the devices of this home.` : 'Home did not answer.'}
         </span>
       </p>,
-      <ReadSlot name={`what ${page.name} keeps`} refusal={refusal} outcome={ended.outcome} placeholder={KeptShape} onRetry={ended.retry} />,
+      <ReadSlot componentId="PhoneKeepsView.PhonePage" regionId="Kept" name={`what ${page.name} keeps`} refusal={refusal} outcome={ended.outcome} placeholder={KeptShape} onRetry={ended.retry} />,
     );
   }
 

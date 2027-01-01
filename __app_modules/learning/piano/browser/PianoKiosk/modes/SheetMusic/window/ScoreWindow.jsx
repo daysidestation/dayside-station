@@ -1,3 +1,4 @@
+import { SkeletonStage } from '../../../Skeleton.jsx';
 import { useMemo } from 'react';
 import { ActivePianoProvider, PianoConfigProvider, usePianoRoster } from '../../../PianoConfig.jsx';
 import { PianoBreadcrumbProvider } from '../../../PianoBreadcrumbContext.jsx';
@@ -18,7 +19,7 @@ const GUEST = { users: [], currentUser: GUEST_PROFILE.id, currentProfile: GUEST_
 function Score({ contentId }) {
   const { loading, pianos } = usePianoRoster();
   const pianoId = useMemo(() => pianos[0]?.id ?? 'default', [pianos]);
-  if (loading) return null;
+  if (loading) return <SkeletonStage />;
   return (
     <ActivePianoProvider pianoId={pianoId} basePath="/piano">
       <PianoUserContext.Provider value={GUEST}>

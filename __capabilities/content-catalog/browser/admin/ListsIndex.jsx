@@ -1,3 +1,4 @@
+import { ListShape } from '#frontend/lib/ui/LoadingLayouts.jsx';
 import React, { useState, useMemo } from 'react';
 import { useParams } from 'react-router-dom';
 import {
@@ -115,7 +116,8 @@ function ListCollection({ type }) {
 
   const typeLabel = TYPE_LABELS[type] || type;
 
-  if (loading && !data) return <LoadingState label={typeLabel.toLowerCase()} />;
+  if (loading && !data) return <LoadingState componentId="ListCollection" regionId="list"
+    placeholder={ListCollectionListShape} label={typeLabel.toLowerCase()} />;
 
   return (
     <Stack gap="md">
@@ -182,3 +184,7 @@ function ListCollection({ type }) {
 }
 
 export default ListsIndex;
+
+function ListCollectionListShape() {
+  return <ListShape count={5} trailing detail />;
+}

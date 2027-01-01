@@ -1,3 +1,6 @@
+import { SkeletonText } from '#frontend/lib/ui/Skeleton.jsx';
+import { DataSlot } from '#frontend/lib/ui/DataSlot.jsx';
+import { useLoadingRegion } from '#frontend/lib/ui/useLoadingRegion.js';
 import { usePartyActivity } from '../usePartyActivity.js';
 import { buzzWindow } from './buzzWindow.js';
 import { commandContext, contextKey, matchesCommandContext } from '../../../../../../__capabilities/gaming/portable/rulesets/jeopardy/index.mjs';
@@ -226,12 +229,13 @@ export default function Jeopardy({ setId, seats = [], sessionId, config, gamingS
     return () => audio.stopChannel('music');
   }, [state?.phase, audio]);
 
+  const readTimer = useLoadingRegion('Jeopardy', 'round', error ? 'failed' : state && set ? 'loaded' : 'loading');
   if (error) return <div className="party-games__error" role="alert">
     <strong>Game connection interrupted</strong>
     <span>{error}</span>
     <GameButton tone="primary" autoFocus onClick={recoverConnection}>Retry connection</GameButton>
   </div>;
-  if (!set || !state) return <TitleCard title="Loading…" />;
+  if (!set || !state) return <DataSlot timing={readTimer} outcome="loading" name="round" placeholder={JeopardyShape} />;
 
   const round = currentRound(state);
   const { phase } = state;
@@ -268,4 +272,10 @@ export default function Jeopardy({ setId, seats = [], sessionId, config, gamingS
       {phase !== 'round-intro' && <Scoreboard teams={teams} scores={scores} lockedTeamId={state.answeringTeamId} activeTeamId={state.turnTeamId} />}
     </div>
   );
+}
+
+function JeopardyShape() {
+  return <div className="jeopardy" aria-hidden="true"><div className="jp-final">
+    <TitleCard title={<SkeletonText center width="12ch" />} subtitle={<SkeletonText center width="20ch" />} />
+  </div></div>;
 }

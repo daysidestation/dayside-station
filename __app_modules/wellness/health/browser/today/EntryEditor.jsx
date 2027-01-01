@@ -1,3 +1,4 @@
+import { GridShape } from '#frontend/lib/ui/LoadingLayouts.jsx';
 import { useHealthOperations } from "../operations/HealthOperationsProvider.jsx";
 import { usePortionControl } from "./usePortionDraft.js";
 import { useFoodMutation } from "../operations/useFoodMutation.js";
@@ -183,8 +184,12 @@ function FoodIconPicker({ query, onQueryChange, selectedIcon, onSelect, logger }
   return <>
     <TextInput aria-label="Search icons" placeholder="Search icons" value={query} onChange={event => onQueryChange(event.target.value)} />
     {resource.error ? <ErrorState error={resource.error} onRetry={resource.reload} label="Food icons" />
-      : resource.loading ? <LoadingState label="food icons" rows={2} />
+      : resource.loading ? <LoadingState componentId="FoodIconPicker" regionId="grid" placeholder={FoodIconPickerGridShape} label="food icons" />
         : <div className="health-icon-grid">{icons.map(slug => <UnstyledButton key={slug} aria-label={slug} aria-pressed={selectedIcon === slug}
           className="health-icon-grid__cell" onClick={() => onSelect(slug)}><FoodIcon icon={slug} /></UnstyledButton>)}</div>}
   </>;
+}
+
+function FoodIconPickerGridShape() {
+  return <GridShape count={12} ratio="1 / 1" detail={false} className="health-icon-grid" itemClass="health-icon-grid__cell" />;
 }

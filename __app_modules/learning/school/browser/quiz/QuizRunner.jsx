@@ -1,3 +1,4 @@
+import { RunnerLoading } from '../RunnerLoading.jsx';
 import { useLearningActivity } from '../useLearningActivity.js';
 import { SchoolActivityFrame } from '../portal/SchoolActivityFrame.jsx';
 import { useSchoolApi } from '../runtime/useSchoolApi.js';
@@ -337,7 +338,7 @@ function QuizRunnerContent({ bank, mode = 'quiz', workSessionId = null, learning
   if (!sessionId) {
     return (
       <div className="school-runner school-runner--quiz" data-testid="quiz-loading">
-        <p className="school-runner__loading" role="status">Loading…</p>
+        <RunnerLoading mode="quiz" />
       </div>
     );
   }

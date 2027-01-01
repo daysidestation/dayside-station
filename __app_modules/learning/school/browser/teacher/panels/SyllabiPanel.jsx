@@ -302,7 +302,7 @@ export default function SyllabiPanel() {
   const afterSave = () => { setEditingId(null); syllabi.retry(); };
 
   return (
-    <PanelFrame title="Syllabi" state={syllabi.state} retry={syllabi.retry} alwaysRender>
+    <PanelFrame componentId="SyllabiPanel" regionId="Syllabi" title="Syllabi" state={syllabi.state} retry={syllabi.retry} alwaysRender>
       {(syllabi.state === 'ok' || syllabi.state === 'empty') && (
         <div className="teacher-syllabi">
           {syllabi.state === 'empty' && (

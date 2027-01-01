@@ -10,6 +10,7 @@
  * them; PRECONDITION (backfill and reprice before the ledger is on the
  * journal) also says what to switch.
  */
+import { TableShape } from '#frontend/lib/ui/LoadingLayouts.jsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
@@ -222,7 +223,8 @@ function BatchList({ names, refreshKey, logger }) {
   const batches = showPlanned ? all : all.filter((b) => b.status !== 'planned');
   const openBatch = (b) => { logger.debug('economy.admin.corrections.open', { id: b.id }); setOpen(b); };
 
-  if (loading && !value) return <LoadingState label="the correction batches" />;
+  if (loading && !value) return <LoadingState componentId="BatchList" regionId="table"
+    placeholder={BatchListTableShape} label="the correction batches" />;
   if (error) return <ErrorState label="The correction batches" error={error} onRetry={reload} />;
   const toggle = (
     <Switch label={`Show planned (${planned})`} checked={showPlanned} onChange={(e) => setShowPlanned(e.currentTarget.checked)} />
@@ -367,3 +369,6 @@ function CorrectionsPage({ params }) {
   );
 }
 
+function BatchListTableShape() {
+  return <TableShape count={5} columns={['34%', '16%', '15%', '15%', '20%']} />;
+}

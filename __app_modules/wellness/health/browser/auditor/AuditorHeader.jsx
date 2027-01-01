@@ -1,3 +1,4 @@
+import { GridShape, ListShape } from '#frontend/lib/ui/LoadingLayouts.jsx';
 import { Badge, Group, SimpleGrid, Stack, Text } from '@mantine/core';
 import { SectionCard, LoadingState, ErrorState, useRetryRegion } from "../../../../../frontend/src/lib/ui/index.js";
 import { formatUsd, formatWhen, spentToday } from "./auditorFormat.js";
@@ -22,7 +23,7 @@ export function AuditorHeader({ resource, spend, now = new Date() }) {
   return <section {...regionProps} aria-label="Auditor status">
     {data ? <AuditorSummary status={data} spend={spend} now={now} />
       : resource.error ? <ErrorState error={resource.error} onRetry={retry} label="Auditor status" />
-      : <LoadingState label="Auditor status" rows={2} />}
+      : <LoadingState componentId="AuditorHeader" regionId="list" placeholder={AuditorHeaderListShape} label="Auditor status" />}
   </section>;
 }
 
@@ -59,10 +60,18 @@ function AuditorSummary({ status, spend, now }) {
           <Fact label="Last 7 days">{formatUsd(data.week, 2)}</Fact>
           <Fact label="This month">{formatUsd(data.month, 2)}</Fact>
         </SimpleGrid> : spend.error ? <ErrorState error={spend.error} onRetry={retry} label="Auditor spend" />
-          : <LoadingState label="Auditor spend" rows={1} />}
+          : <LoadingState componentId="AuditorSummary" regionId="grid" placeholder={AuditorSummaryGridShape} label="Auditor spend" />}
       </section> : null}
     </Stack>
   </SectionCard>;
 }
 
 export default AuditorHeader;
+
+function AuditorHeaderListShape() {
+  return <ListShape count={2} trailing />;
+}
+
+function AuditorSummaryGridShape() {
+  return <GridShape count={3} min="7em" detail={false} />;
+}

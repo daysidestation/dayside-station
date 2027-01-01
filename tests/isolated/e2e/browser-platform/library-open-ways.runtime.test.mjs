@@ -27,6 +27,13 @@ async function house(page) {
     if (isShellRead(path)) return route.fulfill({ json: shellAnswer(path) });
     if (path === '/api/fixture.svg') return route.fulfill({ contentType: 'image/svg+xml', body: svg });
     if (path === '/api/fixture.wav') return route.fulfill({ contentType: 'audio/wav', body: silentWave(4) });
+    if (path === '/api/v1/emulator/library') return route.fulfill({ json: {
+      games: [{ system: 'gb', id: 'sample', saveMode: 'battery', title: 'Sample Game', presentation: { screen: { x: 20, y: 10, width: 60, height: 80 } } }],
+      viewer: { userId: 'sample', admitted: true },
+    } });
+    if (path.endsWith('/sample/players')) return route.fulfill({ json: {
+      players: [{ id: 'sample', name: 'Sample' }], mayStartNewFor: [{ id: 'sample', name: 'Sample' }], mayJustPlay: true,
+    } });
     if (path === '/api/v1/screens/window') return route.fulfill({ json: builtInScreen('window') });
     if (path === '/api/v1/fitness') return route.fulfill({ json: { plex: { library_id: 14 } } });
     if (path.includes('/proxy/media/stream/')) return route.fulfill({ contentType: 'application/xml', body: score });
@@ -41,7 +48,7 @@ async function house(page) {
   return { sent, asked };
 }
 const item = (id) => `/library/item/${id.replace(':', '/')}`;
-const inWindow = (id) => `/screen/window?item=${encodeURIComponent(id)}`;
+const inWindow = (id) => `/content/${id.replace(/^retroarch:/, 'games/')}`;
 
 test('View here on a picture shows it large, with no bar and no playing words; Escape and Back close it', async ({ page }, info) => {
   await house(page);
@@ -72,14 +79,14 @@ test('Open in a new window: 16:9, one per title, and the picture hangs in art mo
     await page.getByRole('menuitem', { name: 'Open in a new window' }).click();
   };
   const [popup] = await Promise.all([page.waitForEvent('popup'), open()]);
-  await expect(popup).toHaveURL(new RegExp('/screen/window\\?item=immich%3Awave$'));
+  await expect(popup).toHaveURL(new RegExp('/content/immich:wave$'));
   await expect(popup.getByTestId('artmode-image')).toBeVisible({ timeout: 15_000 });
   await expect(popup.locator('.artmode__curtain--open')).toBeAttached({ timeout: 10_000 });
   await popup.waitForTimeout(1600);
   await popup.screenshot({ path: info.outputPath('window-picture.png') });
   await popup.reload();
   await expect(popup.getByTestId('artmode-image')).toBeVisible({ timeout: 15_000 });
-  await expect(popup).toHaveURL(/item=immich%3Awave$/);
+  await expect(popup).toHaveURL(/content\/immich:wave$/);
   expect(asked.filter((line) => line.includes('/art/featured'))).toEqual([]);
   // Not one of the house's screens: beside its log it reports nothing under a name of its own.
   expect(sent.filter((line) => JSON.parse(line).topic !== 'logging' && /device-state|screen-presence|"window"/.test(line))).toEqual([]);
@@ -103,13 +110,29 @@ test('the window opens a score in Perform', async ({ page }, info) => {
   await expect(page.locator('.score-window svg').first()).toBeVisible({ timeout: 20_000 });
   await page.waitForTimeout(1500);
   await page.screenshot({ path: info.outputPath('window-score.png') });
-  await expect(page).toHaveURL(/item=files%3Adocs%2Fsample\.musicxml$/);
+  await expect(page).toHaveURL(/content\/files:docs\/sample\.musicxml$/);
 });
 
-test('the window goes on to a game’s and a workout’s own page', async ({ page }) => {
+test('a console opens its Library list', async ({ page }) => {
+  await house(page);
+  await page.goto('/content/games/snes');
+  await expect(page).toHaveURL(/\/library\/catalog\/games\/snes$/);
+});
+
+test('the window keeps a game at its catalog URL and opens a workout in Fitness', async ({ page }) => {
   await house(page);
   await page.goto(inWindow('retroarch:gb/sample'));
-  await expect(page).toHaveURL(/\/games\/play\/gb\/sample$/);
+  await expect(page.getByRole('button', { name: 'Continue as Sample' })).toBeVisible();
+  await expect(page).toHaveURL(/\/content\/games\/gb\/sample$/);
+  for (const [width, height] of [[693, 718], [1440, 600]]) {
+    await page.setViewportSize({ width, height });
+    const box = await page.locator('.emulator-console').boundingBox();
+    expect(box.width / box.height).toBeCloseTo(16 / 9, 3);
+    expect(box.width).toBeCloseTo(Math.min(width, height * 16 / 9), 1);
+    const card = await page.locator('.emulator-launch-card').boundingBox();
+    expect(card.width / box.width).toBeCloseTo(0.6, 3);
+    expect(await page.evaluate(() => !!document.fullscreenElement)).toBe(false);
+  }
   await page.goto(inWindow('plex:9'));
   await expect(page).toHaveURL(/\/fitness\/play\/9$/);
 });

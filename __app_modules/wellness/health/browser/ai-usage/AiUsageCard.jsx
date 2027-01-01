@@ -1,3 +1,4 @@
+import { TableShape } from '#frontend/lib/ui/LoadingLayouts.jsx';
 import { useEffect, useMemo, useRef } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { Anchor, Group, Stack, Table, Text } from '@mantine/core';
@@ -126,7 +127,8 @@ export function AiUsageCard({ compact = false, anchorReady = true }) {
   }, [anchorRequested, anchorReady, loaded]);
 
   const body = () => {
-    if (!usage.data) return usage.error ? <ErrorState error={usage.error} onRetry={retry} label="AI usage" /> : <LoadingState label="AI usage" />;
+    if (!usage.data) return usage.error ? <ErrorState error={usage.error} onRetry={retry} label="AI usage" /> : <LoadingState componentId="AiUsageCard" regionId="table"
+      placeholder={AiUsageCardTableShape} label="AI usage" />;
     const { byFeature = [], days = [], beforeTracking = null } = usage.data;
     if (!byFeature.length) return <Stack gap="sm">
       <EmptyState title="No Health AI use in the last 30 days" />
@@ -161,3 +163,7 @@ export function AiUsageCard({ compact = false, anchorReady = true }) {
 }
 
 export default AiUsageCard;
+
+function AiUsageCardTableShape() {
+  return <TableShape count={4} columns={['40%', '20%', '20%', '20%']} />;
+}

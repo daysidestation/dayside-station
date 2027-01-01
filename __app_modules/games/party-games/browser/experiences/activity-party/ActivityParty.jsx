@@ -1,3 +1,6 @@
+import { SkeletonText } from '#frontend/lib/ui/Skeleton.jsx';
+import { DataSlot } from '#frontend/lib/ui/DataSlot.jsx';
+import { useLoadingRegion } from '#frontend/lib/ui/useLoadingRegion.js';
 import { usePartyActivity } from '../usePartyActivity.js';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { fetchDrawingCheckpoint, saveDrawingCheckpoint, sendRuleCommand } from "../../../../../../__capabilities/gaming/browser/platform/api/sessionClient.js";
@@ -56,8 +59,9 @@ export default function ActivityParty({ seats = [], sessionId, onComplete, gamin
     checkpointQueue.current.catch((cause) => setError(cause.message));
   }, [sessionId]);
   const performer = useMemo(() => teams.find((team) => team.id === state?.performer_id), [teams, state?.performer_id]);
+  const readTimer = useLoadingRegion('ActivityParty', 'challenge', error || readError ? 'failed' : state && definition ? 'loaded' : 'loading');
   if (error || readError) return <div className="party-games__error">{error || readError.message}</div>;
-  if (!state || !definition) return <TitleCard title="Activity Party" subtitle="Loading…" />;
+  if (!state || !definition) return <DataSlot timing={readTimer} outcome="loading" name="challenge" placeholder={ActivityPartyShape} />;
   const challenge = state.challenge;
   return <div className="activity-party" data-phase={state.phase}>
     <ShowHeader eyebrow={`Round ${state.round} of ${definition.rounds}`} title={challenge?.activity === 'draw' ? 'Draw' : 'Charades'} status={performer?.name || state.performer_id} />
@@ -81,5 +85,11 @@ export default function ActivityParty({ seats = [], sessionId, onComplete, gamin
     {state.phase === 'verification' && <section className="activity-party__verify"><InstructionCard eyebrow="One quick check" title="Waiting for the verifier"><p>The assigned opponent must confirm this round from their phone.</p><CompanionPanel title="Verifier controller" url={`${window.location.origin}/party-games/verify/${sessionId}`} size={110} /></InstructionCard></section>}
     {state.phase === 'challenge-complete' && <section className="activity-party__complete"><OutcomeReveal tone="success" eyebrow="Score committed" title="Round complete"><p>Pass the stage to the next performer.</p><GameButton tone="primary" autoFocus onClick={() => command({ type: 'challenge.next' })}>Next performer</GameButton></OutcomeReveal></section>}
     <Scoreboard teams={teams} scores={state.scores || {}} activeTeamId={state.performer_id} />
+  </div>;
+}
+
+function ActivityPartyShape() {
+  return <div className="activity-party" aria-hidden="true">
+    <TitleCard title="Activity Party" subtitle={<SkeletonText center width="18ch" />} />
   </div>;
 }

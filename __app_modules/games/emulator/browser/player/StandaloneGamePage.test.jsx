@@ -1,18 +1,18 @@
 import React from 'react';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 
 const api = vi.fn();
 vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaysideAPI: (...a) => api(...a), DaysideMediaPath: (p) => p, buildHeaders: () => ({}) }));
-vi.mock("../../../../../frontend/src/lib/logging/Logger.js", () => ({ default: () => ({ child: () => ({ info(){}, debug(){}, warn(){}, error(){} }) }) }));
+vi.mock("../../../../../frontend/src/lib/logging/Logger.js", () => ({ default: () => ({ child() { return this; }, info(){}, debug(){}, warn(){}, error(){} }) }));
 vi.mock("../../../../../frontend/src/services/WebSocketService.js", () => ({ wsService: { subscribe: vi.fn(() => () => {}) } }));
 vi.mock("../../../../../frontend/src/lib/deviceIdentity.js", () => ({ getDeviceId: () => 'browser:abc123' }));
 vi.mock("../../../../../frontend/src/modules/Auth/LoginScreen.jsx", () => ({ default: () => <div data-testid="login" /> }));
 vi.mock('@/lib/kioskEnv.js', () => ({ isKioskEnv: () => false, isLocalDevHost: () => false }));
 vi.mock("../core/saveClient.js", () => ({ createSaveClient: () => ({}) }));
 vi.mock("../EmulatorConsole.jsx", () => ({
-  EmulatorConsole: (props) => <div data-testid="console" data-effects={props.createEffects ? '1' : '0'} data-user={props.persistence?.userId || ''} data-persist={props.persistence?.checkpoint ? '1' : '0'} data-cannot-save={props.cannotSaveHere ? '1' : '0'} />,
+  EmulatorConsole: (props) => <div data-testid="console" data-intent={props.persistence?.intent} data-confirm={String(props.confirmUnsaved)} data-effects={props.createEffects ? '1' : '0'} data-user={props.persistence?.userId || ''} data-persist={props.persistence?.checkpoint ? '1' : '0'} data-cannot-save={props.cannotSaveHere ? '1' : '0'} />,
 }));
 
 import StandaloneGamePage, { meterDeviceFor } from "./StandaloneGamePage.jsx";
@@ -31,37 +31,74 @@ function renderAt(path) {
   );
 }
 
-beforeEach(() => api.mockReset());
+beforeEach(() => { api.mockReset(); });
+afterEach(() => { delete document.documentElement.requestFullscreen; });
 
 describe('StandaloneGamePage', () => {
-  it('a signed-in person taps Play and plays into their own save, with no household effects', async () => {
-    api.mockImplementation((p) => Promise.resolve(p === 'api/v1/emulator/library' ? lib({ userId: 'user_5', screen: null, admitted: true, names: { user_5: 'Person Five' } }) : { users: [] }));
+  it('a signed-in person starts automatically and plays into their own save, with no household effects', async () => {
+    document.documentElement.requestFullscreen = vi.fn();
+    api.mockImplementation((p) => Promise.resolve(p === 'api/v1/emulator/library' ? lib({ userId: 'user_5', screen: null, admitted: true, names: { user_5: 'Person Five' } }) : { players: [], mayStartNewFor: [], mayJustPlay: true }));
     renderAt('/games/play/gb/example-quest');
-    expect(await screen.findByText('Playing as Person Five')).toBeTruthy();
-    fireEvent.click(screen.getByText('Play'));
     const c = await screen.findByTestId('console');
+    expect(screen.queryByRole('button', { name: 'Play' })).toBeNull();
+    expect(screen.queryByText(/turn the phone/i)).toBeNull();
+    expect(document.documentElement.requestFullscreen).not.toHaveBeenCalled();
     expect(c.dataset.user).toBe('user_5');
     expect(c.dataset.effects).toBe('0');
   });
 
+  it.each([['Continue as Player Six', 'resume'], ['Start fresh as Player Six', 'new']])('offers %s inside the bezel for a permitted save', async (label, intent) => {
+    const answer = lib({ userId: 'user_5', admitted: true });
+    Object.assign(answer.games[0], { saveOwner: 'user_6', presentation: { screen: { x: 20, y: 10, width: 60, height: 80 } } });
+    const person = { id: 'user_6', name: 'Player Six' };
+    api.mockImplementation(async path => path.endsWith('/library') ? answer : { players: [person], mayStartNewFor: [person], mayJustPlay: false });
+    renderAt('/games/play/gb/example-quest');
+    const choice = await screen.findByRole('button', { name: new RegExp(label) });
+    expect(choice.closest('.emulator-start-screen').style.width).toBe('60%');
+    expect(screen.queryByTestId('console')).toBeNull();
+    fireEvent.click(choice);
+    const console = await screen.findByTestId('console');
+    expect(console.dataset.user).toBe('user_6');
+    expect(console.dataset.intent).toBe(intent);
+    expect(console.dataset.persist).toBe('1');
+  });
+
+  it('does not open a save the server did not offer', async () => {
+    const answer = lib({ userId: 'user_5', admitted: true });
+    answer.games[0].saveOwner = 'user_6';
+    api.mockImplementation(async path => path.endsWith('/library') ? answer : { players: [], mayStartNewFor: [], mayJustPlay: false });
+    renderAt('/games/play/gb/example-quest');
+    expect(await screen.findByText(/authorized parent/)).toBeTruthy();
+    expect(screen.queryByTestId('console')).toBeNull();
+  });
+
   describe('a game that cannot save here', () => {
-    const open = async (game, userId = 'user_5') => {
+    const open = (game, userId = 'user_5') => {
       const answer = lib({ userId, screen: null, admitted: true, names: {} });
       Object.assign(answer.games[0], { savesHere: false }, game);
-      api.mockImplementation((p) => Promise.resolve(p === 'api/v1/emulator/library' ? answer : { users: [] }));
+      api.mockImplementation((p) => Promise.resolve(p === 'api/v1/emulator/library' ? answer : { players: [], mayStartNewFor: [], mayJustPlay: true }));
       renderAt('/games/play/gb/example-quest');
-      fireEvent.click(await screen.findByText('Play'));
     };
-    it.each([['nobody\'s in particular', {}], ['their own', { saveOwner: 'User_5' }]])('is played by the signed-in person, unsaved, and says so first: %s', async (_whose, game) => {
-      await open(game);
-      const { user, persist, cannotSave } = (await screen.findByTestId('console')).dataset;
+    it.each([['nobody\'s in particular', {}], ['their own', { saveOwner: 'User_5' }]])('is played by the signed-in person, unsaved, with a nonblocking warning: %s', async (_whose, game) => {
+      open(game);
+      const { user, persist, cannotSave, confirm } = (await screen.findByTestId('console')).dataset;
+      expect(confirm).toBe('false');
+      expect(screen.getByText(/Progress won’t be saved/)).toBeTruthy();
       expect({ user, persist, cannotSave }).toEqual({ user: 'user_5', persist: '0', cannotSave: '1' });
     });
     it('stays closed when it is kept for somebody else', async () => {
-      await open({ saveOwner: 'user_6' });
-      expect(await screen.findByText(/play it at the garage/)).toBeTruthy();
+      open({ saveOwner: 'user_6' });
+      expect(await screen.findByText(/Sign in as user_6/)).toBeTruthy();
       expect(screen.queryByTestId('console')).toBeNull();
     });
+  });
+
+  it('checks play hours once and leaves the refusal visible', async () => {
+    api.mockImplementation(async (path) => path.endsWith('/library') ? lib({ admitted: true }) : { allowed: false });
+    renderAt('/games/play/gb/example-quest');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Games are closed now');
+    expect(api.mock.calls.filter(([path]) => path.endsWith('/start'))).toHaveLength(1);
+    expect(screen.queryByTestId('console')).toBeNull();
   });
 
   it('asks for sign-in when the server will not admit the page', async () => {

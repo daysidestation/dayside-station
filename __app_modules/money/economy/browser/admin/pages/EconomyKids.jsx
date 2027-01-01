@@ -5,6 +5,7 @@
  * investments, certificates and history. Two actions: Adjust… (a correction
  * batch: plan, preview, apply) and Free time… (game minutes on the house).
  */
+import { GridShape, ListShape } from '#frontend/lib/ui/LoadingLayouts.jsx';
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { Anchor, Badge, Button, Group, Modal, NumberInput, Select, Stack, Table, Text, TextInput, Textarea, Title } from '@mantine/core';
@@ -21,7 +22,7 @@ export const TRANCHES = ['earned', 'gift', 'purchased', 'returns', 'migrated'];
 function KidsList({ logger }) {
   const { loading, value: o, error, reload } = useLoad(() => economyAdminApi.overview());
   useEffect(() => { logger.info('economy.admin.kids.mounted', {}); }, [logger]);
-  if (loading && !o) return <LoadingState label="kids" />;
+  if (loading && !o) return <LoadingState componentId="KidsList" regionId="grid" placeholder={KidsListGridShape} label="kids" />;
   if (error) return <ErrorState label="The kids list" error={error} onRetry={reload} />;
   const kids = rosterKids(o);
   const currencies = [...new Set(kids.flatMap((k) => Object.keys(k.exact || {})))];
@@ -122,7 +123,8 @@ function KidDetail({ id, logger }) {
   const [modal, setModal] = useState(null);
   useEffect(() => { logger.info('economy.admin.kid.mounted', { person: id }); }, [logger, id]);
 
-  if (loading && !kid) return <LoadingState label="this child's bank" />;
+  if (loading && !kid) return <LoadingState componentId="KidDetail" regionId="list"
+    placeholder={KidDetailListShape} label="this child's bank" />;
   if (error) return <ErrorState label="This child's bank" error={error} onRetry={reload} />;
 
   const currencies = Object.keys(kid.exact || {});
@@ -264,3 +266,10 @@ export default function EconomyKids() {
   return id ? <KidDetail id={id} logger={logger} /> : <KidsList logger={logger} />;
 }
 
+function KidsListGridShape() {
+  return <GridShape count={4} ratio="3 / 1" className="economy-admin economy-admin-kids" />;
+}
+
+function KidDetailListShape() {
+  return <ListShape count={5} trailing detail className="economy-admin economy-admin-kid" />;
+}

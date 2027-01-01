@@ -196,7 +196,7 @@ export default function LearnerDayView({ learnerId, learnerName, studyDay, onCha
   return (
     <section className="teacher-day" aria-label={`${learnerName ?? learnerId}'s day`}>
       <DayNav studyDay={studyDay} onChangeStudyDay={onChangeStudyDay} />
-      <PanelFrame
+      <PanelFrame componentId="LearnerDayView" regionId="Day"
         title={`${learnerName ?? learnerId}’s work`}
         state={state}
         placeholder={DayShape}

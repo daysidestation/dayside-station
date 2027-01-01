@@ -1,3 +1,6 @@
+import { ListShape } from '../../../lib/ui/LoadingLayouts.jsx';
+import { DataSlot } from '../../../lib/ui/DataSlot.jsx';
+import { useLoadingRegion } from '../../../lib/ui/useLoadingRegion.js';
 import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { Menu, NativeSelect, TextInput, UnstyledButton } from '@mantine/core';
@@ -75,8 +78,9 @@ const KIND_ORDER = ['person', 'screen', 'service', 'role', 'permission', 'operat
 function SearchResults({ query, onPick }) {
   const { data, error } = useAccessRead(ACCESS_API + '/search?' + new URLSearchParams({ query, limit: String(SEARCH_LIMIT) }), LOG_NAME.search);
   const nameOf = useNameOf();
+  const readTimer = useLoadingRegion('SearchResults', 'search', error ? 'failed' : !data ? 'loading' : data.results?.length ? 'loaded' : 'empty');
   if (error) return <p className="access-bar__found-none" role="alert">{BAR.searchUnread}</p>;
-  if (!data) return <p className="access-bar__found-none" role="status">{BAR.searching}</p>;
+  if (!data) return <div role="status" aria-label={BAR.searching}><DataSlot timing={readTimer} outcome="loading" name="search" placeholder={SearchResultsShape} /></div>;
   const results = data.results ?? [];
   if (!results.length) return <p className="access-bar__found-none" role="status">{[TREE.nothingMatches(query), TREE.tryFor.anything].join(' ')}</p>;
   const more = (data.total ?? results.length) > results.length;
@@ -258,4 +262,8 @@ function AccessBody() {
 /** An entity address without an id (the kind crumb) opens the list of that kind. */
 export function ToList({ kind }) {
   return <Navigate to={LIST_PATH[kind] ?? GROUPS_PATH} replace />;
+}
+
+function SearchResultsShape() {
+  return <div className="access-bar__found-group" aria-hidden="true"><ListShape count={PER_KIND} detail /></div>;
 }

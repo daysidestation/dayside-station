@@ -4,7 +4,7 @@ import { WeatherLayout } from './WeatherLayout.jsx';
 /** Current weather before the reading arrives: icon, temperature and words beside the air reading. */
 export function WeatherShape() {
   return (
-    <WeatherLayout
+    <WeatherLayout decorative
       icon={<Skeleton circle style={{ width: '70%', aspectRatio: 1, margin: '15%' }} />}
       temperature={<SkeletonText center width="2.5ch" />}
       description={<SkeletonText center width="9ch" />}

@@ -1,3 +1,4 @@
+import { ListShape } from '../../../lib/ui/LoadingLayouts.jsx';
 import React from 'react';
 import { Alert, Button, Paper, Stack, Text } from '@mantine/core';
 import { IconExternalLink } from '@tabler/icons-react';
@@ -18,7 +19,8 @@ export function DemoStationLink({ missing }) {
   const { data, loading, error, reload } = useApiResource('api/v1/admin/apps/demo-station/config', { dedupe: false, label: 'demo-station' });
   if (error?.status === 404) return missing;
   if (error) return <ErrorState label="The demo's address" error={error} onRetry={reload} />;
-  if (loading || !data) return <LoadingState label="the demo's address" />;
+  if (loading || !data) return <LoadingState componentId="DemoStationLink" regionId="list"
+    placeholder={DemoStationLinkListShape} label="the demo's address" />;
   const address = directorAt(data.parsed?.url);
   return (
     <Stack gap="lg" className="director">
@@ -42,4 +44,8 @@ export function DemoStationLink({ missing }) {
       )}
     </Stack>
   );
+}
+
+function DemoStationLinkListShape() {
+  return <ListShape count={1} trailing />;
 }

@@ -1,3 +1,4 @@
+import { ListShape } from '../../../lib/ui/LoadingLayouts.jsx';
 import React, { useMemo } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Button, NativeSelect, SegmentedControl, UnstyledButton } from '@mantine/core';
@@ -211,7 +212,8 @@ export default function PolicyHistory() {
         <EditSlot done={change.done} busy={Boolean(change.dock)} />
       </div>
     </header>
-    {editing.loading ? <LoadingState label={COMMON.thing.history} rows={4} />
+    {editing.loading ? <LoadingState componentId="PolicyHistory" regionId="list"
+      placeholder={PolicyHistoryListShape} label={COMMON.thing.history} />
       : !policy ? (editing.lock?.reason === 'refused'
         ? <AccessProblem error={{ status: 403 }} what={capital(COMMON.thing.history)} />
         : <EditingLock editing={editing} />)
@@ -221,4 +223,8 @@ export default function PolicyHistory() {
           <ReviewDock change={change.dock} />
         </>}
   </div>;
+}
+
+function PolicyHistoryListShape() {
+  return <ListShape count={4} detail trailing />;
 }

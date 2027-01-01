@@ -77,10 +77,11 @@ function inspectImports(ctx: Context, entries: Set<string>, findingsFor: (file: 
     if (!code.test(file) || tests.test(file)) continue;
     if (!/^(?:(?:__app_modules\/[^/]+\/[^/]+|__capabilities\/[^/]+)\/(?:browser|server|portable|shared)\/|frontend\/src\/|__backend\/src\/)/.test(file)) continue;
     const owner = capability.exec(file)?.[1];
-    if (!ctx.full && !/\/(?:browser|server|portable|src|src\/composition)\/[^/]+$/.test(file)
+    const shell = file.startsWith('frontend/src/');
+    if (!ctx.full && !shell && !/\/(?:browser|server|portable|src|src\/composition)\/[^/]+$/.test(file)
         && !(owner && entries.has(file) && file.includes('/browser/'))) continue;
     const source = ctx.read(file);
-    if (!owner && !source.includes('__capabilities/')) continue;
+    if (!owner && !source.includes('__capabilities/') && !(shell && source.includes('#frontend/'))) continue;
     const body = statements(ctx, file, source);
     if (owner && entries.has(file)) {
       const names = exportedNames(body);
@@ -92,6 +93,12 @@ function inspectImports(ctx: Context, entries: Set<string>, findingsFor: (file: 
     }
     for (const node of body) {
       if (node.type !== 'ImportDeclaration' && node.type !== 'ExportNamedDeclaration' && node.type !== 'ExportAllDeclaration') continue;
+      if (shell && node.source?.value.startsWith('#frontend/')) {
+        findingsFor(file).push({subject:node.source.value, path:file, code:'frontend-alias',
+          message:'The root #frontend import alias is unavailable inside the frontend package.',
+          remedy:'Use a relative path to the shared UI module inside frontend/src.'});
+        continue;
+      }
       if (!node.source?.value.startsWith('.')) continue;
       const target = resolveRelative(ctx, file, node.source.value);
       const other = capability.exec(target)?.[1];
@@ -138,11 +145,11 @@ export function check(ctx: Context): Outcome[] {
   const ui: Outcome = {kind: 'shared-ui', discovered: [], registered: [], findings: [], limits: [
     'Counts capability browser owners. Runtime placements, accessibility, props and data flow require review.',
   ]};
-  const scope = ctx.full ? 'Application and capability browser, server, portable and shared sources plus frontend/src and __backend/src' : 'Top-level owner sources and capability browser entries';
+  const scope = ctx.full ? 'Application and capability browser, server, portable and shared sources plus frontend/src and __backend/src' : 'Top-level owner sources, frontend/src and capability browser entries';
   for (const result of [service, ui]) result.limits!.push(
-    `${scope}, relative static ESM only, without resolving wildcard exports. The owner audit covers aliases, dynamic literals and cycles.`,
+    `${scope}, static relative ESM and the shell package boundary. Wildcard exports are unresolved. The owner audit covers other aliases, dynamic literals and cycles.`,
   );
-  const findingsFor = (file: string) => (capability.exec(file)?.[2] === 'browser' ? ui : service).findings;
+  const findingsFor = (file: string) => (file.startsWith('frontend/src/') || capability.exec(file)?.[2] === 'browser' ? ui : service).findings;
   const entries = readOwnerEntries(ctx, findingsFor);
   const discovered = new Set<string>(), registered = new Set<string>();
   const browsers = new Set<string>(), publicBrowsers = new Set<string>();

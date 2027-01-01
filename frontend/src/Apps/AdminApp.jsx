@@ -1,3 +1,4 @@
+import { GridShape } from '../lib/ui/LoadingLayouts.jsx';
 import SetupReminder from '../modules/Admin/Household/SetupReminder.jsx';
 import React, { useMemo } from 'react';
 import { Route, Navigate, Outlet } from 'react-router-dom';
@@ -97,7 +98,8 @@ const StudioCueReview = import.meta.env.VITE_PRIVATE_STUDIO === '1'
  * autosave. They close while the next address is checked. A parent route, so that each page's own
  * route still names the page the access inventory reviewed. */
 function ClosedWhileHeld() {
-  return React.useContext(PublicAuthContext)?.pending ? <LoadingState label="page" /> : <Outlet />;
+  return React.useContext(PublicAuthContext)?.pending ? <LoadingState componentId="ClosedWhileHeld" regionId="grid"
+    placeholder={ClosedWhileHeldGridShape} label="page" /> : <Outlet />;
 }
 
 function AdminApp() {
@@ -265,3 +267,7 @@ function AdminApp() {
 }
 
 export default AdminApp;
+
+function ClosedWhileHeldGridShape() {
+  return <GridShape count={4} min="16em" />;
+}

@@ -103,7 +103,7 @@ describe('PrintPendingView — the sheet preview and the requester\'s quota (aud
     expect(approve).toHaveAccessibleName('Retry approval');
     fireEvent.click(approve);
     const confirmed = await screen.findByText('Sent to printer');
-    expect(confirmed.parentElement).toHaveFocus();
+    await waitFor(() => expect(confirmed.parentElement).toHaveFocus());
   });
 
   it('retains focus while refreshing a stale queue and confirms when decisions are available', async () => {

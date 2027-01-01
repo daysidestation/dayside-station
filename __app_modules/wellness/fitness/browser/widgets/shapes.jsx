@@ -15,7 +15,7 @@ import './FitnessSuggestionsWidget/FitnessSuggestionsWidget.scss';
 const cells = (count, draw) => Array.from({ length: count }, (_, i) => draw(i));
 
 export function WeightShape() {
-  return <DashboardCard title="Weight" className="dashboard-card--weight">
+  return <DashboardCard aria-hidden="true" title="Weight" className="dashboard-card--weight">
     <Stack gap={4} align="center">
       <Title order={2} className="dashboard-stat-value"><SkeletonText width="4ch" /></Title>
       <Text size="sm" c="dimmed">lbs</Text>
@@ -26,7 +26,7 @@ export function WeightShape() {
 }
 
 export function NutritionShape({ count = 7 }) {
-  return <DashboardCard title="Nutrition (cal)" className="dashboard-card--nutrition">
+  return <DashboardCard aria-hidden="true" title="Nutrition (cal)" className="dashboard-card--nutrition">
     <Stack gap={4}>{cells(count, i => <Group key={i} justify="space-between" className="nutrition-row" wrap="nowrap">
       <Text component="div" size="xs" w={70}><SkeletonText width="80%" /></Text>
       <Text component="div" size="sm" fw={600} w={55}><SkeletonText width="80%" /></Text>
@@ -38,7 +38,7 @@ export function NutritionShape({ count = 7 }) {
 }
 
 export function UpNextShape() {
-  return <DashboardCard className="dashboard-card--upnext">
+  return <DashboardCard aria-hidden="true" className="dashboard-card--upnext">
     <Group gap="md" wrap="nowrap" align="flex-start">
       <div className="content-thumbnail"><Skeleton width="100%" height="100%" radius="sm" /></div>
       <Stack gap="xs" style={{ flex: 1 }}>
@@ -52,7 +52,7 @@ export function UpNextShape() {
 }
 
 export function CoachShape() {
-  return <DashboardCard className="dashboard-card--coach">
+  return <DashboardCard aria-hidden="true" className="dashboard-card--coach">
     <div className="coach-briefing"><Text component="div" size="md" lh={1.5}>
       <SkeletonText /><SkeletonText width="94%" /><SkeletonText width="60%" />
     </Text></div>
@@ -63,7 +63,7 @@ export function CoachShape() {
 }
 
 export function SessionsShape({ count = 6 }) {
-  return <DashboardCard title={null} className="dashboard-card--workouts screen-surface">
+  return <DashboardCard aria-hidden="true" title={null} className="dashboard-card--workouts screen-surface">
     <Stack gap={4}><div>
       <Text component="div" size="xs" fw={600} className="session-date-header"><SkeletonText width="8ch" /></Text>
       {cells(count, i => <div key={i} className="session-row session-row--skeleton">
@@ -84,7 +84,7 @@ export function SessionsShape({ count = 6 }) {
 }
 
 export function CalendarShape() {
-  return <div className="fitness-calendar">
+  return <div aria-hidden="true" className="fitness-calendar">
     <div className="fitness-calendar__labels">{cells(7, i => <div key={i} className="fitness-calendar__label">{'\u00a0'}</div>)}</div>
     <div className="fitness-calendar__body">
       <div className="fitness-calendar__months">{cells(13, i => <div key={i} className="fitness-calendar__month-label">{'\u00a0'}</div>)}</div>
@@ -105,14 +105,14 @@ const Bars = ({ title, count, series }) => <div className="longitudinal-panel">
 </div>;
 
 export function LongitudinalShape() {
-  return <div className="longitudinal-widget">
+  return <div aria-hidden="true" className="longitudinal-widget">
     <Bars title="PAST 30 DAYS" count={30} series={[['Exercise Min'], ['Cals Burned'], ['Steps'], ['Protein (g)'], ['Cal +/\u2212', true]]} />
     <Bars title="PAST 6 MONTHS" count={26} series={[['Weight'], ['Wt Cal +/\u2212', true], ['Exer Cal/wk'], ['Avg HR']]} />
   </div>;
 }
 
 export function SuggestionsShape({ count = 8 }) {
-  return <div className="suggestions-grid">{cells(count, i => <div key={i} className="suggestion-card suggestion-card--skeleton">
+  return <div aria-hidden="true" className="suggestions-grid">{cells(count, i => <div key={i} className="suggestion-card suggestion-card--skeleton">
     <div className="suggestion-card__image"><Skeleton width="100%" height="100%" radius={0} /></div>
     <div className="suggestion-card__body"><div className="suggestion-card__body-text">
       <div className="suggestion-card__title-desc"><SkeletonText width="80%" /><SkeletonText /><SkeletonText width="60%" /></div>

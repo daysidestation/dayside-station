@@ -4,6 +4,7 @@ import { mayUse, pageScale, policy } from './policy.mjs'
 import { station } from './station.mjs'
 import { bringIn, carryOver } from './carry.mjs'
 import { screen } from './screen.mjs'
+import { hands } from './hands.mjs'
 import { display, sidecar, together } from './pair.mjs'
 import { carrier, directions, routable, whereabouts } from './address.mjs'
 import { machine } from './machine.mjs'
@@ -73,14 +74,17 @@ function unit({ name, config, partition, files, place, output, way, displays, he
   store.setPermissionCheckHandler((_contents, permission, origin) => mayUse(config, permission, origin))
   store.on('will-download', event => event.preventDefault())
   store.webRequest.onBeforeRequest((details, done) =>
-    done({ cancel: details.resourceType === 'mainFrame' && details.url !== carrying && !config.allowed(details.url) }))
+    done({ cancel: details.resourceType === 'mainFrame' && details.url !== carrying && details.url !== 'about:blank' && !config.allowed(details.url) || operator.stops(details) }))
   let carrying = null
 
   // By the window's own route, so it too works with no DNS.
   const fetch = (url, options) => store.fetch(url, { ...options, credentials: 'omit' })
   const identity = station({ origin: config.origin, file: join(files, 'station.json'), setCookie: cookie => store.cookies.set(cookie), log: say, fetch })
   const secure = config.start.startsWith('https://')
-  const page = screen({ name, Window: BrowserWindow, store, config, place, log: say, quitting: () => quitting })
+  const page = screen({ name, Window: BrowserWindow, store, config, place, log: say, quitting: () => quitting,
+    person: () => { if (operator.busy) return true; operator.person()?.catch(error => say(error.message)); return false } })
+  const operator = hands({ config, contents: () => page.contents, load: page.load, ready: () => ready(30_000, 0), hush: page.hush, log: say })
+  const tick = () => { operator.tick()?.catch(error => say(error.message)); return page.tick() }
 
   /** Runs code on a page nobody sees. */
   async function aside(url, code) {
@@ -105,8 +109,8 @@ function unit({ name, config, partition, files, place, output, way, displays, he
   }
 
   /** Waits for the page to work again, after something that takes it away. */
-  async function ready(limit = 60_000) {
-    await sleep(2000)
+  async function ready(limit = 60_000, first = 2000) {
+    await sleep(first)
     for (const end = Date.now() + limit; Date.now() < end; await sleep(500)) if (page.healthy) return { healthy: true }
     throw new Error('the page did not become ready')
   }
@@ -133,6 +137,7 @@ function unit({ name, config, partition, files, place, output, way, displays, he
         reload() { reload(); return ready() },
         show() { show(); return ready() },
         sound,
+        ...operator.commands,
         screenshot: () => here.screenshot(output),
         logs: ({ lines }) => here.logs(Math.max(1, Math.min(500, Math.trunc(lines) || 100))),
         // Answered by the next start, once the page works: only that shows it came back.
@@ -163,7 +168,7 @@ function unit({ name, config, partition, files, place, output, way, displays, he
       })
     else page.open()
   }
-  return { page, actions, begin }
+  return { page, actions, begin, tick }
 }
 
 /** Copies the first output to the second, with the package's mirror program. */
@@ -190,10 +195,10 @@ function start() {
   const way = () => found ??= route()
   const beside = desk()
   if (!beside) {
-    const { page, actions, begin } = unit({ name: 'main', config, partition: 'persist:terminal', files, way, displays: true })
+    const { actions, begin, tick } = unit({ name: 'main', config, partition: 'persist:terminal', files, way, displays: true })
     listen(actions)
     begin()
-    setInterval(page.tick, 1500)
+    setInterval(tick, 1500)
     return
   }
 
@@ -212,8 +217,8 @@ function start() {
   two.step()
   first.begin()
   second.begin()
-  setInterval(() => { first.page.tick() }, 1500)
-  setInterval(() => { second.page.tick().then(two.step) }, 1500)
+  setInterval(() => { first.tick() }, 1500)
+  setInterval(() => { second.tick().then(two.step) }, 1500)
 }
 
 function listen(...screens) {

@@ -82,7 +82,7 @@ export function CeremonyConfig({ username }) {
 
   return (
     <LifePage title="Check-ins" scrollReady={hasResult}>
-      <PlanReadSlot label="Ceremonies" data={hasResult ? ceremonies : null} loading={loading || readingBack}
+      <PlanReadSlot componentId="CeremonyConfig" regionId="CeremonyConfig" label="Ceremonies" data={hasResult ? ceremonies : null} loading={loading || readingBack}
         error={error} refetch={refetch} placeholder={CeremonyConfigShape} count={CEREMONY_TYPES.length}>
         {content}
       </PlanReadSlot>

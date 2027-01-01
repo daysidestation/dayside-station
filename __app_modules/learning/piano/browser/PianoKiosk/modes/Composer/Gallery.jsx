@@ -1,3 +1,5 @@
+import { DataSlot } from '#frontend/lib/ui/DataSlot.jsx';
+import { GridShape } from '#frontend/lib/ui/LoadingLayouts.jsx';
 // Gallery.jsx — the "Songs" view: the kid's saved compositions. Secondary to the
 // blank-staff editor (reached from the editor toolbar's "Songs"). Empty /
 // loading / grid states, tidily aligned.
@@ -47,7 +49,8 @@ export function Gallery({ list, onOpen, onNew }) {
         </button>
       </div>
       {songs == null ? (
-        <p className="composer-gallery__empty">Loading…</p>
+        <DataSlot componentId="Gallery" regionId="content" name="saved songs" outcome="loading"
+          placeholder={GalleryShape} role="status" aria-label="Loading saved songs" />
       ) : songs.length === 0 ? (
         <button type="button" className="composer-gallery__cta" onClick={onNew}>
           <IconPlus size={26} />
@@ -66,4 +69,8 @@ export function Gallery({ list, onOpen, onNew }) {
       )}
     </div>
   );
+}
+
+function GalleryShape() {
+  return <GridShape count={6} className="composer-gallery__grid" itemClass="composer-gallery__tile" ratio="2 / 1" />;
 }

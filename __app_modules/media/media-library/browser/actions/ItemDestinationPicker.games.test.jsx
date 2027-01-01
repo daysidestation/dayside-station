@@ -62,6 +62,25 @@ beforeEach(() => {
 });
 
 describe('Play on… for a game', () => {
+  it('shows the complete game box and sends to a Mac advertising the matching system', async () => {
+    const mac = { id: 'browser:study', name: 'Study Mac', type: 'browser', owner: 'adult-a' };
+    const media = vi.spyOn(window, 'matchMedia').mockReturnValue({ matches: true, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} });
+    devices.push(mac);
+    byId.set(mac.id, { capabilities: { load: ['display'], reading: ['turn'], games: ['gb:web'] } });
+    try {
+      open({ ...GAME, thumbnail: '/box.png', art: { shape: 'landscape' } });
+      const heading = await screen.findByText('Play Sample Game');
+      expect(heading.parentElement.querySelector('.art-frame')).toHaveAttribute('data-art-frame', 'landscape');
+      expect(heading.parentElement.querySelector('img').src).toContain('/box.png');
+      fireEvent.click(await screen.findByTestId('picker-device-browser:study'));
+      expect(await sentTo(mac.id)).toMatchObject({ contentId: GAME.id, player: 'nobody' });
+    } finally {
+      media.mockRestore();
+      devices.pop();
+      byId.delete(mac.id);
+    }
+  });
+
   it('lists the screens that run its system, and no speaker, other screen or this page', async () => {
     open();
     expect(await screen.findByText('Play Sample Game')).toBeTruthy();

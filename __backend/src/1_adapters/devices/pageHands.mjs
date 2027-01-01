@@ -59,3 +59,53 @@ export const testModeScript = () => `(()=>{window.__daysideTestMode={until:Date.
 
 /** The script for a device's eval route. What is looked for goes in as data, never as code. */
 export const lookScript = (what = {}) => `(${lookAtPage.toString()})(${JSON.stringify(what).replace(/\u2028|\u2029/g, '')})`;
+
+const NOT_TOUCHED = Object.freeze({
+  not_found: 'Nothing on the page has that name',
+  several: 'More than one thing on the page fits that name',
+  bad_selector: 'That is not a CSS selector',
+  off: 'It is on the page, but switched off',
+  covered: 'Something lies over it',
+  out_of_view: 'It cannot be brought into view',
+});
+
+/** Why what `lookAtPage` answered cannot be pressed, in words, with the names that could have been meant. */
+export function whyNotTouched(found) {
+  const names = found?.names?.length ? `. ${found.error === 'several' ? 'These do' : 'On the page'}: ${found.names.join(' | ')}` : '';
+  return `${NOT_TOUCHED[found?.error] ?? 'The page could not be read'}${names}`;
+}
+
+/** What the page's state machines hold, or what one answers to a move (frontend/src/lib/operatorMachines.js). */
+async function workMachines({ machine = null, move = null, value = null } = {}) {
+  const all = window.__daysideMachines || {}, has = (within, name) => Object.prototype.hasOwnProperty.call(within, name);
+  const told = name => ({ state: all[name].read(), moves: Object.keys(all[name].actions || {}) });
+  if (machine === null) return { machines: Object.fromEntries(Object.keys(all).map(name => [name, told(name)])) };
+  if (!has(all, machine)) return { error: `The page has no "${machine}". It has: ${Object.keys(all).join(', ') || 'nothing to move'}` };
+  if (move === null) return told(machine);
+  if (!has(all[machine].actions || {}, move)) return { error: `"${machine}" has no move "${move}". It has: ${told(machine).moves.join(', ') || 'none'}` };
+  const answer = await all[machine].actions[move](value);
+  await new Promise(done => setTimeout(done, 300));
+  return { answer: answer === undefined ? null : answer, ...told(machine) };
+}
+
+/** How smooth the page is for some seconds, and how much it holds. */
+function measurePage({ seconds }) {
+  return new Promise((done) => {
+    const start = performance.now(), frames = [];
+    let last = start;
+    const frame = (now) => {
+      frames.push(now - last);
+      last = now;
+      if (now - start < seconds * 1000) return requestAnimationFrame(frame);
+      const sorted = frames.slice(1).sort((a, b) => a - b), { memory } = performance;
+      return done({ seconds, fps: Math.round(sorted.length / ((now - start) / 1000)), slowFrames: sorted.filter(ms => ms > 50).length,
+        typicalFrameMs: Math.round(sorted[Math.floor(sorted.length / 2)] || 0), longestFrameMs: Math.round(sorted[sorted.length - 1] || 0),
+        elements: document.getElementsByTagName('*').length, ...(memory && { heapMb: Number((memory.usedJSHeapSize / 1048576).toFixed(1)) }) });
+    };
+    requestAnimationFrame(frame);
+  });
+}
+
+const call = (work, what) => `(${work.toString()})(${JSON.stringify(what)})`;
+export const machinesScript = what => call(workMachines, what);
+export const measureScript = what => call(measurePage, what);

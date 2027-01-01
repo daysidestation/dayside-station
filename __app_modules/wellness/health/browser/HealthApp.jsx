@@ -1,3 +1,4 @@
+import { GridShape } from '#frontend/lib/ui/LoadingLayouts.jsx';
 import { Link, useNavigate, useLocation, useNavigationType } from 'react-router-dom';
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { IconArrowLeft } from '@tabler/icons-react';
@@ -63,7 +64,8 @@ const HealthApp = () => {
         </HealthDisplayPreferencesProvider>
       ) : (
         <AppThemeProvider pack="health">
-          {context.error ? <ErrorState error={context.error} onRetry={retry} label="Health" /> : <LoadingState label="Health" />}
+          {context.error ? <ErrorState error={context.error} onRetry={retry} label="Health" /> : <LoadingState componentId="HealthApp" regionId="grid"
+            placeholder={HealthAppGridShape} label="Health" />}
         </AppThemeProvider>
       )}
     </section>
@@ -237,7 +239,8 @@ const HealthShell = ({ userId, dashboard }) => {
                 followUpTarget={followUpTarget} onSetupGoals={openGoals} onCoachTap={openCoach}
                 onRecordingChange={setRecording} />
             </AppView>
-            <Suspense fallback={<LoadingState label="Health" />}>
+            <Suspense fallback={<LoadingState componentId="HealthShell" regionId="grid"
+              placeholder={HealthShellGridShape} waitType="code" label="Health" />}>
               {settings && <Stack>
                 <Group>
                   <Button variant="subtle" mih={44} px={4} leftSection={<IconArrowLeft size={16} />} onClick={returnToDashboard}
@@ -280,3 +283,11 @@ const HealthShell = ({ userId, dashboard }) => {
 };
 
 export default HealthApp;
+
+function HealthAppGridShape() {
+  return <GridShape count={4} ratio="2 / 1" />;
+}
+
+function HealthShellGridShape() {
+  return <GridShape count={4} ratio="2 / 1" />;
+}

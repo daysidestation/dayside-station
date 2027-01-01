@@ -41,7 +41,7 @@ export default function ActiveOverrides({ kids = [] }) {
     : empty ? 'empty' : 'ok';
 
   return (
-    <PanelFrame
+    <PanelFrame componentId="ActiveOverrides" regionId="Active-overrides"
       title="Active overrides"
       state={state}
       retry={() => { overrides.retry(); attestations.retry(); bypasses.retry(); }}

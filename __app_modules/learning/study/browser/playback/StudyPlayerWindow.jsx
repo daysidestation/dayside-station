@@ -1,3 +1,4 @@
+import { VideoShape } from '#frontend/lib/ui/LoadingLayouts.jsx';
 import { useEffect, useRef, useState } from 'react';
 import { DaysideAPI } from '@/lib/api.mjs';
 import { LoadingState } from '@/lib/ui/states.jsx';
@@ -80,7 +81,7 @@ function Player({ scope }) {
   }, [status, snapshot?.state, owner, household]);
 
   return <main className="study-window">
-    {status === 'waiting' && <LoadingState label="player" />}
+    {status === 'waiting' && <LoadingState componentId="Player" regionId="video" placeholder={PlayerVideoShape} label="player" />}
     {status === 'missing' && <p>Open a lesson from Study to use this player.</p>}
     <Listening onChange={() => {
       const { state, currentItem } = controller.getSnapshot();
@@ -89,4 +90,8 @@ function Player({ scope }) {
     {(status === 'missing' || (status === 'started' && !snapshot?.currentItem)) &&
       <Button onClick={() => window.close()}>Close player</Button>}
   </main>;
+}
+
+function PlayerVideoShape() {
+  return <VideoShape />;
 }

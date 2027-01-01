@@ -12,7 +12,15 @@
           "open",
           "screen",
           "reboot",
-          "test"
+          "test",
+          "see",
+          "home",
+          "state",
+          "move",
+          "eval",
+          "measure",
+          "load",
+          "watch"
         ]
       ],
       "file": "tests/isolated/api/access/scopedCli.test.mjs",
