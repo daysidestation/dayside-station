@@ -4,9 +4,9 @@
  *   dscli device test tests/devices/chess-tablet-piano.mjs --allow-write \
  *     --set piano=PIANO_DEVICE,host=MEMBER_AT_THE_PIANO,guest=MEMBER_ON_THE_TABLET
  *
- * It asks for a game as the household would, so what forbids one there forbids it here: school first, the curfew, game
- * time, the exercise before a match. It plays the opening and then leaves. A game that is left has no result, so no
- * board-game day is recorded; the minutes on the tablet do come off that member's game time.
+ * Both pages are in test mode, so school first, the curfew, game time and the exercise before a match do not stop it, and
+ * no minutes are counted. It plays the opening and then leaves. A game that is left has no result, so no board-game day
+ * is recorded.
  */
 import { buildRimMap, chordMidiNotes, chordSymbolForSquare } from '../../__app_modules/learning/piano/cli/piano-chess.cli.mjs';
 
@@ -30,12 +30,12 @@ export default async ({ screen, step, picture, until, after, settings }) => {
   const home = (await piano.page()).path;
   await step('the piano offers a game to a friend', async () => {
     after(() => piano.open(home));
-    await piano.open(`/piano/games/chess-live?user=${encodeURIComponent(host)}`);
+    await piano.open(`/piano/games/chess-live?user=${encodeURIComponent(host)}`, { test: true });
     await piano.sees('Waiting for a friend', { within: 30_000 });
   });
   await step('the tablet shows the offer, and a finger on Join takes it', async () => {
     after(() => tablet.key('back'));
-    await tablet.open(`/tablet/kid/${encodeURIComponent(guest)}`);
+    await tablet.open(`/tablet/kid/${encodeURIComponent(guest)}`, { test: true });
     await tablet.touch('Join', { within: 30_000 });
   });
   await step('both screens show the board', () => Promise.all([tablet, piano].map(on => stands(on, 'e2', 'wP'))));

@@ -55,7 +55,9 @@ Work it as a person would, and test it:
   dscli device key ID KEY --allow-write  enter, escape, back, tab, space, backspace, up, down, left, right, ok
   dscli device type ID TEXT --allow-write
   dscli device notes ID NOTES --allow-write  Play the piano into it: 60+64+67,72 is a chord, then a note
-  dscli device open ID PATH --allow-write    Open a page of the station on it
+  dscli device open ID PATH --allow-write [--test]
+                                         Open a page of the station on it. With --test that page does not
+                                         stop at school first, curfew, game time or the exercise before a game
   dscli device screen ID on|off --allow-write
   dscli device reboot ID --allow-write
   dscli device test FILE --allow-write [--set NAME=VALUE,…] [--out FOLDER] [--headed]
@@ -261,7 +263,7 @@ const ACTIONS = {
   key: async ([id, key], deps, { interrupt }) => ({ id, ...await command(deps, id, 'key', { params: { key }, interrupt: interrupt === true }) }),
   type: async ([id, text], deps, { interrupt }) => ({ id, ...await command(deps, id, 'key', { params: { text }, interrupt: interrupt === true }) }),
   notes: async ([id, played], deps, { interrupt }) => ({ id, ...await command(deps, id, 'notes', { params: { notes: notesOf(played) }, interrupt: interrupt === true }) }),
-  open: async ([id, path], deps, { interrupt }) => ({ id, ...await command(deps, id, 'open', { params: { path }, interrupt: interrupt === true }) }),
+  open: async ([id, path], deps, { interrupt, test }) => ({ id, ...await command(deps, id, 'open', { params: { path, ...(test === true && { test }) }, interrupt: interrupt === true }) }),
   screen: async ([id, on], deps, { interrupt }) => ({ id, screen: on, result: await command(deps, id, `screen-${on}`, { interrupt: interrupt === true }) }),
   reboot: async ([id], deps, { interrupt }) => ({ id, done: 'reboot', result: await command(deps, id, 'reboot', { interrupt: interrupt === true }) }),
   async test([file], deps, { out = '_deleteme/device-tests', headed, interrupt, set }) {

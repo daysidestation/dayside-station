@@ -2,7 +2,7 @@ import { androidToken } from './androidCredentials.mjs';
 import { IDeviceRemoteAdministrationGateway } from '#apps/admin/ports/IDeviceRemoteAdministrationGateway.mjs';
 import { DaysideAndroidRestClient } from './DaysideAndroidRestClient.mjs';
 import { DeviceRemoteGatewayError } from './DeviceRemoteGatewayError.mjs';
-import { lookScript } from './pageHands.mjs';
+import { lookScript, testModeScript } from './pageHands.mjs';
 
 export const DAYSIDE_ANDROID_PROVIDER = 'dayside-android';
 
@@ -247,7 +247,9 @@ export class DaysideAndroidRemoteAdministrationAdapter extends IDeviceRemoteAdmi
       const url = new URL(params.path, home);
       if (url.origin !== home.origin) fail('Only a page of this station can be opened', 'INVALID_ACTION');
       this.#data(await target.client.post('/kiosk/load', { url: url.href }, { timeout: LOAD_TIMEOUT_MS }));
-      return { opened: url.pathname + url.search };
+      // Only here, in the page just opened: it goes when that page does.
+      if (params.test) this.#data(await target.client.post('/debug/eval', { js: testModeScript() }, { timeout: 15_000 }));
+      return { opened: url.pathname + url.search, ...(params.test && { test: true }) };
     }
     return fail('Remote action is not supported', 'INVALID_ACTION');
   }

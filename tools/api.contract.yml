@@ -2644,6 +2644,9 @@ operations:
       - name: path
         type: string
         required: true
+      - name: --test
+        type: boolean
+        required: false
       - name: --allow-write
         type: boolean
         required: true

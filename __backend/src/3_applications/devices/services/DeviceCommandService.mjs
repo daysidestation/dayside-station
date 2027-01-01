@@ -42,7 +42,7 @@ const HANDS = {
     const fits = Array.isArray(notes) && notes.length > 0 && notes.length <= 64 && notes.every(row => Number.isInteger(row?.note) && row.note >= 0 && row.note <= 127);
     return fits ? { notes: notes.map(({ note, at, ms, velocity }) => ({ note, ...(time(at, 30_000) && { at }), ...(time(ms, 30_000) && { ms }), ...(time(velocity, 127) && { velocity }) })) } : null;
   },
-  open({ path }) { return words(path, 500) && /^\/(?!\/)/.test(path) ? { path } : null; },
+  open({ path, test }) { return words(path, 500) && /^\/(?!\/)/.test(path) ? { path, ...(test === true && { test }) } : null; },
 };
 
 export const DEVICE_COMMANDS = Object.freeze({

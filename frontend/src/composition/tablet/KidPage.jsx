@@ -6,6 +6,7 @@ import { TodaySections, useTodaySections } from '../../../../__app_modules/learn
 import {
   ChessPartner, offersFor, shownGameFor, useLiveChessGames,
 } from '../../../../__app_modules/games/chess/browser/live.mjs';
+import { useTestMode } from '../../lib/testMode.js';
 import { activePianoGamesDecision } from '../../../../__app_modules/learning/piano/browser/gameAccess.mjs';
 import { PageCalls } from '../../../../__app_modules/learning/instruct/browser/page-calls.mjs';
 import { stageProviders } from '../stageProviders.js';
@@ -141,15 +142,17 @@ function Page({ deviceId, inCall, fetchImpl = defaultFetch }) {
     return next;
   }), []);
 
+  const testing = useTestMode();
   const chess = (
     <ChessPartner
       playerId={userId}
       playerName={name || userId}
       live={live}
-      canJoin={access.allowed}
+      canJoin={testing || access.allowed}
       lockedReason={!access.read ? 'Checking...'
         : (access.known ? "Finish today's school work first." : "Can't check right now. Try again soon.")}
-      deviceId={deviceId}
+      // Without a device the server counts no game time.
+      deviceId={testing ? null : deviceId}
       onBeat={keepWindowOpen}
       dismissed={dismissed}
       onDismiss={onDismiss}

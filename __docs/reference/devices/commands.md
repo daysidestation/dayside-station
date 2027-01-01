@@ -69,6 +69,16 @@ dscli device reboot den-tablet --allow-write
   while less than five minutes pass between two commands, because those touches now count as use themselves.
 - They need an app with `POST /debug/touch`. An older one answers `failed`.
 
+### Test mode
+
+`dscli device open ID PATH --test` opens a page that does not stop at the household's rules about games: school first,
+the curfew, games switched off for a member, the exercise before a match, and game time. No minutes are counted in it.
+
+Nobody at the screen can turn it on. No button, setting or address does: the station sets it inside the page through the
+route only the operator key reaches ([`testMode.js`](../../../frontend/src/lib/testMode.js)). It ends when another page
+opens or this one loads again, and after fifteen minutes at the latest. The page logs `test-mode.on`. It changes no record: school
+stays as it was. What is then played is real, so a game played to its end counts on the board-game day.
+
 ### Testing on the real devices
 
 `dscli device test FILE --allow-write` runs a file of [`tests/devices`](../../../tests/devices) on real devices, prints each step,

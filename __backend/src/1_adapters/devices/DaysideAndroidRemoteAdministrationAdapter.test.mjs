@@ -469,10 +469,18 @@ describe('DaysideAndroidRemoteAdministrationAdapter', () => {
       expect(calls.some(call => call.route === '/debug/touch')).toBe(false);
     });
 
+    it('switches test mode on in the page it opened', async () => {
+      const { adapter, calls } = build({ 'GET /kiosk/status': json({ startUrl: 'https://dayside.test/screen' }), 'POST /debug/eval': json({ result: true }) });
+      expect(await adapter.useHands('tablet', 'open', { path: '/piano', test: true })).toEqual({ opened: '/piano', test: true });
+      expect(calls.slice(-2).map(call => call.route)).toEqual(['/kiosk/load', '/debug/eval']);
+      expect(lastCall(calls).body.js).toContain('__daysideTestMode');
+    });
+
     it('opens pages of the station only', async () => {
       const { adapter, calls } = build({ 'GET /kiosk/status': json({ startUrl: 'https://dayside.test/screen' }) });
       expect(await adapter.useHands('tablet', 'open', { path: '/piano/games' })).toEqual({ opened: '/piano/games' });
       expect(lastCall(calls).body).toEqual({ url: 'https://dayside.test/piano/games' });
+      expect(calls.some(call => call.route === '/debug/eval')).toBe(false);
       await expect(adapter.useHands('tablet', 'open', { path: '/\\elsewhere.example/' })).rejects.toThrow(/this station/);
     });
   });

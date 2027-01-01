@@ -280,6 +280,17 @@ describe('Games mode', () => {
     expect(document.querySelector('.piano-game-fullscreen')).toBeNull();
   });
 
+  it("opens it in the operator's test mode, with no exercise first and no game time counted", () => {
+    globalThis.__daysideTestMode = { until: Date.now() + 60_000 };
+    try {
+      schoolAccess.unlocked = false;
+      renderGames('/games/probe-game', 'kid-off', { ...testConfig, gameGate: { enabled: true }, gameAccess: { disabledFor: ['kid-off'] } });
+      expect(probe.mounts).toBe(1);
+      expect(gateProps.last).toBeNull();
+      expect(gameBudgetMeter.mock.lastCall[0].active).toBe(false);
+    } finally { delete globalThis.__daysideTestMode; }
+  });
+
   describe('a player games are not offered to', () => {
     const offConfig = { ...testConfig, gameAccess: { disabledFor: ['kid-off'] } };
 

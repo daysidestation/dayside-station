@@ -54,5 +54,8 @@ export function lookAtPage({ wanted = null, css = null, has = null } = {}) {
   function tidy2(body) { return String((body && (body.innerText || body.textContent)) || '').replace(/[ \t]+/g, ' ').replace(/\s*\n\s*/g, '\n').trim().slice(0, 6000); }
 }
 
+/** Switches test mode on in the page that is open (frontend/src/lib/testMode.js), for a quarter of an hour. */
+export const testModeScript = () => `(()=>{window.__daysideTestMode={until:Date.now()+${15 * 60_000 - 1000}};window.dispatchEvent(new Event('dayside:test-mode'));return true})()`;
+
 /** The script for a device's eval route. What is looked for goes in as data, never as code. */
 export const lookScript = (what = {}) => `(${lookAtPage.toString()})(${JSON.stringify(what).replace(/\u2028|\u2029/g, '')})`;

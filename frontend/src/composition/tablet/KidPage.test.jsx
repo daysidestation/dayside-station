@@ -86,6 +86,17 @@ describe("a child's page on the tablet", () => {
     expect(screen.queryByRole('button', { name: 'Join' })).toBeNull();
   });
 
+  it("joins anyway in the operator's test mode, with no device to count game time for", async () => {
+    globalThis.__daysideTestMode = { until: Date.now() + 60_000 };
+    try {
+      const { fetchImpl, calls } = server({ games: [offer] });
+      at('/tablet/kid/kid-a', fetchImpl);
+      await waitFor(() => expect(screen.getByRole('heading', { name: 'Kid A' })).toBeTruthy());
+      await act(async () => { fireEvent.click(await screen.findByRole('button', { name: 'Join' })); });
+      expect(JSON.parse(calls.find(([url]) => url.endsWith('/live/live-1/join'))[1].body).deviceId).toBeNull();
+    } finally { delete globalThis.__daysideTestMode; }
+  });
+
   it('keeps Join closed when the answer cannot be read, and does not blame school for it', async () => {
     at('/tablet/kid/kid-a', server({ games: [offer], entitlement: { items: [] } }).fetchImpl);
     await screen.findByText("Can't check right now. Try again soon.");

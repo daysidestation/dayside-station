@@ -39,7 +39,8 @@ export function createScreen({ id, send, interrupt = false }) {
       throw /^(Nothing on the page|It is on the page, but|Something lies over|It cannot be brought)/.test(error.cause ?? '') ? new Error(error.cause) : Object.assign(error, { final: true });
     }), { within, what: `${typeof name === 'string' ? `"${name}"` : JSON.stringify(name)} on ${id}` }),
     key: key => command('key', { key }), type: text => command('key', { text }),
-    notes: notes => command('notes', { notes }), open: path => command('open', { path }),
+    notes: notes => command('notes', { notes }), /** `{ test: true }`: the page does not stop at the household's rules about games. */
+    open: (path, { test = false } = {}) => command('open', { path, ...(test && { test }) }),
     sees: (words, options) => until(() => on(words), { what: `${words} on ${id}`, ...options }),
     /** Waits for something only a selector can name. */
     shows: (css, options) => until(async () => (await page(css)).has.length > 0, { what: `${css} on ${id}`, ...options }),
