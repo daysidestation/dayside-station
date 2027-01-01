@@ -309,12 +309,14 @@ describe('ScreenAdminView', () => {
     expect(screen.getByTestId('screen-admin-list')).not.toHaveTextContent('ghost123');
   });
 
+  // These folds exercise current-year labels, which omit the year.
+  const year = new Date().getFullYear();
   it('says a day once in a fold and gathers the unnamed browsers of one day into a line that opens', () => {
     ctx.registry.notSeenLately = [
-      { id: 'browser:a1', kind: 'browser', name: 'Browser a1a1a1a1', lastSeen: '2026-08-03T10:00:00.000Z', aliases: [] },
-      { id: 'browser:a2', kind: 'browser', name: 'Browser a2a2a2a2', lastSeen: '2026-08-03T09:00:00.000Z', aliases: [] },
-      { id: 'browser:named', kind: 'browser', name: 'Old phone', lastSeen: '2026-08-03T08:00:00.000Z', aliases: [] },
-      { id: 'browser:b1', kind: 'browser', name: 'Browser b1b1b1b1', lastSeen: '2026-08-01T08:00:00.000Z', aliases: [] },
+      { id: 'browser:a1', kind: 'browser', name: 'Browser a1a1a1a1', lastSeen: `${year}-08-03T10:00:00.000Z`, aliases: [] },
+      { id: 'browser:a2', kind: 'browser', name: 'Browser a2a2a2a2', lastSeen: `${year}-08-03T09:00:00.000Z`, aliases: [] },
+      { id: 'browser:named', kind: 'browser', name: 'Old phone', lastSeen: `${year}-08-03T08:00:00.000Z`, aliases: [] },
+      { id: 'browser:b1', kind: 'browser', name: 'Browser b1b1b1b1', lastSeen: `${year}-08-01T08:00:00.000Z`, aliases: [] },
     ];
     wrap();
     const fold = screen.getByTestId('screen-admin-not-seen');
@@ -329,10 +331,10 @@ describe('ScreenAdminView', () => {
   });
 
   it('an opened fold shows named screens and the three newest days of unnamed browsers; the rest are one line that opens', () => {
-    const browser = (n, day) => ({ id: `browser:d${day}n${n}`, kind: 'browser', name: `Browser d${day}0000${n}`, lastSeen: `2026-08-${String(day).padStart(2, '0')}T10:0${n}:00.000Z`, aliases: [] });
+    const browser = (n, day) => ({ id: `browser:d${day}n${n}`, kind: 'browser', name: `Browser d${day}0000${n}`, lastSeen: `${year}-08-${String(day).padStart(2, '0')}T10:0${n}:00.000Z`, aliases: [] });
     ctx.registry.notSeenLately = [
       ...[9, 8, 7, 6, 5, 4].flatMap((day) => [browser(1, day), browser(2, day)]),
-      { id: 'browser:named', kind: 'browser', name: 'Old phone', lastSeen: '2026-08-02T08:00:00.000Z', aliases: [] },
+      { id: 'browser:named', kind: 'browser', name: 'Old phone', lastSeen: `${year}-08-02T08:00:00.000Z`, aliases: [] },
     ];
     wrap();
     const fold = screen.getByTestId('screen-admin-not-seen');
@@ -346,7 +348,7 @@ describe('ScreenAdminView', () => {
     expect(within(earlier).getByTestId('screen-admin-open-browser:d4n2')).toBeInTheDocument();
   });
   it('a fold with one older line shows it rather than a line that hides it', () => {
-    const browser = (n, day) => ({ id: `browser:d${day}n${n}`, kind: 'browser', name: `Browser d${day}0000${n}`, lastSeen: `2026-08-${String(day).padStart(2, '0')}T10:0${n}:00.000Z`, aliases: [] });
+    const browser = (n, day) => ({ id: `browser:d${day}n${n}`, kind: 'browser', name: `Browser d${day}0000${n}`, lastSeen: `${year}-08-${String(day).padStart(2, '0')}T10:0${n}:00.000Z`, aliases: [] });
     ctx.registry.notSeenLately = [9, 8, 7, 6].flatMap((day) => [browser(1, day), browser(2, day)]);
     wrap();
     const fold = screen.getByTestId('screen-admin-not-seen');
