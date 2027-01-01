@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { StrictMode } from 'react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -370,5 +370,93 @@ describe('a game in the address', () => {
     const { id } = await station.chess.offer({ host: { id: 'alex', name: 'Alex' } });
     await open(`/chess/friends/${id}`);
     expect(screen.getByRole('status').textContent).toBe('Waiting for a player');
+  });
+});
+
+describe('showing the game on a screen of the house', () => {
+  const panel = () => screen.queryByRole('dialog', { name: 'Show on a screen' });
+  const row = name => within(panel()).getByText(name).closest('li');
+  const sent = () => station.writes().filter(({ path }) => path.endsWith('/screens')).map(({ body }) => body);
+  let id;
+  beforeEach(async () => {
+    station.tvs = [{ id: 'den', name: 'Den TV' }, { id: 'attic', name: 'Attic TV' }];
+    id = await gameUnderWay(station.chess);
+  });
+  const openPanel = async () => { await open(`/chess/friends/${id}`); await press('Show on a screen'); };
+
+  it('names the screens, waits for the one that was pressed, and says when it shows the game', async () => {
+    await openPanel();
+    expect(within(panel()).getAllByRole('listitem').map(item => item.textContent)).toEqual(['Den TVShow', 'Attic TVShow']);
+    await press('Show on Den TV');
+    expect(sent()).toEqual([{ screenId: 'den' }]);
+    expect(row('Den TV').textContent).toContain('Opening');
+    expect(within(row('Den TV')).queryByRole('button')).toBeNull();
+    // Whoever goes back to the board still sees how it stands.
+    fireEvent.mouseDown(document.body);
+    await pass(300);
+    expect(panel()).toBeNull();
+    expect(screen.getByRole('button', { name: 'Opening Den TV' })).toBeTruthy();
+    station.tvs[0].state = 'open';
+    await pass(2_000);
+    await press('On Den TV');
+    expect(row('Den TV').textContent).toBe('Den TVShowing');
+    expect(sent()).toHaveLength(1);
+  });
+
+  it('asks before it takes a screen that is in use', async () => {
+    station.tvs[0].busy = true;
+    await openPanel();
+    await press('Show on Den TV');
+    expect(within(row('Den TV')).getByRole('alert').textContent).toBe('This is in use. Replace it?');
+    await press('Keep it');
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(sent()).toEqual([{ screenId: 'den' }]);
+    await press('Show on Den TV');
+    await press('Replace');
+    expect(sent().at(-1)).toEqual({ screenId: 'den', replace: true });
+    expect(row('Den TV').textContent).toContain('Opening');
+  });
+
+  it('forgets the question when the list is closed', async () => {
+    station.tvs[0].busy = true;
+    await openPanel();
+    await press('Show on Den TV');
+    await press('Show on a screen');
+    await pass(300);
+    await press('Show on a screen');
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('says that a screen did not open, and lets it be tried again', async () => {
+    await openPanel();
+    await press('Show on Den TV');
+    station.tvs[0].state = 'failed';
+    await pass(2_000);
+    expect(within(panel()).getByRole('alert').textContent).toBe("Den TV didn't open.");
+    await press('Try Den TV again');
+    expect(row('Den TV').textContent).toContain('Opening');
+  });
+
+  it('says so when the station cannot be asked', async () => {
+    await openPanel();
+    station.down = true;
+    await press('Show on Den TV');
+    expect(within(panel()).getByRole('alert').textContent).toBe("Den TV didn't open.");
+    station.down = false;
+    await press('Try Den TV again');
+    expect(row('Den TV').textContent).toContain('Opening');
+  });
+
+  it('is there for a player and for whoever watches, and not without screens or a game to show', async () => {
+    signIn('robin');
+    const view = await open(`/chess/friends/${id}`);
+    expect(screen.getByRole('button', { name: 'Show on a screen' })).toBeTruthy();
+    await act(async () => { await station.chess.resign(id, { by: 'alex' }); });
+    expect(screen.queryByRole('button', { name: 'Show on a screen' })).toBeNull();
+    view.unmount();
+    station.tvs = [];
+    const other = await gameUnderWay(station.chess, { host: { id: 'kim', name: 'Kim' }, guest: { id: 'lee', name: 'Lee' } });
+    await open(`/chess/friends/${other}`);
+    expect(screen.queryByRole('button', { name: 'Show on a screen' })).toBeNull();
   });
 });

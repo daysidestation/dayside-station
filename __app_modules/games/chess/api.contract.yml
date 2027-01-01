@@ -453,3 +453,53 @@ operationGroups:
   methods: [PUT]
   paths: &paths18
   - {"path": "/api/v1/piano-games/chess/config", "id": "chess.piano.games.chess.config"}
+- defaults: &route19
+    surfaceId: http.piano-games
+    channel: http
+    variant: ""
+    action: piano-games.read
+    access: protected
+    registeredDispatch: {"owner": "piano-games", "kind": "data", "projectionId": "piano-games.read.response"}
+    permissionRef: {"owner": "__app_modules/learning/piano", "action": "piano-games.read"}
+    documentation: {"resource": "chess", "group": "Live games", "title": "List screens for a live game", "summary": "List the household screens that can open a page and how this game stands on each: opening, open, failed (it did not open) or null. Screen names come from configuration. Requires the household piano-games.read grant."}
+    publication: {"visibility": "withheld", "reason": "Verify the states with a disposable screen."}
+    stability: "experimental"
+    sandbox: {"support": "example-only", "reason": "The examples illustrate the response without running the installed chess service."}
+    http: &http19
+      description: "List the screens a live Chess game can be shown on."
+      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"screens": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}, "state": {"type": ["string", "null"], "enum": ["opening", "open", "failed", null]}}, "required": ["id", "name", "state"]}}}, "required": ["screens"]}, "examples": {"sample": {"value": {"screens": [{"id": "tv", "name": "Television", "state": null}]}}, "shown": {"value": {"screens": [{"id": "tv", "name": "Television", "state": "open"}]}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}, "404": {"description": "Request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string", "enum": ["not_found"]}, "message": {"type": "string"}}, "required": ["error", "message"]}, "examples": {"missing": {"value": {"error": "not_found", "message": "No such live game"}}}}}}}
+      parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}, "example": "live-match-1"}]
+      security: [{"session": []}, {"sessionCookie": []}]
+  methods: [GET]
+  paths: &paths19
+  - {"path": "/api/v1/piano-games/chess/live/:id/screens", "id": "chess.piano.games.chess.live.id.screens"}
+- defaults:
+    <<: *route19
+    documentation: {"resource": "chess", "group": "Live games", "title": "Check screens for a live game", "summary": "Check that the screens of a live game can be read. HEAD returns no body. Requires the household piano-games.read grant."}
+    sandbox: {"support": "unavailable", "reason": "The HEAD response has no body to demonstrate."}
+    http:
+      <<: *http19
+      responses: {"200": {"description": "Successful response"}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}, "404": {"description": "Request refused"}}
+  methods: [HEAD]
+  paths: *paths19
+- defaults: &route20
+    surfaceId: http.piano-games
+    channel: http
+    variant: ""
+    action: piano-games.write
+    access: protected
+    registeredDispatch: {"owner": "piano-games", "kind": "command", "effectTarget": "piano-games.write"}
+    permissionRef: {"owner": "__app_modules/learning/piano", "action": "piano-games.write"}
+    documentation: {"resource": "chess", "group": "Live games", "title": "Show a live game on a screen", "summary": "Wake a household screen and show the game there for people to watch. A screen that is in use, or whose use cannot be read, answers 409 screen_busy unless replace is true. A screen in a call is never replaced: it is then reported as failed. The answer comes before the screen is up; read the list for how it stands. The screen goes home a minute after the game ends if it still shows it. Requires the household piano-games.write grant."}
+    publication: {"visibility": "withheld", "reason": "Verify opening, replacing and going home with a disposable screen."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "Showing a game changes a real screen on the installation."}
+    http: &http20
+      description: "Show a live Chess game on a household screen."
+      responses: {"200": {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"screens": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "name": {"type": "string"}, "state": {"type": ["string", "null"], "enum": ["opening", "open", "failed", null]}}, "required": ["id", "name", "state"]}}}, "required": ["screens"]}, "examples": {"sample": {"value": {"screens": [{"id": "tv", "name": "Television", "state": "opening"}]}}}}}}, "401": {"description": "Current authentication required"}, "403": {"description": "Access refused"}, "404": {"description": "Request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string", "enum": ["not_found", "no_such_screen"]}, "message": {"type": "string"}}, "required": ["error", "message"]}, "examples": {"missing": {"value": {"error": "not_found", "message": "No such live game"}}, "screen": {"value": {"error": "no_such_screen", "message": "No such screen"}}}}}}, "409": {"description": "Request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string", "enum": ["screen_busy", "game_over"]}, "message": {"type": "string"}}, "required": ["error", "message"]}, "examples": {"busy": {"value": {"error": "screen_busy", "message": "This screen is in use"}}, "over": {"value": {"error": "game_over", "message": "This game is over"}}}}}}}
+      requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"screenId": {"type": "string"}, "replace": {"type": "boolean"}}, "required": ["screenId"]}, "examples": {"sample": {"value": {"screenId": "tv"}}, "replace": {"value": {"screenId": "tv", "replace": true}}}}}}
+      parameters: [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}, "example": "live-match-1"}]
+      security: [{"session": []}, {"sessionCookie": []}]
+  methods: [POST]
+  paths: &paths20
+  - {"path": "/api/v1/piano-games/chess/live/:id/screens", "id": "chess.piano.games.chess.live.id.screens"}

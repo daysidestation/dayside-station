@@ -20,6 +20,7 @@ import PartyGamesHost from '../../../__app_modules/games/party-games/browser/sur
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import coverage from '../../../shared/contracts/device-activity/coverage.json';
 import ChessPartner from '../../../__app_modules/games/chess/browser/ChessPartner.jsx';
+import ChessWatch from '../../../__app_modules/games/chess/browser/friends/ChessWatch.jsx';
 import { PianoLiveChess } from '../../../__app_modules/learning/piano/browser/PianoChessGame/PianoLiveChess.jsx';
 
 let boardGame;
@@ -209,4 +210,12 @@ it('links the tablet board to the piano and clears a departed partner',async()=>
     expect(e.payload.turn).toBe('White');
   }
   expect(tablet.frames[1].activities).toHaveLength(1);
+});
+
+it('names the live chess game that a screen shows',async()=>{
+  boardGame = {id:'live-1',state:'playing',turn:'w',moves:[],revision:1,createdAt:1,host:{id:'a',name:'A',color:'b'},guest:{id:'b',name:'B',color:'w'},
+    fen:'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1'};
+  const { frames } = await exercise(shell(<ChessWatch gameId="live-1"/>),[]);
+  const scene = frames.at(-1).activities.find(entry=>entry.schema === 'scene.display');
+  expect(scene.contexts.find(({schema})=>schema === 'sharedSession').payload).toMatchObject({sessionId:'live-1',role:'host'});
 });

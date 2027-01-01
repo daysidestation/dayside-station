@@ -1,5 +1,6 @@
 import { act, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { entries } from '../../../../../frontend/src/lib/deviceActivity/useDeviceActivity.js';
 import { chessStation, gameUnderWay } from './__fixtures__/chessStation.mjs';
 
 let station;
@@ -35,6 +36,17 @@ describe('watching a live chess game', () => {
     expect(said()).toBe("Robin's turn");
     expect(pieceOn('d4')).toContain('wP');
     nothingToPress();
+  });
+
+  it('tells the station which game this screen shows, also when it is over', async () => {
+    const shown = () => [...entries.values()].flatMap(({ value }) => value.contexts ?? []).map(({ payload }) => payload);
+    const id = await gameUnderWay(station.chess);
+    const view = render(<ChessWatch gameId={id} />);
+    expect(shown()).toEqual([expect.objectContaining({ sessionId: id, role: 'host' })]);
+    await act(async () => { await station.chess.resign(id, { by: 'robin' }); });
+    expect(shown()).toEqual([expect.objectContaining({ sessionId: id, role: 'host' })]);
+    view.unmount();
+    expect(shown()).toEqual([]);
   });
 
   it('sends nothing for a minute but its reads', async () => {

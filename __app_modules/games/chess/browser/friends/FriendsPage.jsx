@@ -8,6 +8,7 @@ import ChessPartner from '../ChessPartner.jsx';
 import { seatOf } from '../liveChessView.js';
 import { useJoinGame } from '../useJoinGame.js';
 import { liveChessLogger, useLiveChessGames } from '../useLiveChess.js';
+import ShowOnScreen from './ShowOnScreen.jsx';
 import WatchedBoard, { SeatPicture } from './WatchedBoard.jsx';
 import { useGameInAddress } from './useGameInAddress.js';
 import { usePlayer } from './usePlayer.js';
@@ -25,6 +26,8 @@ const PACK = Object.freeze({
   name: 'chess',
   character: 'A bright table with a wooden board on it. Green marks the one thing to press.',
   defaultColorScheme: 'light',
+  // The list of screens opens in this page's own colours.
+  localPortals: true,
   primaryColor: 'green',
   fontFamily: "'Roboto Condensed', sans-serif",
   light: Object.freeze({
@@ -48,9 +51,11 @@ export default function FriendsPage() {
   const back = gameId && <Link key="back" className="ds-touch ds-touch--plain" data-density="compact" to={LIST}>
     <IconChevronLeft aria-hidden="true" />All games
   </Link>;
+  const state = gameId && live.byId.get(gameId)?.state;
+  const show = state && state !== 'ended' && <ShowOnScreen key={gameId} gameId={gameId} />;
   return (
     <AppThemeProvider pack={PACK} forceColorScheme="light">
-      <AppChrome app="Chess" width={gameId ? 'fluid' : 'compact'} headerActions={back || undefined}>
+      <AppChrome app="Chess" width={gameId ? 'fluid' : 'compact'} headerActions={[show, back].filter(Boolean)}>
         {gameId ? <OneGame gameId={gameId} live={live} player={player} joins={joins} /> : <Games live={live} player={player} joins={joins} />}
       </AppChrome>
     </AppThemeProvider>

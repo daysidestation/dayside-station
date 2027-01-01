@@ -2760,7 +2760,15 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     settle: (args) => pianoGameBudgetService?.settle(args),
     close: (args) => pianoGameBudgetService?.close(args),
   };
-  const pianoChessRouter = chessRuntime.createRouter({pianoBoardGameDayService,sharedChessCommentary,sharedChessRivalry,guestBudget: liveChessGuestBudget});
+  const pianoChessRouter = chessRuntime.createRouter({pianoBoardGameDayService,sharedChessCommentary,sharedChessRivalry,guestBudget: liveChessGuestBudget,
+    scheduler: new NodeApplicationScheduler(),
+    // For showing a live game on a screen. Read on request: most of these are built further down.
+    houseScreens: () => ({
+      devices: deviceServices.deviceService, tracker: screenContentTracker, displayPower: displayPowerCheck,
+      readingSessions, readingRooms: nfcLocationsForReachability, arcadeSessions: arcadeGameSessionTracking.sessions,
+      hasActiveCall, wakeAndLoad: wakeAndLoadService, sessions: sessionControlService,
+    }),
+  });
 
   pianoGamesModule = createPianoGamesModule({
     dataService,

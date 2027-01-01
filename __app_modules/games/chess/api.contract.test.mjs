@@ -53,6 +53,34 @@ it('reconciles native Chess shared actions and protects live games and participa
     .toEqual({ owner: pianoOwner, action: 'piano-games.write' });
 }, 90000);
 
+it('shows a live game on a screen for a signed-in person, and asks before it replaces what is on', async () => {
+  const { call, auth, liveChess, tv, validate, compiled } = await pianoChessFixture();
+  const { id } = await liveChess.offer({ host: { id: 'player' } });
+  const url = gamesPrefix + '/chess/live/' + id + '/screens';
+  const documented = gamesPrefix + '/chess/live/{id}/screens';
+  const examples = (method, status) => compiled.openApi.paths[documented][method].responses[status].content['application/json'].examples;
+  const listed = await auth(call.get(url)).expect(200);
+  validate('get', documented, undefined, listed);
+  expect(listed.body).toEqual(examples('get', 200).sample.value);
+  await auth(call.head(url)).expect(200);
+  await call.get(url).expect(401);
+  tv.inUse = true;
+  await call.post(url).send({ screenId: 'tv', replace: true }).expect(401);
+  expect(tv.shows).toBeNull();
+  const busy = await auth(call.post(url)).send({ screenId: 'tv' }).expect(409);
+  validate('post', documented, { screenId: 'tv' }, busy);
+  expect(busy.body).toEqual(examples('post', 409).busy.value);
+  expect(tv.shows).toBeNull();
+  const taken = await auth(call.post(url)).send({ screenId: 'tv', replace: true }).expect(200);
+  validate('post', documented, { screenId: 'tv', replace: true }, taken);
+  expect(tv.shows).toBe(id);
+  const missing = await auth(call.post(url)).send({ screenId: 'other' }).expect(404);
+  validate('post', documented, { screenId: 'other' }, missing);
+  await liveChess.leave(id, { by: 'player' });
+  const over = await auth(call.post(url)).send({ screenId: 'tv' }).expect(409);
+  expect(over.body).toEqual(examples('post', 409).over.value);
+}, 90000);
+
 it('documents replayed dialogue and guest history/progress through native Chess', async () => {
   const { call, auth, compiled, validate, dialogueMode, archives, nativeSlots, nativeConfig, origin, station } = await pianoChessFixture();
   const root = gamesPrefix + '/chess';

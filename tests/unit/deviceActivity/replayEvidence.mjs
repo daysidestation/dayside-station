@@ -40,6 +40,7 @@ const witnesses = {
   Screensaver:['reports a passive visual',{appId:'screensaver'}],
   CardBattleActivity:['reports a Card Battle victory',{gameId:'card-battle'}],
   ChessPartner:['links the tablet board',{role:'partner'}],
+  ChessWatch:['names the live chess game',{sceneId:'chess-watch',role:'host'}],
   AgendaMenuHost:['agenda contract'],
   WorkoutPublisher:['samples while mounted'],
   HubFleetBridge:['external contract'],

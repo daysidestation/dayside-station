@@ -30,7 +30,9 @@ import * as producerRecords from '../../../__app_modules/learning/piano/server/a
 import { createChessRouter } from '../../../__app_modules/games/chess/server/api/chess.mjs';
 import { createLiveChessRouter } from '../../../__app_modules/games/chess/server/api/liveChess.mjs';
 import { createChessConfigService } from '../../../__app_modules/games/chess/server/application/ChessConfigService.mjs';
+import { ChessScreens } from '../../../__app_modules/games/chess/server/application/ChessScreens.mjs';
 import { createLiveChessService } from '../../../__app_modules/games/chess/server/application/LiveChessService.mjs';
+import { NodeApplicationScheduler } from '#adapters/scheduling/NodeApplicationScheduler.mjs';
 import * as sharedScreenPolicy from '#apps/auth/sharedScreen.mjs';
 
 export const pianoOwner = '__app_modules/learning/piano';
@@ -89,6 +91,12 @@ export async function pianoChessFixture({ pairedPractice } = {}) {
   const configService = createChessConfigService({ readHouseholdConfig: () => ({ default_rung: 'easy' }),
     readUserConfig: user => nativeConfig.get(user), writeUserConfig: (user, value) => nativeConfig.set(user, structuredClone(value)) });
   const liveChess = createLiveChessService({ idFactory: () => 'match-1', clock: () => 1000, logger });
+  // One screen, in use while `inUse` says so. It shows whatever it is sent.
+  const tv = { inUse: false, shows: null };
+  const chessScreens = new ChessScreens({ games: liveChess, scheduler: new NodeApplicationScheduler(), clock: () => 1000, logger,
+    screens: { list: () => [{ id: 'tv', name: 'Television' }], isOff: () => false, showing: () => tv.shows,
+      load: async (_id, gameId) => { tv.shows = gameId; return true; }, goHome() {} },
+    busy: { playing: () => tv.inUse } });
   const gameRecords = [];
   const archives = [];
   const slots = new Map();
@@ -168,7 +176,7 @@ export async function pianoChessFixture({ pairedPractice } = {}) {
         commentaryService: { react: ({ userId, gameId, ply, level, playerColor, game, dialogue: prior }) =>
           dialogue.react('chess', { userId, sessionId: gameId, ply, level, playerSide: playerColor, transcript: game, dialogue: prior }) },
       });
-      chess.use('/live', createLiveChessRouter({ liveChess, logger }));
+      chess.use('/live', createLiveChessRouter({ liveChess, screens: chessScreens, logger }));
       app.use('/api/v1/admin/sheet-music', createAdminSheetMusicRouter({ logger, service: sheetMusic }));
       app.use(pianoPrefix, createPianoRouter({ pairedPractice, pianoStation: pianoStationResolver(), roomRecordings, pianoContainer: { studioDatastore, composerSongStore: {} },
         producerRecords, idFactory: () => 'loop-1', logger, pianoLearnCoachService: coach, pianoAttemptStore,
@@ -181,7 +189,7 @@ export async function pianoChessFixture({ pairedPractice } = {}) {
   expect(observations.issues).toEqual([]);
   const rows = observations.rows.filter(row => [pianoOwner, chessOwner].includes(row.sourceOwner));
   expect(rows.filter(row => row.sourceOwner === pianoOwner)).toHaveLength(162);
-  expect(rows.filter(row => row.sourceOwner === chessOwner)).toHaveLength(24);
+  expect(rows.filter(row => row.sourceOwner === chessOwner)).toHaveLength(27);
   expect(rows.every(row => row.mountedBinding && row.observed)).toBe(true);
   const compiled = compileContracts({ catalog, manifests: loadContractManifests([pianoOwner, chessOwner]), rows: observations.rows });
   expect(compiled.issues).toEqual([]);
@@ -203,5 +211,5 @@ export async function pianoChessFixture({ pairedPractice } = {}) {
     expect(validateApiPayload(schema, false, document)).not.toEqual([]);
   };
   return { call: request(capture.result), auth: req => req.set({ Authorization: 'Bearer account-fixture', Host: 'browser.example', Origin: 'https://browser.example', 'X-Forwarded-Proto': 'https' }),
-    member, session, config, nativeConfig, preferences, records, attempts, liveChess, repairCalls, compiled, validate, coachFixture, station, seats, origin, db, scoreId, learnFiles, dialogueMode, archives, gameRecords, slots, nativeSlots, removedRecordings };
+    member, session, config, nativeConfig, preferences, records, attempts, liveChess, tv, repairCalls, compiled, validate, coachFixture, station, seats, origin, db, scoreId, learnFiles, dialogueMode, archives, gameRecords, slots, nativeSlots, removedRecordings };
 }

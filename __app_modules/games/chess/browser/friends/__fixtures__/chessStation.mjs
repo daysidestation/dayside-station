@@ -3,6 +3,7 @@ import { LiveChessService } from '../../../server/application/LiveChessService.m
 /**
  * A station for the page tests: the real referee behind the live chess routes. `restart()` loses every game, as a
  * restart does, `restore()` is the piano handing its game back, and `down` makes every request fail.
+ * `tvs` are the screens of the house: `{ id, name, state, busy }`, with the state the station reports for the game.
  */
 export function chessStation({ people = [] } = {}) {
   const requests = [];
@@ -13,7 +14,7 @@ export function chessStation({ people = [] } = {}) {
     announcer: { changed: (event, game) => tell({ topic: 'chess-live', event, game: JSON.parse(JSON.stringify(game)) }) },
   });
   const station = {
-    requests, down: false, chess: referee(),
+    requests, down: false, tvs: [], chess: referee(),
     /** Answers whoever was listening before. */
     onMessage(listener) { const before = tell; tell = listener; return before; },
     writes: () => requests.filter(({ method }) => method !== 'GET'),
@@ -32,6 +33,16 @@ export function chessStation({ people = [] } = {}) {
     if (station.down) throw new TypeError('Failed to fetch');
     const [, id, action] = live;
     try {
+      if (action === 'screens') {
+        station.chess.get(id);
+        if (method === 'POST') {
+          const { screenId, replace } = JSON.parse(body);
+          const tv = station.tvs.find((row) => row.id === screenId);
+          if (tv.busy && !replace) return answer(409, { error: 'screen_busy' });
+          tv.state = 'opening';
+        }
+        return answer(200, { screens: station.tvs.map(({ id: tv, name, state = null }) => ({ id: tv, name, state })) });
+      }
       if (!id) return answer(200, { games: station.chess.list() });
       return answer(200, { game: await (action ? station.chess[action](id, JSON.parse(body)) : station.chess.get(id)) });
     } catch (error) {

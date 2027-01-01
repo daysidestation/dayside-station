@@ -15,19 +15,22 @@ import { sendInternalError } from '#api/utils/internalError.mjs';
  *   POST /:id/resign  → { game }    { by }
  *   POST /:id/leave   → { game }    { by }
  *   POST /:id/end     → { game }    { by } once the partner has been away long enough
+ *   GET  /:id/screens → { screens } the screens of the house and how this game stands on each: 'opening', 'open',
+ *                                   'failed' (it did not open) or null
+ *   POST /:id/screens → { screens } { screenId, replace? } shows the game there. 409 `screen_busy` while it is in use
+ *                                   and nobody said to replace that
  *
  * A refusal is 409 `{ error, game }` (the board as it is, for the screen to
  * catch up), 403 for someone who is not a player, 404 for a game the server
  * does not have (the piano re-hosts it).
  */
-export function createLiveChessRouter({ liveChess, logger = null }) {
+export function createLiveChessRouter({ liveChess, screens = null, logger = null }) {
   if (!liveChess) throw new Error('createLiveChessRouter requires liveChess');
   const router = express.Router();
 
-  const run = (action) => asyncHandler(async (req, res) => {
+  const run = (action, answer = 'game') => asyncHandler(async (req, res) => {
     try {
-      const game = await action(req);
-      return res.json({ game });
+      return res.json({ [answer]: await action(req) });
     } catch (error) {
       if (error?.code && error.status) {
         return res.status(error.status).json({ error: error.code, message: error.message, ...(error.game ? { game: error.game } : {}) });
@@ -47,6 +50,12 @@ export function createLiveChessRouter({ liveChess, logger = null }) {
   router.post('/:id/resign', run((req) => liveChess.resign(req.params.id, body(req))));
   router.post('/:id/leave', run((req) => liveChess.leave(req.params.id, body(req))));
   router.post('/:id/end', run((req) => liveChess.end(req.params.id, body(req))));
+  if (screens) {
+    router.get('/:id/screens', run((req) => screens.list(req.params.id), 'screens'));
+    router.post('/:id/screens', run((req) => screens.show(req.params.id, { screenId: body(req).screenId, replace: body(req).replace === true }), 'screens'));
+  } else {
+    router.get('/:id/screens', (_req, res) => res.json({ screens: [] }));
+  }
   return router;
 }
 

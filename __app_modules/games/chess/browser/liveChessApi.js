@@ -34,6 +34,8 @@ export function createLiveChessApi(fetchImpl = globalThis.fetch?.bind(globalThis
     resign: (id, body) => post(`/${encodeURIComponent(id)}/resign`, body),
     leave: (id, body) => post(`/${encodeURIComponent(id)}/leave`, body),
     end: (id, body) => post(`/${encodeURIComponent(id)}/end`, body),
+    screens: (id) => call(`/${encodeURIComponent(id)}/screens`),
+    showOn: (id, body) => post(`/${encodeURIComponent(id)}/screens`, body),
   };
 }
 
