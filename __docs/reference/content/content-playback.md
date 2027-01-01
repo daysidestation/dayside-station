@@ -87,7 +87,8 @@ GET /api/v1/queue/plex/67890?shuffle=true&limit=10
 
 With a `limit`, `count` and `totalDuration` are those of the items answered, and `whole`
 (`{count, totalDuration, thumbnail}`) is the full queue: how many it holds, how long it is and
-the first picture in it. `?limit=1` is the read for a row that shows a list: the item it would
+the first picture in it. It has `startsByChance: true` when the first item was drawn (a programme whose first
+slot is shuffled or picks at random): the next read can begin with another item, so none is named as next. `?limit=1` is the read for a row that shows a list: the item it would
 start at, and `whole`. The server still resolves the full queue for it; only the answer is small.
 
 ### Order and `startIndex`

@@ -554,6 +554,8 @@
     max-width: calc(100% - 48px);
     .home-tile-play-sign { flex: none; }
     .home-tile-play-words { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+    .home-tile-play-said { min-width: 0; display: grid; line-height: 1.2; text-align: start; }
+    .home-tile-play-note { font-size: 0.75rem; font-weight: 400; }
     &:hover, &:focus-visible, &.home-tile-play--on { color: $on-accent; }
     &:hover { background: var(--mantine-primary-color-filled-hover); }
   }
@@ -587,13 +589,14 @@
         line-clamp: 2;
         white-space: normal;
       }
+      .home-tile-play-said .home-tile-play-words { display: block; white-space: nowrap; }
       .home-tile-play-words--here { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 0.25em; }
       .home-tile-play-here > span { display: block; height: 0; }
       // While it starts, the turning sign stands in the words' place: it is always to be seen, and the button keeps its size.
       &[data-busy] {
         position: relative;
         .home-tile-play-sign { overflow: visible; > * { position: absolute; inset: 0; margin: auto; } }
-        .home-tile-play-words { opacity: 0; }
+        .home-tile-play-words, .home-tile-play-note { opacity: 0; }
       }
     }
     &.home-tile--tall { --art-size: 150px; max-width: none; }

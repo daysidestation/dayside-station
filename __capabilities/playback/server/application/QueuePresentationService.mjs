@@ -18,9 +18,10 @@ export class QueuePresentationService {
    *   the answer's `startIndex` is that item's place in the prepared items. With a
    *   `limit` the window starts there, so `?limit=1` names the part to play.
    * @returns {{ items: Array, totalDuration: number, offset: number, startIndex?: number,
-   *   whole?: { count: number, totalDuration: number, pictured: Object|null } }}
+   *   whole?: { count: number, totalDuration: number, startsByChance: boolean, pictured: Object|null } }}
    *   `offset`: the first answered item's place (from 0) in the whole ordered queue; `whole`, with a `limit`: how
-   *   many the whole queue holds, how long it is and the first item of it that has a picture
+   *   many the whole queue holds, how long it is, whether chance picked what it
+   *   starts with, and the first item of it that has a picture
    */
   prepare({ containerId, items, limit = null, startId = null, progressiveClips = false }) {
     const plan = this.planner?.({
@@ -85,6 +86,7 @@ export class QueuePresentationService {
       ...(limit ? { whole: {
         count: ordered.length,
         totalDuration: ordered.reduce((sum, item) => sum + (item.duration || 0), 0),
+        startsByChance: ordered[from]?.byChance === true,
         pictured: ordered.find((item) => item.thumbnail) ?? null,
       } } : {}),
       ...(startAt >= 0 ? { startIndex: startAt - from } : {}),

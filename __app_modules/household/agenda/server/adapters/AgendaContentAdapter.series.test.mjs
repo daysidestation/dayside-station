@@ -290,6 +290,7 @@ describe('a series on screens', () => {
     at(SUN_JAN_11_NOON);
     const menu = await list('agenda:midweek');
     expect(menu.notice).toBe('No list is available.');
+    expect(menu.unreadable).toBeUndefined();
     expect(menu.items.map((item) => item.id)).toEqual(['agenda:midweek/weeks']);
   });
 
@@ -302,7 +303,7 @@ describe('a series on screens', () => {
     runtime.lists.listOccurrences = denied;
     runtime.lists.heldDates = denied;
     const current = await list('agenda:midweek');
-    expect(current.notice).toBe('No list is available.');
+    expect(current).toMatchObject({ notice: 'No list is available.', unreadable: true });
     expect(current.items.map((item) => item.id)).toEqual(['agenda:midweek/weeks']);
     const weeks = await list('agenda:midweek/weeks');
     expect(weeks.notice).toBe('No list is available.');
@@ -330,7 +331,7 @@ describe('a series on screens', () => {
     holdThrough(THU_JAN_15_NOON);
     writeFileSync(path.join(dir, 'agendas', 'midweek.yml'), 'recurrence: [');
     const menu = await list('agenda:midweek');
-    expect(menu.notice).toBe("This list can't be read right now.");
+    expect(menu).toMatchObject({ notice: "This list can't be read right now.", unreadable: true });
     expect(menu.items.map((item) => item.id)).toEqual(['agenda:midweek/weeks']);
     const warning = logs.find((entry) => entry.event === 'agenda.series.unreadable');
     expect(warning.data).toEqual({ seriesId: 'midweek', code: 'invalid_document' });

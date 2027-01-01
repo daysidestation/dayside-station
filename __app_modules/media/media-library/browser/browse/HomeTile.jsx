@@ -34,7 +34,9 @@ import { PlayChoice, DISC_HOLD_MS } from "../search/PlayChoice.jsx";
 export { DISC_HOLD_MS };
 
 /** The lead's button in words. "here" stands apart: a phone's narrow column leaves it out whole (Today.scss). */
-function LeadWords({ short, sentence }) {
+function LeadWords({ short, sentence, note = null }) {
+  // The device does not report: a small line under the words, which then are one line.
+  if (note) return <span className="home-tile-play-said"><span className="home-tile-play-words">{sentence}</span><span className="home-tile-play-note">{note}</span></span>;
   if (sentence !== `${short} here`) return <span className="home-tile-play-words">{sentence}</span>;
   return <span className="home-tile-play-words home-tile-play-words--here">{short} <span className="home-tile-play-here"><span>here</span></span></span>;
 }

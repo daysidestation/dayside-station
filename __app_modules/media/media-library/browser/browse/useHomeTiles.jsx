@@ -2,7 +2,7 @@ import { ChapterContext } from '../../../../../__capabilities/playback/browser/c
 // browse/useHomeTiles.jsx
 // The items of Today and of Favourites as tiles: what each says of itself, its one
 // tap rule (the picture opens, ▶ plays where its name says) and its ⋯ menu.
-import React, { useMemo, useRef } from 'react';
+import React, { useContext, useMemo, useRef } from 'react';
 import { HomeTile } from "./HomeTile.jsx";
 import { collapseEditions, editionsLabel, progressPercent, tileName } from "./tilePresentation.js";
 import { kindLabel } from "../../../../../__capabilities/content-catalog/browser/kind-labels.mjs";
@@ -13,6 +13,8 @@ import { itemLabels, progressLine } from "../shared/itemVerbs.js";
 import { useItemVerbs } from "../household/useItemVerbs.jsx";
 import { useStartingOn } from "../cast/useStartingOn.js";
 import { usePlayDestination } from "../habits/usePlayDestination.js";
+import { FleetContext } from "../fleet/FleetProvider.jsx";
+import { reportingLabel, reportingNote } from "../fleet/reportingLabel.js";
 import { thisPage } from "../fleet/thisPage.js";
 import mediaLog from "../logging/mediaLog.js";
 
@@ -141,6 +143,7 @@ export function useHomeTiles({ carryOn, section = null }) {
     return runVerb(kind, item, from);
   };
   const { destinationFor } = usePlayDestination();
+  const fleet = useContext(FleetContext);
   const { startingOnFor } = useStartingOn();
   const carryById = useMemo(() => new Map((carryOn?.items ?? []).map(entry => [entry.contentId, entry])), [carryOn]);
 
@@ -171,7 +174,7 @@ export function useHomeTiles({ carryOn, section = null }) {
         layout={large ? 'lead' : 'row'}
         context={episode ? null : tileContext(raw) ?? tileContext(entry)}
         when={section && when !== 'none' ? tileWhen(entry, { short: when === 'short' }) : null}
-        playWords={itemLabels(item, goesTo, { resume })}
+        playWords={{ ...itemLabels(item, goesTo, { resume }), note: large ? reportingNote(fleet, goesTo?.targetIds) : null }}
         quick={quick ? quick(item) : null}
         testId={testId}
         chapter={rowId === 'carry-on' && <ChapterContext item={entry ?? raw} seconds={entry?.playhead ?? raw.playhead} />}
@@ -185,7 +188,7 @@ export function useHomeTiles({ carryOn, section = null }) {
         onPlayOn={(targetIds) => run('playNow', item, { entry: from, entryPoint, targetIds })}
         playAsks={goesTo.source === 'ask'}
         // The same words the detail page's Play uses.
-        playLabel={itemLabels(item, goesTo, { title: spoken, resume }).sentence}
+        playLabel={reportingLabel(itemLabels(item, goesTo, { title: spoken, resume }).sentence, fleet, goesTo?.targetIds)}
         playElsewhere={goesTo.targetIds.length > 0}
         onVerb={kind => (kind === 'continue' && cont ? run('playNow', cont, { entryPoint }) : run(kind, item, { entry: from, entryPoint }))}
         favourite={favourite}

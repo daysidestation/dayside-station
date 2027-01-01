@@ -20,6 +20,7 @@ import { IconPlayerPlayFilled, IconChevronRight } from '@tabler/icons-react';
 import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
 import mediaLog from "../logging/mediaLog.js";
 import { cannotSee, refusalOf } from "../shared/refusal.js";
+import { SignInButton, useReadAfterSignIn } from "../shared/ReadSlot.jsx";
 import { inTime } from "../shared/waits.jsx";
 import { CoverArtSet } from "../shared/CoverArtSet.jsx";
 import { CoverArt, CoverArtShape } from "../shared/CoverArt.jsx";
@@ -31,6 +32,8 @@ import { FleetContext } from "../fleet/FleetProvider.jsx";
 import { findPlace } from "../fleet/findDevice.js";
 import { itemLabels, whereHeading } from "../shared/itemVerbs.js";
 import { itemKind } from "../habits/mediaHabits.js";
+import { reportingNote } from "../fleet/reportingLabel.js";
+import { deviceStateLabel } from "../shell/stateCopy.js";
 import { canPlayOn, deviceWords, unableWords } from "../habits/playDestination.js";
 
 export const OCCASIONS_PATH = 'api/v1/media/occasions';
@@ -61,7 +64,7 @@ function minutes(seconds) {
 
 /**
  * What starting it would do, in up to two lines: what comes first, then how much it holds.
- * @param {{title: string|null, count: number, next?: Object|null, totalDuration?: number|null}|null} preview
+ * @param {{title: string|null, count: number, next?: Object|null, totalDuration?: number|null, notice?: string|null}|null} preview
  * @param {string|null} [device] - the name of its usual device, when it is picked from there
  */
 export function occasionLines(occasion, preview, device = null) {
@@ -70,7 +73,7 @@ export function occasionLines(occasion, preview, device = null) {
     return [preview.next?.title ? `Next: ${preview.next.title}` : null,
       [`${preview.count} item${preview.count === 1 ? '' : 's'}`, minutes(preview.totalDuration)].filter(Boolean).join(' · ')].filter(Boolean);
   }
-  return [device, !preview ? null : occasion.kind === 'agenda' ? "This week's list" : `Pick from ${preview.count}`].filter(Boolean);
+  return [device, !preview ? null : occasion.kind === 'agenda' ? preview.notice ?? "This week's list" : `Pick from ${preview.count}`].filter(Boolean);
 }
 
 async function resolvePreview(occasion) {
@@ -78,17 +81,16 @@ async function resolvePreview(occasion) {
   if (occasion.mode === 'start') {
     // The item it would start at, and what the whole queue holds: never the queue itself.
     const { items: [next = null] = [], whole } = await DaysideAPI(`api/v1/queue/${path}?limit=1`);
-    return { title: null, count: whole.count, totalDuration: whole.totalDuration, next, picture: whole.thumbnail };
+    // Drawn by chance, another read (the play itself) begins with another item: none of them is next.
+    return { title: null, count: whole.count, totalDuration: whole.totalDuration, next: whole.startsByChance ? null : next, picture: whole.thumbnail };
   }
   const body = await DaysideAPI(`api/v1/list/${path}`);
   let items = Array.isArray(body?.items) ? body.items : [];
-  if (occasion.kind === 'agenda') {
-    // A week that is not published answers a notice and only the link to the
-    // published weeks: nothing to pick from this week.
-    if (body?.notice) return { title: null, count: 0, items: [] };
-    items = items.filter((item) => !String(item?.id ?? item?.contentId ?? '').endsWith('/weeks'));
-  }
-  return { title: body?.title ?? null, count: items.length, items };
+  // The link to past weeks is nothing to pick from. A notice comes with a list too: the week was skipped, or
+  // another week's list stands in.
+  if (occasion.kind === 'agenda') items = items.filter((item) => !String(item?.id ?? item?.contentId ?? '').endsWith('/weeks'));
+  if (!items.length && body?.unreadable) throw new Error(body.notice ?? 'The list cannot be read');
+  return { title: body?.title ?? null, count: items.length, items, notice: body?.notice ?? null };
 }
 
 const keyOf = (occasion) => `${occasion.id}|${occasion.mode}|${occasion.target}`;
@@ -172,6 +174,8 @@ const unreadWords = (error) => cannotSee(refusalOf(error), 'what is in it') ?? '
 
 function OccasionTile({ offer, cover, position, nameFor, run }) {
   const { occasion, preview, error, retry } = offer;
+  const refusal = refusalOf(error);
+  useReadAfterSignIn(refusal, retry);
   const reading = !preview && !error;
   const empty = preview?.count === 0;
   const name = occasion.name ?? preview?.title ?? (reading ? null : 'Occasion');
@@ -182,6 +186,7 @@ function OccasionTile({ offer, cover, position, nameFor, run }) {
   const fleet = useContext(FleetContext);
   const fleetId = dispatchIdOf(occasion.usualScreen);
   const place = fleetId ? findPlace(fleet?.devices, fleetId) : null;
+  const silent = !!place && !!reportingNote(fleet, [place.id]);
   // Pressed before the devices are known, or before its list has answered: it starts when they are.
   const [waiting, setWaiting] = useState(false);
   const early = reading || (!!fleetId && !place && fleet?.loading === true && !fleet.unread?.list);
@@ -209,7 +214,7 @@ function OccasionTile({ offer, cover, position, nameFor, run }) {
     run('open', item, { via: 'occasion' });
   };
   const isStart = occasion.mode === 'start';
-  const said = error ? [unreadWords(error)] : empty ? ['Nothing in it now'] : occasionLines(occasion, preview, isStart ? null : device);
+  const said = error ? [unreadWords(error)] : empty ? [preview.notice ?? 'Nothing in it now'] : occasionLines(occasion, preview, isStart ? null : device);
   const line = said.length ? said.join(' · ') : null;
   return (
     <li className="occasion-tile" data-testid={`home-occasion-${occasion.id}`}>
@@ -221,16 +226,17 @@ function OccasionTile({ offer, cover, position, nameFor, run }) {
           {line ? <Facts line={line} /> : reading ? <SkeletonText width={isStart ? '14em' : '8em'} /> : null}
         </span>
       </div>
-      {error && !refusalOf(error) && <Button variant="subtle" density="compact" aria-label={`Retry ${name}`} onClick={retry}>Retry</Button>}
+      {refusal === 'signed-out' && <SignInButton />}
+      {error && !refusal && <Button variant="subtle" density="compact" aria-label={`Retry ${name}`} onClick={retry}>Retry</Button>}
       {!error && !empty && (
         <PlainButton
           className={`occasion-tile-action occasion-tile-action--${isStart ? 'start' : 'pick'}`}
-          aria-label={isStart ? (device ? `${whereHeading(item, name ?? '')} ${device}` : itemLabels(item, null, { title: name }).sentence) : `Pick from ${name ?? 'this list'}`}
+          aria-label={isStart ? (device ? `${whereHeading(item, name ?? '')} ${device}${silent ? ' (not reporting)' : ''}` : itemLabels(item, null, { title: name }).sentence) : `Pick from ${name ?? 'this list'}`}
           aria-busy={waiting || undefined}
           onClick={isStart ? start : pick}
         >
           {isStart ? <IconPlayerPlayFilled size={16} aria-hidden /> : <IconChevronRight size={18} stroke={1.6} aria-hidden />}
-          {isStart && <span className="occasion-tile-where">{device ? <>{whereHeading(item)}<strong>{device}</strong></> : itemLabels(item, null).short}</span>}
+          {isStart && <span className="occasion-tile-where">{device ? <>{silent ? deviceStateLabel('unknown') : whereHeading(item)}<strong>{device}</strong></> : itemLabels(item, null).short}</span>}
         </PlainButton>
       )}
     </li>

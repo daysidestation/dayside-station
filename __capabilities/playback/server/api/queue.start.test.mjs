@@ -129,6 +129,12 @@ describe('GET /api/v1/queue ?limit=1', () => {
     expect(body).toMatchObject({ count: 1, totalDuration: 200, whole: { count: 4, totalDuration: 800, thumbnail: '/cover.jpg' } });
   });
 
+  it('says when chance picked what it starts at', async () => {
+    const by = async (items) => (await makeApp(items).get('/api/v1/queue/plex/727787?limit=1').expect(200)).body.whole.startsByChance;
+    expect(await by([Object.assign(track(1, 'Audiobooks'), { byChance: true }), track(2, 'Audiobooks')])).toBe(true);
+    expect(await by([track(1, 'Audiobooks'), Object.assign(track(2, 'Audiobooks'), { byChance: true })])).toBeUndefined();
+  });
+
   it('an empty queue is empty, and the whole answer carries no summary of itself', async () => {
     const none = await makeApp([]).get('/api/v1/queue/plex/1?limit=1').expect(200);
     expect(none.body).toMatchObject({ items: [], whole: { count: 0, totalDuration: 0, thumbnail: null } });

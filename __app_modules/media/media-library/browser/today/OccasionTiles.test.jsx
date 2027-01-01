@@ -15,6 +15,7 @@ vi.mock("../logging/mediaLog.js", () => {
 import { FleetContext } from "../fleet/FleetProvider.jsx";
 import { OccasionTiles, useOccasionOffers, occasionLines, dispatchIdOf, occasionsPath } from "./OccasionTiles.jsx";
 import mediaLog from "../logging/mediaLog.js";
+import { setToken } from '@/lib/auth.js';
 import { READ_WAIT_MS } from "../fleet/useConnection.js";
 
 const EVENING = { id: 'agenda:evening', name: 'Family Evening', target: 'agenda:evening', kind: 'agenda', mode: 'pick', usualScreen: 'fleet:living-tv' };
@@ -57,7 +58,7 @@ describe('OccasionTiles', () => {
     expect(second.textContent).toContain('Next: Genesis 12 · 3 items · 22 min');
     expect(second.textContent).toContain('Play onOffice TV');
     expect(document.body.textContent).not.toMatch(/\d:\d\d|\d ?[ap]m/i);
-    expect(mediaLog.homeOccasionsShown).toHaveBeenCalledWith(expect.objectContaining({ offered: 2, shown: 2 }));
+    await waitFor(() => expect(mediaLog.homeOccasionsShown).toHaveBeenCalledWith(expect.objectContaining({ offered: 2, shown: 2 })));
   });
 
   it('Play sends the list to its usual screen with the list as launchedFrom', async () => {
@@ -178,9 +179,68 @@ describe('OccasionTiles', () => {
     await screen.findByText('Next: Genesis 12');
     for (const id of ['unpublished', 'navonly']) {
       const row = screen.getByTestId(`home-occasion-agenda:${id}`);
-      expect(row).toHaveTextContent('Nothing in it now');
+      expect(row).toHaveTextContent(id === 'unpublished' ? 'This week is not published.' : 'Nothing in it now');
+      expect(row.textContent.includes('Nothing in it now')).toBe(id === 'navonly');
       expect(within(row).queryByRole('button')).toBeNull();
     }
+  });
+
+  it('a list that comes with a notice is picked from as any other, and the notice says which list it is', async () => {
+    const weeks = { id: 'agenda:evening/weeks', title: 'Past weeks' };
+    for (const notice of ['No Family Evening on Wed Dec 23. Next: Wed Dec 30.', "Showing Wed Dec 16's list"]) {
+      apiMock.mockResolvedValue({ notice, items: [{ id: 'a' }, weeks] });
+      const run = vi.fn();
+      const { unmount } = render(<MantineProvider><Tiles occasions={[EVENING]} run={run} /></MantineProvider>);
+      expect(await screen.findByText(notice)).toBeInTheDocument();
+      expect(document.body.textContent).not.toContain("This week's list");
+      fireEvent.click(screen.getByRole('button', { name: 'Pick from Family Evening' }));
+      expect(run).toHaveBeenCalledWith('open', expect.anything(), expect.anything());
+      unmount();
+    }
+  });
+
+  it('a list whose file cannot be read is a failure, with Retry', async () => {
+    apiMock.mockImplementation((path) => Promise.resolve(path in DATA && !path.includes('agenda') ? DATA[path]
+      : { unreadable: true, notice: "This list can't be read right now.", items: [{ id: 'agenda:evening/weeks' }] }));
+    renderTiles([MORNINGS, EVENING]);
+    await screen.findByText('Next: Genesis 12');
+    const row = screen.getByTestId('home-occasion-agenda:evening');
+    expect(row).toHaveTextContent('Couldn’t load what is in it');
+    expect(within(row).getByRole('button', { name: 'Retry Family Evening' })).toBeInTheDocument();
+    expect(row).not.toHaveTextContent('Nothing in it now');
+  });
+
+  it('a row that is refused offers Sign in, and is read again once somebody has', async () => {
+    let signedIn = false;
+    apiMock.mockImplementation((path) => (path.includes('agenda') && !signedIn
+      ? Promise.reject(Object.assign(new Error('401'), { status: 401 })) : Promise.resolve(DATA[path])));
+    renderTiles([MORNINGS, EVENING]);
+    await screen.findByText('Next: Genesis 12');
+    const row = screen.getByTestId('home-occasion-agenda:evening');
+    expect(within(row).getAllByRole('button').map((el) => el.textContent)).toEqual(['Sign in']);
+    signedIn = true;
+    await act(async () => { setToken('someone'); });
+    expect(await within(row).findByText("This week's list")).toBeInTheDocument();
+  });
+
+  it('a list that starts by chance names nothing as next', async () => {
+    apiMock.mockResolvedValue({ items: [{ title: 'Genesis 12' }], whole: { count: 3, totalDuration: 1320, thumbnail: null, startsByChance: true } });
+    renderTiles([MORNINGS]);
+    await waitFor(() => expect(screen.getByTestId('home-occasion-program:mornings')).toHaveTextContent('3 items · 22 min'));
+    expect(document.body.textContent).not.toContain('Next:');
+  });
+
+  it('says when its usual device does not report, and still plays there', async () => {
+    const device = { id: 'office-tv', name: 'Office TV', type: 'linux-pc', content_control: { provider: 'ws' }, state: 'unknown' };
+    const at = (state) => <MantineProvider><FleetContext.Provider value={{ devices: [{ ...device, state }], entries: new Map(), statesKnown: true }}><Tiles occasions={MORNING} run={run} /></FleetContext.Provider></MantineProvider>;
+    const run = vi.fn();
+    const { rerender } = render(at('unknown'));
+    const button = await screen.findByRole('button', { name: 'Play Mornings on Office TV (not reporting)' });
+    expect(button).toHaveTextContent('Not reportingOffice TV');
+    fireEvent.click(button);
+    expect(run).toHaveBeenCalledWith('playNow', expect.anything(), expect.objectContaining({ targetIds: ['office-tv'] }));
+    rerender(at('idle'));
+    expect(screen.getByRole('button', { name: 'Play Mornings on Office TV' })).toHaveTextContent('Play onOffice TV');
   });
 
   it('each row stands in its place at once and fills by itself; one that is slow holds up no other', async () => {

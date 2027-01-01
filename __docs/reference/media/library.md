@@ -23,7 +23,10 @@ The config is read on every request, so a config reload applies at once.
 On a book or album page the header offers speakers as well as screens.
 A header choice applies to later plays. The arrow beside Play or Listen
 opens the list for one play. When a screen has stopped reporting, the
-header, Play button and Move to menu say so before you send anything.
+header, Play button, Move to menu, the Play on a screen list and Today's
+first Play say so before you send anything. A screen counts as not
+reporting after two minutes without a report, not when it is a report or
+two late.
 
 A play or queue link can supply only an item ID. The player bar looks up
 the title as soon as the item appears, even before a queued item starts.

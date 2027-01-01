@@ -326,6 +326,7 @@ export function createQueueRouter(config) {
       // ("Next: … · 1417 items · 906 h") asks for one item.
       ...(whole && { whole: {
         count: whole.count, totalDuration: whole.totalDuration,
+        ...(whole.startsByChance && { startsByChance: true }),
         thumbnail: outcome.thumbnail || (whole.pictured ? presentPublicResources([toQueueItem(whole.pictured)])[0].thumbnail : null) || null,
       } }),
       ...(audioConfig && { audio: audioConfig }),

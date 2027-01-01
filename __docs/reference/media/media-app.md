@@ -1072,11 +1072,16 @@ muted one. An item with no picture shows the sign for its kind, never a letter. 
    cover of a list to pick from is four of the covers in it in one frame, each whole (`shared/ArtMosaic.jsx`), or the
    first alone when it has fewer than four; with none it is the sign for a list. A
    programme or a watchlist ends in **▶ Play on <its usual device>** ("Next: Genesis 12 · 3 items · 22 min"): "Next" is
-   where it would start, a series heard partway included; a menu
+   where it would start, a series heard partway included, and is left out when chance picks it
+   (`whole.startsByChance`); a menu
    or a weekly list says its device and opens ("Living Room TV · Pick from 17"). A length
    over three hours reads in hours. The rows stand in their places, with names and buttons, as soon as the occasions
    are known. Each fills when its own list answers, so a slow one holds up no other and nothing moves. A list that
-   holds nothing says "Nothing in it now", and one that could not be read says so, with **Retry**; neither offers a play.
+   holds nothing says "Nothing in it now", or the notice its answer carries ("This series is archived."), and one that
+   could not be read says so, with **Retry**; neither offers a play. A weekly list that comes with a notice (the week was
+   skipped, another week's list stands in) is picked from as ever, with the notice in place of "This week's list". A row
+   refused because nobody is signed in has **Sign in**, and is read again after it. When the usual device does not
+   report, "Not reporting" stands over its name in place of "Play on".
    When no list could be read, or none holds anything, the section says that instead. When its
    device is not among the devices or cannot take it, Play opens the list of devices with the reason on it; pressed
    before the devices or its list are known, it waits for them and then starts there. The occasions of
