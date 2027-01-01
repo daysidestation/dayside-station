@@ -40,12 +40,7 @@ verification and recovery all use it.
 
 ## Launching
 
-The start card stands before the game when there is something to choose or to
-know. `launchCardCopy()` (`browser/ui/launchCardCopy.js`) is the single source of
-its words, and answers null when there is no card to show; `LaunchCard.jsx`
-draws it, on every host but the garage arcade (below). It is headed "<Name>'s game", with the game's title and
-cover, the person's picture when there is one, and when and where the game was
-last played.
+In a [Library window](../content/library-access.md), the signed-in player can choose an authorized save or start fresh inside the bezel. The checkpoint service determines available restore options. When a choice remains, `launchCardCopy()` supplies the words for `LaunchCard.jsx`. The garage arcade keeps its own card (below).
 
 | Choice | Offered when | What it does |
 |---|---|---|
@@ -55,8 +50,7 @@ last played.
 | **Back to the save from <time>, before <Name> started this game** | the server answers a `restorePoint` (see [The way back](#who-played-and-the-way-back)) | an ordinary recover of that whole capture, opened at its exact moment, or at its in-game save when this core cannot load that moment; the later saves stay in the history |
 
 A game somebody else sent here adds "Started by <Name>. What you play is saved in
-<Player>'s game." A game that cannot be saved, on a screen or on `/games/play`, says that before it
-starts, once, with **Play** as its choice. With one way on and nothing else to
+<Player>'s game." A game that cannot save on a screen or in a window starts with a brief warning during play. With one way on and nothing else to
 say there is no card.
 
 The newest progress comes first and has the focus, so A pressed without reading

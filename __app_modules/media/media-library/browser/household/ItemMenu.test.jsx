@@ -16,19 +16,19 @@ function open(props) {
   return onVerb;
 }
 
-// Smart long lists: four verbs first, the rest behind the menu's own More.
+// Smart long lists: primary actions first, the rest behind the menu's own More.
 async function openAll(props) {
   const onVerb = open(props);
   fireEvent.click(await screen.findByTestId('t-verb-more-more'));
   return onVerb;
 }
 
-describe('ItemMenu: four verbs, then More', () => {
+describe('ItemMenu: primary actions, then More', () => {
   it('Play Now, Play on…, Play Next and Add to Queue; the rest behind More (k)', async () => {
     open({ item: { id: 'plex:1', title: 'Arrival', itemType: 'leaf' }, removable: true, watched: null });
     const shown = (await screen.findAllByRole('menuitem')).map((el) => el.dataset.testid);
-    expect(shown).toEqual(['t-verb-playNow', 't-verb-playOn', 't-verb-playNext', 't-verb-add', 't-verb-more-more']);
-    expect(screen.getByTestId('t-verb-more-more')).toHaveTextContent('More (8)');
+    expect(shown).toEqual(['t-verb-playNow', 't-verb-playOn', 't-verb-openWindow', 't-verb-playNext', 't-verb-add', 't-verb-more-more']);
+    expect(screen.getByTestId('t-verb-more-more')).toHaveTextContent('More (7)');
     fireEvent.click(screen.getByTestId('t-verb-more-more'));
     expect(screen.getByTestId('t-verb-hide')).toBeInTheDocument();
   });

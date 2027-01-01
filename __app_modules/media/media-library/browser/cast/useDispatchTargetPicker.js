@@ -8,6 +8,7 @@
 // row among the screens: it is `here` (offered last), and choosing it runs the
 // item on the local session itself. A `snapshot` source dispatches in adopt
 // mode (hand-off).
+import { getUser } from '@/lib/auth.js';
 import { usePickFor } from "../search/pickFor.js";
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useFleetContext } from "../fleet/useFleetContext.js";
@@ -22,7 +23,7 @@ import mediaLog from "../logging/mediaLog.js";
 import { isGameId } from "@shared-contracts/media/itemFormat.mjs";
 import { gameFacts } from "./gameTargets.js";
 import { itemKind } from "../habits/mediaHabits.js";
-import { canPlayOn, deviceWords, isAudioOnlyDevice, readsDocuments, unableWords } from "../habits/playDestination.js";
+import { canPlayOn, deviceWords, isAudioOnlyDevice, ownComputer, readsDocuments, unableWords } from "../habits/playDestination.js";
 import { usePlayDestination } from "../habits/usePlayDestination.js";
 import { executeItemAction } from "../actions/itemAction.js";
 import { collectionItemsOf } from '@shared-contracts/media/item-action.mjs';
@@ -124,7 +125,11 @@ export function useDispatchTargetPicker({ source, onComplete, intent = 'dispatch
   // usual screen in Play on….
   const { destinationFor, recordPlay, screenWeightsFor } = usePlayDestination({ here: false });
   const learnedFirst = sourceItem ? destinationFor(sourceItem) : null;
-  const preferredIds = learnedFirst && learnedFirst.source !== 'here' ? learnedFirst.targetIds : [];
+  // Keep the owner's computer visible among screens even on its first game, before it has a history.
+  const user = game ? getUser() : null;
+  const computer = game && ownComputer(fleet.devices, user?.username ?? user?.sub);
+  const preferred = learnedFirst && learnedFirst.source !== 'here' ? learnedFirst.targetIds : [];
+  const preferredIds = computer && !preferred.includes(computer.id) ? [...preferred, computer.id] : preferred;
   const localId = fleet.identity?.deviceId ?? null;
   const isLocalDevice = (device) => device?.isLocal === true || (!!localId && device?.id === localId);
   const fleetDevices = (fleet.devices ?? []).filter((device) => !device.removed);

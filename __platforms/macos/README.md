@@ -83,11 +83,15 @@ A build with `reader` makes the Mac one of the household's screens. While the ap
 
 On this Mac, press **Read on your Mac** on an article in the feed or a page in the Library, or press a magazine or book in the app’s own search. From anywhere else, send one with **Another screen…** beside Read. It opens at the page it was sent with, full screen on the reading monitor. The first of these goes to the Mac by itself when its device entry has you as `owner`, the app is running and you are at a computer. The reader has its own Space there, so it is a separate entry in Mission Control and you can swipe between it and your other apps. The keyboard and trackpad work in it at once. Escape closes the grid of pages when that is open. Escape on a page, or Command-W at any time, closes the document, removes the Space and returns focus to the app you were in. Take it out of full screen with the green button and it stays an ordinary window until the next document.
 
-Choose the display in **… → Reading Monitor…**. The default is **Automatic (tallest)**: the tallest portrait display, or the main display when none is portrait. The choice follows the display itself, so it survives replugging and rearranging. If the chosen display is not connected, the document opens on the automatic choice with the line "Reading monitor not connected. Showing here." If the display is unplugged while you read, the window moves the same way.
+Choose the display in **… → Reading & Game Monitors…**. The default is **Automatic (tallest)**: the tallest portrait display, or the main display when none is portrait. The choice follows the display itself, so it survives replugging and rearranging. If the chosen display is not connected, the document opens on the automatic choice with the line "Reading monitor not connected. Showing here." If the display is unplugged while you read, the window moves the same way.
+
+### Play games on this Mac
+
+With the app signed in, choose **Play on…** in the Library and select the Mac by its screen name. The game opens full screen on the main display. To use another display, choose **… → Reading & Game Monitors… → Games**. This setting is independent of the reading monitor. If the game display is disconnected, play moves to the main display. Opening a game in a new browser window keeps it windowed.
 
 How it stays in step with the station:
 
-- The app holds the connection itself, so nothing depends on a hidden page. It reports to the screen list every minute, says what it takes every ten seconds and sends its state every five. It takes documents and reading commands, and refuses video, music and everything else. With no document open it refuses reading commands too.
+- The app holds the connection itself, so nothing depends on a hidden page. It reports to the screen list every minute, says what it takes every ten seconds and sends its state every five. It takes documents, reading commands and games for systems in the emulator library. With no document open it refuses reading commands too.
 - When a document arrives, the window loads the station's screen page (`/screen?display=<id>&page=125&range=125-128`) under the Mac's own screen identity. That page is the screen until the window closes, so page turns and other reading commands go to the page. The app answers again as soon as the window closes.
 - If the page has not shown the document after 20 seconds, for example because the station was restarting, the app loads it again. After two more tries it closes the window.
 - The page is signed in with the app's session, or as the screen itself when the Mac is [paired](#pair-the-mac-as-a-household-screen), placed in the web view's cookie store before the page loads. The store is in memory only. The session is never part of an address or a log line.
@@ -119,7 +123,7 @@ Until it is paired, the Mac is a browser screen (`browser:<token>`). It can be s
    ```
 
    The new app makes the key and signs in once, so it is paired before you install it. Quit the old app, install and open the new one, then go to step 4. For an installed app run `node tools/cli/pair-screens.cli.mjs fleet.yml study-mac` and reopen it. Do that, and leave `--pair` out of the build, when you sign the app again after building or when you only update it: the key belongs to the exact build that made it, and an update gets it by `--hand-over`.
-2. Or with a code: in the app open **… → Reading Monitor…** and choose **Pair This Mac**. It shows a code of eight letters and digits, good for ten minutes.
+2. Or with a code: in the app open **… → Reading & Game Monitors…** and choose **Pair This Mac**. It shows a code of eight letters and digits, good for ten minutes.
 3. Choose **Approve in Browser**. Admin opens on **Household → Screens** with the Mac, the code and the **Media** area filled in, "People can use" included, which also saves the place in a document. As an administrator, check that the code is the same and press **Pair screen**. The Mac is found by its name; if the household calls it something else, the page asks which screen shows the code.
 4. To let it report what is open, add its ID to `publishers` in the [device activity list](../../__docs/reference/devices/device-snapshot.md).
 
@@ -176,7 +180,7 @@ The manual **Log Intake** composer accepts text or a recording you can play back
 On a Mac with a `reader` build signed in to a test backend:
 
 1. Launch the app. Within ten seconds the Mac is in the screen list. Quit it and the screen shows as not connected. Relaunch and the same entry returns, with no second one.
-2. Choose a portrait display in **Reading Monitor…** and send a document. It fills that display and has its own entry in Mission Control, also when another app is full screen there. Arrow keys and the trackpad work without a click. Escape closes it and the app you were in has focus again.
+2. Choose a portrait display in **Reading & Game Monitors…** and send a document. It fills that display and has its own entry in Mission Control, also when another app is full screen there. Arrow keys and the trackpad work without a click. Escape closes it and the app you were in has focus again.
 3. Unplug that display and send again. The document opens on another display with the notice.
 4. Quit the app and send: the sender reports the Mac as not connected. Sleep the Mac, send, then wake it: nothing opens. Wait fifteen seconds after waking and send: it opens.
 5. Sign out while a document is open. The window closes.

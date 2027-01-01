@@ -89,6 +89,19 @@ describe('Browse item listings', () => {
     expect(row.querySelector('.art-frame')).toHaveAttribute('data-art-frame', 'tall');
   });
 
+  it('keeps each game’s box shape in a mixed catalog', async () => {
+    const shapes = ['landscape', 'square', 'tall', 'square', 'landscape', 'square', 'tall', 'square'];
+    const items = shapes.map((shape, i) => ({
+      id: `retroarch:c/${i}`, title: `Game ${i}`, type: 'game', itemType: 'leaf', thumbnail: `/box-${i}.png`, art: { shape },
+    }));
+    ANSWERS['api/v1/list/retroarch/c/expand?take=50'] = { items, total: items.length };
+    show({ path: 'retroarch/c', label: 'All Games' }, { wide: true });
+    for (const item of items) {
+      const row = await screen.findByTestId(`browse-row-${item.id}`);
+      expect(row.querySelector('.art-frame')).toHaveAttribute('data-art-frame', item.art.shape);
+    }
+  });
+
   it('playlists are a list of names, in columns', async () => {
     ANSWERS['api/v1/list/plex/playlists/expand?take=50'] = { items: Array.from({ length: 9 }, (_, i) => ({ id: `plex:4${i}`, title: `Mix ${i}`, type: 'playlist', itemType: 'container', childCount: 10, thumbnail: '/m.jpg', art: { shape: 'square' } })), total: 9 };
     show({ path: 'plex/playlists', label: 'Playlists' }, { wide: true });

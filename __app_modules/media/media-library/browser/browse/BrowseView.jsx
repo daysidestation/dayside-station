@@ -738,7 +738,8 @@ function BrowsePage({
             const rowIsContainer = row.itemType === 'container';
             // A source ("Movies & TV") is entered, not played: › opens it, Play lives in ⋮.
             const isSourceRow = rowIsContainer && /^[\w-]+:$/.test(String(id));
-            // An item's row: its picture in the list's one frame, or its number.
+            // Game boxes vary by console, even within one list.
+            const gameBox = !cover && isGame(row);
             const number = !shelf && numbered ? Number(row.itemIndex ?? row.metadata?.itemIndex) : null;
             const about = shelf ? null : aboutLine(row);
             const watched = !shelf && watchState(row)?.kind === 'watched';
@@ -784,7 +785,7 @@ function BrowsePage({
                         {about && !cover && <span className="browse-row-about">{about}</span>}
                       </>
                     ))}
-                  art={<ArtFrame item={{ ...row, id }} iconSize={22} onFailed={() => pictureFailed(String(id))} />}
+                  art={<ArtFrame alone={gameBox} className={gameBox ? 'browse-game-box' : ''} item={{ ...row, id }} iconSize={22} onFailed={() => pictureFailed(String(id))} />}
                   leading={number ? <span className="browse-row-number">{number}</span> : shelf && !row.thumbnail ? sourceIconFor(row) : null}
                   testId={`browse-open-${id}`}
                   focusId={id}

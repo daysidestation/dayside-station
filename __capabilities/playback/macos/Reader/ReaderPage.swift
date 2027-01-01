@@ -62,18 +62,23 @@ enum ReaderPage {
             localStorage.setItem('ds_device_id', \(literal(identity.token)));
             localStorage.setItem('ds_screen_name', \(literal(identity.name)));
           } catch (e) {}
-          var shown = false, closing = null;
+          var shown = false, closing = null, game = false;
           function here() {
-            return !!document.querySelector('.screen-overlay--fullscreen, .document-reader, .paged-reader');
+            return !!document.querySelector('.screen-overlay--fullscreen, .document-reader, .paged-reader, .screen-game');
           }
           function tell(type) {
             shown = type === 'open';
-            try { window.webkit.messageHandlers.reader.postMessage({ type: type }); } catch (e) {}
+            try { window.webkit.messageHandlers.reader.postMessage({ type: type, game: game }); } catch (e) {}
           }
           function look() {
             if (here()) {
               if (closing) { clearTimeout(closing); closing = null; }
-              if (!shown) tell('open');
+              var playing = !!document.querySelector('.screen-game');
+              var reading = !!document.querySelector('.document-reader, .paged-reader');
+              if (!shown || (playing && !game) || (reading && game)) {
+                game = playing || (!reading && location.search.includes('display=app:game/'));
+                tell('open');
+              }
             } else if (shown && !closing) {
               closing = setTimeout(function () { closing = null; if (!here()) tell('close'); }, 300);
             }

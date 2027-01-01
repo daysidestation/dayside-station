@@ -190,7 +190,7 @@ it('replays the actual app IDs declared by route wrappers and checks delegated h
   const routes = existsSync(file) ? main + '\n' + read(file) : main;
   const hosts = {AppContainer:'AppDirectRoute',MediaActivity:'MediaApp',PianoActivity:'PianoApp',
     DeviceStatePublisher:'FitnessApp',ScreenSessionPublishers:'ScreenRoute'};
-  expect(main).toMatch(/function ScreenRoute\(\) \{[^]*?<ScreenRenderer\b/);
+  expect(main).toMatch(/function ScreenRoute\(\{ screenId \} = \{\}\) \{[^]*?<ScreenRenderer screenId=\{screenId\}/);
   const ids = new Set();
   for (const row of rows.filter(r=>r.owner==='route' && r.emitter)) {
     const line = routes.split('\n').find(l=>l.includes('path="'+row.id+'"') && l.includes('<Route '));

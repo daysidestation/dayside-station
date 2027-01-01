@@ -131,7 +131,7 @@ export function ScreenGame({ game: catalogId }) {
         ? <Message kind="failed" {...(refusal && { words: refusal })} leave={leave} />
         : <>
             {launch && <ScreenGameActivity launch={launch} phase={phase} stop={stop} />}
-            <GamePlayer host={host} onMount={onRead} registerCloseGuard={holdUntilSaved} placeholder={OpeningShape} renderShell={renderShell} />
+            <GamePlayer host={host} confirmUnsaved={false} onMount={onRead} registerCloseGuard={holdUntilSaved} placeholder={OpeningShape} renderShell={renderShell} />
           </>}
     </div>
   );

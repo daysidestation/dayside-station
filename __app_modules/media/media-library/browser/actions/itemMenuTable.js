@@ -192,15 +192,15 @@ export function itemMenuEntries({
   return out;
 }
 
-// Smart long lists (spec addendum 2026-11-26 (b)): a row or tile ⋯ shows four
+// Smart long lists (spec addendum 2026-11-26 (b)): a row or tile ⋯ shows the main
 // verbs, always these, in this order; everything else is behind its More. At a title "here" is one of them: there is
 // no ▶ beside it.
-const MENU_TOP = Object.freeze([['continue', 'playNow'], ['playOn'], ['playNext'], ['add']]);
+const MENU_TOP = Object.freeze([['continue', 'playNow'], ['playOn'], ['openWindow'], ['playNext'], ['add']]);
 const TITLE_TOP = Object.freeze([['continue', 'playNow', 'playOn'], ['playHere'], ...MENU_TOP.slice(1)]);
 
 /**
  * A row/tile menu as shown: Play (or Continue, when there is a next part),
- * Play on…, Play Next and Add to Queue first; every other entry after them
+ * Play on…, Open in a new window, Play Next and Add to Queue first; every other entry after them
  * flagged `more: true` (with its dividers, none leading, trailing or doubled).
  * The surface renders the flagged ones behind one "More (k)".
  */

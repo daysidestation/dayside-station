@@ -34,6 +34,7 @@ import { useAssetGain, useAudioChannel, MixerHold } from "../../../../__capabili
 import { createHotspotController } from "./core/hotspotController.js";
 import { computeScreenBox } from "./screenBoxGeometry.js";
 import { resolveOverlayValue, formatOverlayValue } from "./core/resolveOverlayValue.js";
+import { screenCutout } from './player/screenCutout.js';
 import { LaunchCard } from "./ui/LaunchCard.jsx";
 import { SaveFirstCard } from "./ui/SaveFirstCard.jsx";
 import { launchCardCopy } from "./ui/launchCardCopy.js";
@@ -162,8 +163,9 @@ export function EmulatorConsole({
   nowPlaying = null,
   // Who sent this game here for them, as { name }, when that is somebody else. The start card says so.
   startedBy = null,
-  // Nothing played here is kept: the start card says so before the game opens.
+  // The host may show its own save warning instead of the start card.
   cannotSaveHere = false,
+  confirmUnsaved = true,
   // Host-owned top section of the game menu (the bezel ⋯ button) — e.g. the
   // Fitness widget's whose-save-is-this panel. A node, or a function
   // ({ closeMenu }) => node so the host can close the sheet before it raises
@@ -1124,7 +1126,7 @@ export function EmulatorConsole({
         // First of all: without its file there is no game to ask about, and nothing to read a saved game for.
         await fns.checkGameFile(game?.romUrl);
         if (cancelled) return false;
-        if (cannotSaveHere && !toldCannotSaveRef.current) {
+        if (confirmUnsaved && cannotSaveHere && !toldCannotSaveRef.current) {
           if (!await askOnCard(launchCardCopy({ ...cardFactsRef.current, savesHere: false }))) return false;
           toldCannotSaveRef.current = true;
         }
@@ -1455,9 +1457,7 @@ export function EmulatorConsole({
   // and shader pass into the bezel's window. Absent ⇒ full-bleed (CSS default).
   // Sourced from the merged `presentation` block (origin's bezel model).
   const sc = presentation?.screen;
-  const screenStyle = sc && Number.isFinite(sc.x)
-    ? { inset: 'auto', left: `${sc.x}%`, top: `${sc.y}%`, width: `${sc.width}%`, height: `${sc.height}%` }
-    : undefined;
+  const screenStyle = screenCutout(sc);
 
   // Once measured, use the exact integer-pixel box; until then fall back to the
   // % cutout so first paint isn't empty. The shader gets the same box plus the
@@ -1576,10 +1576,12 @@ export function EmulatorConsole({
           onPick={id => launchPickRef.current?.(id)} onExit={typeof onExit === 'function' ? requestExit : null} />
       )}
       {launchChoice && !launchChoice.saveFirst && (
-        <LaunchCard copy={launchChoice} title={game?.title || 'Game'} sheetRef={launchDialogRef}
+        <div className="emulator-start-screen" style={windowPixelBox}>
+          <LaunchCard copy={launchChoice} title={game?.title || 'Game'} sheetRef={launchDialogRef}
           coverSrc={game?.coverUrl ? resolveMediaUrl(game.coverUrl) : null}
           personSrc={cannotSaveHere ? null : nowPlaying?.avatarSrc ?? null}
           onPick={id => launchPickRef.current?.(id)} onExit={typeof onExit === 'function' ? requestExit : null} />
+        </div>
       )}
       {checkpointKey && progress?.canPlay && progress.behindSince != null && (
         <div className="emulator-save-behind" role="status" aria-label="Saving will catch up">Saving…</div>

@@ -1340,16 +1340,16 @@ shows something, on this device.
 the reader. A single picture opens large over the whole page (`browse/PictureView.jsx`, `/library/picture/…`):
 no player, no bar and no words of playing; Escape, Back and its ✕ close it.
 
-**Open in a new window** is in every item menu, and beside Play for games and reading. It opens that one title
+**Open in a new window** appears in the main desktop title menu. See [Library access](../content/library-access.md) for addresses, destinations and remote controls. It opens that one title
 in a 16:9 window on this computer (`lib/openWindow.js`), which is neither Play here nor a screen of the house:
 
 | Kind | The window shows |
 | --- | --- |
-| Film, episode, song, camera | The full-screen player |
+| Film, episode, song, camera | The player fills the window |
 | Album, show, playlist | The player, as a list |
 | Picture | Art mode, holding that picture |
 | Magazine, comic, open book | The reader |
-| Game | The emulator page (`/games/play/…`), with its sign-in, meter and supervision |
+| Game | Windowed emulator with sign-in, metering and supervision when a playable copy exists |
 | Sheet music (MusicXML) | The score in Perform |
 | A show or episode of the Fitness libraries | The Fitness app |
 | Series, console, a book that cannot be opened | Its own Library page |

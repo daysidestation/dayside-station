@@ -178,7 +178,7 @@ function RouteBootSurface() {
   const { pathname } = useLocation();
   return <>
     <BootSurface tone={bootTone(pathname)} />
-    {!/^\/screens?(\/|$)/.test(pathname) && <LoadingWordmark />}
+    {!/^\/(?:screens?|content)(\/|$)/.test(pathname) && <LoadingWordmark />}
   </>;
 }
 
@@ -205,10 +205,10 @@ function BrowserAppViewport() {
   return <Outlet />;
 }
 
-function ScreenRoute() {
+function ScreenRoute({ screenId } = {}) {
   const { pathname, state } = useLocation();
   const trial = pathname === '/screen' && state?.stationTrial === true;
-  return <WebSocketProvider><ScreenRenderer captureBack={!trial} /></WebSocketProvider>;
+  return <WebSocketProvider><ScreenRenderer screenId={screenId} captureBack={!trial} /></WebSocketProvider>;
 }
 
 function StationEntry() {
@@ -237,6 +237,7 @@ const mount = () => ReactDOM.createRoot(document.getElementById('root')).render(
           <Route path="/share/screen" element={<PhoneServiceAuth><RouteActivity appId="share-screen"><ScreenShare /></RouteActivity></PhoneServiceAuth>} />
         </Route>
         {registeredStationRoutes({ SchoolDeepLinkRedirect, ScreenRoute })}
+        <Route path="/content/*" element={<ScreenRoute screenId="window" />} />
         <Route path="/office" element={<OfficeRedirect />} />
         <Route path="/office/*" element={<OfficeRedirect />} />
         <Route path="/app/:appId/*" element={<AppDirectRoute />} />
