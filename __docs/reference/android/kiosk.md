@@ -770,9 +770,10 @@ Errors, beyond `401` and a malformed body's `400`:
 | sound | 502 | `sound_unreachable` | The URL could not be reached while its redirects were followed |
 | sound | 200 | `sound_failed` | The player could not prepare the URL within 10 seconds |
 
-**Screenshot.** The WebView is drawn into a bitmap on the main thread. That is the
-page's pixels on the screen, or its own drawing when the screen is dark: a video surface, WebGL content or another app's window may be
-black or absent.
+**Screenshot.** The screen's own pixels where the WebView is, as a person in front of it
+sees them. Behind a dark screen there are none, so the WebView draws itself into a bitmap:
+parts of that can come out squeezed. A video surface, WebGL content or another app's window
+may be black or absent.
 
 **Eval.** The script runs in the live page with no reload. A returned Promise is
 waited for. `timeoutMs` is a whole number from 100 to 60000 and defaults to
