@@ -1,5 +1,5 @@
 import React from 'react';
-import { cleanup, render, fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, fireEvent, screen, waitFor } from '@testing-library/react';
 import { beforeEach, afterEach, expect, it, vi } from 'vitest';
 import { MantineProvider } from '@mantine/core';
 import ArticleClip from './ArticleClip.jsx';
@@ -209,4 +209,53 @@ it.each([401, 403])('does not restore denied notebook choices offline after a %i
   open();
   expect(screen.getByRole('textbox', { name: 'Notebook' })).toBeEnabled();
   await screen.findByRole('region', { name: 'Article' });
+});
+
+it.each(['loaded', 'pending'])('a newer refusal retires a %s sibling picker until a fresh successful read', async prior => {
+  setSessionUser({ sub: 'parallel' }, 'fixture');
+  const open = () => mount({ readPage: async () => html });
+  const key = 'dayside.notes.clip.' + confirmedStorageOwner();
+  const notebook = () => screen.getByRole('textbox', { name: 'Notebook' });
+  open();
+  await waitFor(() => expect(notebook()).toBeEnabled());
+  fireEvent.click(notebook());
+  fireEvent.click(await screen.findByRole('option', { name: /Reading/, hidden: true }));
+  cleanup();
+  expect(JSON.parse(localStorage.getItem(key)).chosen).toBe('reading');
+
+  const delayed = Promise.withResolvers();
+  if (prior === 'pending') fetch.mockImplementationOnce(() => delayed.promise);
+  open();
+  expect(notebook()).toHaveValue('Reading');
+  await screen.findByRole('region', { name: 'Article' });
+  const first = notebook();
+  const refused = Promise.withResolvers();
+  fetch.mockImplementationOnce(() => refused.promise);
+  open();
+  await act(async () => refused.resolve(answers(403, {})));
+  expect(screen.getAllByLabelText('Retry notebooks')).toHaveLength(2);
+  const before = localStorage.getItem(key);
+  if (prior === 'pending') {
+    await act(async () => delayed.resolve(answers(200, { notebooks: [{ id: 'old', title: 'Old' }] })));
+  } else {
+    fireEvent.click(first);
+    // Mantine may keep a closing menu in the portal after its picker is disabled.
+    const option = screen.queryByRole('option', { name: /Bees/, hidden: true });
+    if (option) fireEvent.click(option);
+  }
+  await waitFor(() => expect(first).toBeDisabled());
+  expect(first).toHaveValue('Inbox');
+  cleanup();
+  fetch.mockImplementationOnce(() => answers(503, {}));
+  open();
+  const retry = await screen.findByLabelText('Retry notebooks');
+  expect(notebook()).toBeDisabled();
+  expect(localStorage.getItem(key)).toBe(before);
+  fireEvent.click(retry);
+  await waitFor(() => expect(notebook()).toBeEnabled());
+  cleanup();
+  fetch.mockImplementationOnce(() => answers(503, {}));
+  open();
+  await screen.findByLabelText('Retry notebooks');
+  expect(notebook()).toBeEnabled();
 });

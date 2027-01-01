@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { subscribeToStorageKey } from '@/lib/browserPreference.js';
 import { confirmedStorageOwner, resourceSession } from '@/lib/resourceSession.js';
 import { readNotebooks } from './deliver.js';
 import { orderNotebooks } from './notebookOrder.js';
@@ -6,9 +7,13 @@ import { orderNotebooks } from './notebookOrder.js';
 // A refusal hides the old choice across remounts, even if the next read is
 // offline. Keep its contents intact until an authorized list replaces them.
 const refused = key => key + '.refused';
+const pickers = new Set();
+function refusal(key) {
+  try { return key && localStorage.getItem(refused(key)); } catch { return null; }
+}
 function read(key) {
   try {
-    if (!key || localStorage.getItem(refused(key))) return null;
+    if (!key || refusal(key)) return null;
     return JSON.parse(localStorage.getItem(key));
   } catch { return null; }
 }
@@ -22,40 +27,58 @@ export function useClipNotebooks() {
   const [revision, retry] = useState(0);
   const [state, setState] = useState('loading');
   const { notebooks = [], chosen = '' } = kept ?? {};
-  useEffect(() => {
-    if (!key || !kept) return;
-    const authorized = state === 'loaded' || state === 'empty';
+  const choice = useRef(chosen);
+  function keep(next, fresh = false) {
+    choice.current = next.chosen;
+    setKept(next);
+    if (!key) return;
     try {
-      if (!authorized && localStorage.getItem(refused(key))) return;
-      localStorage.setItem(key, JSON.stringify(kept));
-      if (authorized) localStorage.removeItem(refused(key));
+      localStorage.setItem(key, JSON.stringify(next));
+      if (fresh) localStorage.removeItem(refused(key));
     } catch { /* full or blocked */ }
-  }, [key, kept, state]);
+  }
   useEffect(() => {
     const session = resourceSession();
+    const startedWith = refusal(key);
     let left = false;
+    // Retire both mounted lists and outstanding reads for this owner.
+    function deny(ownerKey) {
+      if (key !== ownerKey || session !== resourceSession()) return;
+      left = true;
+      setKept(null);
+      setState('failed');
+    }
+    pickers.add(deny);
+    function checkRefusal() {
+      const marker = refusal(key);
+      if (marker && marker !== startedWith) deny(key);
+    }
+    const unsubscribe = key && subscribeToStorageKey(refused(key), checkRefusal);
     readNotebooks().then(found => {
       if (left || session !== resourceSession()) return;
+      checkRefusal();
+      if (left) return;
       if (!found) throw new Error('Unavailable');
       const list = found.map(({ id, title, parentId }) => ({ id, title, parentId }));
-      setKept(was => ({ notebooks: list, chosen: list.some(item => item.id === was?.chosen) ? was.chosen : '' }));
+      keep({ notebooks: list, chosen: list.some(item => item.id === choice.current) ? choice.current : '' }, true);
       setState(list.length ? 'loaded' : 'empty');
     }).catch(error => {
       if (left || session !== resourceSession()) return;
       if ([401, 403].includes(error.status)) {
         if (key) {
-          try { localStorage.setItem(refused(key), '1'); } catch { /* blocked */ }
+          try { localStorage.setItem(refused(key), crypto.getRandomValues(new Uint32Array(2)).join('.')); } catch { /* blocked */ }
         }
-        setKept(null);
+        for (const denyPicker of pickers) denyPicker(key);
+        return;
       }
       setState('failed');
     });
-    return () => { left = true; };
-  }, [revision]);
+    return () => { left = true; pickers.delete(deny); unsubscribe?.(); };
+  }, [key, revision]);
   const options = [{ value: '', label: 'Inbox' }, ...orderNotebooks(notebooks).filter(({ item }) => !isInbox(item))
     .map(({ item, depth }) => ({ value: item.id, label: '\u00a0'.repeat(depth * 3) + item.title }))];
   return {
-    options, value: chosen, choose: id => setKept({ notebooks, chosen: id }),
+    options, value: chosen, choose: id => { if (!refusal(key)) keep({ notebooks, chosen: id }); },
     known: Boolean(kept), state, retry: () => { setState('loading'); retry(value => value + 1); },
   };
 }
