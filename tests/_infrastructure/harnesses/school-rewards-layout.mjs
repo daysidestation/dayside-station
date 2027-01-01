@@ -63,7 +63,7 @@ try {
   for (const [width, height] of [[1280, 800], [320, 568], [390, 844], [667, 375], [820, 450], [1024, 600], [1920, 1080], [320, 256]]) {
     await page.setViewportSize({ width, height }); await page.emulateMedia({ reducedMotion: 'no-preference' }); await page.goto(origin);
     const door = page.getByRole('button', { name: "Open Alex's rewards" });
-    assert.match(await door.textContent(), /24 Silver/);
+    assert.doesNotMatch(await door.textContent(), /\d/, 'the chest shows no balance');
     await door.click();
     assert.equal(await page.getByRole('dialog').count(), 0, 'modal waits for opening');
     const modal = page.getByRole('dialog', { name: "Alex's rewards" });
@@ -76,7 +76,7 @@ try {
     assert.ok(geometry.closeTop >= 0 && geometry.closeBottom <= height, 'close visible');
     assert.ok(!geometry.bodyOverflow && !geometry.documentOverflow, 'no horizontal overflow');
     await modal.locator('.ec-badge').last().scrollIntoViewIfNeeded();
-    assert.equal(geometry.gems, 13);
+    assert.equal(geometry.gems, 6, 'the highlights; the rest are behind All');
     if(width===1280) assert.ok(geometry.gemWidth>=80, 'large gems on the Portal');
     const bankBox=await modal.getByRole('button',{name:'Bank log'}).boundingBox();
     assert.ok(bankBox.y+bankBox.height<=height, 'bank link visible without scrolling');
