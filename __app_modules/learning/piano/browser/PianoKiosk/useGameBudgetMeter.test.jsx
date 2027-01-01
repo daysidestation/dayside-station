@@ -212,6 +212,22 @@ describe('useGameBudgetMeter', () => {
       expect(api.calls.settle).toEqual([]);
     });
 
+    it('leaves alone a session that was already open, which may be another piano\'s', async () => {
+      const { api, answer } = slowApi();
+      mount(api).unmount();
+      await answer(0, { ...OPENED, sessionId: 's-elsewhere', adopted: true });
+      expect(api.calls.close).toEqual([]);
+    });
+
+    it('closes its own session also when a second quick visit was given it again', async () => {
+      const { api, answer } = slowApi();
+      mount(api).unmount();
+      mount(api).unmount();
+      await answer(0, { ...OPENED, adopted: false });
+      await answer(1, { ...OPENED, adopted: true });
+      expect(api.calls.close).toHaveLength(1);
+    });
+
     it('has nothing to close when time is not counted', async () => {
       const { api, answer } = slowApi();
       mount(api).unmount();

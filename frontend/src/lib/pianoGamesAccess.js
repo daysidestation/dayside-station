@@ -17,11 +17,17 @@ const CHECKING = Object.freeze({ allowed: false, checking: true, reason: 'Checki
 const OPEN = Object.freeze({ allowed: true, checking: false, reason: null });
 const SCHOOL_FIRST = Object.freeze({ allowed: false, checking: false, reason: "Finish today's school work first." });
 const UNKNOWN = Object.freeze({ allowed: false, checking: false, reason: "Can't check right now. Try again soon." });
+// The station answered, and the answer is that this account may not ask. Closed, like every other answer that is not a yes.
+const REFUSED = Object.freeze({ allowed: false, checking: false, reason: "This account can't play here. Ask whoever set it up." });
 
 const pageFetch = (...args) => globalThis.fetch(...args);
 
 async function readAccess(userId, { fetchImpl, adults }) {
-  const read = (url) => fetchImpl(url).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  let refused = false;
+  const read = (url) => fetchImpl(url).then((r) => {
+    if (r.status === 401 || r.status === 403) refused = true;
+    return r.ok ? r.json() : null;
+  }).catch(() => null);
   if (adults) {
     const people = await read('/api/v1/piano/users');
     // Only a plain `false` from the station says that School does not track this person.
@@ -31,6 +37,7 @@ async function readAccess(userId, { fetchImpl, adults }) {
     capabilityId: 'piano.games', subjectKind: 'learner', subjectId: userId, periodKind: 'interval',
   });
   const decision = activePianoGamesDecision(await read(`/api/v1/entitlements?${query}`));
+  if (!decision && refused) return REFUSED;
   if (!decision || decision.degraded === true || decision.basisState === 'indeterminate') return UNKNOWN;
   return decision.decision === 'granted' ? OPEN : SCHOOL_FIRST;
 }

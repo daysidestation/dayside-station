@@ -38,6 +38,14 @@ Every seat in a game carries `visitor`, `true` or `false`. A request may send it
 - a `visitor` that is not `true` or `false`;
 - a visitor as the host.
 
+**Seats are names, not proof.** A seat is a household id or a visitor's id, a request says in `by` or `player` whose seat
+it acts for, and anybody at home can read the ids in the list of games. So at home a browser can act for another player:
+move, resign or leave in their seat, or sit down under a child's id. The pages never do. Nothing on the server stops a
+request that does.
+
+**The school lock covers a seat with a household id, and only the pages ask for it.** A child whose school work is not
+done and who is not signed in can give a name and play as a visitor. Nothing at the piano asks who the visitor is.
+
 ## The friends page
 
 `/chess/friends`, *Chess* in the app launcher, works in any browser at home without signing in.
@@ -49,8 +57,10 @@ Every seat in a game carries `visitor`, `true` or `false`. A request may send it
 - **Who plays** is the person signed in. Somebody who is not signed in gives a name and plays as a visitor, and that
   browser tab keeps their seat through a reload.
 - **School comes first** for a signed-in child, by the same `piano.games` entitlement as on the tablet. While it is
-  closed or cannot be read, the page gives the reason in place of Play and asks again every 15 s. Adults and visitors
-  are never asked, watching is always open, and a child already in a game keeps it.
+  closed or cannot be read, the page gives the reason in place of Play and asks again every 15 s. A signed-in adult is
+  known by the station's list of people, and plays. An account that may not read that list, and has no school day, is
+  told that it can't play here. Visitors are never asked, watching
+  is always open, and a child already in a game keeps it.
 - **A game the station no longer has** keeps its last board for 2 minutes, because the piano hands a game back after a
   restart. Then the page says *This game is over*.
 
@@ -68,8 +78,11 @@ last move in words. It has nothing to press, and it never joins, moves or beats 
   connected, answers, and last said that it was at home or showing its usual art.
 - **A call is never replaced.** The load is refused, also when the call begins while the screen opens.
 - **One press at a time.** While one game is opening on a screen, a press for another game is told that it is in use.
-- **The screen goes home** a minute after the game ends, if it still shows that game and is not in a call. After a
-  restart of the station a finished board stays up until somebody closes it.
+- **The screen goes home** a minute after the game ends, if it still shows that game and is not in a call. This also
+  holds after a restart of the station, for every screen that says it shows the game when it ends. A game that nobody
+  hands back after a restart never ends there, so its screen says *This game is over* until somebody closes it.
+- **What lies over the board goes with it.** Opening anything full screen closes the board first. A small picture in the
+  corner does not, and it closes when the screen goes home.
 - **The screen opens the board once.** When its page is loaded again it is at home, and somebody shows the game again
   from the game's page. A restart of the station alone loads nothing, so the board stays and follows the game.
 

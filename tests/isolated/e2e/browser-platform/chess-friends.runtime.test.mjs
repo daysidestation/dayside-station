@@ -7,6 +7,10 @@ import path from 'node:path';
 import express from 'express';
 import { expect, test } from '@playwright/test';
 import { WebSocketEventBus } from '../../../../__backend/src/1_adapters/eventbus/WebSocketEventBus.mjs';
+import { EventBusDeviceTransportGateway } from '../../../../__backend/src/1_adapters/devices/EventBusDeviceTransportGateway.mjs';
+import { NodeApplicationScheduler } from '../../../../__backend/src/1_adapters/scheduling/NodeApplicationScheduler.mjs';
+import { CommandHandlerLivenessService } from '../../../../__backend/src/3_applications/devices/services/CommandHandlerLivenessService.mjs';
+import { ScreenContentTracker } from '../../../../__backend/src/3_applications/devices/services/ScreenContentTracker.mjs';
 import { createLiveChessRuntime } from '../../../../__app_modules/games/chess/server/composition/runtime.mjs';
 import { fenToPosition } from '../../../../__capabilities/gaming/portable/rulesets/chess/index.mjs';
 import { shellAnswer } from './appShell.fixture.mjs';
@@ -28,12 +32,46 @@ const TV = { screen: 'den-tv', layout: { children: [{ widget: 'clock', grow: 1 }
   websocket: { commands: true, guardrails: { device: 'den-tv' } } };
 const picture = (id) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><rect width="40" height="40" fill="${id === 'alex' ? '#9cc4b2' : '#d9c39a'}"/><circle cx="20" cy="15" r="7" fill="#5a3d2b"/><path d="M6 40c0-22 28-22 28 0z" fill="#345"/></svg>`;
 
+/** How long the result stays on a screen in these tests. At home it is a minute. */
+const RESULT_MS = 2_000;
+
+/**
+ * What the station knows of its screens, for `houseScreens`. What a screen shows, and whether it takes commands, is
+ * read by the station's own services from what the page sends. `open` stands in for the wake and load of a real TV.
+ */
+function screensOf(eventBus, open) {
+  const gateway = new EventBusDeviceTransportGateway({ eventBus });
+  const tracker = new ScreenContentTracker({ presenceGateway: gateway, logger: quiet });
+  const handlers = new CommandHandlerLivenessService({ presenceGateway: gateway, logger: quiet });
+  tracker.start();
+  handlers.start();
+  return {
+    devices: { listDevices: () => [{ id: 'den-tv', name: 'Den TV', capabilities: { screen: true } }] },
+    placeOf: (id) => id, tracker, handlers,
+    displayPower: { isDisplayOn: async () => ({ state: 'on' }) },
+    readingSessions: null, readingRooms: () => ({ known: true, rooms: null }),
+    arcadeSessions: { findCurrentForDevice: async () => null, listTrackedDeviceIds: async () => [] },
+    hasActiveCall: () => false,
+    wakeAndLoad: { isLoading: () => false, execute: async (_id, { display }) => { await open(display); return { ok: true }; } },
+    sessions: { input: async (id, { action, commandId }) => {
+      gateway.publishScreenCommand(id, gateway.buildCommand({ targetDevice: id, command: 'input', commandId, params: { action } }));
+      return { ok: true };
+    } },
+  };
+}
+
 /** The station. Like the real one it holds live games in memory only, so one that starts again has none. */
-async function startStation(port = 0) {
+async function startStation(port = 0, { open = null } = {}) {
   const app = express();
   const server = createServer(app);
   const eventBus = new WebSocketEventBus({ path: '/ws', logger: quiet });
-  const { service, router } = createLiveChessRuntime({ eventBus, rootLogger: quiet, server });
+  const scheduler = new NodeApplicationScheduler();
+  const house = open && screensOf(eventBus, open);
+  const { service, screens, router } = createLiveChessRuntime({ eventBus, rootLogger: quiet, server, ...(house && {
+    houseScreens: () => house,
+    scheduler: { after: (ms, run) => scheduler.after(Math.min(ms, RESULT_MS), run), wait: (ms) => scheduler.wait(ms),
+      withDeadline: (work, limit) => scheduler.withDeadline(work, limit) },
+  }) });
   app.use(express.json());
   app.use(LIVE, router);
   app.get('/api/v1/piano/users', (_req, res) => res.json({ users: HOUSEHOLD }));
@@ -54,6 +92,7 @@ async function startStation(port = 0) {
   await once(server, 'listening');
   return {
     chess: service,
+    screens,
     port: server.address().port,
     async stop() {
       await eventBus.stop();
@@ -84,11 +123,11 @@ const plugInKeyboard = () => {
   Object.defineProperty(navigator, 'requestMIDIAccess', { configurable: true, value: async () => access });
 };
 
-/** One screen in a browser of its own, with what it sent and the last state of the game that reached it. */
+/** One screen in a browser of its own, with what it sent, what it last said it shows and the last state of the game that reached it. */
 async function screen(browser, origin, viewport) {
   const context = await browser.newContext({ viewport, serviceWorkers: 'block' });
   const page = await context.newPage();
-  const seen = { page, context, sent: [], game: null, loads: 0 };
+  const seen = { page, context, sent: [], game: null, loads: 0, shows: null };
   const hear = (game) => { if (game?.id) seen.game = game; };
   await page.route((url) => url.protocol.startsWith('http') && url.origin !== origin, (route) => route.abort());
   page.on('load', () => { seen.loads += 1; });
@@ -100,9 +139,14 @@ async function screen(browser, origin, viewport) {
     if (new URL(response.url()).pathname !== LIVE || response.request().method() !== 'GET') return;
     hear((await response.json().catch(() => null))?.games?.[0]);
   });
-  page.on('websocket', (socket) => socket.on('framereceived', ({ payload }) => {
-    try { const said = JSON.parse(payload); if (said.topic === 'chess-live') hear(said.game); } catch { /* not ours */ }
-  }));
+  page.on('websocket', (socket) => {
+    socket.on('framereceived', ({ payload }) => {
+      try { const said = JSON.parse(payload); if (said.topic === 'chess-live') hear(said.game); } catch { /* not ours */ }
+    });
+    socket.on('framesent', ({ payload }) => {
+      try { const said = JSON.parse(payload); if (said.type === 'screen.presence') seen.shows = said.scene; } catch { /* not ours */ }
+    });
+  });
   return seen;
 }
 
@@ -260,8 +304,8 @@ test('a child at the piano, a visitor in a browser and a TV see one game, also a
 });
 
 /** A game two moves in, for a screen that only watches it. */
-async function gameUnderWay() {
-  station = await startStation();
+async function gameUnderWay(options) {
+  station = await startStation(0, options);
   const { chess, port } = station;
   const { id } = await chess.offer({ host: { id: 'alex', name: 'Alex' } });
   await chess.join(id, { player: { id: 'visitor-1', name: 'Sam', visitor: true } });
@@ -284,17 +328,44 @@ test('somebody watching in a browser who loads the page again sees the same game
   expect(station.chess.list()).toMatchObject([{ id, guest: { id: 'visitor-1' } }]);
 });
 
-test('a TV that loads its page again shows the same game and does not join it', async ({ browser }) => {
+const AT_HOME = { kind: 'home', ready: true };
+
+test('the station learns from the TV itself that the board is up, and sends it home after the game', async ({ browser }) => {
+  let tv = null;
+  const { id, origin, fen } = await gameUnderWay({ open: (display) => tv.page.goto(`${origin}/screen/den-tv?display=${display}`) });
+  tv = await screen(browser, origin, { width: 1920, height: 1080 });
+  house = { tv };
+  const stands = async () => (await station.screens.list(id))[0].state;
+  await tv.page.goto(`${origin}/screen/den-tv`);
+  await expect.poll(() => tv.shows, { timeout: 30_000 }).toEqual(AT_HOME);
+  // Free only once the page is known to take commands.
+  await expect.poll(() => station.screens.show(id, { screenId: 'den-tv' }).then(() => 'taken', ({ code }) => code), { timeout: 30_000 }).toBe('taken');
+  await expect.poll(stands, { timeout: 30_000 }).toBe('open');
+  expect(tv.shows).toEqual({ kind: 'other', ready: true, app: { id: 'chess-watch', sessionId: id, title: 'Chess' } });
+  await shows(tv.page, fen, 10_000);
+
+  await station.chess.resign(id, { by: 'alex' });
+  await expect(tv.page.locator('[data-square]')).toHaveCount(64);
+  await expect.poll(() => tv.shows, { timeout: 30_000 }).toEqual(AT_HOME);
+  await expect(tv.page.locator('[data-square]')).toHaveCount(0);
+  await expect.poll(stands).toBeNull();
+  expect(tv.sent).toEqual([]);
+});
+
+// A known fault of the screen, not of the game: a screen opens what it was sent once and takes it out of its address,
+// so a reload ends at its home. The last line says exactly that, so any other failure turns this red.
+test('a TV that loads its page again goes to its own home and joins nothing', async ({ browser }) => {
   const { id, origin, fen } = await gameUnderWay();
   house = { tv: await screen(browser, origin, { width: 1920, height: 1080 }) };
-  const { page, sent } = house.tv;
-  await page.goto(`${origin}/screen/den-tv?display=app:chess-watch/${id}`);
-  await shows(page, fen, 30_000);
-  // A known fault, and only from here on: a screen opens what it was sent once and takes it out of its address, so a
-  // reload ends at the screen's home. This test turns red when the board comes back; then delete this line.
-  test.fail();
-  await page.reload();
-  await shows(page, fen, 10_000);
-  expect(sent).toEqual([]);
+  const { tv } = house;
+  await tv.page.goto(`${origin}/screen/den-tv?display=app:chess-watch/${id}`);
+  await shows(tv.page, fen, 30_000);
+  tv.shows = null;
+  await tv.page.reload();
+  await expect.poll(() => tv.shows, { timeout: 30_000 }).not.toBeNull();
+  const back = await shows(tv.page, fen, 10_000).then(() => true, () => false);
+  expect(tv.sent).toEqual([]);
   expect(station.chess.list()).toMatchObject([{ id, guest: { id: 'visitor-1' } }]);
+  // The fault as it is: at home, with the screen's own page. When the board comes back this turns red: then expect `back`.
+  expect({ back, shows: tv.shows, at: new URL(tv.page.url()).pathname }).toEqual({ back: false, shows: AT_HOME, at: '/screen/den-tv' });
 });

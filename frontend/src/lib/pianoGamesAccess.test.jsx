@@ -8,7 +8,8 @@ const SCHOOL = { allowed: false, checking: false, reason: "Finish today's school
 const UNKNOWN = { allowed: false, checking: false, reason: "Can't check right now. Try again soon." };
 
 let answers, asked;
-const json = (body, ok = true) => ({ ok, json: async () => body });
+const REFUSED = { allowed: false, checking: false, reason: "This account can't play here. Ask whoever set it up." };
+const json = (body, status = 200) => ({ ok: status === 200, status, json: async () => body });
 const decision = (over = {}) => ({ items: [{
   capabilityId: 'piano.games', subject: { kind: 'learner', id: 'robin' }, decision: 'granted', degraded: false, basisState: 'satisfied',
   period: { kind: 'interval', id: 'school-day:2026-12-15', startsAt: Date.now() - 1000, endsAt: Date.now() + 3_600_000 }, ...over,
@@ -61,7 +62,8 @@ it.each([
   ['no decision', () => { answers.school = json({ items: [] }); }, UNKNOWN],
   ['an undecided decision', () => { answers.school = json(decision({ decision: 'denied', basisState: 'indeterminate' })); }, UNKNOWN],
   ['a degraded decision', () => { answers.school = json(decision({ degraded: true })); }, UNKNOWN],
-  ['a refused read', () => { answers.school = json({}, false); }, UNKNOWN],
+  ['a broken read', () => { answers.school = json({}, 500); }, UNKNOWN],
+  ['a refused read', () => { answers.school = json({}, 403); }, REFUSED],
   ['a failed read', () => { answers.school = new TypeError('down'); }, UNKNOWN],
 ])('stays closed for a child with %s', async (_what, become, expected) => {
   become();
@@ -75,6 +77,26 @@ it.each([
   answers.people = people();
   answers.school = json({ items: [] });
   expect((await show('pat')).result.current).toEqual(UNKNOWN);
+});
+
+it.each([401, 403])('tells somebody who may not read the list of people that they cannot play, until they may (%s)', async (status) => {
+  answers.people = json({}, status);
+  answers.school = json({ items: [] });
+  const { result } = await show('pat');
+  expect(result.current).toEqual(REFUSED);
+  answers.people = json({ users: [{ id: 'pat', schoolLearner: false }] });
+  await settle(15_000);
+  expect(result.current).toEqual(OPEN);
+});
+
+it.each([
+  ['work left', () => decision({ decision: 'denied', basisState: 'unsatisfied' }), SCHOOL],
+  ['an undecided day', () => decision({ decision: 'denied', basisState: 'indeterminate' }), UNKNOWN],
+  ['school done', () => decision(), OPEN],
+])('goes by the school day of a child who may not read the list of people: %s', async (_what, day, expected) => {
+  answers.people = json({}, 403);
+  answers.school = json(day());
+  expect((await show('robin')).result.current).toEqual(expected);
 });
 
 it('asks again while it is closed, and stops once it is open', async () => {

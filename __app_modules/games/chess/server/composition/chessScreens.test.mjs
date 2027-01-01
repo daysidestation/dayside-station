@@ -418,6 +418,40 @@ describe('when the game is over', () => {
     expect(home.homes).toHaveLength(1);
   });
 
+  describe('with a station that started again meanwhile', () => {
+    // The new station was told of the game by the piano, and of the screens by the screens.
+    async function startsAgain(game) {
+      home.restarts();
+      const { host, guest, moves } = chess.get(game);
+      ({ service: chess, screens } = createLiveChessRuntime({
+        eventBus: null, rootLogger, idFactory: () => 'later', scheduler: new NodeApplicationScheduler(), houseScreens: home.services,
+      }));
+      await chess.offer({ host, restore: { id: game, guest, moves } });
+      await pass(5 * SECOND);
+    }
+
+    it('sends the screen that still shows this game home, and no other', async () => {
+      const game = await shown();
+      await startsAgain(game);
+      home.showsGame('attic', 'live-other');
+      await chess.resign(game, { by: 'alex' });
+      await pass(59 * SECOND);
+      expect(home.homes).toEqual([]);
+      await pass(2 * SECOND);
+      expect(home.homes).toEqual([['den', 'home']]);
+    });
+
+    it('leaves it alone when it shows something else by then', async () => {
+      const game = await shown();
+      await startsAgain(game);
+      await chess.resign(game, { by: 'alex' });
+      await pass(30 * SECOND);
+      home.shows('den', { kind: 'other', app: { id: 'weather' } });
+      await pass(120 * SECOND);
+      expect(home.homes).toEqual([]);
+    });
+  });
+
   it('notes why a screen would not go home', async () => {
     const game = await shown();
     home.refusesHome = true;

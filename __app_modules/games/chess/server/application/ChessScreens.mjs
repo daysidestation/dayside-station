@@ -30,14 +30,15 @@ export const CHESS_SCREEN_TIMING = Object.freeze({
  *
  * `goHomeAfterMs` after the game ends the screen goes home, once, and only if it still shows this game and is in no
  * call. That holds for every game it was sent: when another one fails to open, the board that stayed up still goes home,
- * at once if its time has passed meanwhile. In memory: after a restart a finished board stays up until somebody closes it.
+ * at once if its time has passed meanwhile. What was sent where is in memory. So when a game ends, every screen that says
+ * it shows the game counts as sent too, because the station may have started again since.
  */
 export class ChessScreens {
   /** screenId → the press being answered: { gameId, replace, admitted }. */
   #asking = new Map();
   /** screenId → the game last sent there: { gameId, screenId, state: 'opening'|'open'|'failed', cancelled }. */
   #views = new Map();
-  /** Every game sent to a screen and not seen off yet: { gameId, screenId, due }. `due` waits for an opening to end. */
+  /** Every game sent to a screen, or found on one at its end, and not seen off yet: { gameId, screenId, due }. `due` waits for an opening to end. */
   #boards = new Set();
   /** screenId → settles when the last load there is over. The house takes one load per screen at a time. */
   #loads = new Map();
@@ -99,6 +100,10 @@ export class ChessScreens {
   /** What the referee announces. Only the end of a game matters here. */
   changed(_event, game) {
     if (game?.state !== 'ended') return;
+    for (const { id: screenId } of this.#screens.list()) {
+      const board = { gameId: game.id, screenId, due: false };
+      if (this.#screens.showing(screenId) === game.id && !this.#boardOf(board)) this.#boards.add(board);
+    }
     for (const board of this.#boards) {
       if (board.gameId === game.id && !this.#isOpening(board.screenId, game.id)) this.#leaveLater(board);
     }
