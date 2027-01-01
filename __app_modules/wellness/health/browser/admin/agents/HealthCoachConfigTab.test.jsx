@@ -144,3 +144,25 @@ it('holds just the weight field through a failed unit read and retry', async () 
   expect(calories).toHaveValue('2200');
   resetApiResourceCache();
 });
+
+it('keeps an unclaimed Health disk unit out of the editor while the live context is pending', async () => {
+  const { registerResourcePersistence } = await import('../../../../../../frontend/src/lib/hooks/useApiResource.js');
+  const path = 'api/v1/health/context';
+  const scope = registerResourcePersistence({
+    prefixes: ['api/v1/health/'],
+    store: { load: async () => ({ owner: 'previous', entries: [{ path, value: { units: { mass: 'kg' } } }] }) },
+  });
+  const held = Promise.withResolvers();
+  DaysideAPI.mockImplementation(async url => url === path ? held.promise : { parsed: url.endsWith('/goals') ? goals : program });
+  try {
+    await scope.ready;
+    mount();
+    await screen.findByLabelText('Daily calorie target');
+    expect(screen.queryByLabelText(/Weight target/)).toBeNull();
+    await act(async () => held.resolve({ units: { mass: 'lb' } }));
+    expect(screen.getByLabelText('Weight target (lbs)')).toHaveValue('180');
+  } finally {
+    cleanup();
+    scope.dispose();
+  }
+});

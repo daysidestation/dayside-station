@@ -524,8 +524,10 @@ with a store: `createIdbResourceStore(name)` in
 `lib/hooks/persistentResourceStore.js`, which uses IndexedDB and is capped by
 entry count and total bytes.
 
-- **On registration**, owned snapshots under `prefixes` are restored into
-  memory. An app can await `ready` before its first read for a warm start.
+- **On registration**, the store loads matching snapshots into a private buffer.
+  Await `ready` and call `setOwner` with the server-confirmed identity before
+  mounting readers that need a warm start. Only matching snapshots enter the
+  shared cache. An existing network answer takes precedence.
 - **After confirming the owner**, cache updates are written to disk in
   batches every 400 ms and on `pagehide`.
 - **Restored entries are stale by definition.** Every reader revalidates

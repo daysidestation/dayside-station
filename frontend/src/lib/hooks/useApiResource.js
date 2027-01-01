@@ -88,8 +88,8 @@ function cacheSet(path, value, { persist = true, fetchedAt = Date.now() } = {}) 
 
 // ---- Persistence ------------------------------------------------------------
 // Opt-in, per app: registerResourcePersistence({ store, prefixes }) restores
-// the paths under `prefixes` from disk into this cache (so a reopened page
-// paints its last-seen data on the first frame) and writes every later cache
+// paths under `prefixes` into a private buffer until the owner is confirmed.
+// A matching claim warms the shared cache and writes every later cache
 // write back, batched. Restored entries carry no fetchedAt: they are stale by
 // definition, so every reader revalidates and the prefetcher refetches them.
 // Memory LRU eviction leaves disk alone; the store prunes itself on load.
@@ -117,8 +117,7 @@ function registrationFor(path) {
 
 function schedulePersist(path, value) {
   const scope = registrationFor(path);
-  // The stored owner can support a warm read while the app verifies the
-  // current identity. That disk identity alone cannot authorize new writes.
+  // The stored identity alone cannot authorize writes.
   if (!scope?.confirmed) return;
   scope.pending.set(path, value);
   if (!scope.timer) scope.timer = setTimeout(scope.flush, PERSIST_FLUSH_MS);
@@ -132,6 +131,9 @@ function schedulePersist(path, value) {
  */
 export function forgetApiResources(matches) {
   let dropped = false;
+  for (const scope of registrations) {
+    for (const path of scope.restored.keys()) if (matches(path)) scope.restored.delete(path);
+  }
   for (const path of swrCache.keys()) {
     if (!matches(path)) continue;
     dropped = true;
@@ -156,7 +158,7 @@ export function registerResourcePersistence({ store, prefixes, owner, timeoutMs 
     throw new Error('Resource persistence registrations overlap');
   }
   const scope = {
-    store, prefixes: [...prefixes], pending: new Map(), epoch: 0, owner: undefined, confirmed: false,
+    store, prefixes: [...prefixes], pending: new Map(), restored: new Map(), epoch: 0, owner: undefined, confirmed: false,
     matches: path => typeof path === 'string' && scope.prefixes.some(prefix => path.startsWith(prefix)),
     flush: () => {
       clearTimeout(scope.timer);
@@ -176,6 +178,7 @@ export function registerResourcePersistence({ store, prefixes, owner, timeoutMs 
 
   function resetReaders() {
     scope.epoch++;
+    scope.restored.clear();
     clearTimeout(scope.timer);
     scope.timer = null;
     scope.pending.clear();
@@ -184,7 +187,14 @@ export function registerResourcePersistence({ store, prefixes, owner, timeoutMs 
   function setOwner(next) {
     if (!registrations.has(scope) || !next) return false;
     scope.confirmed = true;
-    if (scope.owner === next) return false;
+    if (scope.owner === next) {
+      // A live read (especially the confirming context) may have won the race.
+      for (const [path, value] of scope.restored) {
+        if (!swrCache.has(path)) cacheSet(path, value, { persist: false, fetchedAt: null });
+      }
+      scope.restored.clear();
+      return false;
+    }
     scope.owner = next;
     const dropped = resetReaders();
     if (store.claimOwner) store.claimOwner(next);
@@ -207,19 +217,16 @@ export function registerResourcePersistence({ store, prefixes, owner, timeoutMs 
     try {
       if (!registrations.has(scope) || epoch !== scope.epoch) return 0;
       scope.owner = loaded?.owner ?? null;
-      if (owner) {
-        const matchesDisk = owner === scope.owner;
-        setOwner(owner);
-        if (!matchesDisk) return 0;
+      // IndexedDB can still hold the last visitor's answers even when the
+      // registration itself was created after the new visitor signed in.
+      if (scope.owner && Array.isArray(loaded.entries)) {
+        for (const { path, value } of [...loaded.entries].reverse()) {
+          if (scope.matches(path) && !swrCache.has(path)) scope.restored.set(path, value);
+        }
       }
-      if (!loaded?.owner) return 0;
-      let restored = 0;
-      for (const { path, value } of [...loaded.entries].reverse()) {
-        if (!scope.matches(path) || swrCache.has(path)) continue;
-        cacheSet(path, value, { persist: false, fetchedAt: null });
-        restored++;
-      }
-      return restored;
+      const count = scope.restored.size;
+      if (owner) setOwner(owner);
+      return owner && owner !== loaded?.owner ? 0 : count;
     } catch { return 0; }
   }
   function dispose() {
@@ -614,11 +621,15 @@ export function resetApiResourceCache(path) {
     retirePrefetches(() => true);
     for (const key of activeCacheReads.keys()) retireCachedRead(key);
     inFlight.clear();
-    for (const scope of registrations) scope.pending.clear();
+    for (const scope of registrations) {
+      scope.pending.clear();
+      scope.restored.clear();
+    }
     discardPrefetchBatch();
     Object.assign(prefetchStats, { queued: 0, completed: 0, failed: 0 });
     return;
   }
+  registrationFor(path)?.restored.delete(path);
   swrCache.delete(path);
   if (retireCachedRead(path)) publishToReaders(path, 'reset');
   inFlight.delete(path);

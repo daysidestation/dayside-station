@@ -132,3 +132,44 @@ it('keeps a current token warm and drops a cached result before a storage-driven
   expect(renders.at(-1)).toBe('next');
   expect(renders).not.toContain('known');
 });
+
+it('keeps a late store private until a matching claim without replacing the live context', async () => {
+  setSessionUser({ sub: 'second', hid: 'home' });
+  const context = 'api/v1/health/context';
+  const day = 'api/v1/health/day';
+  const store = { load: async () => ({ owner: 'first', entries: [
+    { path: context, value: { units: { mass: 'kg' } } }, { path: day, value: 'disk day' },
+  ] }), claimOwner: vi.fn() };
+  const scope = registerResourcePersistence({ prefixes: ['api/v1/health/'], store });
+  const held = Promise.withResolvers();
+  DaysideAPI.mockReturnValueOnce(held.promise);
+  try {
+    await scope.ready;
+    const view = renderHook(() => useApiResource(context, { swr: true }));
+    expect(view.result.current).toMatchObject({ loading: true, data: null, hasResult: false });
+    expect(peekApiResource(day)).toBeUndefined();
+    await act(async () => held.resolve({ units: { mass: 'lb' } }));
+    view.unmount();
+    scope.setOwner('second');
+    expect(peekApiResource(day)).toBeUndefined();
+    expect(store.claimOwner).toHaveBeenCalledWith('second');
+  } finally { scope.dispose(); }
+});
+
+it('restores only missing entries on matching confirmation and drops staged entries on session change', async () => {
+  const store = { load: async () => ({ owner: 'first', entries: [
+    { path, value: 'old' }, { path: path + '/day', value: 'warm' },
+  ] }) };
+  for (const change of [false, true]) {
+    const scope = registerResourcePersistence({ prefixes: [path], store });
+    try {
+      await scope.ready;
+      expect(peekApiResource(path)).toBeUndefined();
+      if (change) setSessionUser({ sub: 'other' });
+      primeApiResource(path, 'live');
+      scope.setOwner('first');
+      expect(peekApiResource(path)).toBe('live');
+      expect(peekApiResource(path + '/day')).toBe(change ? undefined : 'warm');
+    } finally { scope.dispose(); }
+  }
+});

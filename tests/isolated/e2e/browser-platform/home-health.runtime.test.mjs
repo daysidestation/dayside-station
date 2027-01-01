@@ -1904,3 +1904,42 @@ test('Home retires a confirmed room target even when its failed acknowledgement 
   await expect(room.getByRole('alert')).toHaveCount(0);
   expect(writes).toHaveLength(2);
 });
+
+test('Health Coach cannot reuse another account’s disk unit when leaving Health before its claim', async ({ page }) => {
+  let owner = 'first';
+  const held = Promise.withResolvers();
+  let reads = 0;
+  await page.route('**/auth/context', route => route.fulfill({ json: {
+    needsSetup: false, householdId: 'home', user: { sub: owner, hid: 'home' },
+    browserAccess: { signedIn: true, apps: ['admin'] },
+  } }));
+  await page.route('**/health/context', async route => {
+    const userId = owner;
+    if (userId === 'second') {
+      reads++;
+      await held.promise;
+    }
+    await route.fulfill({ json: { userId, units: { mass: userId === 'first' ? 'kg' : 'lb' } } });
+  });
+  await page.route('**/admin/household', route => route.fulfill({ json: { members: [{ username: 'fixture' }] } }));
+  await page.route('**/config/goals', route => route.fulfill({ json: { parsed: { weight: { target_lbs: 150 } } } }));
+  await page.route('**/config/program-state', route => route.fulfill({ json: { parsed: { program: null } } }));
+  try {
+    await page.goto('/health');
+    await expect(page.getByRole('main')).toBeVisible();
+    await expect.poll(() => healthCacheValue(page, 'api/v1/health/context')).toMatchObject({ units: { mass: 'kg' } });
+    owner = 'second';
+    await page.reload();
+    await expect.poll(() => reads).toBe(1);
+    await expect.poll(() => healthCacheValue(page, 'api/v1/health/context')).toMatchObject({ units: { mass: 'kg' } });
+    await page.evaluate(() => {
+      history.pushState({ key: 'admin', idx: 1 }, '', '/admin/agents/health-coach#config');
+      dispatchEvent(new PopStateEvent('popstate', { state: history.state }));
+    });
+    await expect(page.getByLabel('Daily calorie target')).toBeVisible();
+    await expect.poll(() => reads).toBe(2);
+    await expect(page.getByLabel(/Weight target/)).toHaveCount(0);
+    held.resolve();
+    await expect(page.getByLabel('Weight target (lbs)')).toHaveValue('150');
+  } finally { held.resolve(); }
+});
