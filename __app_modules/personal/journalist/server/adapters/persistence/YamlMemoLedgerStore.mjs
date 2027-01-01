@@ -10,9 +10,25 @@
  */
 
 import { InfrastructureError } from '#system/utils/errors/index.mjs';
+import { isRecord } from '#system/utils/canonicalJson.mjs';
 import { IMemoLedgerStore } from '../../application/ports/IMemoLedgerStore.mjs';
+import { readJournalistRecord } from './readJournalistRecord.mjs';
 
 const RELATIVE_PATH = 'apps/journalist/memo_ledger';
+
+function validLedger(data) {
+  if (!isRecord(data)) return false;
+  if (Object.keys(data).length && !['memos', 'inputs', 'days'].some(key => Object.hasOwn(data, key))) return false;
+  for (const key of ['memos', 'inputs', 'days']) {
+    if (Object.hasOwn(data, key) && (!isRecord(data[key]) || !Object.values(data[key]).every(isRecord))) return false;
+  }
+  // QuickInputLedger expires receipts by startedAt. A missing timestamp
+  // would silently erase the receipt during an unrelated update.
+  if (!Object.values(data.inputs ?? {}).every(row => Number.isFinite(Date.parse(row.startedAt)))) return false;
+  return Object.values(data.days ?? {}).every(day =>
+    (!Object.hasOwn(day, 'inputIds') || (Array.isArray(day.inputIds) && day.inputIds.every(id => typeof id === 'string')))
+    && ['bytes', 'attempts'].every(key => !Object.hasOwn(day, key) || (Number.isFinite(day[key]) && day[key] >= 0)));
+}
 
 export class YamlMemoLedgerStore extends IMemoLedgerStore {
   #dataService;
@@ -20,7 +36,7 @@ export class YamlMemoLedgerStore extends IMemoLedgerStore {
 
   constructor({ dataService, logger = console } = {}) {
     super();
-    if (!dataService?.user?.read || !dataService?.user?.write) {
+    if (!dataService?.user?.readStrictEntry || !dataService?.user?.write) {
       throw new InfrastructureError('YamlMemoLedgerStore requires dataService', {
         code: 'MISSING_DEPENDENCY',
         dependency: 'dataService',
@@ -31,12 +47,14 @@ export class YamlMemoLedgerStore extends IMemoLedgerStore {
   }
 
   read(username) {
-    const data = this.#dataService.user.read(RELATIVE_PATH, username);
-    return data && typeof data === 'object' ? data : null;
+    return readJournalistRecord(this.#dataService.user, RELATIVE_PATH, username, validLedger,
+      'memo ledger', 'MEMO_LEDGER_READ_FAILED');
   }
 
   write(username, ledger) {
-    const stored = Boolean(this.#dataService.user.write(RELATIVE_PATH, ledger, username));
+    const current = this.read(username);
+    if (!validLedger(ledger)) throw new InfrastructureError('Invalid memo ledger', { code: 'MEMO_LEDGER_INVALID' });
+    const stored = Boolean(this.#dataService.user.write(RELATIVE_PATH, { ...current, ...ledger }, username));
     if (!stored) this.#logger.error?.('journalist.memo.ledger.writeFailed', { username });
     return stored;
   }

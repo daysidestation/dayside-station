@@ -11,11 +11,12 @@
  */
 import path from 'path';
 import { createHash } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import YAML from 'yaml';
 import jsYaml from 'js-yaml';
 import {
   readTextFromPath, resolveYamlPath, writeFileAtomic, getLinkStats,
-  loadYamlSafe,
+  loadYamlSafe, loadYamlForUpdate,
   saveYaml,
   listYamlFiles,
   ensureDir,
@@ -25,6 +26,9 @@ import { IListStore, ValidationError, ConflictError, NotFoundError } from "../..
 
 // Valid list types
 const LIST_TYPES = ['menus', 'watchlists', 'programs'];
+const isList = value => Array.isArray(value) || (Object.prototype.toString.call(value) === '[object Object]'
+  && (value.items === undefined || Array.isArray(value.items))
+  && (value.sections === undefined || Array.isArray(value.sections)));
 
 export class YamlListDatastore extends IListStore {
   /**
@@ -154,7 +158,27 @@ export class YamlListDatastore extends IListStore {
   saveList(type, name, householdId, listConfig) {
     const listPath = this._getListPath(type, name, householdId);
     this.assertWritable({kind:({menus:'menu',watchlists:'watchlist',programs:'program'})[type],id:name});
-    saveYaml(listPath, this.listConfigCodec.serializeListConfig(listConfig));
+    const { file, value } = loadYamlForUpdate(listPath, isList);
+    const saved = this.listConfigCodec.serializeListConfig(listConfig);
+    // Leave unrecognized on-disk fields out of the editor's public view.
+    const extra = Array.isArray(value) ? {} : { ...value };
+    for (const key of ['title', 'label', 'image', 'description', 'metadata', 'fixed_order', 'group', 'items', 'sections']) {
+      delete extra[key];
+    }
+    if (file) {
+      // The codec projects legacy items onto the editor's supported fields.
+      // A settings-only edit must not discard fields the editor cannot see.
+      const prior = this.listConfigCodec.normalizeListConfig(value, name);
+      if (isDeepStrictEqual(prior.sections, listConfig.sections)) {
+        if (Array.isArray(value.sections)) {
+          delete saved.items;
+          saved.sections = value.sections;
+        } else {
+          saved.items = Array.isArray(value) ? value : value.items ?? [];
+        }
+      }
+    }
+    saveYaml(file ?? listPath, { ...extra, ...saved });
   }
 
   /** @inheritdoc */
@@ -162,9 +186,8 @@ export class YamlListDatastore extends IListStore {
     const typeDir = this._getTypeDir(type, householdId);
     const listPath = this._getListPath(type, name, householdId);
 
-    // Check if list already exists
-    const existing = loadYamlSafe(listPath);
-    if (existing !== null) return false;
+    // Even a blank or unparseable file still owns its name.
+    if (resolveYamlPath(listPath)) return false;
 
     // Ensure the type directory exists
     ensureDir(typeDir);

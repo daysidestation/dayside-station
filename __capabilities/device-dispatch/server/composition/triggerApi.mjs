@@ -39,6 +39,7 @@ import { createVoiceTriggerService } from "./voiceTrigger.mjs";
  * @param {Object} config.contentIdResolver - From content services (used by resolveIntent)
  * @param {Function} config.broadcast - WebSocket broadcast function (broadcastEvent)
  * @param {Function} config.loadFile - Helper that loads YAML files relative to household dir
+ * @param {Function} [config.loadForUpdate] - Validate the existing NFC history and resolve its household-relative filename
  * @param {Function} [config.listDir] - Lists *.yml in a household-relative dir (grouped NFC tag files)
  * @param {Object} [config.contentDispatcher] - ContentDispatcher instance (optimistic content posture; shared with barcode ingress)
  * @param {Function} [config.onUnknownTag] - Told about every NFC tap that resolved to nothing ({location, uid, modality}), alongside the observed-registry write and the notify_unknown push (D9). Adds to them; replaces neither.
@@ -62,6 +63,7 @@ export function createTriggerApiRouter(config) {
     contentIdResolver,
     broadcast,
     loadFile,
+    loadForUpdate,
     listDir = null,
     saveFile,
     contentDispatcher = null,
@@ -80,7 +82,7 @@ export function createTriggerApiRouter(config) {
     logger = console,
   } = config;
 
-  const observedStore = new YamlObservedStateStore({ loadFile, saveFile });
+  const observedStore = new YamlObservedStateStore({ loadFile, loadForUpdate, saveFile });
   observedStore.load();
   const triggerConfigRepository = new YamlTriggerConfigRepository({ saveFile, observedStore });
   let triggerConfig;

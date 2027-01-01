@@ -59,7 +59,7 @@ export class AdvanceToNextQuizQuestion {
       let nextItem = null;
       if (this.#messageQueueRepository) {
         const queue = await this.#messageQueueRepository.loadUnsentQueue(chatId);
-        nextItem = queue.find((item) => item.foreignKey?.quiz && !item.isSent());
+        nextItem = queue.find(item => item.foreignKey?.quiz && !(typeof item.isSent === 'function' && item.isSent()));
       }
 
       // 2. If next item has quiz foreignKey, update existing message
@@ -74,7 +74,7 @@ export class AdvanceToNextQuizQuestion {
 
         // Mark queue item as sent
         if (this.#messageQueueRepository) {
-          await this.#messageQueueRepository.markSent(nextItem.uuid, messageId);
+          await this.#messageQueueRepository.markSent(nextItem.uuid, messageId, chatId);
         }
 
         this.#logger.info?.('quiz.advance.nextQuestion', {

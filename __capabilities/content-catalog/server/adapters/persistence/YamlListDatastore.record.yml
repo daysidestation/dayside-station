@@ -1,0 +1,18 @@
+version: 1
+id: content-catalog.lists
+compatibility: >-
+  A file under content/lists/{type} reserves its name even if it cannot be parsed.
+  Settings edits keep unknown document fields and unchanged item and section data
+  without exposing hidden fields to the editor. A full contents replacement uses
+  the list codec's supported item fields.
+migration: >-
+  Retain the existing .yml or .yaml extension. A bare item list becomes a mapping
+  when settings are saved. New lists start with an empty items list.
+recovery: >-
+  A name conflict leaves the existing file intact. A normal save refuses unreadable,
+  malformed, blank or wrongly shaped documents. Repair access or restore a verified
+  copy before retrying. Reload the latest revision before a watchlist draft save.
+test: tests/isolated/adapter/persistence/YamlListDatastore.contentPath.test.mjs
+cases:
+  compatibility: keeps a legacy bare list and its extra item fields under the original extension
+  recovery: does not create over a blank or damaged list or save on top of it

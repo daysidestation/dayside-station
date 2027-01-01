@@ -4369,6 +4369,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
     contentIdResolver: contentServices.contentIdResolver,
     broadcast: broadcastEvent,
     loadFile,
+    loadForUpdate: householdYamlDocuments.loadForUpdate,
     saveFile,
     contentDispatcher: barcodeContentDispatcher,
     // First refusal on a book tap at a reader with a session open — and the

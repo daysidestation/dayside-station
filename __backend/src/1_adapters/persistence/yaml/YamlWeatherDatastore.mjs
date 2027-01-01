@@ -11,6 +11,7 @@
  * @module adapters/persistence/yaml/YamlWeatherDatastore
  */
 
+import { isRecord } from '#system/utils/canonicalJson.mjs';
 import { InfrastructureError } from '#system/utils/errors/index.mjs';
 
 const WEATHER_PATH = 'weather/current';
@@ -47,7 +48,7 @@ export class YamlWeatherDatastore {
    */
   async save(data) {
     this.#logger.debug?.('weather.store.save', { householdId: this.#householdId, keys: Object.keys(data) });
-    const result = this.#dataService.household.write(WEATHER_PATH, data, this.#householdId);
+    const result = this.#dataService.household.writeAtomic(WEATHER_PATH, data, this.#householdId);
     if (!result) {
       this.#logger.error?.('weather.store.save.failed', { householdId: this.#householdId });
     }
@@ -57,8 +58,18 @@ export class YamlWeatherDatastore {
       const dateStr = data.current.time?.slice(0, 10);
       if (dateStr) {
         const historyPath = `${HISTORY_PREFIX}/${dateStr}`;
-        const existing = this.#dataService.household.read(historyPath, this.#householdId);
+        const { found, value } = this.#dataService.household.readStrictEntry(historyPath, this.#householdId);
+        const existing = found ? value : {};
+        // An older day may have only its first temperature, before extrema were recorded.
+        const high = existing?.high ?? existing?.temp;
+        const low = existing?.low ?? existing?.temp;
+        if (!Number.isFinite(data.current.temp) || (found && (!isRecord(existing)
+          || (existing.date !== undefined && existing.date !== dateStr)
+          || !Number.isFinite(high) || !Number.isFinite(low) || high < low))) {
+          throw new Error('Invalid daily weather observations');
+        }
         const snapshot = {
+          ...existing,
           date: dateStr,
           temp: data.current.temp,
           feel: data.current.feel,
@@ -68,10 +79,12 @@ export class YamlWeatherDatastore {
           aqi: data.current.aqi,
           updatedAt: data.now,
           // Keep high/low across all snapshots for the day
-          high: Math.max(data.current.temp, existing?.high ?? -Infinity),
-          low: Math.min(data.current.temp, existing?.low ?? Infinity),
+          high: Math.max(data.current.temp, high ?? -Infinity),
+          low: Math.min(data.current.temp, low ?? Infinity),
         };
-        this.#dataService.household.write(historyPath, snapshot, this.#householdId);
+        if (!this.#dataService.household.writeAtomic(historyPath, snapshot, this.#householdId)) {
+          throw new Error('Could not save daily weather observations');
+        }
         this.#logger.debug?.('weather.store.history-saved', { date: dateStr, temp: snapshot.temp });
       }
     }

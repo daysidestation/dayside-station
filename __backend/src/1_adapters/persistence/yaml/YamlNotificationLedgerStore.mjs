@@ -1,5 +1,6 @@
 import path from 'path';
-import { loadYamlSafe, saveYaml } from '#system/utils/FileIO.mjs';
+import { isRecord } from '#system/utils/canonicalJson.mjs';
+import { loadYamlForUpdate, loadYamlSafe, saveYaml } from '#system/utils/FileIO.mjs';
 
 const MAX_EVENTS = 200;
 const COOLDOWN_RETENTION_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
@@ -23,6 +24,13 @@ export class YamlNotificationLedgerStore {
       events: (d && Array.isArray(d.events) && d.events) || [],
     };
   }
+  #readForUpdate() {
+    const { value = {} } = loadYamlForUpdate(this.#file(), raw => isRecord(raw)
+      && (raw.cooldowns === undefined || (isRecord(raw.cooldowns) && Object.values(raw.cooldowns).every(Number.isFinite)))
+      && (raw.events === undefined || (Array.isArray(raw.events) && raw.events.every(isRecord))));
+    return { cooldowns: {}, events: [], ...value };
+  }
+
   #save(d) {
     if (d.events.length > MAX_EVENTS) d.events = d.events.slice(-MAX_EVENTS);
     saveYaml(this.#file(), d);
@@ -40,7 +48,7 @@ export class YamlNotificationLedgerStore {
   }
 
   recordSent({ username, dedupeKey, category, atMs }) {
-    const d = this.#load();
+    const d = this.#readForUpdate();
     d.cooldowns[this.#key(username, dedupeKey)] = atMs;
     d.events.push({ at: atMs, username: username || null, category, dedupeKey, delivered: true, suppressed: false, reason: 'ok' });
     this.#pruneCooldowns(d, atMs);
@@ -48,7 +56,7 @@ export class YamlNotificationLedgerStore {
   }
 
   recordSuppressed({ username, dedupeKey, category, reason, atMs }) {
-    const d = this.#load();
+    const d = this.#readForUpdate();
     d.events.push({ at: atMs, username: username || null, category, dedupeKey, delivered: false, suppressed: true, reason });
     this.#pruneCooldowns(d, atMs);
     this.#save(d);

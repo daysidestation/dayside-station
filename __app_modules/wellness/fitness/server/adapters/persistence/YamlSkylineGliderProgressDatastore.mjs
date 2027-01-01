@@ -1,8 +1,8 @@
 import path from 'path';
-import { loadYamlSafe, saveYaml } from '#system/utils/FileIO.mjs';
+import { saveYaml } from '#system/utils/FileIO.mjs';
+import { readProgress, updatedProgress } from './skylineProgressRecord.mjs';
 
-// One file per rider: fitness/skyline-glider/progress/<riderId>.yml. Derived
-// from the run log, so deleting a file only forces a rebuild.
+// The run log can reconstruct best flights. Only this file holds manual unlocks.
 export class YamlSkylineGliderProgressDatastore {
   constructor({ configService } = {}) {
     if (!configService) throw new Error('YamlSkylineGliderProgressDatastore requires configService');
@@ -11,6 +11,12 @@ export class YamlSkylineGliderProgressDatastore {
   _file(riderId, householdId) {
     return path.join(this.configService.getHouseholdPath('fitness/skyline-glider/progress', householdId), riderId);
   }
-  async find(riderId, householdId) { return loadYamlSafe(this._file(riderId, householdId)); }
-  async save(riderId, progress, householdId) { saveYaml(this._file(riderId, householdId), progress); }
+  async find(riderId, householdId) {
+    return readProgress(this._file(riderId, householdId), 'glider').value ?? null;
+  }
+  async save(riderId, progress, householdId) {
+    const base = this._file(riderId, householdId);
+    const { file, value } = readProgress(base, 'glider');
+    saveYaml(file ?? base, updatedProgress('glider', value, progress));
+  }
 }

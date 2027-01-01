@@ -1,8 +1,8 @@
 import path from 'path';
-import { loadYamlSafe, saveYaml } from '#system/utils/FileIO.mjs';
+import { saveYaml } from '#system/utils/FileIO.mjs';
+import { readProgress, updatedProgress } from './skylineProgressRecord.mjs';
 
-// One file per rider: fitness/skyline-invaders/progress/<riderId>.yml. Derived
-// from the run log, so deleting a file only forces a rebuild.
+// Only this file holds manual unlocks and the rider's chosen controls.
 export class YamlSkylineInvadersProgressDatastore {
   constructor({ configService } = {}) {
     if (!configService) throw new Error('YamlSkylineInvadersProgressDatastore requires configService');
@@ -11,6 +11,12 @@ export class YamlSkylineInvadersProgressDatastore {
   _file(riderId, householdId) {
     return path.join(this.configService.getHouseholdPath('fitness/skyline-invaders/progress', householdId), riderId);
   }
-  async find(riderId, householdId) { return loadYamlSafe(this._file(riderId, householdId)); }
-  async save(riderId, progress, householdId) { saveYaml(this._file(riderId, householdId), progress); }
+  async find(riderId, householdId) {
+    return readProgress(this._file(riderId, householdId), 'invaders').value ?? null;
+  }
+  async save(riderId, progress, householdId) {
+    const base = this._file(riderId, householdId);
+    const { file, value } = readProgress(base, 'invaders');
+    saveYaml(file ?? base, updatedProgress('invaders', value, progress));
+  }
 }

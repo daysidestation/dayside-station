@@ -41,7 +41,7 @@ export class HandleQuizAnswer {
     try {
       // 1. Mark queue item as sent (if queueUuid provided)
       if (queueUuid && this.#messageQueueRepository) {
-        await this.#messageQueueRepository.markSent(queueUuid, messageId);
+        await this.#messageQueueRepository.markSent(queueUuid, messageId, chatId);
       }
 
       // 2. Record quiz answer

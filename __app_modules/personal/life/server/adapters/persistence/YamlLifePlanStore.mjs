@@ -1,6 +1,8 @@
 import path from 'path';
-import { fileExists, listDirs, readYamlFromPath, saveYamlToPathAtomic } from '#system/utils/FileIO.mjs';
+import { fileExists, getLinkStatsIfPresent, listDirs, readYamlFromPath, saveYamlToPathAtomic } from '#system/utils/FileIO.mjs';
+import { isRecord } from '#system/utils/canonicalJson.mjs';
 import { LifePlan } from "../../domain/entities/LifePlan.mjs";
+import { ILifePlanRepository } from "../../application/ports/ILifePlanRepository.mjs";
 
 const pick = (value, fields) => Object.fromEntries(fields.map(field => [field, value[field]]));
 
@@ -37,7 +39,52 @@ function dehydrateLifePlan(plan) {
   };
 }
 
-import { ILifePlanRepository } from "../../application/ports/ILifePlanRepository.mjs";
+const collections = ['goals', 'beliefs', 'values', 'qualities', 'rules', 'dependencies',
+  'life_events', 'anti_goals', 'cycles', 'ceremony_records', 'feedback'];
+
+function checkPlan(data) {
+  if (!isRecord(data) || !Object.keys(data).length) throw new Error('Invalid LifePlan YAML: expected a non-empty mapping');
+  if (data.purpose != null && !isRecord(data.purpose)) throw new Error('Invalid LifePlan purpose');
+  for (const key of collections) {
+    if (Object.hasOwn(data, key) && (!Array.isArray(data[key]) || !data[key].every(isRecord))) {
+      throw new Error(`Invalid LifePlan collection: ${key}`);
+    }
+  }
+  return data;
+}
+
+function readPlan(file) {
+  const existing = getLinkStatsIfPresent(file);
+  if (!existing) return null;
+  if (!existing.isFile()) throw new Error('LifePlan path is not a regular file');
+  return checkPlan(readYamlFromPath(file));
+}
+
+// Match the domain's ID-less records by their original event or dependency.
+// Reordering goals and values must never transfer notes to a different item.
+function rowKey(section, row) {
+  if (section === 'dependencies') return JSON.stringify([row.type, row.blocked_goal, row.requires_goal, row.awaits_event, row.resource]);
+  if (section === 'ceremony_records') return JSON.stringify([row.date, row.cycle_id, row.type]);
+  if (section === 'feedback') return JSON.stringify([row.date, row.cycle_id, row.type || 'observation', row.content]);
+  return row.id;
+}
+
+function mergePlan(previous, update) {
+  const merged = { ...previous, ...update };
+  if (update.purpose) merged.purpose = { ...previous.purpose, ...update.purpose };
+  for (const key of collections) {
+    if (!update[key] || !previous[key]) continue;
+    const byKey = new Map();
+    for (const row of previous[key]) {
+      const id = rowKey(key, row);
+      if (!byKey.has(id)) byKey.set(id, []);
+      byKey.get(id).push(row);
+    }
+    // Only retain rows the caller kept. Repeated events match in stored order.
+    merged[key] = update[key].map(row => ({ ...byKey.get(rowKey(key, row))?.shift(), ...row }));
+  }
+  return merged;
+}
 
 export class YamlLifePlanStore extends ILifePlanRepository {
   #basePath;
@@ -48,30 +95,15 @@ export class YamlLifePlanStore extends ILifePlanRepository {
   }
 
   load(username) {
-    const filePath = this.#filePath(username);
-    let data;
-    try {
-      data = readYamlFromPath(filePath);
-    } catch (error) {
-      if (error.code === 'ENOENT') return null;
-      throw error;
-    }
-
-    const prototype = data && typeof data === 'object' ? Object.getPrototypeOf(data) : null;
-    const isPlainMapping = data && typeof data === 'object'
-      && !Array.isArray(data)
-      && (prototype === Object.prototype || prototype === null);
-    if (!isPlainMapping || Object.keys(data).length === 0) {
-      throw new Error('Invalid LifePlan YAML: expected a non-empty mapping');
-    }
-
-    return new LifePlan(data);
+    const data = readPlan(this.#filePath(username));
+    return data ? new LifePlan(data) : null;
   }
 
   save(username, lifePlan) {
     const filePath = this.#filePath(username);
     const data = lifePlan instanceof LifePlan ? dehydrateLifePlan(lifePlan) : lifePlan;
-    saveYamlToPathAtomic(filePath, data, { preserveMode: true });
+    const previous = readPlan(filePath) ?? {};
+    saveYamlToPathAtomic(filePath, mergePlan(previous, checkPlan(data)), { preserveMode: true });
   }
 
   /**

@@ -44,12 +44,13 @@
  */
 import path from 'path';
 import { isDeepStrictEqual } from 'node:util';
+import { isRecord } from '#system/utils/canonicalJson.mjs';
 import yaml from 'js-yaml';
 import { ITokenRegistry } from "../../application/ports/ITokenRegistry.mjs";
 import { TOKEN_PREFIX, isAccessCodeLive, isAccessCodeExpired } from "../../domain/sessions/tokens.mjs";
 import { normalizeAccessCode } from "../../domain/sessions/accessCode.mjs";
 import {
-  deleteFileStrictAsync, getFileStatsAsync, readDirectoryAsync, readTextFromPathAsync, writeBinaryAtomic,
+  deleteFileStrictAsync, getFileStatsAsync, getLinkStatsAsync, readDirectoryAsync, readTextFromPathAsync, writeBinaryAtomic,
 } from '#system/utils/FileIO.mjs';
 
 // The mint charset is [A-Z0-9]; the bound is wide enough for a future format and
@@ -77,6 +78,13 @@ function bodyOf(token) {
   const trimmed = token.trim();
   const body = trimmed.startsWith(TOKEN_PREFIX) ? trimmed.slice(TOKEN_PREFIX.length) : trimmed;
   return BODY_RE.test(body) ? body : null;
+}
+
+function matchesRecord(raw, body) {
+  return isRecord(raw) && bodyOf(raw.token) === body
+    && typeof raw.tokenClass === 'string' && raw.tokenClass.length > 0 && isRecord(raw.subject)
+    && (!Object.hasOwn(raw, 'useCount') || (Number.isInteger(raw.useCount) && raw.useCount >= 0))
+    && (!Object.hasOwn(raw, 'mountUses') || (isRecord(raw.mountUses) && Object.values(raw.mountUses).every(isRecord)));
 }
 
 /**
@@ -176,8 +184,28 @@ export class YamlTokenRegistry extends ITokenRegistry {
     return queued;
   }
 
-  async #write(body, record) {
-    writeBinaryAtomic(this.#fileFor(body), Buffer.from(dumpYaml(record)), { durable: true });
+  // Scans may treat a failed read as unknown. A mutation must never infer a
+  // fresh token from an unreadable revocation, including a dangling link.
+  async #forUpdate(body) {
+    const file = this.#fileFor(body);
+    const unreadable = () => Object.assign(new Error('School token record is unreadable'), { code: 'TOKEN_UNREADABLE' });
+    let stats;
+    try {
+      stats = await getLinkStatsAsync(file);
+    } catch (error) {
+      if (error.code === 'ENOENT') return { file, body, record: null };
+      throw unreadable();
+    }
+    if (!stats.isFile()) throw unreadable();
+    let record;
+    try { record = yaml.load(await readTextFromPathAsync(file)); }
+    catch { throw unreadable(); }
+    if (!matchesRecord(record, body)) throw unreadable();
+    return { file, body, record, mode: stats.mode & 0o777 };
+  }
+
+  async #write({ file, body, mode }, record) {
+    writeBinaryAtomic(file, Buffer.from(dumpYaml(record)), { durable: true, mode });
     this.#index(body, record);
   }
 
@@ -239,12 +267,18 @@ export class YamlTokenRegistry extends ITokenRegistry {
     return this.#enqueue(async () => {
       // Metadata updates may carry an older snapshot. Runtime settlement and
       // revocation are monotonic and remain owned by their serialized methods.
-      const current = await this.get(record.token);
-      const persisted = { ...record };
+      const target = await this.#forUpdate(body);
+      const current = target.record;
+      const persisted = { ...current, ...record };
+      // A metadata replacement can remove the panel alias or change its
+      // limits. Retaining an omitted alias would keep the old code live.
+      for (const key of ['accessCode', 'accessCodeExpiresAt', 'maxUses']) {
+        if (!Object.hasOwn(record, key)) delete persisted[key];
+      }
       for (const key of ['mountUses', 'useCount', 'lastUsedAt', 'revokedAt']) {
         if (current && Object.hasOwn(current, key)) persisted[key] = current[key];
       }
-      await this.#write(body, persisted);
+      await this.#write(target, persisted);
       // Housekeeping rides the mint: agendas print daily, so the directory is
       // swept regularly without a scheduler — but at most once per interval,
       // and inside the same chain task so it can never race a write.
@@ -261,14 +295,15 @@ export class YamlTokenRegistry extends ITokenRegistry {
     const body = bodyOf(record.token);
     if (!body) throw new Error(`YamlTokenRegistry: not a school token: ${record.token}`);
     return this.#enqueue(async () => {
-      const current = await this.get(record.token);
+      const target = await this.#forUpdate(body);
+      const current = target.record;
       if (current) {
         const sameMeaning = current.token === record.token
           && current.tokenClass === record.tokenClass
           && isDeepStrictEqual(current.subject, record.subject);
         return { status: sameMeaning ? 'duplicate' : 'conflict', record: current };
       }
-      await this.#write(body, record);
+      await this.#write(target, record);
       if (this.#now() - this.#lastSweepMs >= SWEEP_INTERVAL_MS) await this.#sweep();
       return { status: 'accepted', record };
     });
@@ -307,9 +342,10 @@ export class YamlTokenRegistry extends ITokenRegistry {
     const nowIso = this.#nowIso();
     this.#lastRebuildMs = nowMs; // every walk is a full index refresh
     if (prune) this.#lastSweepMs = nowMs;
+    const root = this.#root();
     let names;
     try {
-      names = await readDirectoryAsync(this.#root());
+      names = await readDirectoryAsync(root);
     } catch {
       return { removed: 0, kept: 0 }; // no directory yet: nothing ever minted
     }
@@ -319,7 +355,7 @@ export class YamlTokenRegistry extends ITokenRegistry {
     // filesystem round trips made `liveAccessCodes` ~150 ms of waiting on
     // every agenda build and preview (2026-11-30).
     const reads = await readAllBounded(names, (name) => (name.endsWith('.yml')
-      ? this.#walkRead(name).then((raw) => ({ raw }), (error) => ({ error }))
+      ? this.#walkRead(root, name, prune).then((raw) => ({ raw }), (error) => ({ error }))
       : null));
     let removed = 0;
     let kept = 0;
@@ -330,7 +366,8 @@ export class YamlTokenRegistry extends ITokenRegistry {
         try {
           if (reads[i].error) throw reads[i].error;
           const { raw } = reads[i];
-          record = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : null;
+          if (!matchesRecord(raw, name.slice(0, -'.yml'.length))) throw new Error('Invalid school token record');
+          record = raw;
           const expiresMs = Date.parse(raw?.expiresAt ?? '');
           // Unparseable, corrupt, or unexpiring records are all KEPT: deletion
           // is only ever justified by a timestamp that is legibly long past.
@@ -347,7 +384,7 @@ export class YamlTokenRegistry extends ITokenRegistry {
       }
       if (expired) {
         // eslint-disable-next-line no-await-in-loop
-        await deleteFileStrictAsync(path.join(this.#root(), name)).catch(() => {});
+        await deleteFileStrictAsync(path.join(root, name)).catch(() => {});
         // The file it pointed at is gone, so the index entry goes with it.
         this.#forget(name.slice(0, -'.yml'.length), record);
         removed += 1;
@@ -370,15 +407,17 @@ export class YamlTokenRegistry extends ITokenRegistry {
    * One record file's parse, for the walk only. Shared, so the walk never
    * edits it; a parse that fails is not kept (it throws again next walk).
    */
-  async #walkRead(name) {
-    const file = path.join(this.#root(), name);
+  async #walkRead(root, name, prune) {
+    const file = path.join(root, name);
+    // Cached reads are useful for display. Deletion requires a fresh read.
+    if (prune && !(await getLinkStatsAsync(file)).isFile()) throw new Error('Not a token file');
     let signature = null;
     try {
       const stat = await getFileStatsAsync(file);
       signature = `${stat.mtimeMs}:${stat.size}:${stat.ino}`;
     } catch { /* gone or unreadable: read it and let that answer */ }
     const cached = signature ? this.#walked.get(name) : null;
-    if (cached && cached.signature === signature) return cached.raw;
+    if (!prune && cached && cached.signature === signature) return cached.raw;
     const raw = yaml.load(await readTextFromPathAsync(file));
     if (signature) this.#walked.set(name, { signature, raw });
     else this.#walked.delete(name);
@@ -507,13 +546,14 @@ export class YamlTokenRegistry extends ITokenRegistry {
       throw new Error('YamlTokenRegistry: revoke requires an ISO-8601 `at`');
     }
     return this.#enqueue(async () => {
-      const record = await this.get(token);
+      const target = await this.#forUpdate(body);
+      const record = target.record;
       if (!record) return null;
       // First revocation wins: re-revoking is a retry, and moving the timestamp
       // would rewrite when the card actually stopped working.
       if (record.revokedAt) return record;
       const revoked = { ...record, revokedAt: at };
-      await this.#write(body, revoked);
+      await this.#write(target, revoked);
       return revoked;
     });
   }
@@ -525,14 +565,15 @@ export class YamlTokenRegistry extends ITokenRegistry {
       || !Number.isFinite(Date.parse(at)) || !(Date.parse(expiresAt) > Date.parse(at))
       || Date.parse(expiresAt) > Date.parse(at) + 120_000) return { reserved: false, reason: 'invalid' };
     return this.#enqueue(async () => {
-      const record = await this.get(token);
+      const target = await this.#forUpdate(body);
+      const record = target.record;
       if (!this.#mountLive(record, learnerId, at)) return { reserved: false, reason: 'expired' };
       const mountUses = Object.fromEntries(Object.entries(record.mountUses ?? {}).filter(([, use]) => use.state === 'committed' || Date.parse(use.expiresAt) > Date.parse(at)));
       if (Object.hasOwn(mountUses, useId)) return { reserved: false, reason: 'duplicate' };
       const pending = Object.values(mountUses).filter(use => use.state === 'pending').length;
       if (Number.isInteger(record.maxUses) && record.maxUses > 0 && (record.useCount ?? 0) + pending >= record.maxUses) return { reserved: false, reason: 'used_up' };
       mountUses[useId] = { deviceId, learnerId, action, at, expiresAt, state: 'pending' };
-      await this.#write(body, { ...record, mountUses });
+      await this.#write(target, { ...record, mountUses });
       return { reserved: true };
     });
   }
@@ -547,13 +588,14 @@ export class YamlTokenRegistry extends ITokenRegistry {
     const body = bodyOf(token);
     if (!body || typeof mounted !== 'boolean' || !Number.isFinite(Date.parse(at))) return invalid;
     return this.#enqueue(async () => {
-      const record = await this.get(token);
+      const target = await this.#forUpdate(body);
+      const record = target.record;
       if (!this.#mountLive(record, learnerId, at)) return invalid;
       const use = record.mountUses?.[useId];
       if (!use || use.deviceId !== deviceId || use.learnerId !== learnerId || use.action !== action || Date.parse(use.expiresAt) <= Date.parse(at)) return invalid;
       if (use.state !== 'pending') return { ok: true, committed: use.state === 'committed', replayed: true };
       const committed = mounted === true;
-      await this.#write(body, { ...record,
+      await this.#write(target, { ...record,
         ...(committed ? { useCount: (record.useCount ?? 0) + 1, lastUsedAt: at } : {}),
         mountUses: { ...record.mountUses, [useId]: { ...use, state: committed ? 'committed' : 'released', settledAt: at } },
       });
@@ -568,13 +610,12 @@ export class YamlTokenRegistry extends ITokenRegistry {
     if (typeof at !== 'string' || Number.isNaN(Date.parse(at))) {
       throw new Error('YamlTokenRegistry: recordUse requires an ISO-8601 `at`');
     }
-    // READ-MODIFY-WRITE, inside the same chain as `revoke` — `put` is a
-    // whole-file overwrite (`#write`) and would drop every field it was not
-    // handed, so bumping a counter with one would silently erase the record.
+    // Increment within the same queue as revocation and metadata updates.
     // The chain is in-process only, which is the same assumption `revoke`
     // already rests on: one process owns this directory.
     return this.#enqueue(async () => {
-      const record = await this.get(token);
+      const target = await this.#forUpdate(body);
+      const record = target.record;
       if (!record) return null;
       // An absent count reads as zero, so records written before the cap
       // existed need no migration. Counting past `maxUses` is allowed and
@@ -582,7 +623,7 @@ export class YamlTokenRegistry extends ITokenRegistry {
       // kept climbing is evidence of how hard a spent code was retried.
       const used = Number.isInteger(record.useCount) ? record.useCount : 0;
       const bumped = { ...record, useCount: used + 1, lastUsedAt: at };
-      await this.#write(body, bumped);
+      await this.#write(target, bumped);
       return bumped;
     });
   }

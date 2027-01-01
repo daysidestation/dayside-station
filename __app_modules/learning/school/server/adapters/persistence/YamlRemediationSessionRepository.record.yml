@@ -1,0 +1,17 @@
+version: 1
+id: school.remediation-session
+compatibility: >-
+  Keep the offered session and action claims together under the session ID in
+  school/runtime/remediation. Keep existing IDs and extra fields when adding an entry
+  to _index.yml. Repeating an offer for the same learner and source retains its session.
+migration: >-
+  New files use the v1 session and index schemas. An older index with a sessionIds list
+  and no schema can be extended on the next offer. Do not rebuild it from a single offer.
+recovery: >-
+  A damaged or unreadable record or index stops offer creation. Repair access or restore
+  a verified copy of the affected file. If the session was saved before an index write
+  failed, repeat the same offer to finish indexing it.
+test: __app_modules/learning/school/server/adapters/persistence/YamlRemediationSessionRepository.test.mjs
+cases:
+  compatibility: keeps older offers and unknown record and index fields across a claim and a new offer
+  recovery: refuses a broken record or index before writing any offer

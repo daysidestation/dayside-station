@@ -552,7 +552,8 @@ describe('Quiz Use Cases', () => {
 
         expect(mockMessageQueueRepository.markSent).toHaveBeenCalledWith(
           'queue-item-uuid',
-          'msg-456'
+          'msg-456',
+          'chat-123'
         );
       });
 
@@ -754,7 +755,8 @@ describe('Quiz Use Cases', () => {
 
         expect(mockMessageQueueRepository.markSent).toHaveBeenCalledWith(
           'queue-item-uuid',
-          'msg-456'
+          'msg-456',
+          'chat-123'
         );
       });
 

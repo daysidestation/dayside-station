@@ -1,11 +1,14 @@
 import path from 'node:path';
 import { IRemediationSessionRepository } from "../../application/ports/IRemediationSessionRepository.mjs";
 import { DomainInvariantError } from '#domains/core/errors/index.mjs';
-import { loadYamlFromPath, saveYamlToPathAtomic } from '#system/utils/FileIO.mjs';
+import { loadYamlForUpdate, saveYamlToPathAtomic } from '#system/utils/FileIO.mjs';
 
 const SAFE_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{2,95}$/;
 const RECORD_SCHEMA = 'school.remediation-session-record/v1';
+const INDEX_SCHEMA = 'school.remediation-session-index/v1';
 const AVAILABLE = new Set(['offered', 'active']);
+const mapping = value => Object.prototype.toString.call(value) === '[object Object]';
+const loadRecord = file => loadYamlForUpdate(file, mapping).value ?? null;
 
 /** Atomic YAML persistence for the generic School remediation aggregate. */
 export class YamlRemediationSessionRepository extends IRemediationSessionRepository {
@@ -17,7 +20,7 @@ export class YamlRemediationSessionRepository extends IRemediationSessionReposit
       throw new Error('YamlRemediationSessionRepository requires directory');
     }
     this.#directory = directory;
-    this.#io = { load: io.load ?? loadYamlFromPath, save: io.save ?? saveYamlToPathAtomic };
+    this.#io = { load: io.load ?? loadRecord, save: io.save ?? saveYamlToPathAtomic };
   }
 
   async createOffer(session) {
@@ -31,7 +34,7 @@ export class YamlRemediationSessionRepository extends IRemediationSessionReposit
       }
       record.session = structuredClone(session);
       return { status: 'created', session: structuredClone(record.session) };
-    });
+    }, { indexOffer: true });
   }
 
   async getSession(sessionId) {
@@ -47,8 +50,7 @@ export class YamlRemediationSessionRepository extends IRemediationSessionReposit
       throw new Error('Remediation source surface and endpoint or learners are required');
     }
     const learners = new Set(learnerIds);
-    const index = this.#io.load(path.join(this.#directory, '_index.yml'));
-    const ids = Array.isArray(index?.sessionIds) ? index.sessionIds : [];
+    const ids = this.#loadIndex().sessionIds;
     return ids.map((sessionId) => this.#load(sessionId, false)?.session ?? null)
       .filter((session) => session
         && session.source?.surface === surface
@@ -144,16 +146,23 @@ export class YamlRemediationSessionRepository extends IRemediationSessionReposit
     });
   }
 
-  async #mutate(sessionId, mutation) {
+  async #mutate(sessionId, mutation, { indexOffer = false } = {}) {
     assertSafeId(sessionId);
     const operation = this.#writeChain.then(() => {
       const loaded = this.#load(sessionId, false);
       const exists = Boolean(loaded);
       const record = loaded ?? { schema: RECORD_SCHEMA, sessionId, session: null, actions: {} };
       const result = mutation(record, exists);
-      if (record.session) {
+      // Check the index before creating an offer. A retry can finish an
+      // interrupted index save without rewriting the existing session.
+      const index = indexOffer ? this.#loadIndex() : null;
+      if (record.session && !(indexOffer && exists)) {
         this.#io.save(this.#path(sessionId), record, { noRefs: true });
-        if (!exists) this.#appendIndex(sessionId);
+      }
+      if (index && !index.sessionIds.includes(sessionId)) {
+        index.sessionIds.push(sessionId);
+        index.sessionIds.sort();
+        this.#io.save(this.#indexPath(), index, { noRefs: true });
       }
       return result;
     });
@@ -164,26 +173,27 @@ export class YamlRemediationSessionRepository extends IRemediationSessionReposit
   #load(sessionId, required = true) {
     assertSafeId(sessionId);
     const loaded = this.#io.load(this.#path(sessionId));
-    if (!loaded) {
+    if (loaded === null) {
       if (required) throw invariant(`Remediation session '${sessionId}' was not found`, 'REMEDIATION_SESSION_MISSING');
       return null;
     }
-    if (loaded.schema !== RECORD_SCHEMA || loaded.sessionId !== sessionId
-        || !loaded.session || typeof loaded.session !== 'object'
-        || !loaded.actions || typeof loaded.actions !== 'object' || Array.isArray(loaded.actions)) {
+    if (loaded?.schema !== RECORD_SCHEMA || loaded.sessionId !== sessionId
+        || !mapping(loaded.session) || loaded.session.sessionId !== sessionId || !mapping(loaded.actions)) {
       throw invariant(`Remediation session record '${sessionId}' is invalid`, 'INVALID_REMEDIATION_SESSION_RECORD');
     }
     return loaded;
   }
 
-  #appendIndex(sessionId) {
-    const indexPath = path.join(this.#directory, '_index.yml');
-    const loaded = this.#io.load(indexPath);
-    const sessionIds = Array.isArray(loaded?.sessionIds) ? loaded.sessionIds : [];
-    if (!sessionIds.includes(sessionId)) sessionIds.push(sessionId);
-    this.#io.save(indexPath, {
-      schema: 'school.remediation-session-index/v1', sessionIds: sessionIds.sort(),
-    }, { noRefs: true });
+  #indexPath() { return path.join(this.#directory, '_index.yml'); }
+
+  #loadIndex() {
+    const index = this.#io.load(this.#indexPath());
+    if (index === null) return { schema: INDEX_SCHEMA, sessionIds: [] };
+    if (!Array.isArray(index?.sessionIds) || (index.schema !== undefined && index.schema !== INDEX_SCHEMA)
+        || !index.sessionIds.every(id => typeof id === 'string' && SAFE_ID.test(id))) {
+      throw invariant('Invalid remediation session index', 'INVALID_REMEDIATION_SESSION_INDEX');
+    }
+    return { schema: INDEX_SCHEMA, ...index };
   }
 
   #path(sessionId) { return path.join(this.#directory, `${sessionId}.yml`); }

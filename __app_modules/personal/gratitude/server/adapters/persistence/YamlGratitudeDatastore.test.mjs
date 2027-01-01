@@ -86,6 +86,24 @@ describe('personal gratitude board', () => {
     expect(fs.readFileSync(target, 'utf8')).toBe(source);
   });
 
+  it('leaves an older selection intact when it cannot return the removed item', async () => {
+    const target = file('selections.gratitude');
+    const source = JSON.stringify([{ id: 'old', legacy: { text: 'Only copy' } }, selection]);
+    fs.writeFileSync(target, source);
+    await expect(store.removeSelection('home', 'gratitude', 'old')).rejects.toThrow();
+    expect(fs.readFileSync(target, 'utf8')).toBe(source);
+  });
+
+  it('refuses to reset an unrecognized print history while marking several selections', async () => {
+    const target = file('selections.gratitude');
+    for (const printed of [{ old: 'first' }, 'first', null]) {
+      const source = JSON.stringify([selection, { ...selection, id: 'old', printed }]);
+      fs.writeFileSync(target, source);
+      await expect(store.markAsPrinted('home', 'gratitude', ['s', 'old'], 'now')).rejects.toThrow(/print/i);
+      expect(fs.readFileSync(target, 'utf8')).toBe(source);
+    }
+  });
+
   it('checks the current board and incoming lists before restoring any section', async () => {
     const target = file('options.gratitude');
     const source = '- {id: old, text: Sun}\n';

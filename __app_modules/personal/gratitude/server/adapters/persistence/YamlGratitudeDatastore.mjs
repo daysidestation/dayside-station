@@ -279,9 +279,11 @@ export class YamlGratitudeDatastore extends IGratitudeDatastore {
     const index = selections.findIndex(s => s.id === selectionId);
     if (index === -1) return null;
 
-    const [removed] = selections.splice(index, 1);
+    // Ensure we can return the selection before deleting its only copy.
+    const removed = this.#hydrateSelection(selections[index]);
+    selections.splice(index, 1);
     this.#writeArray(householdId, `selections.${category}`, selections);
-    return this.#hydrateSelection(removed);
+    return removed;
   }
 
   /**
@@ -298,9 +300,8 @@ export class YamlGratitudeDatastore extends IGratitudeDatastore {
 
     for (const selection of selections) {
       if (selectionIds.includes(selection.id)) {
-        if (!Array.isArray(selection.printed)) {
-          selection.printed = [];
-        }
+        if (selection.printed === undefined) selection.printed = [];
+        if (!Array.isArray(selection.printed)) throw new PersistenceError('read', 'Invalid gratitude print history');
         selection.printed.push(timestamp);
         modified = true;
       }

@@ -1,0 +1,18 @@
+version: 1
+id: school.tokens
+compatibility: >-
+  Keep the token body, class and subject for claims. A retry returns the existing
+  record. Metadata updates retain earlier uses, mount reservations, revocation
+  and extra fields. Removing the optional panel alias removes its expiry and cap.
+migration: >-
+  Keep school/runtime/tokens/<body>.yml under the household. An absent use count
+  means zero. Preserve the existing file permissions when replacing a record.
+recovery: >-
+  A scan can return no match. Only a missing file permits a new claim. A mutation
+  refuses unreadable, malformed or mismatched records with TOKEN_UNREADABLE.
+  Restore access or the verified record including its original revocation and
+  use history before retrying. Pruning requires a fresh read and an expired record.
+test: __app_modules/learning/school/server/adapters/persistence/YamlTokenRegistry.preservation.test.mjs
+cases:
+  compatibility: keeps revocation, previous uses and owner fields through a metadata update and retry
+  recovery: refuses to claim or replace a damaged token record and retains the original bytes

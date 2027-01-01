@@ -1,0 +1,17 @@
+version: 1
+id: fitness.skyline-glider-progress
+compatibility: >-
+  Keep each rider's completed acts, manual unlocks, granting users and timestamps in
+  fitness/skyline-glider/progress. A better flight preserves unknown fields on the
+  previous completion and in the rider document.
+migration: >-
+  Read v1 and older unlabeled progress mappings. Retain the original .yml or .yaml
+  filename. Only an absent document triggers a rebuild of completions from runs.
+recovery: >-
+  Stop on malformed, unreadable, blank or unsupported progress. Repair access or
+  restore a verified copy for the same rider and household. The run log alone cannot
+  recover manual unlocks or their attribution.
+test: __app_modules/wellness/fitness/server/adapters/persistence/YamlSkylineProgress.test.mjs
+cases:
+  compatibility: retains earlier Glider unlocks and extra fields when a better flight is saved
+  recovery: refuses to rebuild or replace either damaged or unsupported rider file

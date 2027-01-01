@@ -1,0 +1,91 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import yaml from 'js-yaml';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { YamlTokenRegistry } from './YamlTokenRegistry.mjs';
+
+const at = '2026-11-01T12:00:00.000Z';
+const card = {
+  token: 'sch:SAMPLECARD', tokenClass: 'identify', subject: { learnerId: 'sample' },
+  issuedAt: at, expiresAt: null, revokedAt: null,
+};
+const revoked = { ...card, revokedAt: at, useCount: 3, extension: { revision: 1 } };
+let root, file, registry;
+
+beforeEach(() => {
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'school-card-'));
+  registry = new YamlTokenRegistry({ configService: { getHouseholdPath: () => root } });
+  file = path.join(root, 'SAMPLECARD.yml');
+});
+afterEach(() => fs.rmSync(root, { recursive: true, force: true }));
+
+it('keeps revocation, previous uses and owner fields through a metadata update and retry', async () => {
+  fs.writeFileSync(file, yaml.dump(revoked), { mode: 0o600 });
+  await registry.put({ ...card, metadata: 'edited' });
+  expect(await registry.claim(card)).toEqual({ status: 'duplicate', record: { ...revoked, metadata: 'edited' } });
+  expect(fs.statSync(file).mode & 0o777).toBe(0o600);
+});
+
+it('refuses to claim or replace a damaged token record and retains the original bytes', async () => {
+  for (const text of ['revokedAt: [', '', 'null', 'false', '[]', '{}', yaml.dump({ ...revoked, token: 'sch:OTHER' }),
+    yaml.dump({ ...revoked, subject: [] }), yaml.dump({ ...revoked, useCount: 'wrong' })]) {
+    fs.writeFileSync(file, text);
+    await expect(registry.claim(card)).rejects.toMatchObject({ code: 'TOKEN_UNREADABLE' });
+    await expect(registry.put(card)).rejects.toMatchObject({ code: 'TOKEN_UNREADABLE' });
+    await expect(registry.recordUse(card.token, { at })).rejects.toMatchObject({ code: 'TOKEN_UNREADABLE' });
+    await expect(registry.revoke(card.token, { at })).rejects.toMatchObject({ code: 'TOKEN_UNREADABLE' });
+    expect(fs.readFileSync(file, 'utf8')).toBe(text);
+  }
+  fs.writeFileSync(file, yaml.dump(revoked));
+  expect(await registry.claim(card)).toEqual({ status: 'duplicate', record: revoked });
+});
+
+it('distinguishes denied reads from a first claim and keeps scans tolerant', async () => {
+  const text = yaml.dump(revoked);
+  fs.writeFileSync(file, text);
+  const read = fs.promises.readFile;
+  const spy = vi.spyOn(fs.promises, 'readFile').mockImplementation(async (name, ...args) => {
+    if (name === file) throw Object.assign(new Error('denied'), { code: 'EACCES' });
+    return read(name, ...args);
+  });
+  try {
+    expect(await registry.get(card.token)).toBeNull();
+    await expect(registry.claim(card)).rejects.toMatchObject({ code: 'TOKEN_UNREADABLE' });
+    await expect(registry.put(card)).rejects.toMatchObject({ code: 'TOKEN_UNREADABLE' });
+  } finally { spy.mockRestore(); }
+  expect(fs.readFileSync(file, 'utf8')).toBe(text);
+});
+
+it('keeps a dangling link and accepts a claim only after the path is absent', async () => {
+  fs.symlinkSync('gone.yml', file);
+  await expect(registry.claim(card)).rejects.toMatchObject({ code: 'TOKEN_UNREADABLE' });
+  expect(fs.readlinkSync(file)).toBe('gone.yml');
+  fs.unlinkSync(file);
+  expect(await registry.claim(card)).toEqual({ status: 'accepted', record: card });
+});
+
+it('keeps a damaged record bearing another token even when its expiry has passed', async () => {
+  const text = yaml.dump({ ...revoked, token: 'sch:OTHER', expiresAt: '2000-01-01T00:00:00.000Z' });
+  fs.writeFileSync(file, text);
+  expect(await registry.prune()).toEqual({ removed: 0, kept: 1 });
+  expect(fs.readFileSync(file, 'utf8')).toBe(text);
+});
+
+it('does not prune a now unreadable record on the strength of a previous walk', async () => {
+  const text = yaml.dump({ ...revoked, expiresAt: '2000-01-01T00:00:00.000Z' });
+  fs.writeFileSync(file, text);
+  await registry.liveAccessCodes();
+  const spy = vi.spyOn(fs.promises, 'readFile').mockRejectedValue(Object.assign(new Error('denied'), { code: 'EACCES' }));
+  try { expect(await registry.prune()).toEqual({ removed: 0, kept: 1 }); }
+  finally { spy.mockRestore(); }
+  expect(fs.readFileSync(file, 'utf8')).toBe(text);
+});
+
+it('does not bring back an omitted panel code while preserving extensions', async () => {
+  const base = { ...card, tokenClass: 'subject_next', subject: { learnerId: 'sample', subject: 'reading' } };
+  await registry.put({ ...base, accessCode: '654321', accessCodeExpiresAt: '2099-01-01T00:00:00Z', maxUses: 1, extra: true });
+  await registry.put(base);
+  expect(await registry.get(card.token)).toEqual({ ...base, extra: true });
+  expect(await registry.getByAccessCode('654321')).toBeNull();
+});

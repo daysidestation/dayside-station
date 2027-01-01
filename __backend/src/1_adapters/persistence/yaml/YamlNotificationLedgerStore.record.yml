@@ -1,0 +1,17 @@
+version: 1
+id: notifications.ledger
+compatibility: >-
+  Keep the household notifications/ledger.yml mapping, extra fields and event
+  order. Retain the latest 200 events and up to seven days of cooldowns.
+  Suppression never advances the last successful send.
+migration: >-
+  A missing events list or cooldown mapping starts empty on the next save.
+  Existing event rows and cooldown timestamps in milliseconds need no rewrite.
+recovery: >-
+  Both record methods refuse malformed or unreadable YAML, invalid cooldowns
+  and damaged event lists. Restore the last verified ledger before recording
+  more activity.
+test: tests/isolated/adapters/notification-ledger-store.test.mjs
+cases:
+  compatibility: retains extra ledger fields and earlier events when recording a suppression
+  recovery: refuses to overwrite malformed cooldowns or event history

@@ -1,16 +1,24 @@
 import path from 'node:path';
 import YAML from 'yaml';
-import { fileExists, readTextFromPath, writeFileAtomic } from "#system/utils/FileIO.mjs";
+import { readTextFromPath, writeFileAtomic } from "#system/utils/FileIO.mjs";
 
 const ID_RE = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$/;
 const safe = (value) => typeof value === 'string' && ID_RE.test(value);
 const safeContentId = (value) => typeof value === 'string' && value.length <= 256
   && !value.includes('/') && !value.includes('\\') && !value.includes('..');
 
-function readYaml(file, fallback) {
-  if (!fileExists(file)) return structuredClone(fallback);
-  const parsed = YAML.parse(readTextFromPath(file), { uniqueKeys: true });
-  return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : structuredClone(fallback);
+function readYaml(file, fallback, { forUpdate = false } = {}) {
+  let text;
+  try {
+    text = readTextFromPath(file);
+  } catch (error) {
+    if (error.code === 'ENOENT') return fallback;
+    throw error;
+  }
+  const parsed = YAML.parse(text, { uniqueKeys: true });
+  if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return parsed;
+  if (forUpdate) throw new Error(`Expected a piano record mapping in ${path.basename(file)}`);
+  return fallback;
 }
 
 function writeAtomic(file, value) {
@@ -54,7 +62,7 @@ export class YamlPianoLearningStore {
   enroll(userId, programId) {
     if (!safe(userId) || !safe(programId)) throw new Error('invalid piano enrollment identity');
     const file = this.#learningFile(userId);
-    const record = readYaml(file, { schema_version: 1, enrollments: [] });
+    const record = readYaml(file, { schema_version: 1, enrollments: [] }, { forUpdate: true });
     const existing = (record.enrollments ?? []).filter((entry) => entry?.programId !== programId);
     record.enrollments = [...existing, { programId, enrolledAt: this.clock().toISOString() }];
     record.updatedAt = this.clock().toISOString();
@@ -65,7 +73,7 @@ export class YamlPianoLearningStore {
   unenroll(userId, programId) {
     if (!safe(userId) || !safe(programId)) throw new Error('invalid piano enrollment identity');
     const file = this.#learningFile(userId);
-    const record = readYaml(file, { schema_version: 1, enrollments: [] });
+    const record = readYaml(file, { schema_version: 1, enrollments: [] }, { forUpdate: true });
     record.enrollments = (record.enrollments ?? []).filter((entry) => entry?.programId !== programId);
     record.updatedAt = this.clock().toISOString();
     writeAtomic(file, record);
@@ -83,7 +91,7 @@ export class YamlPianoLearningStore {
       throw new Error('invalid piano checkpoint');
     }
     const file = this.#learningFile(userId);
-    const record = readYaml(file, { schema_version: 1, enrollments: [], pending_checkpoints: [] });
+    const record = readYaml(file, { schema_version: 1, enrollments: [], pending_checkpoints: [] }, { forUpdate: true });
     const previous = (record.pending_checkpoints ?? []).filter((entry) => entry.contentId !== checkpoint.contentId);
     record.pending_checkpoints = [...previous, { ...structuredClone(checkpoint), recordedAt: this.clock().toISOString() }];
     record.updatedAt = this.clock().toISOString();
@@ -100,7 +108,8 @@ export class YamlPianoLearningStore {
     if (!safe(learnerId) || !safe(assignedBy) || !Array.isArray(programs) || programs.some((id) => !safe(id))) {
       throw new Error('invalid piano program assignment');
     }
-    const current = this.getAssignment(learnerId);
+    const assignmentFile = this.#assignmentFile(learnerId);
+    const current = readYaml(assignmentFile, {}, { forUpdate: true });
     if (baseUpdatedAt !== undefined && (current?.updatedAt ?? null) !== baseUpdatedAt) {
       const error = new Error('Piano assignments changed since you loaded them — reload and try again.');
       error.code = 'STALE_SAVE';
@@ -110,10 +119,11 @@ export class YamlPianoLearningStore {
     const now = this.clock().toISOString();
     const record = { schema_version: 1, learnerId, programs: [...new Set(programs)], assignedBy, updatedAt: now };
     const historyFile = this.#historyFile(learnerId);
-    const historyRecord = readYaml(historyFile, { history: [] });
-    const history = Array.isArray(historyRecord.history) ? historyRecord.history : [];
-    writeAtomic(this.#assignmentFile(learnerId), record);
-    writeAtomic(historyFile, { history: [...history, { ...record, recordedAt: now }] });
+    const historyRecord = readYaml(historyFile, {}, { forUpdate: true });
+    const { history = [] } = historyRecord;
+    if (!Array.isArray(history)) throw new Error('Expected a piano assignment history list');
+    writeAtomic(assignmentFile, { ...current, ...record });
+    writeAtomic(historyFile, { ...historyRecord, history: [...history, { ...record, recordedAt: now }] });
     return record;
   }
 }

@@ -1,12 +1,14 @@
 version: 1
 records:
   - __app_modules/household/donow/server/adapters/persistence/YamlDoNowDatastore.record.yml
+  - __app_modules/learning/piano/server/adapters/persistence/YamlPianoLearningStore.record.yml
   - __app_modules/learning/piano/server/adapters/persistence/YamlPianoMedallionLogStore.record.yml
   - __app_modules/learning/school/server/adapters/persistence/YamlAcademicPeriodStore.record.yml
   - __app_modules/learning/school/server/adapters/persistence/YamlAttestationLog.record.yml
   - __app_modules/learning/school/server/adapters/persistence/YamlBookLogStore.record.yml
   - __app_modules/learning/school/server/adapters/persistence/YamlCurriculumExceptionStore.record.yml
   - __app_modules/learning/school/server/adapters/persistence/YamlEnrichmentLog.record.yml
+  - __app_modules/learning/school/server/adapters/persistence/YamlFormMapStore.record.yml
   - __app_modules/learning/school/server/adapters/persistence/YamlGratitudeStore.record.yml
   - __app_modules/learning/school/server/adapters/persistence/YamlLanguageStudyDatastore.record.yml
   - __app_modules/learning/school/server/adapters/persistence/YamlMilestoneStore.record.yml
@@ -15,20 +17,33 @@ records:
   - __app_modules/learning/school/server/adapters/persistence/YamlProgramDayBypassStore.record.yml
   - __app_modules/learning/school/server/adapters/persistence/YamlReadingLogStore.record.yml
   - __app_modules/learning/school/server/adapters/persistence/YamlReassignmentLog.record.yml
+  - __app_modules/learning/school/server/adapters/persistence/YamlRemediationSessionRepository.record.yml
   - __app_modules/learning/school/server/adapters/persistence/YamlReviewQueue.record.yml
   - __app_modules/learning/school/server/adapters/persistence/YamlSchoolDatastore.record.yml
   - __app_modules/learning/school/server/adapters/persistence/YamlSyllabusStore.record.yml
   - __app_modules/learning/school/server/adapters/persistence/YamlTeacherNotes.record.yml
+  - __app_modules/learning/school/server/adapters/persistence/YamlTokenRegistry.record.yml
   - __app_modules/money/economy/server/adapters/persistence/YamlEconomyDatastore.record.yml
   - __app_modules/money/economy/server/adapters/persistence/YamlMarketStore.record.yml
   - __app_modules/money/finance/server/adapters/persistence/YamlFinanceDatastore.record.yml
   - __app_modules/personal/gratitude/server/adapters/persistence/YamlGratitudeDatastore.record.yml
   - __app_modules/personal/journalist/server/adapters/persistence/YamlJournalEntryRepository.record.yml
+  - __app_modules/personal/journalist/server/adapters/persistence/YamlMemoLedgerStore.record.yml
+  - __app_modules/personal/journalist/server/adapters/persistence/YamlMessageQueueRepository.record.yml
+  - __app_modules/personal/life/server/adapters/persistence/YamlLifePlanStore.record.yml
+  - __app_modules/wellness/fitness/server/adapters/persistence/YamlSkylineGliderProgressDatastore.record.yml
+  - __app_modules/wellness/fitness/server/adapters/persistence/YamlSkylineInvadersProgressDatastore.record.yml
   - __app_modules/wellness/health/server/adapters/persistence/yaml/YamlFoodCatalogDatastore.record.yml
   - __app_modules/wellness/health/server/adapters/persistence/yaml/YamlFoodLogDatastore.record.yml
   - __app_modules/wellness/health/server/adapters/persistence/yaml/YamlNutriListDatastore.record.yml
   - __app_modules/wellness/health/server/adapters/persistence/yaml/YamlObservationStore.record.yml
   - __app_modules/wellness/health/server/adapters/persistence/yaml/YamlSavedMealsDatastore.record.yml
+  - __backend/src/1_adapters/persistence/yaml/YamlDismissedItemsStore.record.yml
+  - __backend/src/1_adapters/persistence/yaml/YamlNotificationLedgerStore.record.yml
+  - __backend/src/1_adapters/persistence/yaml/YamlObservedStateStore.record.yml
   - __backend/src/1_adapters/persistence/yaml/YamlScreenCheckStore.record.yml
+  - __backend/src/1_adapters/persistence/yaml/YamlSelectionTrackingStore.record.yml
   - __backend/src/1_adapters/persistence/yaml/YamlUserProfileDatastore.record.yml
+  - __backend/src/1_adapters/persistence/yaml/YamlWeatherDatastore.record.yml
+  - __capabilities/content-catalog/server/adapters/persistence/YamlListDatastore.record.yml
   - __capabilities/playback/server/adapters/persistence/YamlMediaProgressMemory.record.yml

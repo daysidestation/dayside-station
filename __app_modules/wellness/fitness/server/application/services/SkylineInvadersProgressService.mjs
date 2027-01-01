@@ -1,6 +1,6 @@
 // Per-rider Skyline Invaders progression. Completions are recorded as runs
-// save; a rider with no progress file gets one rebuilt from the run log, so
-// deleting a progress file loses nothing.
+// save. A rider with no progress file gets completions rebuilt from the run
+// log. That log cannot recover manual unlocks or the rider's control choice.
 
 const RIDER_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$/;
 
@@ -85,9 +85,8 @@ export class SkylineInvadersProgressService {
   }
 
   /**
-   * Remember the aim gesture a rider picked. This is the one part of a
-   * progress file that cannot be rebuilt from the run log: a deleted file
-   * sends the rider through the controls intro again.
+   * Remember the aim gesture a rider picked. A deleted file sends the rider
+   * through the controls intro again.
    */
   async setControls(riderId, gesture, householdId) {
     if (!SKYLINE_INVADERS_GESTURES.includes(gesture)) throw invalidGesture();

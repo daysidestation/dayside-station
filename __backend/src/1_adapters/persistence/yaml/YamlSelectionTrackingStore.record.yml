@@ -1,0 +1,16 @@
+version: 1
+id: feed.selection-tracking
+compatibility: >-
+  Keep each user's current/feed/_selection_tracking separate. Increment the
+  selected items and update their last timestamp. Retain other rows and fields.
+migration: >-
+  Create the mapping on the first batch. Rows without a count start at zero.
+  No bulk rewrite.
+recovery: >-
+  Reject unreadable YAML, invalid rows and invalid counts before writing.
+  If a save fails, keep the last confirmed counts. Restore the affected user's
+  mapping or fix access and retry the batch.
+test: __backend/src/1_adapters/persistence/yaml/householdRecords.test.mjs
+cases:
+  compatibility: keeps earlier counts and extra fields for the selected user
+  recovery: refuses to reset damaged selection counts
