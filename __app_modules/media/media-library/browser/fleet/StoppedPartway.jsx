@@ -100,11 +100,10 @@ export function StoppedPartway({ carryOn, deviceFor, now, screens, room, playing
   useEffect(() => { if (carryOn.data) lastCount.write(String(found.length)); }, [carryOn.data, found.length]);
   const shown = found.slice(0, Math.max(0, room));
   const { outcome, retry } = useEnded(dataOutcome({ ...carryOn, isEmpty: () => shown.length === 0 }), carryOn.reload);
-  // Usually nothing was: then no room is held for it.
-  if (room < 1 || (outcome === 'loading' && !expected)) return null;
+  if (room < 1) return null;
   return (
     <ReadSlot componentId="StoppedPartway" regionId="Partway" name="what was stopped partway" error={carryOn.error} className="fleet-partway" data-testid="fleet-partway" outcome={outcome}
-      placeholder={PartwayShape} count={Math.max(1, Math.min(room, expected))} onRetry={retry}>
+      placeholder={PartwayShape} count={Math.max(1, Math.min(room, expected || 1))} onRetry={retry}>
       <PartwayCards found={shown} playing={playing} />
     </ReadSlot>
   );
