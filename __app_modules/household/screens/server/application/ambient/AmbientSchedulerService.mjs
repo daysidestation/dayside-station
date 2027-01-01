@@ -13,6 +13,7 @@ const DEFAULT_INTERVAL_MS = 60000;
 
 export class AmbientSchedulerService {
   #jobDispatch; #loadSchedule; #tracker; #wakeAndLoad; #deviceService; #stateStore;
+  #pending = null;
   #timeZone; #logger; #clock; #scheduler; #cancelTick; #firstTick; #running;
 
   constructor({
@@ -62,7 +63,14 @@ export class AmbientSchedulerService {
       warnings.forEach((w) => this.#logger.warn?.('ambient.window.invalid', w));
 
       const now = resolveNowParts(date, this.#timeZone);
-      const state = await this.#stateStore.load();
+      // Retry the receipt first. An interrupted save must not repeat a device action.
+      if (this.#pending) {
+        await this.#stateStore.save(this.#pending);
+        this.#pending = null;
+      }
+      const state = this.#stateStore.loadForTick
+        ? await this.#stateStore.loadForTick()
+        : await this.#stateStore.load();
 
       const devices = [...new Set(windows.map((w) => w.device))];
       const idleByDevice = {};
@@ -105,7 +113,9 @@ export class AmbientSchedulerService {
         }
       }
 
+      this.#pending = nextState;
       await this.#stateStore.save(nextState);
+      this.#pending = null;
       return { actions, state: nextState };
     } finally {
       this.#running = false;

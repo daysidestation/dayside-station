@@ -1,4 +1,8 @@
 import { describe, it, expect } from 'vitest';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { DataService } from '#adapters/persistence/files/DataService.mjs';
 import { YamlHealthGoalsDatastore } from "./YamlHealthGoalsDatastore.mjs";
 
 const GOALS = {
@@ -73,4 +77,36 @@ it('refuses a damaged goals file and writes only after repair', async () => {
   user.writeAtomic = async () => false;
   await expect(store.save(GOALS, 'person')).rejects.toMatchObject({ code: 'GOALS_WRITE_FAILED' });
   await expect(new YamlHealthGoalsDatastore({ dataService: { user: {} } }).save(GOALS, 'person')).rejects.toThrow();
+});
+
+it('refuses to shadow an alternate goals file or replace a link on the data service path', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'goals-path-'));
+  try {
+    const dataService = new DataService({ configService: { getDataDir: () => root } });
+    const store = new YamlHealthGoalsDatastore({ dataService });
+    const file = dataService.user.resolvePath('apps/health/goals', 'person');
+    const other = file.replace(/\.yml$/, '.yaml');
+    const raw = 'note: retain\n';
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(other, raw);
+    await expect(store.save(GOALS, 'person')).rejects.toMatchObject({ code: 'GOALS_WRITE_FAILED' });
+    expect(fs.existsSync(file)).toBe(false);
+    fs.writeFileSync(file, raw, { mode: 0o600 });
+    await expect(store.save(GOALS, 'person')).rejects.toMatchObject({ code: 'GOALS_WRITE_FAILED' });
+    expect(fs.readFileSync(file, 'utf8')).toBe(raw);
+    expect(fs.readFileSync(other, 'utf8')).toBe(raw);
+    fs.unlinkSync(other);
+    fs.renameSync(file, file + '.original');
+    fs.symlinkSync(file + '.original', file);
+    await expect(store.save(GOALS, 'person')).rejects.toMatchObject({ code: 'GOALS_WRITE_FAILED' });
+    expect(fs.readlinkSync(file)).toBe(file + '.original');
+    expect(fs.readFileSync(file, 'utf8')).toBe(raw);
+    fs.unlinkSync(file);
+    fs.renameSync(file + '.original', file);
+    await store.save(GOALS, 'person');
+    expect(await store.load('person')).toEqual({ note: 'retain', ...GOALS });
+    expect(fs.statSync(file).mode & 0o777).toBe(0o600);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
 });

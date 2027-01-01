@@ -1,21 +1,12 @@
 // __backend/src/4_api/v1/routers/piano.compositions.test.mjs
 // @vitest-environment node
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import express from 'express';
 import request from 'supertest';
 
-let files = {}, blobs = {};
-vi.mock('../../../../../__backend/src/0_system/utils/FileIO.mjs', () => ({
-  loadYaml: (p) => (p in files ? files[p] : null),
-  saveYaml: (p, d) => { files[p] = d; },
-  listYamlFiles: (dir) => Object.keys(files).filter(p => p.startsWith(dir + '/')).map(p => p.slice(dir.length + 1)),
-  deleteYaml: (p) => { const had = p in files; delete files[p]; delete blobs[p]; return had; },
-  ensureDir: vi.fn(),
-  writeBinary: (p, b) => { blobs[p] = String(b); },
-  readFile: (p) => (p in blobs ? blobs[p] : null),
-  listFiles: (dir) => Object.keys(blobs).filter(p => p.startsWith(dir + '/')).map(p => p.slice(dir.length + 1)),
-  deleteFile: (p) => { const had = p in blobs; delete blobs[p]; return had; },
-}));
 import { YamlComposerSongStore as ComposerSongStore } from '../adapters/persistence/yaml/YamlComposerSongStore.mjs';
 import { PianoContainer } from '../application/PianoContainer.mjs';
 import { PianoConfigProjection } from "../adapters/PianoConfigProjection.mjs";
@@ -23,7 +14,7 @@ import { createPianoRouter } from './piano.mjs';
 import { withPianoRouterServices } from '../../../../../tests/_lib/pianoRouterDeps.mjs';
 
 const configService = {
-  getUserDir: (id) => `/data/users/${id}`,
+  getUserDir: (id) => path.join(root, id),
   getUserProfile: (id) => (['kc'].includes(id) ? { id } : null),
   getHouseholdAppConfig: () => ({ composer: { versions_keep: 5 } }),
   listHouseholdUsers: () => ['kc'],
@@ -43,7 +34,11 @@ function app() {
   a.use('/api/v1/piano', createPianoRouter(withPianoRouterServices({ pianoContainer, logger: { info() {}, error() {} } })));
   return a;
 }
-beforeEach(() => { files = {}; blobs = {}; });
+let root;
+beforeEach(() => { root = fs.mkdtempSync(path.join(os.tmpdir(), 'composer-')); });
+afterEach(() => {
+  fs.rmSync(root, { recursive: true, force: true });
+});
 
 describe('piano compositions routes', () => {
   it('400s an invalid user on list', async () => {

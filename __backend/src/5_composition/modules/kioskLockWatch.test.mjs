@@ -136,3 +136,32 @@ it('retries a failed save on the next unchanged round without repeating a push',
   expect(files['hardware/kiosk-lock'].hall.alerted).toBe('bad');
   expect(deps.sendPush).toHaveBeenCalledTimes(1);
 });
+
+it('suppresses a due alert on changed history or an unconfirmed observation write', async () => {
+  for (const replacement of [{ hall: { alerted: 'bad', pushedAt: 10 } }, { hall: [] }, null]) {
+    const { deps, round, files } = build();
+    await settle();
+    await round();
+    if (replacement) files['hardware/kiosk-lock'] = replacement;
+    else deps.dataService.household.write.mockReturnValueOnce(false);
+    await round();
+    expect(deps.sendPush).not.toHaveBeenCalled();
+    if (replacement) expect(files['hardware/kiosk-lock']).toEqual(replacement);
+    else {
+      await round();
+      expect(deps.sendPush).toHaveBeenCalledOnce();
+    }
+  }
+});
+
+it('checks history again before a reminder when only the check time moved', async () => {
+  const { deps, round, files } = build({ push: async () => ({ ok: false }) });
+  await settle();
+  await round();
+  await round();
+  expect(deps.sendPush).toHaveBeenCalledOnce();
+  files['hardware/kiosk-lock'].hall.alerted = 'bad';
+  files['hardware/kiosk-lock'].hall.pushedAt = Date.parse('2026-12-24T12:10:00Z');
+  await round();
+  expect(deps.sendPush).toHaveBeenCalledOnce();
+});

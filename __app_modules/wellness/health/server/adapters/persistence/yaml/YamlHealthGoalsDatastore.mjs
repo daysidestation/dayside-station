@@ -2,6 +2,7 @@
 import { IHealthGoalsDatastore } from "../../../application/health/ports/IHealthGoalsDatastore.mjs";
 
 import { isRecord } from '#system/utils/canonicalJson.mjs';
+import { getLinkStatsIfPresent } from '#system/utils/FileIO.mjs';
 
 // A client replaces the optional targets it owns. Preserve annotations
 // outside that vocabulary without restoring a target it deliberately removed.
@@ -39,6 +40,15 @@ export class YamlHealthGoalsDatastore extends IHealthGoalsDatastore {
     const user = this.#dataService.user;
     const path = YamlHealthGoalsDatastore.GOALS_PATH;
     try {
+      // DataService writes this exact .yml name. An existing .yaml or a
+      // link at the destination would leave two independent histories.
+      if (user.resolvePath) {
+        const file = user.resolvePath(path, userId);
+        const entry = getLinkStatsIfPresent(file);
+        if ((entry && !entry.isFile()) || getLinkStatsIfPresent(file.replace(/\.yml$/, '.yaml'))) {
+          throw new Error('Reconcile the goals files before updating them');
+        }
+      }
       let previous;
       if (user.readStrictEntry) {
         const entry = user.readStrictEntry(path, userId);

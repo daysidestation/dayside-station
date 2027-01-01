@@ -3,10 +3,12 @@
 import path from 'path';
 import { commitHouseholdAuthFile } from './commitHouseholdAuth.mjs';
 import { ISecretsProvider } from '#system/secrets/ISecretsProvider.mjs';
-import { fileExists, loadYamlFromPath, saveYamlToPath } from '#system/utils/FileIO.mjs';
+import { fileExists, loadYamlForUpdate, loadYamlFromPath, saveYamlToPath, strictYamlExists } from '#system/utils/FileIO.mjs';
 import { loadAuthTree, authFilePath } from './authTree.mjs';
 
 const REFRESH_INTERVAL_MS = 30_000;
+const isMap = value => value !== null && typeof value === 'object' && Object.getPrototypeOf(value) === Object.prototype;
+const canonicalOnly = relativePath => relativePath === authFilePath('secrets') || /\/auth\/otp(?:-assignments|-policy)?\.yml$/.test(relativePath);
 
 /**
  * Plain-text YAML secrets provider (layout: see authTree.mjs).
@@ -68,14 +70,48 @@ export class YamlSecretsProvider extends ISecretsProvider {
     }
   }
 
-  #writeYaml(relativePath, data) {
-    const filePath = path.join(this.#dataDir, relativePath);
-    try {
-      saveYamlToPath(filePath, data, { lineWidth: -1 });
-    } catch (err) {
-      console.error(`Failed to write ${relativePath}: ${err.message}`);
-      throw err;  // Re-throw so callers know write failed
+  // The service tree reads both suffixes. Updating the other spelling
+  // would create a second document whose precedence depends on directory order.
+  #readDocument(relativePath) {
+    const canonical = path.join(this.#dataDir, relativePath);
+    const alternate = canonical.replace(/\.yml$/, '.yaml');
+    const legacy = strictYamlExists(alternate);
+    if (legacy && (canonicalOnly(relativePath) || strictYamlExists(canonical))) {
+      throw Object.assign(new Error('Conflicting YAML paths'), { code: 'YAML_CONFLICT' });
     }
+    const file = legacy ? alternate : canonical;
+    const { found, value } = loadYamlForUpdate(file, isMap);
+    return { file, found, value };
+  }
+
+  #refreshDocument(relativePath) {
+    // Preserve the exact lookup and failure behavior of the OTP readers.
+    if (canonicalOnly(relativePath)) {
+      const found = fileExists(path.join(this.#dataDir, relativePath));
+      return { found, value: found ? this.#loadYaml(relativePath) : null };
+    }
+    try { return this.#readDocument(relativePath); }
+    catch { return { found: undefined, value: null }; }
+  }
+
+  #writeYaml(relativePath, update) {
+    try {
+      const { file, value } = this.#readDocument(relativePath);
+      const next = update(value);
+      if (!isMap(next)) throw Object.assign(new Error('Expected a mapping'), { code: 'YAML_WRONG_SHAPE' });
+      const snapshot = structuredClone(next);
+      saveYamlToPath(file, snapshot, { lineWidth: -1 });
+      return snapshot;
+    } catch (err) {
+      // A parser or serializer error can quote the document, including in its cause.
+      throw Object.assign(new Error('Failed to update plain YAML document'), { code: err?.code });
+    }
+  }
+
+  #writeKey(relativePath, key, value) {
+    // The YAML serializer silently omits undefined properties.
+    if (value === undefined) throw new TypeError('Expected a value for the YAML key');
+    return this.#writeYaml(relativePath, current => ({ ...current, [key]: value }));
   }
 
   // ─── Public: Reads ──────────────────────────────────
@@ -106,7 +142,7 @@ export class YamlSecretsProvider extends ISecretsProvider {
       return Promise.resolve({ refreshed: false, reason: 'rate_limited' });
     }
     this.#lastRefresh.set(rel, at);
-    const value = this.#loadYaml(rel);
+    const { value } = this.#refreshDocument(rel);
     if (!value) return Promise.resolve({ refreshed: false, reason: 'unreadable' });
     (this.#householdAuth[householdId] ??= {})[service] = value;
     return Promise.resolve({ refreshed: true });
@@ -123,11 +159,11 @@ export class YamlSecretsProvider extends ISecretsProvider {
    */
   async readUserAuthFresh(username, service) {
     const rel = authFilePath('user', { username, service });
-    if (!fileExists(path.join(this.#dataDir, rel))) {
+    const { found, value } = this.#refreshDocument(rel);
+    if (found === false) {
       if (this.#userAuth[username]) delete this.#userAuth[username][service];
       return null;
     }
-    const value = this.#loadYaml(rel);
     if (!value && service === 'otp') return null;
     if (value) (this.#userAuth[username] ??= {})[service] = value;
     const current = this.getUserAuth(username, service);
@@ -141,20 +177,17 @@ export class YamlSecretsProvider extends ISecretsProvider {
   // ─── Public: Writes ─────────────────────────────────
 
   setSecret(key, value) {
-    this.#secrets[key] = value;
-    this.#writeYaml(authFilePath('secrets'), this.#secrets);
+    this.#secrets = this.#writeKey(authFilePath('secrets'), key, value);
   }
 
   setSystemAuth(platform, key, value) {
-    this.#systemAuth[platform] ??= {};
-    this.#systemAuth[platform][key] = value;
-    this.#writeYaml(authFilePath('system', { service: platform }), this.#systemAuth[platform]);
+    const rel = authFilePath('system', { service: platform });
+    this.#systemAuth[platform] = this.#writeKey(rel, key, value);
   }
 
   setUserAuth(username, service, value) {
-    this.#userAuth[username] ??= {};
-    this.#userAuth[username][service] = value;
-    this.#writeYaml(authFilePath('user', { username, service }), value);
+    const next = this.#writeYaml(authFilePath('user', { username, service }), () => value);
+    (this.#userAuth[username] ??= {})[service] = next;
   }
 
   commitHouseholdAuth(householdId, service, expected, value) {
@@ -171,9 +204,8 @@ export class YamlSecretsProvider extends ISecretsProvider {
   }
 
   setHouseholdAuth(householdId, service, value) {
-    this.#householdAuth[householdId] ??= {};
-    this.#householdAuth[householdId][service] = value;
-    this.#writeYaml(authFilePath('household', { householdId, service }), value);
+    const next = this.#writeYaml(authFilePath('household', { householdId, service }), () => value);
+    (this.#householdAuth[householdId] ??= {})[service] = next;
   }
 }
 

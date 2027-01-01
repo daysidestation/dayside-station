@@ -1,0 +1,19 @@
+version: 1
+id: scheduling.runtime
+compatibility: >-
+  Keep the map of job IDs, the last_run, nextRun and duration_ms fields,
+  partial job rows and extensions. Retain untouched jobs on bulk updates.
+  Keep the current mode of each file and create new copies owner-only.
+migration: >-
+  Use system/scheduling/cron-runtime.yml and cron-runtime_bak.yml.
+  Restore the backup only if the primary is absent and the backup is a
+  readable job map. Start empty only when both are absent.
+recovery: >-
+  Leave a damaged primary and a stale backup intact. Check access, resolve
+  links or competing .yaml files, and verify the last completed jobs before
+  restoring one .yml copy. Restart the scheduler if initialization failed.
+  Repair a damaged backup separately while the primary remains usable.
+test: __backend/src/1_adapters/scheduling/YamlStateDatastore.test.mjs
+cases:
+  compatibility: keeps legacy job rows and extensions through single saves, bulk updates and backups
+  recovery: refuses to replace unreadable runtime state from a stale backup or a new job

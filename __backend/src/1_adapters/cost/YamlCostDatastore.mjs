@@ -31,7 +31,8 @@ import { Attribution } from '#domains/cost/value-objects/Attribution.mjs';
 import { Usage } from '#domains/cost/value-objects/Usage.mjs';
 import { SpreadSource } from '#domains/cost/value-objects/SpreadSource.mjs';
 import { InfrastructureError } from '#system/utils/errors/index.mjs';
-import { ensureDir, readTextFromPath, writeFile } from '#system/utils/FileIO.mjs';
+import { getLinkStatsIfPresent, readTextFromPath, writeFile } from '#system/utils/FileIO.mjs';
+import { isRecord } from '#system/utils/canonicalJson.mjs';
 
 const reconstituteMoney = data => new Money(data.amount, data.currency || 'USD');
 const reconstituteCategory = data => typeof data === 'string' ? CostCategory.fromString(data) : new CostCategory(data);
@@ -97,6 +98,54 @@ function dehydrateCostEntry(entry) {
   };
 }
 
+function unreadableMonth() {
+  return new InfrastructureError('Cannot read cost history. Check access or restore one verified monthly file.', {
+    code: 'FILE_READ_ERROR',
+  });
+}
+
+// Some older importers supplied plain pre-shaped rows. Require identity
+// and uniqueness without forcing those rows through the current entity.
+function checkedMonth(data) {
+  if (!isRecord(data) || !Array.isArray(data.entries)) throw unreadableMonth();
+  const ids = new Set();
+  for (const row of data.entries) {
+    if (!isRecord(row) || typeof row.id !== 'string' || !row.id.trim() || ids.has(row.id)) throw unreadableMonth();
+    ids.add(row.id);
+  }
+  return data;
+}
+
+function updateEntry(previous, next) {
+  if (!previous) return next;
+  const updated = { ...previous, ...next };
+  for (const key of ['metadata', 'amount', 'usage', 'variance', 'spreadSource']) {
+    if (isRecord(previous[key]) && isRecord(next[key])) updated[key] = { ...previous[key], ...next[key] };
+  }
+  if (isRecord(previous.spreadSource?.originalAmount) && isRecord(next.spreadSource?.originalAmount)) {
+    updated.spreadSource.originalAmount = { ...previous.spreadSource.originalAmount, ...next.spreadSource.originalAmount };
+  }
+  if (isRecord(previous.attribution) && isRecord(next.attribution)) {
+    // Omitted optional attribution fields are intentional removals.
+    const extensions = { ...previous.attribution };
+    for (const name of ['userId', 'feature', 'resource', 'tags']) delete extensions[name];
+    updated.attribution = { ...extensions, ...next.attribution };
+  }
+  return updated;
+}
+
+function upsert(month, entries) {
+  const rows = new Map(month.entries.map(row => [row.id, row]));
+  for (const entry of entries) {
+    const next = dehydrateCostEntry(entry);
+    if (!isRecord(next) || typeof next.id !== 'string' || !next.id.trim() || next.id !== entry.id) {
+      throw new InfrastructureError('Cannot save cost entry without a stable ID.', { code: 'INVALID_COST_ID' });
+    }
+    rows.set(next.id, updateEntry(rows.get(next.id), next));
+  }
+  return { ...month, entries: [...rows.values()] };
+}
+
 /**
  * YAML-based cost entry datastore
  * Implements ICostRepository for file-based persistence
@@ -132,13 +181,7 @@ export class YamlCostDatastore extends ICostRepository {
     }
 
     this.#dataRoot = dataRoot;
-
-    // Use provided io or default implementations
-    this.#io = io || {
-      read: this.#defaultRead.bind(this),
-      write: this.#defaultWrite.bind(this),
-      ensureDir: this.#defaultEnsureDir.bind(this)
-    };
+    this.#io = io;
   }
 
   // ==========================================================================
@@ -155,28 +198,7 @@ export class YamlCostDatastore extends ICostRepository {
    * @returns {Promise<void>}
    */
   async save(entry) {
-    const monthPath = this.#getMonthPath(entry.occurredAt);
-    const filePath = path.join(monthPath, 'entries.yml');
-
-    // Ensure directory exists
-    await this.#io.ensureDir(monthPath);
-
-    // Read existing entries
-    const existing = await this.#readEntriesFile(filePath);
-    const entries = existing || [];
-
-    // Replace or add entry
-    const entryJson = dehydrateCostEntry(entry);
-    const existingIndex = entries.findIndex(e => e.id === entry.id);
-
-    if (existingIndex >= 0) {
-      entries[existingIndex] = entryJson;
-    } else {
-      entries.push(entryJson);
-    }
-
-    // Write back
-    await this.#io.write(filePath, { entries });
+    return this.saveBatch([entry]);
   }
 
   /**
@@ -203,28 +225,20 @@ export class YamlCostDatastore extends ICostRepository {
       byMonth.get(monthKey).push(entry);
     }
 
-    // Save each month's entries
     for (const [monthKey, monthEntries] of byMonth) {
-      const monthPath = path.join(this.#dataRoot, monthKey);
-      const filePath = path.join(monthPath, 'entries.yml');
-
-      // Ensure directory exists
-      await this.#io.ensureDir(monthPath);
-
-      // Read existing entries
-      const existing = await this.#readEntriesFile(filePath);
-      const existingEntries = existing || [];
-
-      // Build a map of existing entries by ID for efficient lookup
-      const existingMap = new Map(existingEntries.map(e => [e.id, e]));
-
-      // Add or replace entries
-      for (const entry of monthEntries) {
-        existingMap.set(entry.id, dehydrateCostEntry(entry));
+      const file = path.join(this.#dataRoot, monthKey, 'entries.yml');
+      if (this.#io) {
+        await this.#io.ensureDir(path.dirname(file));
+        const existing = await this.#io.read(file);
+        const month = checkedMonth(existing ?? { entries: [] });
+        const saved = await this.#io.write(file, upsert(month, monthEntries));
+        if (saved === false) throw new InfrastructureError('Cannot save cost history.', { code: 'FILE_WRITE_ERROR' });
+      } else {
+        // The FileIO operations are synchronous. Do not yield between the
+        // read and replacement or a parallel cost event can erase this one.
+        const { target, month } = this.#defaultRead(file);
+        this.#defaultWrite(target, upsert(month, monthEntries));
       }
-
-      // Write back
-      await this.#io.write(filePath, { entries: Array.from(existingMap.values()) });
     }
   }
 
@@ -247,11 +261,10 @@ export class YamlCostDatastore extends ICostRepository {
     // Read entries from all relevant month files
     for (const monthKey of months) {
       const filePath = path.join(this.#dataRoot, monthKey, 'entries.yml');
-      const entries = await this.#readEntriesFile(filePath);
-
-      if (entries) {
-        allEntries.push(...entries);
-      }
+      const month = this.#io
+        ? checkedMonth((await this.#io.read(filePath)) ?? { entries: [] })
+        : this.#defaultRead(filePath).month;
+      allEntries.push(...month.entries);
     }
 
     // Apply filters
@@ -406,17 +419,6 @@ export class YamlCostDatastore extends ICostRepository {
   // ==========================================================================
 
   /**
-   * Get the month directory path for a date
-   *
-   * @param {Date} date - The date to get the month path for
-   * @returns {string} Full path to the month directory
-   * @private
-   */
-  #getMonthPath(date) {
-    return path.join(this.#dataRoot, this.#getMonthKey(date));
-  }
-
-  /**
    * Get the month key (YYYY-MM) for a date
    *
    * Uses UTC to avoid timezone issues.
@@ -453,79 +455,27 @@ export class YamlCostDatastore extends ICostRepository {
     return months;
   }
 
-  /**
-   * Read entries from a YAML file
-   *
-   * @param {string} filePath - Path to the entries file
-   * @returns {Promise<Object[]|null>} Array of entry objects or null if file doesn't exist
-   * @private
-   */
-  async #readEntriesFile(filePath) {
-    const data = await this.#io.read(filePath);
-    return data?.entries || null;
-  }
-
-  // ==========================================================================
-  // Default IO Operations
-  // ==========================================================================
-
-  /**
-   * Default read implementation using fs/promises and yaml
-   *
-   * @param {string} filePath - Path to read
-   * @returns {Promise<Object|null>} Parsed YAML content or null if file doesn't exist
-   * @private
-   */
-  async #defaultRead(filePath) {
+  #defaultRead(file) {
     try {
-      const content = readTextFromPath(filePath);
-      return yaml.parse(content);
-    } catch (error) {
-      if (error.code === 'ENOENT') {
-        return null;
-      }
-      throw new InfrastructureError(`Failed to read file: ${filePath}`, {
-        code: 'FILE_READ_ERROR',
-        cause: error
-      });
+      const alternate = file.replace(/\.yml$/, '.yaml');
+      const primary = getLinkStatsIfPresent(file);
+      const secondary = getLinkStatsIfPresent(alternate);
+      if (!primary && !secondary) return { target: file, month: { entries: [] } };
+      if ((primary && secondary) || !(primary ?? secondary).isFile()) throw unreadableMonth();
+      const target = primary ? file : alternate;
+      return { target, month: checkedMonth(yaml.parse(readTextFromPath(target))) };
+    } catch {
+      // Parser diagnostics include excerpts from the cost record.
+      throw unreadableMonth();
     }
   }
 
-  /**
-   * Default write implementation using fs/promises and yaml
-   *
-   * @param {string} filePath - Path to write
-   * @param {Object} data - Data to write
-   * @returns {Promise<void>}
-   * @private
-   */
-  async #defaultWrite(filePath, data) {
+  #defaultWrite(file, data) {
     try {
-      const content = yaml.stringify(data, { indent: 2 });
-      writeFile(filePath, content);
-    } catch (error) {
-      throw new InfrastructureError(`Failed to write file: ${filePath}`, {
-        code: 'FILE_WRITE_ERROR',
-        cause: error
-      });
-    }
-  }
-
-  /**
-   * Default ensureDir implementation using fs/promises
-   *
-   * @param {string} dirPath - Directory path to ensure exists
-   * @returns {Promise<void>}
-   * @private
-   */
-  async #defaultEnsureDir(dirPath) {
-    try {
-      ensureDir(dirPath);
-    } catch (error) {
-      throw new InfrastructureError(`Failed to create directory: ${dirPath}`, {
-        code: 'DIR_CREATE_ERROR',
-        cause: error
-      });
+      // FileIO writes through a same-directory staging file and preserves mode.
+      writeFile(file, yaml.stringify(data, { indent: 2 }));
+    } catch {
+      throw new InfrastructureError('Cannot save cost history. Check access and retry.', { code: 'FILE_WRITE_ERROR' });
     }
   }
 }

@@ -72,6 +72,15 @@ describe('YamlEarnRulesStore', () => {
     expect(fs.statSync(current()).mode & 0o777).toBe(0o600);
   });
 
+  it('preserves the public validation error for a readable non-list without replacing it', async () => {
+    fs.mkdirSync(path.dirname(current()), { recursive: true });
+    fs.writeFileSync(current(), 'rules: {}');
+    await expect(service().get()).rejects.toMatchObject({
+      code: 'INVALID_EARN_RULES', message: 'rules must be a list',
+    });
+    expect(fs.readFileSync(current(), 'utf8')).toBe('rules: {}');
+  });
+
   it('refuses default pricing or replacement when the stored earn rules cannot be trusted', async () => {
     fs.mkdirSync(path.dirname(current()), { recursive: true });
     for (const raw of [

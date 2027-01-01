@@ -54,6 +54,9 @@ export class YamlEarnRulesStore extends IEarnRulesStore {
       if (strictYamlExists(file.replace(/\.yml$/, '.yaml'))) throw unreadable();
       const { found, value: doc } = loadYamlForUpdate(file, isRecord);
       if (!found) return null;
+      // A readable document with an invalid rules list has a public validation
+      // response. Keep it distinct from storage and revision failures.
+      if (archivedRevision === undefined && !Array.isArray(doc.rules)) validateRuleset(doc);
       if (!Array.isArray(doc.rules) || !doc.rules.every(isRecord) || (doc.users != null && !isRecord(doc.users))
           || !Number.isSafeInteger(doc.revision) || doc.revision < 0
           || (archivedRevision !== undefined && doc.revision !== archivedRevision)) throw unreadable();
@@ -66,6 +69,7 @@ export class YamlEarnRulesStore extends IEarnRulesStore {
       }
       return doc;
     } catch (err) {
+      if (err instanceof ValidationError && err.code === 'INVALID_EARN_RULES') throw err;
       // A YAML exception can contain a child's details or the actual rates.
       this.#logger.error?.('economy.earn-rules.corrupt', { code: err.code ?? 'READ_FAILED', archivedRevision });
       throw unreadable();
