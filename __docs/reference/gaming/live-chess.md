@@ -21,13 +21,13 @@ holds the game, and every screen follows it.
 ### A game can wait
 
 The station can pause a game that is being played and bring it back. No page and no route can: `pause`, `resume` and
-`exportGame` are called inside the station, and nothing there calls them yet. A page that hands a game back cannot pause
-or resume it either: the route drops `paused`.
+`exportGame` are called inside the station, and nothing there calls them yet.
 
 - **While it is paused** nobody can move, resign or end it, and nobody counts as away. It waits until it is resumed,
   however long that is. Nothing is recorded for the pause, and no game time runs.
 - **Leaving the board does nothing**, so a screen can open something else. Both players can come back to it.
-- **Every screen keeps the board** and says *The game is paused*. So does a TV that shows the game.
+- **Every screen keeps the board** and says *The game is paused*. So does a TV that shows the game. The tablet's page
+  window stays open for it.
 - **When it resumes**, both players have their full time to come back before they count as away.
 
 ### No game time with a friend
@@ -160,10 +160,14 @@ the other screens follow without a reload. An offer nobody had taken is made aga
 The piano hands back only a game that was being played. A paused one comes back, still paused, from what `exportGame`
 gave.
 
-**A game handed back that the server already has** changes only when the handed-back list has more moves and goes on from
-the same ones, with the same players and colours. The longer list then replaces the shorter, and every screen is told. A
-list that says nothing of a pause leaves a paused game paused. In every other case the server keeps its own game, and
-logs `restore-refused` when the two disagree. A result never changes.
+**A game handed back that the server already has** is returned as it is. Anybody at home can read a game's moves and send
+a request, so a request never changes a game that is there, and never pauses or resumes one.
+
+Only a caller inside the station can replace such a game, and only with a list that has more moves and goes on from the
+same ones, with the same players and colours. Every screen is then told. A list that says nothing of a pause leaves a
+paused game paused. Otherwise the server keeps its own game, and logs `restore-refused` when the two disagree. A result
+never changes. Whoever saves an export deletes it when the game ends, because an old copy can bring a finished game back
+and credit it again.
 
 **At the end of a game**, a result (checkmate, a draw, a resignation once both have moved) is recorded on the board-game
 day of each household player (`gameId: 'chess'`, session id `live-…`).

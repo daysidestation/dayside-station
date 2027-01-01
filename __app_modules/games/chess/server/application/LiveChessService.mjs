@@ -124,12 +124,17 @@ export class LiveChessService {
    *
    * When the game is already here, a longer list that goes on from its moves
    * replaces them. Otherwise the game here stays as it is.
+   *
+   * `fromRequest`: anybody can send a request, and read a game's moves. So a
+   * request only brings back a game that is missing, never paused, and a game
+   * that is here stays as it is. Its host is the one beside `restore`.
    */
-  async offer({ host, deviceId = null, restore = null } = {}) {
+  async offer({ host, deviceId = null, restore: given = null } = {}, { fromRequest = false } = {}) {
+    const restore = given && fromRequest ? { ...given, host: undefined, paused: undefined } : given;
     const who = cleanPlayer(host ?? restore?.host);
     if (!who) throw new LiveChessError('player_required', 'A host is required', { status: 400 });
     if (who.visitor) throw invalidVisitor('A visitor cannot host a game');
-    if (restore) return this.#restore(who, deviceId, restore);
+    if (restore) return this.#restore(who, deviceId, restore, { fromRequest });
     const current = this.#activeFor(who.id);
     if (current) return this.#snapshot(current);
     const now = this.#clock();
@@ -275,7 +280,11 @@ export class LiveChessService {
     return this.#changed('resumed', game);
   }
 
-  /** What `offer({ restore })` needs to bring this game back: plain data, to be saved. */
+  /**
+   * What `offer({ restore })` needs to bring this game back: plain data, to be saved.
+   * Whoever saves it must delete it when the game ends. Once the station has forgotten
+   * the ended game, an old copy brings it back, and finishing it credits the players again.
+   */
   exportGame(id) {
     const game = this.#find(id);
     if (!isUnderWay(game)) throw this.#refuse(game, 'not_playing', 'This game is not being played');
@@ -382,15 +391,16 @@ export class LiveChessService {
     return new LiveChessError(code, message, { status: 409, game: this.#snapshot(game) });
   }
 
-  async #restore(who, deviceId, restore) {
+  async #restore(who, deviceId, restore, { fromRequest }) {
     const guest = cleanPlayer(restore.guest);
     const id = typeof restore.id === 'string' && /^live-[\w-]{1,64}$/.test(restore.id) ? restore.id : null;
     const hostColor = restore.hostColor === 'b' ? 'b' : 'w';
     if (!guest || !id || guest.id === who.id) {
       throw new LiveChessError('invalid_restore', 'A restore needs the game id and the guest', { status: 400 });
     }
-    const list = Array.isArray(restore.moves) ? restore.moves : [];
     const existing = this.#games.get(id);
+    if (existing && fromRequest) return this.#snapshot(existing);
+    const list = Array.isArray(restore.moves) ? restore.moves : [];
     if (existing) return this.#restoreOver(existing, { hostId: who.id, guestId: guest.id, hostColor, list, paused: restore.paused });
     const { record, moves } = this.#replay(list, { hostId: who.id, guestId: guest.id, hostColor });
     const now = this.#clock();

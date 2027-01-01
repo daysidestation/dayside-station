@@ -9,6 +9,7 @@ import {
   boardStatusOf, currentGameFor, destinationsFrom, headlineFor, isMyTurn, lastMoveOf, mayEnd, moveInWords, offersFor,
   partnerOf, seatOf, takenBy, tapSquare,
 } from "./liveChessView.js";
+import { LIVE_CHESS_BEAT_MS } from '../portable/liveChess.mjs';
 import { liveChessLogger, useLivePresence } from "./useLiveChess.js";
 import { useJoinGame } from "./useJoinGame.js";
 import { PartnerPlace } from "./call/CallerSeat.jsx";
@@ -115,6 +116,16 @@ export default function ChessPartner({
   useLivePresence({
     gameId: game?.id, by: playerId, active: game?.state === 'playing', act: live?.act, onBeat, present,
   });
+  // A paused game sends no presence, and its board stays up: the page window is still in use.
+  const onBeatRef = useRef(onBeat);
+  onBeatRef.current = onBeat;
+  useEffect(() => {
+    if (!paused) return undefined;
+    const inUse = () => { try { onBeatRef.current?.(); } catch { /* the board stays up without it */ } };
+    inUse();
+    const timer = setInterval(inUse, LIVE_CHESS_BEAT_MS);
+    return () => clearInterval(timer);
+  }, [paused]);
 
   const ownJoins = useJoinGame(live?.act, live?.byId);
   const { join, refusalFor } = joins ?? ownJoins;

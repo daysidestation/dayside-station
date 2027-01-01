@@ -210,4 +210,24 @@ describe('the tablet side of a live chess game', () => {
       vi.useRealTimers();
     }
   });
+
+  it('keeps the page window open while the game is paused, without saying that this child is here', () => {
+    vi.useFakeTimers();
+    try {
+      const act = vi.fn(async () => ({ error: null }));
+      const onBeat = vi.fn();
+      const show = (game) => <ChessPartner playerId="kid-b" live={liveWith([game], act)} onBeat={onBeat} />;
+      const view = render(show(playing({ state: 'paused' })));
+      expect(onBeat).toHaveBeenCalledTimes(1);
+      vi.advanceTimersByTime(PARTNER_IDLE_MS + 60_000);
+      expect(onBeat.mock.calls.length).toBeGreaterThan(15);
+      expect(act).not.toHaveBeenCalled();
+      view.rerender(show(playing({ state: 'ended', result: { reason: 'left', by: 'kid-a' } })));
+      const atEnd = onBeat.mock.calls.length;
+      vi.advanceTimersByTime(60_000);
+      expect(onBeat).toHaveBeenCalledTimes(atEnd);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

@@ -5,7 +5,7 @@ import { createLiveChessRouter } from "./liveChess.mjs";
 import { LiveChessService } from "../application/LiveChessService.mjs";
 
 let n = 0;
-const referee = () => new LiveChessService({ idFactory: () => `t${++n}`, clock: () => Date.parse('2026-12-15T16:00:00Z') });
+const referee = (deps = {}) => new LiveChessService({ ...deps, idFactory: () => `t${++n}`, clock: () => Date.parse('2026-12-15T16:00:00Z') });
 function app(service = referee()) {
   const a = express();
   a.use(express.json());
@@ -51,15 +51,69 @@ describe('live chess routes', () => {
     expect(joined.body.game.host.visitor).toBe(false);
   });
 
-  it('cannot pause a game or bring a paused one back, by handing a game back', async () => {
-    const service = referee();
-    const a = app(service);
-    const restore = { id: 'live-x1', guest: { id: 'kid-b' }, moves: [{ from: 'e2', to: 'e4' }] };
-    const back = (over) => request(a).post('/live').send({ host: { id: 'kid-a' }, restore: { ...restore, ...over } });
-    expect((await back({ paused: true })).body.game.state).toBe('playing');
-    await service.pause('live-x1');
-    const longer = await back({ paused: false, moves: [...restore.moves, { from: 'e7', to: 'e5' }] });
-    expect(longer.body.game).toMatchObject({ state: 'paused', turn: 'w' });
-    for (const action of ['pause', 'resume']) expect((await request(a).post(`/live/live-x1/${action}`).send({})).status).toBe(404);
+  describe('a request that hands a game back', () => {
+    const E4 = { from: 'e2', to: 'e4' };
+    const FOOLS = [['f2', 'f3'], ['e7', 'e5'], ['g2', 'g4'], ['d8', 'h4']].map(([from, to]) => ({ from, to }));
+    const posting = (service) => {
+      const a = app(service);
+      return (restore, rest = { host: { id: 'kid-a' } }) => request(a).post('/live').send({ ...rest, restore: { id: 'live-x1', guest: { id: 'kid-b' }, ...restore } });
+    };
+
+    it.each(['playing', 'paused'])('leaves a %s game that is here as it is, however much longer its list', async (state) => {
+      const service = referee();
+      const post = posting(service);
+      await post({ moves: [E4] });
+      if (state === 'paused') await service.pause('live-x1');
+      const before = service.get('live-x1');
+      expect(before.state).toBe(state);
+      for (const paused of [undefined, true, false]) {
+        const answer = await post({ moves: [E4, { from: 'e7', to: 'e5' }], paused });
+        expect(answer.status).toBe(200);
+        expect(answer.body.game).toEqual(before);
+      }
+      expect(service.get('live-x1')).toEqual(before);
+    });
+
+    it('cannot end a paused game with a mate, and credits nobody', async () => {
+      const record = vi.fn();
+      const service = referee({ boardGameDay: { record } });
+      const post = posting(service);
+      await post({ moves: FOOLS.slice(0, 2) });
+      await service.pause('live-x1');
+      expect((await post({ moves: FOOLS })).body.game).toMatchObject({ state: 'paused', result: null });
+      expect(service.get('live-x1').state).toBe('paused');
+      expect(record).not.toHaveBeenCalled();
+    });
+
+    it('brings a missing game back, never paused', async () => {
+      const { body } = await posting(referee())({ moves: [E4], paused: true });
+      expect(body.game).toMatchObject({ id: 'live-x1', state: 'playing', turn: 'b' });
+    });
+
+    it('names its host itself, and not inside the restore', async () => {
+      const service = referee();
+      const post = posting(service);
+      const host = { id: 'kid-a', deviceId: 'piano' };
+      const refused = await post({ host }, {});
+      expect(refused.status).toBe(400);
+      expect(refused.body.error).toBe('player_required');
+      expect(service.list()).toEqual([]);
+      expect((await post({ host })).body.game.host.deviceId).toBeNull();
+    });
+
+    it('cannot say that it comes from inside the station', async () => {
+      const service = referee();
+      const post = posting(service);
+      await post({ moves: [E4] });
+      const before = service.get('live-x1');
+      await post({ moves: [E4, { from: 'e7', to: 'e5' }], fromRequest: false }, { host: { id: 'kid-a' }, fromRequest: false });
+      expect(service.get('live-x1')).toEqual(before);
+    });
+  });
+
+  it('has no route that pauses or resumes', async () => {
+    const a = app();
+    const id = (await request(a).post('/live').send({ host: { id: 'kid-a' } })).body.game.id;
+    for (const action of ['pause', 'resume']) expect((await request(a).post(`/live/${id}/${action}`).send({})).status).toBe(404);
   });
 });

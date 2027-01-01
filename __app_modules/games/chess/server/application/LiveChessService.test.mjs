@@ -546,6 +546,19 @@ describe('LiveChessService', () => {
         expect(h.service.get('live-x1').state).toBe('playing');
       });
 
+      it('a longer list that ends in checkmate records one day for each household player, once', async () => {
+        const moves = [['f2', 'f3'], ['e7', 'e5'], ['g2', 'g4'], ['d8', 'h4']].map(([from, to]) => ({ from, to }));
+        for (const [guest, credited] of [[GUEST, ['kid-a', 'kid-b']], [{ id: 'visitor-1', name: 'Teacher' }, ['kid-a']]]) {
+          const h = harness();
+          await restoring(h, { guest, moves: moves.slice(0, 2), paused: true });
+          const over = await restoring(h, { guest, moves });
+          expect(over).toMatchObject({ state: 'ended', result: { reason: 'checkmate', winner: 'b' } });
+          expect(await restoring(h, { guest, moves })).toEqual(over);
+          expect(h.day.record.mock.calls.map(([r]) => r.learnerId)).toEqual(credited);
+          expect(events(h)).toEqual(['restored', 'restored']);
+        }
+      });
+
       it('a game that is over stays over', async () => {
         const h = harness();
         await restoring(h, {});

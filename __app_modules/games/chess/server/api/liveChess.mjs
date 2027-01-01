@@ -43,11 +43,8 @@ export function createLiveChessRouter({ liveChess, screens = null, logger = null
 
   router.get('/', (req, res) => res.json({ games: liveChess.list() }));
   router.get('/:id', run((req) => liveChess.get(req.params.id)));
-  // A request is anybody's, and pausing a game is the station's own decision.
-  router.post('/', run((req) => {
-    const { restore, ...offer } = body(req);
-    return liveChess.offer({ ...offer, restore: restore && { ...restore, paused: undefined } });
-  }));
+  // Beside the body, so a request cannot say otherwise.
+  router.post('/', run((req) => liveChess.offer(body(req), { fromRequest: true })));
   router.post('/:id/join', run((req) => liveChess.join(req.params.id, body(req))));
   router.post('/:id/move', run((req) => liveChess.move(req.params.id, body(req))));
   router.post('/:id/presence', run((req) => liveChess.presence(req.params.id, body(req))));
