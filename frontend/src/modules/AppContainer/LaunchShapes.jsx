@@ -1,4 +1,4 @@
-import { Skeleton, SkeletonText } from '#frontend/lib/ui/Skeleton.jsx';
+import { Skeleton, SkeletonText } from '../../lib/ui/Skeleton.jsx';
 
 export function WebcamShape() {
   return <div aria-hidden="true" className="webcam-app" style={{ height: '100%' }}><Skeleton height="100%" /></div>;

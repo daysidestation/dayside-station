@@ -1,5 +1,5 @@
-import { useLoadingRegion } from '#frontend/lib/ui/useLoadingRegion.js';
-import { DataSlot } from '#frontend/lib/ui/DataSlot.jsx';
+import { useLoadingRegion } from '../../lib/ui/useLoadingRegion.js';
+import { DataSlot } from '../../lib/ui/DataSlot.jsx';
 import { MediaLessonShape } from '../../../../__app_modules/learning/school/browser/launch-shapes.mjs';
 import { LESSON_PARTICIPANT_KEY } from '../../../../__capabilities/learning/portable/participantConsumer.mjs';
 import React, { useState, useEffect } from 'react';
