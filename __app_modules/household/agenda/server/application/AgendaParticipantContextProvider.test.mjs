@@ -1,6 +1,6 @@
 import {it,expect,describe} from 'vitest';
 import {AgendaLaunchRefCodec} from '../adapters/AgendaLaunchRefCodec.mjs';
-import {hashValue, ParticipantConsumerRegistry} from '../../../../../__capabilities/content-catalog/server/participant-launch.mjs';
+import {hashValue, ItemTypeRegistry} from '../../../../../__capabilities/content-catalog/server/participant-launch.mjs';
 import { writtenPlanId } from '../testing/writtenListIds.mjs';
 import { agendaLaunchWiring } from '../testing/launchWiring.mjs';
 import { AgendaContentId, OccurrenceId } from '../domain/ids.mjs';
@@ -22,7 +22,7 @@ function fakeConsumer(overrides = {}) {
   ...overrides,
  };
 }
-function registryOf(consumer = fakeConsumer()) { const registry=new ParticipantConsumerRegistry(); registry.register({consumer}); return registry; }
+function registryOf(consumer = fakeConsumer()) { const registry=new ItemTypeRegistry(); registry.register({consumer}); return registry; }
 
 const people = [
  {id:'e1',person:{kind:'user',id:'parent-1'},display:{name:'Saved parent',avatar:null}},
@@ -166,7 +166,7 @@ it('maps shared selector errors to the authored activity selector in Admin valid
 });
 
 it('launches through the capability with the date\'s named people: anonymous and unknown seats are left out and logged',async()=>{
- const {ParticipantLaunchService}=await import('../../../../../__capabilities/content-catalog/server/participant-launch.mjs');
+ const {MemoryLaunchRepository,LaunchContext}=await import('../../../../../__capabilities/content-catalog/server/participant-launch.mjs');
  const plan=writtenList({participants:[
   ...structuredClone(people),
   {id:'e3',anonymous:true,display:{name:'Visitor',avatar:null}},
@@ -178,7 +178,7 @@ it('launches through the capability with the date\'s named people: anonymous and
  const warned=[];
  const store={inspect:async(_,build)=>build([]),reserve:async(_,build)=>build([])};
  const provider=providerFor({plan,registry,store,logger:{warn:(event,data)=>warned.push([event,data]),info(){}}});
- const service=new ParticipantLaunchService({registry,providers:[provider],resolveDirectTarget:async()=>appTarget,logger:{info(){}}});
+ const service=new LaunchContext({repository:new MemoryLaunchRepository(),registry,providers:[provider],resolveDirectTarget:async()=>appTarget,logger:{info(){}}});
  const ref={schema:'participant-launch-ref/v1',provider:'agenda',ref:refFor()};
  await service.inspect({ref,action:'open',viewer:{}});
  expect(contexts).toHaveLength(1);

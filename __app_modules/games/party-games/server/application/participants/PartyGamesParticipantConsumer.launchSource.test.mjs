@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { ParticipantConsumerRegistry } from '../../../../../../__capabilities/content-catalog/server/participant-launch.mjs';
+import { ItemTypeRegistry } from '../../../../../../__capabilities/content-catalog/server/participant-launch.mjs';
 import { ResolveLaunchSource } from '../../../../../household/agenda/server/public.mjs';
 import { ConsumerRegistryItemTypes } from '../../../../../household/agenda/server/adapters/itemTypes/ConsumerRegistryItemTypes.mjs';
 import { PartyGamesParticipantConsumer } from './PartyGamesParticipantConsumer.mjs';
@@ -25,7 +25,7 @@ function entry({ modes = { 'entry-2': 'reader', 'entry-3': 'image' }, standing =
 }
 
 function launchSourceFor(found) {
-  const registry = new ParticipantConsumerRegistry();
+  const registry = new ItemTypeRegistry();
   registry.register({ consumer: new PartyGamesParticipantConsumer({ definitions: {}, executionPort: {}, manifestStore: {} }) });
   return new ResolveLaunchSource({
     items: { read: async () => found },
@@ -49,7 +49,7 @@ describe('party games as the first item type of an agenda launch', () => {
 
   it('a stale clue mode launches with the item default mode and is logged as degraded', async () => {
     const warnings = [];
-    const registry = new ParticipantConsumerRegistry();
+    const registry = new ItemTypeRegistry();
     const consumer = new PartyGamesParticipantConsumer({ definitions: {}, executionPort: {}, manifestStore: {} });
     registry.register({ consumer });
     const found = entry({ modes: { 'entry-2': 'picture', 'entry-3': 'image' }, defaultMode: 'reader' });
@@ -76,7 +76,7 @@ describe('party games as the first item type of an agenda launch', () => {
   });
 
   it('a bound item launches with each person\'s clue mode, keyed by participant reference', async () => {
-    const registry = new ParticipantConsumerRegistry();
+    const registry = new ItemTypeRegistry();
     registry.register({ consumer: new PartyGamesParticipantConsumer({ definitions: {}, executionPort: {}, manifestStore: {} }) });
     const launchSource = new ResolveLaunchSource({
       items: { read: async () => entry() },

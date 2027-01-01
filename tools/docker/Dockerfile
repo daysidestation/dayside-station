@@ -153,7 +153,10 @@ EXPOSE 3111
 # At a load average of 60-76 a start was not ready after nearly 8 minutes. With 360 s, a host that
 # restarts unhealthy containers stops it before it is ready, again and again (2026-12-24).
 # The first good answer ends this period, so a normal start is not affected.
-HEALTHCHECK --interval=30s --timeout=8s --start-period=1200s --retries=3 \
+# Eight failures in a row, about 5 minutes when each one times out. With 3 (about 90 s), a busy host
+# got a slow but living app restarted in use, and the restart took longer than the slowness
+# (2026-12-31). The cost: an app that is really stuck also waits that long for its restart.
+HEALTHCHECK --interval=30s --timeout=8s --start-period=1200s --retries=8 \
   CMD curl -fsS http://localhost:3111/ || exit 1
 
 ENTRYPOINT ["/usr/src/app/entrypoint.sh"]

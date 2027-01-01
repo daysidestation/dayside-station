@@ -448,9 +448,9 @@ describe('DetailView Play Now', () => {
   });
   it('plays on the screen this browser learned for films; its ▾ offers This device for this one play', async () => {
     habitsStore().recordScreen('video', ['office-tv']);
-    const fleet = { devices: [{ id: 'office-tv', name: 'Office Screen', type: 'linux-pc', content_control: { type: 'websocket' } }], identity: { deviceId: 'browser:me' } };
+    const fleet = { statesKnown: true, devices: [{ id: 'office-tv', name: 'Office Screen', type: 'linux-pc', content_control: { type: 'websocket' } }], identity: { deviceId: 'browser:me' } };
     render(<MantineProvider><FleetContext.Provider value={fleet}><DetailView contentId="plex:685088" /></FleetContext.Provider></MantineProvider>);
-    expect(screen.getByTestId('detail-play-now')).toHaveTextContent('Play on Office Screen');
+    expect(screen.getByTestId('detail-play-now')).toHaveTextContent('Play on Office Screen · Not reporting');
     pickDestination('local');
     await waitFor(() => expect(dispatchLeafVerb).toHaveBeenLastCalledWith('playNow', 'plex:685088', expect.objectContaining({ id: 'plex:685088' }), { entry: { point: 'details' }, targetIds: [] }));
   });

@@ -91,7 +91,7 @@ describe('GovernanceEngine phase stability', () => {
   test('TreasureBox zone changes do not trigger governance evaluation', async () => {
     const { FitnessTreasureBox } = await import("../../../../../__app_modules/wellness/fitness/browser/hooks/fitness/TreasureBox.js");
 
-    const mockSession = { _log: vi.fn() };
+    const mockSession = { _log: vi.fn(), governanceEngine: { evaluate: vi.fn(), notifyZoneChange: vi.fn() } };
     const box = new FitnessTreasureBox(mockSession);
 
     // Setup zones
@@ -103,16 +103,12 @@ describe('GovernanceEngine phase stability', () => {
       ]
     });
 
-    // Set a governance callback (should be ignored now)
-    const governanceCallback = vi.fn();
-    box.setGovernanceCallback(governanceCallback);
-
     // Record HR readings that would have triggered zone changes
     box.recordUserHeartRate('user-1', 130); // active zone
     box.recordUserHeartRate('user-1', 145); // warm zone (zone change!)
     box.recordUserHeartRate('user-1', 135); // back to active (zone change!)
 
-    // Verify: Governance callback was NOT called
-    expect(governanceCallback).not.toHaveBeenCalled();
+    expect(mockSession.governanceEngine.evaluate).not.toHaveBeenCalled();
+    expect(mockSession.governanceEngine.notifyZoneChange).not.toHaveBeenCalled();
   });
 });

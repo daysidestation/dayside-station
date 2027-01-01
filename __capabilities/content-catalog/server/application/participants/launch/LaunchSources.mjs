@@ -1,7 +1,7 @@
 /**
  * What every launch use case shares: authorising a launch scope with its source (ILaunchSource)
  * or a direct target, resolving what would launch, the receipts an item type sees, and
- * ItemLaunched. Moved here unchanged from ParticipantLaunchService (Phase 9).
+ * ItemLaunched.
  */
 import { LAUNCH_ACTIONS, validateParticipantLaunchRef } from '../../../../portable/participant-launch.mjs';
 import { ParticipantSetupResolver, hashValue } from '../ParticipantSetupResolver.mjs';

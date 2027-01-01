@@ -157,8 +157,8 @@ describe('legacy agenda settings (version-0 parameters) through the agenda launc
   const {createAgendaActivityValidator}=await import('../../../../../household/agenda/server/agenda.mjs');
   const {agendaLaunchWiring}=await import('../../../../../household/agenda/server/testing/launchWiring.mjs');
   const {writtenPlanId}=await import('../../../../../household/agenda/server/testing/writtenListIds.mjs');
-  const {ParticipantConsumerRegistry,ParticipantSetupResolver}=await import('../../../../../../__capabilities/content-catalog/server/participant-launch.mjs');
-  const {consumer}=await fixture();const registry=new ParticipantConsumerRegistry();registry.register({consumer});
+  const {ItemTypeRegistry,ParticipantSetupResolver}=await import('../../../../../../__capabilities/content-catalog/server/participant-launch.mjs');
+  const {consumer}=await fixture();const registry=new ItemTypeRegistry();registry.register({consumer});
   const {provider}=agendaLaunchWiring({registry,directory,resolveTarget:async()=>structuredClone(resolved)});
   return {planId:writtenPlanId('2026-11-15'),provider,validateActivities:createAgendaActivityValidator({provider,setupResolver:new ParticipantSetupResolver({registry})})};
  }

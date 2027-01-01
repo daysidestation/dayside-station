@@ -717,16 +717,6 @@ export class ConfigService {
   }
 
   /**
-   * Get service configuration from system config
-   * @deprecated Use resolveServiceUrl() for per-household services or getAdapterConfig() for shared services
-   * @param {string} serviceName - Service identifier (home_assistant, plex, mqtt, etc.)
-   * @returns {object|null} Service config with host and port
-   */
-  getServiceConfig(serviceName) {
-    return this.#config.system?.[serviceName] ?? null;
-  }
-
-  /**
    * Get service credentials combining URL with auth (token)
    * @deprecated Use resolveServiceUrl() + getHouseholdAuth() separately
    * @param {string} serviceName - Service identifier (plex, home_assistant, etc.)

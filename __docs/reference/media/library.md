@@ -16,6 +16,18 @@ shows, under **Other**, so nothing goes missing.
 
 The config is read on every request, so a config reload applies at once.
 
+## Choosing where to play
+
+On a book or album page the header offers speakers as well as screens.
+A header choice applies to later plays. The arrow beside Play or Listen
+opens the list for one play. When a screen has stopped reporting, the
+header, Play button and Move to menu say so before you send anything.
+
+A play or queue link can supply only an item ID. The player bar looks up
+the title as soon as the item appears, even before a queued item starts.
+When the device reports idle at the end of a queue, Devices drops the
+earlier playback report while keeping any other active session visible.
+
 ## Config
 
 ```yaml

@@ -28,7 +28,6 @@ describe('GovernanceEngine reactive evaluation', () => {
 
     mockSession = {
       roster: [],
-      treasureBox: { setGovernanceCallback: vi.fn() },
       logEvent: vi.fn()
     };
     engine = new GovernanceEngine(mockSession);

@@ -2,6 +2,8 @@ import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 
+vi.mock('../../../../../frontend/src/lib/api.mjs', async (original) => ({ ...await original(), DaysideAPI: vi.fn() }));
+
 const transport = { play: vi.fn(), pause: vi.fn(), stop: vi.fn(), skipNext: vi.fn() };
 const state = { snapshot: null, position: { seconds: 30, ts: 0 } };
 const push = vi.fn();
@@ -261,4 +263,16 @@ describe('MiniPlayer', () => {
     renderMiniPlayer();
     expect(screen.queryByTestId('media-mini-player')).toBeNull();
   });
+});
+
+it.each(['play', 'queue'])('fills in a %s link title without a press', async (command) => {
+  const { DaysideAPI } = await import('../../../../../frontend/src/lib/api.mjs');
+  const entry = { contentId: 'plex:' + command };
+  state.snapshot = { ...makeSnapshot(), currentItem: command === 'play' ? entry : null,
+    queue: { items: [entry], currentIndex: command === 'play' ? 0 : -1 } };
+  DaysideAPI.mockResolvedValueOnce({ title: 'A named recording' });
+  renderMiniPlayer();
+  expect(screen.getByText('Loading title…')).toBeInTheDocument();
+  expect(await screen.findByText('A named recording')).toBeInTheDocument();
+  expect(transport.play).not.toHaveBeenCalled();
 });

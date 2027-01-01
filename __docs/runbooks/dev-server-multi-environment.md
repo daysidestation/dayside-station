@@ -92,7 +92,7 @@ console.log('[DEBUG] Hostname:', require('os').hostname());
 
 The config loads in two places:
 1. `hydrateProcessEnvFromConfigs()` - Early load for logging
-2. `loadAllConfig()` - Full config merge
+2. `initConfigService()` - Full config merge
 
 Both use the same hostname detection. If issues persist, check `__backend/src/0_system/logging/config.js` and `__backend/_legacy/lib/config/loader.mjs`.
 

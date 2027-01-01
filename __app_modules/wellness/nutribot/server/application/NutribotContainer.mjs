@@ -228,11 +228,6 @@ export class NutribotContainer {
     return this.#nutriListStore;
   }
 
-  /** @deprecated Coaching is now handled by HealthCoachAgent via YamlHealthDatastore */
-  getNutriCoachStore() {
-    return null;
-  }
-
   getConversationStateStore() {
     return this.#conversationStateStore; // Optional - state features degrade gracefully
   }

@@ -15,7 +15,7 @@ import {AgendaContentAdapter} from '../../../../__app_modules/household/agenda/s
 import {AgendaLaunchRefCodec} from '../../../../__app_modules/household/agenda/server/adapters/AgendaLaunchRefCodec.mjs';
 import {ListMenuProjector} from '../../../../__capabilities/content-catalog/server/list-menu-projector.mjs';
 import {toListItem} from '../../../../__capabilities/content-catalog/server/api/list.mjs';
-import {ParticipantLaunchService,ParticipantConsumerRegistry,hashValue} from '../../../../__capabilities/content-catalog/server/participant-launch.mjs';
+import {MemoryLaunchRepository,LaunchContext,ItemTypeRegistry,hashValue} from '../../../../__capabilities/content-catalog/server/participant-launch.mjs';
 vi.mock('../../../../frontend/src/lib/api.mjs',async original=>({...await original(),DaysideAPI:vi.fn().mockResolvedValue({})}));
 vi.mock('../../../../__app_modules/media/media-library/browser/menu/PlexMenuRouter.jsx',()=>({PlexMenuRouter:()=>null}));
 vi.mock('../../../../__app_modules/media/media-library/browser/surround-host.mjs',()=>({default:({children})=>children}));
@@ -37,10 +37,10 @@ it.each(['root','nested'])('returns a saved activity to its dated preview after 
   // A long opaque reference still travels intact.
   expect(codec.encode({householdId:'home',occurrenceId:OccurrenceId.of('series-a',date),itemId:itemUid,action:'display'}).length).toBeGreaterThan(256);
   const consumer={id:'neutral',version:1,targets:[{action:'display',kind:'content',source:'neutral',capability:'displayable'}],describe:()=>({participantRequirement:'required',minParticipants:1,maxParticipants:3,selectorSupport:['all']}),prepareSetup:async()=>({schema:'participant-prepared-setup/v1',consumer:{id:'neutral',version:1},setup:{schema:'neutral/v1',data:{}},preview:{schema:'neutral-preview/v1',data:{}},artifacts:[],confirmation:'required'}),begin:async({snapshot})=>({schema:'participant-launch-result/v1',kind:'ready',launch_id:snapshot.launch_id,consumer:snapshot.consumer,snapshot_hash:snapshot.snapshot_hash,participant_context:snapshot.participant_context,runtime_ref:{provider:'runtime-a',id:snapshot.launch_id},output:{schema:'neutral-output/v1',data:{}}})};
-  const registry=new ParticipantConsumerRegistry();registry.register({consumer});const resolveTarget=async()=>target;
+  const registry=new ItemTypeRegistry();registry.register({consumer});const resolveTarget=async()=>target;
   const directory={resolve:async()=>({active:true,display:{name:'Parent 1',avatar:null}})};
   const {provider}=agendaLaunchWiring({repository:repo,codec,registry,directory,resolveTarget,programs:programs.service});
-  const service=new ParticipantLaunchService({registry,providers:[provider],resolveDirectTarget:async({target:t})=>t,logger:{info(){}}});
+  const service=new LaunchContext({repository:new MemoryLaunchRepository(),registry,providers:[provider],resolveDirectTarget:async({target:t})=>t,logger:{info(){}}});
   const projector=new AgendaMenuProjector({listProjector:new ListMenuProjector(),codec,resolveTarget,logger:{warn(){}}});
   const adapter=new AgendaContentAdapter({lists:repo,projector,programs,clock:()=>now,resolveHousehold:async()=> 'home',logger:{info(){},warn(){},debug(){}}});
   const fetcher=async (url,options)=>{expect(options.headers['X-Dayside-Participant-Launch-Version']).toBe('1');const address=decodeURIComponent(url.split('/agenda/')[1]);const menu=await adapter.getList(address,{viewer:{},participantLaunchVersion:1});return {ok:true,json:async()=>({...menu,items:menu.items.map(item=>toListItem(item))})};};

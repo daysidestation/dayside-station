@@ -11,7 +11,7 @@ function validateMatcher(m) {
 }
 /** @typedef {import('./ParticipantPorts.mjs').IParticipantConsumer} IParticipantConsumer */
 /**
- * IItemTypeRegistry (was ParticipantConsumerRegistry): every installed item type, each an
+ * IItemTypeRegistry: every installed item type, each an
  * ItemTypeDescriptor (`id`, `version`, `targets`, `describe`) and an ItemLauncher (`prepareSetup`,
  * `begin`, optional `findResumable`/`resume`), by id and version.
  */

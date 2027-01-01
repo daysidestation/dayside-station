@@ -4,6 +4,7 @@
 // the same moment and the original stops (cast/screenMove.js). The result is
 // one outcome, named with the destination. Remote controls can open Now
 // Playing after moving to this device.
+import { reportingLabel } from '../fleet/reportingLabel.js';
 import { findDevice } from '../fleet/findDevice.js';
 import { thisPage } from '../fleet/thisPage.js';
 import React, { useContext, useState } from 'react';
@@ -42,7 +43,8 @@ export function moveDestinations(devices = [], sourceId, { kind = null, preferre
 }
 
 export function MoveToMenu({ sourceId, available = true, title = null, captureLocalMoveNavigation }) {
-  const { devices = [], store, registry, identity: fleetIdentity } = useFleetContext();
+  const fleet = useFleetContext();
+  const { devices = [], store, registry, identity: fleetIdentity } = fleet;
   const localController = useContext(LocalSessionContext)?.controller ?? null;
   const identity = useContext(ClientIdentityContext);
   const outcomes = useContext(DispatchContext);
@@ -63,7 +65,7 @@ export function MoveToMenu({ sourceId, available = true, title = null, captureLo
   // Addendum item 7: the heading and the order come from the one menu table.
   const menu = moveMenuEntries(choices.map((device) => ({
     id: device.id,
-    label: nameWithPlace(device, device.id),
+    label: reportingLabel(nameWithPlace(device, device.id), fleet, [device.id]),
   })), thisPage().name);
 
   const move = async (destinationId) => {

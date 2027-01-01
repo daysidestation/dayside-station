@@ -520,7 +520,7 @@ describe('Validation errors', () => {
   });
 });
 
-describe('getServiceConfig deprecation', () => {
+describe('Service URL lookup from services.yml', () => {
   // Mock config with services defined in services.yml format (not system.{name})
   const mockConfigWithServices = {
     system: {
@@ -557,13 +557,6 @@ describe('getServiceConfig deprecation', () => {
     },
   };
 
-  test('getServiceConfig returns null for services in services.yml', () => {
-    const svc = createTestConfigService(mockConfigWithServices);
-    // getServiceConfig looks in system.{name} which doesn't exist for services.yml services
-    const config = svc.getServiceConfig('homeassistant');
-    expect(config).toBeNull();
-  });
-
   test('resolveServiceUrl returns URL for services in services.yml', () => {
     const svc = createTestConfigService(mockConfigWithServices);
     // resolveServiceUrl reads from services config correctly
@@ -572,20 +565,8 @@ describe('getServiceConfig deprecation', () => {
     expect(url).toBe('http://localhost:8123');
   });
 
-  test('demonstrates the bug: code using getServiceConfig gets null', () => {
+  test('resolves the configured media service independently', () => {
     const svc = createTestConfigService(mockConfigWithServices);
-
-    // This is what broken code does - gets null because service isn't in system.{name}
-    const haServiceConfig = svc.getServiceConfig('homeassistant') || {};
-    const brokenHost = haServiceConfig.host;
-    const brokenPort = haServiceConfig.port;
-
-    // Verify both are undefined/null - this demonstrates the bug
-    expect(brokenHost).toBeUndefined();
-    expect(brokenPort).toBeUndefined();
-
-    // This is the correct approach
-    const correctUrl = svc.resolveServiceUrl('homeassistant');
-    expect(correctUrl).toBe('http://localhost:8123');
+    expect(svc.resolveServiceUrl('plex')).toBe('http://localhost:32400');
   });
 });

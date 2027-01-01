@@ -48,22 +48,22 @@ function FilmPlayProbe() {
   );
 }
 
-function SearchBox({ stacked = false }) {
+function SearchBox({ stacked = false, pageItem }) {
   const inputRef = useRef(null);
   return (
     <>
       <input ref={inputRef} data-testid="search-input" />
-      <DestinationControl stacked={stacked} />
+      <DestinationControl pageItem={pageItem} stacked={stacked} />
     </>
   );
 }
 
-function tree(fleet = fleetValue(), { stacked = false } = {}) {
+function tree(fleet = fleetValue(), { stacked = false, pageItem } = {}) {
   return (
     <MantineProvider>
       <FleetContext.Provider value={fleet}>
         <CastTargetProvider>
-          <SearchBox stacked={stacked} />
+          <SearchBox pageItem={pageItem} stacked={stacked} />
           <AimProbe />
           <FilmPlayProbe />
           <AimNotice />
@@ -272,4 +272,21 @@ describe('describeDestination (pure)', () => {
     expect(describeDestination({ targetIds: ['gone'], devices: [office], settled: true }))
       .toMatchObject({ source: 'here', stale: true });
   });
+});
+
+it('offers speakers from a book page and keeps the header choice for later plays', () => {
+  const speaker = { id: 'speaker-red', name: 'Red Headset', type: 'speaker', fleet: true };
+  render(tree(fleetValue({ devices: [office, speaker] }), { pageItem: { id: 'plex:9', type: 'book' } }));
+  fireEvent.click(control());
+  fireEvent.click(screen.getByTestId('dest-list-row-speaker-red'));
+  expect(screen.getByTestId('aim-probe')).toHaveTextContent('speaker-red');
+  expect(mediaLog.destListPicked).toHaveBeenCalledWith(expect.objectContaining({ oneOff: false }));
+});
+
+it('says when the chosen screen is not reporting after the fleet has answered', () => {
+  aimAt(['office-tv']);
+  const { rerender } = render(tree({ ...fleetValue(), statesKnown: false }));
+  expect(control()).not.toHaveTextContent('Not reporting');
+  rerender(tree({ ...fleetValue(), statesKnown: true }));
+  expect(control()).toHaveAccessibleName(/Office Screen.*Not reporting/);
 });
