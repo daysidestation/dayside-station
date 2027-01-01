@@ -7,7 +7,7 @@ export const instructionFamilies = Object.freeze({
   curriculum: ['browse', 'author', 'compose', 'defineCriteria', 'publish', 'revise', 'retire'],
   assignments: ['recommend', 'enroll', 'assign', 'scheduleAssignment', 'setGoals', 'adjustPacing', 'excuse', 'unlock', 'reassign', 'withdraw', 'overrideAssignment'],
   observation: ['presence', 'activity', 'performance', 'telemetry', 'appView', 'listen', 'watch'],
-  communication: ['message', 'prompt', 'invite', 'call', 'present', 'point', 'annotateLive', 'demonstrate', 'participate'],
+  communication: ['message', 'prompt', 'invite', 'call', 'dropIn', 'present', 'point', 'annotateLive', 'demonstrate', 'participate'],
   direction: ['navigate', 'transport', 'configure', 'direct', 'assist', 'intervene', 'override'],
 });
 const actions = new Set(Object.values(instructionFamilies).flat());
@@ -105,5 +105,6 @@ export function instructionScope(identity, grants, required, target, now, approv
 export function conversationScope(identity, grants, target, now) {
   const permits = action => instructionScope(identity, grants, [action], target, now);
   if (!permits('invite') || !permits('call')) return null;
-  return { listen: permits('listen'), watch: permits('watch'), present: permits('present') };
+  return { listen: permits('listen'), watch: permits('watch'), present: permits('present'),
+    ...(permits('dropIn') && { dropIn: true }) };
 }

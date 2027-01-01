@@ -70,7 +70,7 @@ export class InstructionCalls {
         const current = channels(scope, call.participant.ticket.participantVideo, call.overlay);
         // A changed authorization must never expand or silently keep an
         // existing peer connection. Renegotiation requires fresh consent.
-        if (current.join() !== endpoint.directions.join()) return false;
+        if ((call.dropIn && !scope.dropIn) || current.join() !== endpoint.directions.join()) return false;
       }
       endpoint.scope = scope;
     }
@@ -120,7 +120,7 @@ export class InstructionCalls {
       [participant.identity.actor.id, endpoint.identity.actor.id].includes(item.ctx.identity.actor.id));
     if (busy || members().length !== 1 || participant.identity.actor.id === endpoint.identity.actor.id) return endpoint.send({ type: 'unavailable' });
     const callId = this.newId();
-    const call = { callId, instructor: endpoint, participant, phase: 'ringing',
+    const call = { callId, instructor: endpoint, participant, phase: 'ringing', dropIn: endpoint.scope.dropIn === true,
       overlay: endpoint.overlay && participant.overlay };
     endpoint.directions = channels(endpoint.scope, participant.ticket.participantVideo, call.overlay);
     participant.directions = endpoint.directions.map(direction => opposite[direction]);
@@ -129,6 +129,16 @@ export class InstructionCalls {
     endpoint.send({ type: 'ringing', callId });
     participant.send({ type: 'incoming', callId, name });
     this.audit(call, 'invite');
+    if (call.dropIn) this.connect(call);
+  }
+
+  connect(call) {
+    call.phase = 'accepted';
+    call.cancel();
+    for (const endpoint of [call.participant, call.instructor]) {
+      endpoint.send({ type: 'accepted', callId: call.callId, overlay: call.overlay, directions: endpoint.directions });
+    }
+    this.audit(call, call.dropIn ? 'drop-in' : 'accept');
   }
 
   async exchange(endpoint, message) {
@@ -141,12 +151,7 @@ export class InstructionCalls {
     if (!await this.current(endpoint) || !await this.current(peer)) return this.reject(endpoint);
     if (call !== endpoint.call || !this.bound(endpoint) || !this.bound(peer)) return;
     if (type === 'accept' && !instructor && call.phase === 'ringing') {
-      call.phase = 'accepted';
-      call.cancel();
-      const response = { type: 'accepted', callId, overlay: call.overlay };
-      endpoint.send({ ...response, directions: endpoint.directions });
-      peer.send({ ...response, directions: peer.directions });
-      return this.audit(call, 'accept');
+      return this.connect(call);
     }
     if (type === 'offer' && instructor && call.phase === 'accepted') call.phase = 'offered';
     else if (type === 'answer' && !instructor && call.phase === 'offered') call.phase = 'answered';

@@ -376,3 +376,14 @@ it('hands direction back to a connected learner without granting two screens con
   expect((await move(3, 'demonstrate')).status).toBe('denied');
   expect(frames.at(-1).activity).toEqual({ work: 'unfinished' });
 });
+
+it('reports a guardian only in the observed lesson and clears presence on disconnect', async () => {
+  const { sessions, ctx, open } = fixture();
+  const { sessionId } = await open();
+  const guardian = { ...ctx, identity: { ...ctx.identity, membership: { ...ctx.identity.membership, roles: ['owner'] } } };
+  const stop = await sessions.observe(guardian, sessionId, vi.fn());
+  expect(sessions.guardianPresent(sessionId)).toBe(true);
+  expect(sessions.guardianPresent('other')).toBe(false);
+  stop();
+  expect(sessions.guardianPresent(sessionId)).toBe(false);
+});

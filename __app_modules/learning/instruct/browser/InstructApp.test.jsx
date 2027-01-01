@@ -999,10 +999,11 @@ it.each(['school', 'piano', 'fitness'])('keeps signed participant work inside th
   const [ws] = sockets;
   expect(ws.protocol).toBe('instruct.participant.v1');
   const receive = (guidance, decision) => act(() => ws.onmessage({ data: JSON.stringify({
-    type: 'assignments', decision, assignments: [{ assignmentId: 'one', title: 'Practice', state: 'ready', position: 1,
+    type: 'assignments', decision, assignments: [{ assignmentId: 'one', title: 'Practice', state: 'ready', position: 1, guardianPresent: true,
       ...(host === 'school' && { instructions: 'Draw a circle.' }), guidance }],
   }) }));
   receive([]);
+  expect(screen.getByText('Guardian present')).toBeTruthy();
   expect(screen.getByText('Practice')).toBeTruthy();
   expect(screen.getByText('/app/' + host)).toBeTruthy();
   expect(fetch.mock.calls.every(([url]) => url === '/api/v1/auth/me')).toBe(true);

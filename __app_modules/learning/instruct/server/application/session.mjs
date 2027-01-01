@@ -149,6 +149,16 @@ export class Sessions {
     return () => this.removeObserver(observer);
   }
 
+  // Presence belongs to a live connection, never to the saved lesson.
+  guardianPresent(sessionId, viewer) {
+    for (const observer of this.observers) {
+      const { ctx } = observer;
+      if (ctx === viewer || observer.sessionId !== sessionId || ctx.assignmentId || ctx.observationOnly) continue;
+      if (ctx.identity.membership?.roles?.some(role => role === 'owner' || role === 'admin') && current(ctx)) return true;
+    }
+    return false;
+  }
+
   removeObserver(observer) {
     if (this.observers.delete(observer) && observer.guidance) {
       this.oversight?.presenceChanged(observer.sessionId, observer.ctx.identity.actor.id);
@@ -178,7 +188,7 @@ export class Sessions {
       observer.revision = session.revision;
       observer.guidance = Boolean(direction);
       this.oversight?.presenceChanged(sessionId, ctx.identity.actor.id);
-      return stream({ ...media, sessionId, state: session.state, revision: session.revision,
+      return stream({ ...media, ...(this.guardianPresent(sessionId, ctx) && { guardianPresent: true }), sessionId, state: session.state, revision: session.revision,
         activity: session.cursor.activity + 1, total: session.plan.activities.length,
         ...(direction && { guidance: true }) });
     }
@@ -244,7 +254,8 @@ export class Sessions {
       }
     }
     const handoff = direction && this.handoffs.projection(ctx, session);
-    await stream({ ...media, ...description(session), ...(handoff && { handoff }), ...view, name: access.name, revision, cursor, instructions: activity.config.instructions,
+    await stream({ ...media, ...(this.guardianPresent(sessionId, ctx) && { guardianPresent: true }),
+      ...description(session), ...(handoff && { handoff }), ...view, name: access.name, revision, cursor, instructions: activity.config.instructions,
       cue: cueText(activity, cursor.cue), next: next && cueText(plan.activities[next.activity], next.cue),
       ...(provider?.project && { provider: activity.provider, activity: native, started: Boolean(resume) }),
       ...(native && session.state === 'active' && native.kind !== 'unavailable' &&

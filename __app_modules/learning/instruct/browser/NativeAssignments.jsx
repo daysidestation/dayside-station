@@ -122,6 +122,7 @@ export function NativeAssignments({ host, learner, api }) {
             <span>{item.effectiveDate || 'Step ' + item.position}</span>
             <Status state={item.state === 'active' ? 'complete' : 'incomplete'}>{item.state}</Status>
           </div>
+          {item.guardianPresent && <p role="status">Guardian present</p>}
           {item.instructions && <p>{item.instructions}</p>}
           {item.media && <MediaControls api={api} key={item.media} token={item.media} coach={host === 'fitness'} />}
           {item.guidance.map((offer, index) => <section key={index} aria-label={'Guidance from ' + offer.instructor}>

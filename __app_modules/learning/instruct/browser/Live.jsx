@@ -315,6 +315,7 @@ function Room({ api, sessionId, assignmentId }) {
       {!snapshot.cues && <strong>{cue}</strong>}
       {instructions && cue !== instructions && <p>{instructions}</p>}
       {next && !snapshot.cues && <p>Next · {next}</p>}
+      {snapshot.guardianPresent && <p role="status">Guardian present</p>}
       {call}
       {provider && state !== 'completed' && state !== 'ready' && (snapshot.started
         ? <Activity key={snapshot.slotId} {...{ snapshot, provider, send, directing, setCueHost, voice, sendingPreview, localDraft }} busy={busy || Boolean(snapshot.presentation)} />

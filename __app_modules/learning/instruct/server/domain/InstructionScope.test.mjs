@@ -82,3 +82,15 @@ it('resolves each media direction against the exact target with denial precedenc
   expect(conversationScope(actor, grants, scope, 1)).toEqual({ listen: false, watch: true, present: false });
   expect(conversationScope(actor, grants, scope, 10)).toBeNull();
 });
+
+it('requires explicit drop-in for this run, within the window and without a denial', () => {
+  const invite = { ...row, actions: ['invite', 'call'] };
+  const drop = { ...row, id: 'drop', actions: ['dropIn'], condition: 'scheduled', window: { startsAt: 3, expiresAt: 7 } };
+  const auto = (now, ...grants) => conversationScope(actor, [invite, ...grants], scope, now)?.dropIn === true;
+  expect(auto(4)).toBe(false);
+  expect([2, 3, 6, 7].map(now => auto(now, drop))).toEqual([false, true, true, false]);
+  expect(auto(4, { ...drop, resourceId: 'different' })).toBe(false);
+  expect(auto(4, { ...drop, revokedAt: 3 })).toBe(false);
+  expect(auto(4, drop, { ...drop, id: 'deny', effect: 'deny' })).toBe(false);
+  expect(auto(1, { ...row, actions: ['dropIn'] })).toBe(true);
+});
