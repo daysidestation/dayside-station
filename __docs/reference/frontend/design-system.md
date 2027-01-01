@@ -508,10 +508,17 @@ of flashing the view back to a loading state. A path with no cached entry yet
 behaves exactly like the default mode until its first successful response
 seeds the cache.
 
-When a background refresh fails, the reader can provide both the last
+When a background refresh fails temporarily, the reader can provide both the last
 successful `data` and the current `error`. Keep the selected snapshot visible
 and offer `reload()` through `ErrorState` with a refresh-specific `title`, as
 in the [Home history drawer](../../../__app_modules/household/home/browser/ui/EntityDetailSheet.jsx).
+
+When the current shared read reports an access refusal (401, 403 or an explicit
+access error), the hook withdraws that path from active and paused SWR readers,
+discards queued writes and requests removal from its registered store. Retry
+shows the loading shape until the next accepted answer. Clear any copies the
+view keeps separately, such as a statement copied into an editor. For other
+errors, `clearDataOnError` affects only the reader that requested it.
 
 Only the current cacheable read can update the stored and displayed snapshot.
 A fresh read retires the earlier read and its scheduled retries. A retry

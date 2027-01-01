@@ -35,6 +35,32 @@ const swrCache = new Map();
 const activeCacheReads = new Map();
 const cacheReaders = new Map();
 const refreshListeners = new Set();
+const inactiveReaders = new Set();
+
+const refusalCodes = new Set([
+  'unauthenticated', 'forbidden', 'strong_sign_in_required', 'authentication_required',
+  'authorization_denied', 'access_denied', 'permission_denied', 'unauthorized',
+]);
+
+function accessDenied(error) {
+  return error?.status === 401 || error?.status === 403 ||
+    refusalCodes.has(error?.code) || refusalCodes.has(error?.body?.code) ||
+    refusalCodes.has(error?.error) || refusalCodes.has(error?.body?.error);
+}
+
+// Only an accepted denial revokes the snapshot. Leave the failing read in
+// place so joined refresh waiters receive the actual error, not an abort.
+function revokeSnapshot(path) {
+  swrCache.delete(path);
+  for (const clear of inactiveReaders) clear(path);
+  const scope = registrationFor(path);
+  if (!scope) return;
+  scope.restored.delete(path);
+  scope.pending.delete(path);
+  // A load already in flight can still return the removed row.
+  if (scope.owner == null) scope.rejectedDuringLoad.add(path);
+  else scope.store.remove(path, scope.owner);
+}
 
 function retireCachedRead(path) {
   const read = activeCacheReads.get(path);
@@ -158,7 +184,8 @@ export function registerResourcePersistence({ store, prefixes, owner, timeoutMs 
     throw new Error('Resource persistence registrations overlap');
   }
   const scope = {
-    store, prefixes: [...prefixes], pending: new Map(), restored: new Map(), epoch: 0, owner: undefined, confirmed: false,
+    store, prefixes: [...prefixes], pending: new Map(), restored: new Map(), rejectedDuringLoad: new Set(),
+    epoch: 0, owner: undefined, confirmed: false,
     matches: path => typeof path === 'string' && scope.prefixes.some(prefix => path.startsWith(prefix)),
     flush: () => {
       clearTimeout(scope.timer);
@@ -184,6 +211,11 @@ export function registerResourcePersistence({ store, prefixes, owner, timeoutMs 
     scope.pending.clear();
     return forgetApiResources(scope.matches);
   }
+  function removeRefusedRows() {
+    if (scope.owner == null) return;
+    for (const path of scope.rejectedDuringLoad) store.remove(path, scope.owner);
+    scope.rejectedDuringLoad.clear();
+  }
   function setOwner(next) {
     if (!registrations.has(scope) || !next) return false;
     scope.confirmed = true;
@@ -202,6 +234,8 @@ export function registerResourcePersistence({ store, prefixes, owner, timeoutMs 
       store.clear();
       store.setOwner(next);
     }
+    // Confirmation may precede (or outlive the timeout of) the disk read.
+    removeRefusedRows();
     return dropped;
   }
   async function restore() {
@@ -221,9 +255,12 @@ export function registerResourcePersistence({ store, prefixes, owner, timeoutMs 
       // registration itself was created after the new visitor signed in.
       if (scope.owner && Array.isArray(loaded.entries)) {
         for (const { path, value } of [...loaded.entries].reverse()) {
-          if (scope.matches(path) && !swrCache.has(path)) scope.restored.set(path, value);
+          if (scope.matches(path) && !scope.rejectedDuringLoad.has(path) && !swrCache.has(path)) {
+            scope.restored.set(path, value);
+          }
         }
       }
+      removeRefusedRows();
       const count = scope.restored.size;
       if (owner) setOwner(owner);
       return owner && owner !== loaded?.owner ? 0 : count;
@@ -281,6 +318,10 @@ function issueRequest(path, timeoutMs, deadline) {
   })]);
   const request = response.then(result => {
     if (signal.aborted) throw new DOMException('Resource GET cancelled', 'AbortError');
+    // Some endpoints return a typed failure inside a successful HTTP response.
+    if (result?.ok === false && accessDenied(result)) {
+      throw Object.assign(new Error('Access denied'), { status: result.status, body: result });
+    }
     if (result && typeof result === 'object') networkStarts.set(result, issuedEvent);
     return result;
   });
@@ -413,6 +454,7 @@ function readCachedResource(path, { join, dedupe, attach, prefetch, warm = false
     if (!ownsPath() || !hasInterest()) return;
     read.accepted = true;
     if (kind === 'success') cacheSet(path, value);
+    else if (accessDenied(value)) revokeSnapshot(path);
     publishToReaders(path, kind, value);
   };
   read.promise = requestWithRetry(getRequest, { join, isCurrent: canRetry, onRetry, getDeadline: () => deadline }).then(result => {
@@ -737,6 +779,17 @@ export function useApiResource(path, {
     };
   }, [path, enabled, requestReload, cancelRefresh, poll]);
 
+  // Disabled readers can keep their last answer, even while path is null.
+  // Listen only for revocation without retaining a request or joining retries.
+  useEffect(() => {
+    if (!swr || !resultPath || (enabled && path)) return undefined;
+    const clear = key => {
+      if (key === resultPath) setData(NO_RESULT);
+    };
+    inactiveReaders.add(clear);
+    return () => { inactiveReaders.delete(clear); };
+  }, [swr, enabled, path, resultPath]);
+
   // Cached snapshots and their outcomes are shared by enabled readers. An
   // observer still owns its own awaitable refresh and error clearing policy.
   useEffect(() => {
@@ -763,7 +816,7 @@ export function useApiResource(path, {
       if (kind !== 'failure') {
         setData(value);
         setResultPath(path);
-      } else if (clearsData(clearDataOnError, value)) setData(NO_RESULT);
+      } else if (accessDenied(value) || clearsData(clearDataOnError, value)) setData(NO_RESULT);
       if (kind === 'patch') {
         requestReload(null, true);
         return;
@@ -885,7 +938,7 @@ export function useApiResource(path, {
         if (!isCurrent()) return;
         if (cacheRead && !cacheRead.accepted) { retireRead(); return; }
         if (!cacheRead) {
-          if (clearsData(clearDataOnError, err)) setData(NO_RESULT);
+          if (accessDenied(err) || clearsData(clearDataOnError, err)) setData(NO_RESULT);
           setError(err);
           setLoading(false);
         }
