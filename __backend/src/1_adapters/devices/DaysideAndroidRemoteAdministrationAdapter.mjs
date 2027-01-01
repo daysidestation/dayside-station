@@ -396,7 +396,7 @@ export class DaysideAndroidRemoteAdministrationAdapter extends IDeviceRemoteAdmi
 
   #data(response) {
     if (response?.ok) return response.data;
-    if (response?.status === 404 && response?.deviceCode === 'unknown_route') fail('The app on this device is too old for that', 'DAYSIDE_ANDROID_UNSUPPORTED');
+    if (response?.status === 404 && response?.deviceCode === 'unknown_route') fail('The app on this device does not have this command yet. Install its newer version', 'DAYSIDE_ANDROID_UNSUPPORTED');
     const code = ({
       TIMEOUT: 'DAYSIDE_ANDROID_TIMEOUT',
       UNREACHABLE: 'DAYSIDE_ANDROID_UNREACHABLE',

@@ -52,6 +52,7 @@ final class RehearsedWindow {
     private static final long LOOK_MS = 5_000L;
     /** Long enough for what a page sends as it leaves. */
     private static final long LEAVES_MS = 400L;
+    private static final long LEFT_MS = 8_000L;
     private static final String NO_STORE = "no-store";
 
     final Rehearsal rules = new Rehearsal();
@@ -83,6 +84,9 @@ final class RehearsedWindow {
         if (!rules.active()) {
             MainThread.call(() -> { leave(); return null; }, 5_000);
             Thread.sleep(LEAVES_MS);
+            // A window that has just opened may still be loading its start page. Had that one the same address, it would
+            // pass for the rehearsed page, without the script.
+            MainThread.waitFor(this::left, LEFT_MS);
         }
         MainThread.call(() -> {
             WebView page = window.page();
@@ -155,6 +159,16 @@ final class RehearsedWindow {
     private void leave() {
         WebView page = window.page();
         if (page != null) page.loadUrl("about:blank");
+    }
+
+    /** Whether the page that was there has gone. Not the main thread. */
+    private boolean left() {
+        try {
+            return MainThread.call(() -> {
+                WebView page = window.page();
+                return page == null || "about:blank".equals(page.getUrl()) && page.getProgress() == 100;
+            }, 2_000);
+        } catch (Exception busy) { return false; }
     }
 
     private void over() {

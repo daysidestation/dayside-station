@@ -248,8 +248,8 @@ gameCores:
 ```
 
 The build copies `<abi>/<core>_libretro_android.so` from the household core folder
-(`DAYSIDE_GAME_CORES_DIR` or `-PgameCores`: the media mount's
-`emulation/_handheld/retroarch/cores`) into the flavor's native libraries as
+(`DAYSIDE_GAME_CORES_DIR` or `-PgameCores`; the cores of an installed version are in its APK,
+as `lib/<abi>/lib<core>_libretro_android.so`) into the flavor's native libraries as
 `lib<core>_libretro_android.so`, and installs that device's APK with legacy (unpacked) native
 libraries, so each core is a file RetroArch can load from this app's library folder. A build
 of a device with `gameCores:` fails without the folder or with a core missing from it. Only
