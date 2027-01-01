@@ -15,7 +15,7 @@ const grant = (action, id) => ({ action, scope: 'resource', effect: 'allow', res
 const ran = vi.fn();
 let app, current, atHandler, person;
 
-const routes = ['GET /display/:source/*splat', 'GET /info/:source/*splat', 'GET /content/manifest/:source{/*splat}', 'GET /proxy/komga/page/:bookId/:page', 'POST /content/progress/:source{/*splat}', 'GET /home/weather', 'GET /auth/context', 'GET /home/events', 'POST /home/ha/script/:scriptId', 'GET /home/keyboard{/:keyboard_id}', 'POST /home/ha/call',
+const routes = ['GET /display/:source/*splat', 'GET /info/:source/*splat', 'GET /content/manifest/:source{/*splat}', 'GET /proxy/komga/page/:bookId/:page', 'POST /content/progress/:source{/*splat}', 'GET /home/weather', 'GET /home/entropy', 'GET /home-automation/entropy', 'GET /auth/context', 'GET /home/events', 'POST /home/ha/script/:scriptId', 'GET /home/keyboard{/:keyboard_id}', 'POST /home/ha/call',
   'GET /finance/data/daytoday', 'GET /economy/users/:userId/bank', 'GET /lifelog/weight', 'GET /health/daily', 'GET /admin/apps',
   'GET /fitness/sessions/:sessionId', 'DELETE /fitness/sessions/:sessionId', 'GET /fitness/sessions/dates', 'POST /play/log', 'GET /list/:source{/*splat}',
   'GET /device/:deviceId', 'GET /device/:deviceId/screens', 'GET /device/:deviceId/screen/override', 'DELETE /device/:deviceId/screen/override', 'POST /device/:deviceId/screen/override', 'GET /prewarm/:token', 'GET /device/:deviceId/mix', 'PUT /device/:deviceId/mix/surface', 'GET /device/:deviceId/off', 'GET /device/:deviceId/screen/toggle', 'GET /device/:deviceId/screen/:state', 'PUT /device/:deviceId/mix', 'GET /device/:deviceId/on', 'POST /device/:deviceId/load',
@@ -78,7 +78,7 @@ it('shows the household on the wall, and nothing of one person', async () => {
   await call('get', '/home/weather').expect(200, { screen: 'den' });
   await call('get', '/home/events').expect(200);
   await call('get', '/static/img/icon.svg').expect(200);
-  for (const path of ['/finance/data/daytoday', '/economy/users/pat/bank', '/lifelog/weight', '/health/daily', '/admin/apps', '/home/calendar', '/device/config']) {
+  for (const path of ['/home/entropy', '/home-automation/entropy', '/finance/data/daytoday', '/economy/users/pat/bank', '/lifelog/weight', '/health/daily', '/admin/apps', '/home/calendar', '/device/config']) {
     await call('get', path).expect(403);
   }
   expect(ran).toHaveBeenCalledTimes(3);

@@ -27,7 +27,7 @@ import { createNoOpGateway } from "../../../../../__capabilities/home-control/se
  * @param {Function} [config.saveFile] - Function to save state files
  * @param {string} [config.householdId] - Household ID
  * @param {Object} [config.entropyService] - Entropy service for data freshness
- * @param {Object} [config.configService] - Config service for user lookup
+ * @param {Object} [config.configService] - Config service for weather storage
  * @param {Object} [config.eventAggregationService] - Event aggregation service
  * @param {Object} [config.logger] - Logger instance
  * @returns {express.Router}
@@ -88,7 +88,7 @@ export function createHomeAutomationApiRouter(config) {
     homeAutomationService,
     householdId,
     getEntropyReport: entropyService
-      ? () => entropyService.getReport(configService.getHeadOfHousehold())
+      ? username => entropyService.getReport(username)
       : null,
     eventAggregationService,
     callHomeAssistantService,

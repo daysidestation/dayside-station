@@ -77,12 +77,12 @@ operations:
   action: "home.read"
   access: protected
   registeredDispatch: {"owner": "home", "kind": "data", "projectionId": "home.read.response"}
-  documentation: {"resource":"entropy","group":"Home","title":"See data freshness","summary":"See a green, yellow or red status for each tracked data source of the head of household, with totals. This is the head of household’s report whoever asks. This home-automation path runs the same handler as the home path. Requires the household home.read grant, which no role holds by default, and a signed-in account."}
+  documentation: {"resource":"entropy","group":"Home","title":"See data freshness","summary":"See a green, yellow or red status for each of your tracked data sources, with totals. Without a personal data source the list is empty. This home-automation path runs the same handler as the home path. Requires the household home.read grant, which no role holds by default, and a signed-in account."}
   publication: {"visibility":"withheld","reason":"Decide whether other members may see these data source names in published material."}
   stability: "experimental"
   sandbox: {"support":"example-only","reason":"The examples are invented; a real request needs a configured household."}
   http:
-    description: "Read entropy report for configured household head."
+    description: "Read the signed-in member’s freshness report."
     security: [{"session": []}, {"sessionCookie": []}]
     responses:
       "200": &homeResponse8 {"description": "Successful response", "content": {"application/json": {"schema": {"type": "object", "properties": {"items": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "source": {"type": "string"}, "name": {"type": "string"}, "icon": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "status": {"enum": ["green", "yellow", "red"]}, "value": {"anyOf": [{"anyOf": [{"type": "number"}, {"type": "string"}]}, {"type": "null"}]}, "label": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "lastUpdate": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "url": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "weight": {"type": ["number", "null"]}}, "required": ["id", "source", "name", "status"]}}, "summary": {"type": "object", "properties": {"green": {"type": "integer"}, "yellow": {"type": "integer"}, "red": {"type": "integer"}}, "required": ["green", "yellow", "red"]}}, "required": ["items", "summary"]}, "examples": {"sample": {"value": {"items": [], "summary": {"green": 0, "yellow": 0, "red": 0}}}, "populated": {"value": {"items": [{"icon": "", "lastUpdate": "2026-11-25T20:00:00.000Z", "url": null, "id": "ordinary", "source": "ordinary", "name": "Ordinary source", "status": "green", "value": 2, "label": "2", "weight": null}, {"icon": "", "lastUpdate": "2026-11-25T20:00:00.000Z", "url": null, "id": "weighted", "source": "weighted", "name": "Weighted source", "status": "yellow", "value": 5, "label": "5", "weight": 2}], "summary": {"green": 1, "yellow": 1, "red": 0}}}, "unweighted": {"value": {"items": [{"icon": "", "lastUpdate": "2026-11-25T20:00:00.000Z", "url": null, "id": "ordinary", "source": "ordinary", "name": "Ordinary source", "status": "green", "value": 2, "label": "2", "weight": null}], "summary": {"green": 1, "yellow": 0, "red": 0}}}}}}}
@@ -560,12 +560,12 @@ operations:
   action: "home.read"
   access: protected
   registeredDispatch: {"owner": "home", "kind": "data", "projectionId": "home.read.response"}
-  documentation: {"resource":"entropy","group":"Home","title":"See data freshness","summary":"See a green, yellow or red status for each tracked data source of the head of household, with totals. This is the head of household’s report whoever asks. Requires the household home.read grant, which no role holds by default, and a signed-in account."}
+  documentation: {"resource":"entropy","group":"Home","title":"See data freshness","summary":"See a green, yellow or red status for each of your tracked data sources, with totals. Without a personal data source the list is empty. Requires the household home.read grant, which no role holds by default, and a signed-in account."}
   publication: {"visibility":"withheld","reason":"Decide whether other members may see these data source names in published material."}
   stability: "experimental"
   sandbox: {"support":"example-only","reason":"The examples are invented; a real request needs a configured household."}
   http:
-    description: "Read entropy report for configured household head."
+    description: "Read the signed-in member’s freshness report."
     security: [{"session": []}, {"sessionCookie": []}]
     responses:
       "200": *homeResponse8
@@ -907,12 +907,12 @@ operations:
   action: "home.read"
   access: protected
   registeredDispatch: {"owner": "home", "kind": "data", "projectionId": "home.read.response"}
-  documentation: {"resource":"entropy","group":"Home","title":"Check the freshness report","summary":"Build the freshness report and receive only its status. This home-automation path runs the same handler as the home path. Requires the household home.read grant, which no role holds by default, and a signed-in account."}
+  documentation: {"resource":"entropy","group":"Home","title":"Check the freshness report","summary":"Build your freshness report and receive only its status. This home-automation path runs the same handler as the home path. Requires the household home.read grant, which no role holds by default, and a signed-in account."}
   publication: {"visibility":"withheld","reason":"Confirm which response headers to illustrate for this bodyless request."}
   stability: "experimental"
   sandbox: {"support":"unavailable","reason":"A HEAD request has no response body to replay."}
   http:
-    description: "Read entropy report for configured household head."
+    description: "Read the signed-in member’s freshness report."
     security: [{"session": []}, {"sessionCookie": []}]
     responses:
       "200": *homeResponse31
@@ -1390,12 +1390,12 @@ operations:
   action: "home.read"
   access: protected
   registeredDispatch: {"owner": "home", "kind": "data", "projectionId": "home.read.response"}
-  documentation: {"resource":"entropy","group":"Home","title":"Check the freshness report","summary":"Build the freshness report and receive only its status. Requires the household home.read grant, which no role holds by default, and a signed-in account."}
+  documentation: {"resource":"entropy","group":"Home","title":"Check the freshness report","summary":"Build your freshness report and receive only its status. Requires the household home.read grant, which no role holds by default, and a signed-in account."}
   publication: {"visibility":"withheld","reason":"Confirm which response headers to illustrate for this bodyless request."}
   stability: "experimental"
   sandbox: {"support":"unavailable","reason":"A HEAD request has no response body to replay."}
   http:
-    description: "Read entropy report for configured household head."
+    description: "Read the signed-in member’s freshness report."
     security: [{"session": []}, {"sessionCookie": []}]
     responses:
       "200": *homeResponse31
@@ -1691,12 +1691,12 @@ operations:
   action: "home.control"
   access: protected
   registeredDispatch: {"owner": "home", "kind": "command", "effectTarget": "home.control"}
-  documentation: {"resource":"commands","group":"Home control","title":"Run a remote command","summary":"Run a shell command of your choosing on the configured remote computer. A cmd query value overrides the body. A command that fails answers 200 with ok set to false. A missing command answers 400. This home-automation path runs the same handler as the home path. Requires the household home.control grant, which no role holds by default, and a signed-in account."}
+  documentation: {"resource":"commands","group":"Home control","title":"Run a remote command","summary":"Run a shell command of your choosing on the configured remote computer. Supply cmd in the JSON body. Query values are ignored. A command that fails answers 200 with ok set to false. A missing command answers 400. This home-automation path runs the same handler as the home path. Requires the household home.control grant, which no role holds by default, and a signed-in account."}
   publication: {"visibility":"withheld","reason":"Review the command rules before publishing a journey."}
   stability: "experimental"
   sandbox: {"support":"example-only","reason":"The examples are invented; a real request needs a configured household."}
   http:
-    description: "Execute configured remote command; query cmd takes precedence over body."
+    description: "Execute the remote command supplied in the request body."
     security: [{"session": []}, {"sessionCookie": []}]
     responses:
       "200": &homeResponse38 {"description": "Successful response", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/HomeRemoteResult"}, "examples": {"sample": {"value": {"ok": true, "output": ["fixture line"], "elapsedMs": 12}}}}}}
@@ -1705,9 +1705,7 @@ operations:
       "503": &homeResponse39 {"description": "Access surface unavailable", "content": {"text/plain": {"schema": {"type": "string"}, "example": "Service Unavailable"}, "application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Remote command not configured (Remote exec adapter required)"}}}}}}
       "500": *homeResponse5
       "400": &homeResponse40 {"description": "Request refused", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}, "code": {"type": "string"}}, "required": ["error"]}, "examples": {"sample": {"value": {"error": "Command required"}}}}}}
-    parameters:
-    - {"name": "cmd", "in": "query", "schema": {"type": "string"}, "example": "fixture-command", "required": false}
-    requestBody: {"required": false, "content": {"application/json": {"schema": {"type": "object", "properties": {"cmd": {"type": "string", "minLength": 1}}, "required": ["cmd"]}, "examples": {"sample": {"value": {"cmd": "fixture-command"}}}}}}
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"cmd": {"type": "string", "minLength": 1}}, "required": ["cmd"]}, "examples": {"sample": {"value": {"cmd": "fixture-command"}}}}}}
 - surfaceId: "http.home"
   channel: http
   operation: "POST /api/v1/home-automation/ha/call"
@@ -1811,12 +1809,12 @@ operations:
   action: "home.control"
   access: protected
   registeredDispatch: {"owner": "home", "kind": "command", "effectTarget": "home.control"}
-  documentation: {"resource":"commands","group":"Home control","title":"Run a remote command","summary":"Run a shell command of your choosing on the configured remote computer. A cmd query value overrides the body. A command that fails answers 200 with ok set to false. A missing command answers 400. Requires the household home.control grant, which no role holds by default, and a signed-in account."}
+  documentation: {"resource":"commands","group":"Home control","title":"Run a remote command","summary":"Run a shell command of your choosing on the configured remote computer. Supply cmd in the JSON body. Query values are ignored. A command that fails answers 200 with ok set to false. A missing command answers 400. Requires the household home.control grant, which no role holds by default, and a signed-in account."}
   publication: {"visibility":"withheld","reason":"Review the command rules before publishing a journey."}
   stability: "experimental"
   sandbox: {"support":"example-only","reason":"The examples are invented; a real request needs a configured household."}
   http:
-    description: "Execute configured remote command; query cmd takes precedence over body."
+    description: "Execute the remote command supplied in the request body."
     security: [{"session": []}, {"sessionCookie": []}]
     responses:
       "200": *homeResponse38
@@ -1825,9 +1823,7 @@ operations:
       "503": *homeResponse39
       "500": *homeResponse5
       "400": *homeResponse40
-    parameters:
-    - {"name": "cmd", "in": "query", "schema": {"type": "string"}, "example": "fixture-command", "required": false}
-    requestBody: {"required": false, "content": {"application/json": {"schema": {"type": "object", "properties": {"cmd": {"type": "string", "minLength": 1}}, "required": ["cmd"]}, "examples": {"sample": {"value": {"cmd": "fixture-command"}}}}}}
+    requestBody: {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"cmd": {"type": "string", "minLength": 1}}, "required": ["cmd"]}, "examples": {"sample": {"value": {"cmd": "fixture-command"}}}}}}
 - surfaceId: "http.home"
   channel: http
   operation: "POST /api/v1/home/ha/call"
