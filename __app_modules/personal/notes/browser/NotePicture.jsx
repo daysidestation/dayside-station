@@ -25,7 +25,10 @@ function KeptPicture({ id, alt }) {
         const file = await answer.blob();
         if (ctrl.signal.aborted) return;
         address = URL.createObjectURL(file);
-        setShown({ address });
+        const image = new Image();
+        image.src = address;
+        await image.decode();
+        if (!ctrl.signal.aborted) setShown({ address });
       }).catch(() => { if (!ctrl.signal.aborted) setShown({ missing: true }); });
     return () => { ctrl.abort(); if (address) URL.revokeObjectURL(address); };
   }, [id, revision]);

@@ -106,6 +106,7 @@ it('shows a kept picture in a note, and says when it is not there', async () => 
   const id = 'c'.repeat(32);
   expect([`:/${id}`, ':/x', 'https://a.example/b.png', undefined].map(isNotePicture)).toEqual([true, false, false, false]);
   pictures = path => (path.endsWith(id) ? new Response(new Blob(['x'], { type: 'image/png' })) : answers(404, {}));
+  vi.spyOn(HTMLImageElement.prototype, 'decode').mockResolvedValue();
   vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:kept');
   vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
   const { unmount } = render(<><NotePicture src={`:/${id}`} alt="Here" /><NotePicture src={`:/${'d'.repeat(32)}`} alt="Gone" /></>);

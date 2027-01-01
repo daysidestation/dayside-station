@@ -3,6 +3,7 @@ import { cleanup, render, fireEvent, screen, waitFor } from '@testing-library/re
 import { beforeEach, afterEach, expect, it, vi } from 'vitest';
 import { MantineProvider } from '@mantine/core';
 import ArticleClip from './ArticleClip.jsx';
+import { confirmedStorageOwner } from '@/lib/resourceSession.js';
 import { setSessionUser } from '@/lib/auth.js';
 import { phonePage } from '@/lib/phoneSignIn.js';
 import { deliverNote } from './deliver.js';
@@ -174,4 +175,38 @@ it('offers a bookmark after repeated parser failure and preserves the title, wor
     expect(onSave).toHaveBeenCalledWith({ title: 'Edited', notebookId: 'bees', sourceUrl: url,
       body: `Personal\n\n---\n\n<${url}>` }, 'Edited');
   } finally { parser.mockRestore(); }
+});
+
+it.each([401, 403])('does not restore denied notebook choices offline after a %i until reconfirmed', async status => {
+  setSessionUser({ sub: 'denied' }, 'fixture');
+  const response = fetch.getMockImplementation();
+  let denial;
+  fetch.mockImplementation((path, init) => denial ? answers(denial, {}) : response(path, init));
+  const open = () => mount({ readPage: async () => html });
+  open();
+  await screen.findByRole('region', { name: 'Article' });
+  fireEvent.click(screen.getByRole('textbox', { name: 'Notebook' }));
+  fireEvent.click(await screen.findByRole('option', { name: /Bees/, hidden: true }));
+  cleanup();
+  const key = 'dayside.notes.clip.' + confirmedStorageOwner();
+  const original = localStorage.getItem(key);
+  expect(original).toContain('Bees');
+  denial = status;
+  open();
+  await screen.findByLabelText('Retry notebooks');
+  cleanup();
+  denial = 503;
+  open();
+  const picker = screen.getByRole('textbox', { name: 'Notebook' });
+  expect(picker).toHaveValue('Inbox');
+  const retry = await screen.findByLabelText('Retry notebooks');
+  expect(picker).toHaveValue('Inbox');
+  expect(localStorage.getItem(key)).toBe(original);
+  denial = null;
+  fireEvent.click(retry);
+  await waitFor(() => expect(picker).toBeEnabled());
+  cleanup();
+  open();
+  expect(screen.getByRole('textbox', { name: 'Notebook' })).toBeEnabled();
+  await screen.findByRole('region', { name: 'Article' });
 });

@@ -91,3 +91,37 @@ it('counts a successful replacement once across Strict Mode and hidden time', as
     outcome: 'loaded', elapsedMs: 500, visibleMs: 110, missing: false,
   })]);
 });
+
+it('counts the union of simultaneous shapes, suspends when none remain, and resumes on same-visit handoff', async () => {
+  let t = 0;
+  vi.spyOn(performance, 'now').mockImplementation(() => t);
+  const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+  function Owner({ names, outcome, scope }) {
+    const timing = useLoadingRegion('Shared', 'slot', outcome, 'api', false, scope);
+    return names.map(name => <DataSlot key={name} timing={timing} placeholder={Shape} name={name} outcome="loading" />);
+  }
+  const viewOf = (names, outcome = 'loading', scope = 1) =>
+    <StrictMode><Owner names={names} outcome={outcome} scope={scope} /></StrictMode>;
+  const view = render(viewOf(['list', 'rail']));
+  const show = index => {
+    const start = new Event('animationstart', { bubbles: true });
+    Object.defineProperty(start, 'animationName', { value: 'ds-slot-appear' });
+    fireEvent(view.container.querySelectorAll('.ds-slot__body')[index], start);
+  };
+  t = 140; show(0);
+  t = 160; show(1);
+  t = 200; view.rerender(viewOf(['rail']));
+  t = 240; view.rerender(viewOf([]));
+  t = 350; hidden.mockReturnValue(true); fireEvent(document, new Event('visibilitychange'));
+  t = 400; view.rerender(viewOf(['phone']));
+  t = 540; show(0);
+  t = 600; hidden.mockReturnValue(false); fireEvent(document, new Event('visibilitychange'));
+  t = 630; view.rerender(viewOf(['phone'], 'loading', 2));
+  await Promise.resolve();
+  t = 700; view.rerender(viewOf([],'loaded', 2));
+  await Promise.resolve();
+  expect(complete()).toMatchObject([
+    { outcome: 'cancelled', elapsedMs: 630, visibleMs: 130 },
+    { outcome: 'loaded', elapsedMs: 70, visibleMs: 70 },
+  ]);
+});

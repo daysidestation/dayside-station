@@ -125,3 +125,59 @@ for (const width of [360, 1440]) {
     await expect(page.locator('.notes-reader__editor')).toHaveCount(0);
   });
 }
+
+function completions(page, component) {
+  const events = [];
+  page.on('console', message => {
+    const prefix = '[Logger] ui.loading.complete ';
+    if (!message.text().startsWith(prefix)) return;
+    const data = JSON.parse(message.text().slice(prefix.length));
+    if (data.componentId === component) events.push(data);
+  });
+  return events;
+}
+
+test('Compact Notes pauses list visibility when New opens before settlement', async ({ page }) => {
+  const events = completions(page, 'NoteList');
+  const pending = Promise.withResolvers();
+  const probe = await openHeld(page, { name: 'notes-writing', width: 360, url: '/notes', answer: ({ pathname }) => {
+    if (pathname.endsWith('/notes/notebooks')) return books;
+    if (pathname.endsWith('/notes')) return pending.promise;
+  } });
+  await expect(page.locator('.notes-list .ds-slot--loading')).toBeVisible();
+  await probe.settle();
+  await page.locator('.notes-list__new').click();
+  await expect(page.locator('.notes-list')).toHaveCount(0);
+  await page.waitForTimeout(600);
+  pending.resolve(notes);
+  await expect.poll(() => events.length).toBe(1);
+  expect(events[0].outcome).toBe('loaded');
+  expect(events[0].visibleMs).toBeGreaterThan(0);
+  expect(events[0].elapsedMs - events[0].visibleMs).toBeGreaterThanOrEqual(600);
+});
+
+for (const width of [360, 1440]) {
+  test(`Corrupt picture bytes fail before successful decode retry at ${width}`, async ({ page }) => {
+    const events = completions(page, 'KeptPicture');
+    let pictures = 0;
+    const probe = await openHeld(page, { name: 'notes-picture', width, url: '/notes/1', answer: ({ pathname }) => {
+      if (pathname.endsWith('/notes/notebooks')) return books;
+      if (pathname.endsWith('/notes')) return notes;
+      if (pathname.endsWith('/notes/1')) return { id: '1', title: 'Title', body: '![Photo](:/' + 'a'.repeat(32) + ')\n\nAfter' };
+      if (pathname.includes('/pictures/')) return ++pictures === 1
+        ? new Response('broken', { headers: { 'content-type': 'image/png' } })
+        : new Response('<svg xmlns="http://www.w3.org/2000/svg" width="240" height="144"/>', { headers: { 'content-type': 'image/svg+xml' } });
+    } });
+    const retry = page.getByRole('button', { name: 'Retry' });
+    await expect(retry).toBeVisible();
+    const anchors = ['.notes-reader__markdown p:last-child', '.notes-reader__title'];
+    await probe.settle();
+    const before = await probe.places(anchors);
+    await retry.click();
+    await expect(page.getByAltText('Photo')).toBeVisible();
+    await expect.poll(() => events.map(event => event.outcome)).toEqual(['failed', 'loaded']);
+    await probe.settle();
+    probe.expectStill(before, await probe.places(anchors));
+    await probe.expectNoShift();
+  });
+}

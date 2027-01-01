@@ -805,3 +805,27 @@ it('prevents a pending URL capture from becoming another person’s draft', asyn
   expect(screen.queryByDisplayValue('Old')).toBeNull();
   expect(screen.getByLabelText('Current query')).toHaveTextContent(/^\?view=all$/);
 });
+
+it('stops counting a visible list when New takes its place before a delayed answer', async () => {
+  const pending = Promise.withResolvers();
+  DaysideAPI.mockImplementation(async path => path.endsWith('/notebooks') ? { notebooks: [{ id: 'one', title: 'Book' }] } : pending.promise);
+  vi.spyOn(window, 'matchMedia').mockImplementation(query => ({
+    matches: /max-width/.test(query), media: query, addEventListener() {}, removeEventListener() {},
+  }));
+  const now = vi.spyOn(performance, 'now').mockReturnValue(0);
+  try {
+    logs.info.mockClear();
+    const { container } = render(<MemoryRouter initialEntries={['/notes']}><NotesApp /></MemoryRouter>);
+    now.mockReturnValue(150);
+    fireEvent(container.querySelector('.notes-list__results .ds-slot__body'),
+      Object.assign(new Event('animationstart', { bubbles: true }), { animationName: 'ds-slot-appear' }));
+    now.mockReturnValue(250);
+    fireEvent.click(screen.getByText('New note'));
+    expect(container.querySelector('.notes-list')).toBeNull();
+    now.mockReturnValue(900);
+    await act(async () => pending.resolve({ notes: [] }));
+    expect(logs.info).toHaveBeenCalledWith('ui.loading.complete', expect.objectContaining({
+      componentId: 'NoteList', outcome: 'empty', elapsedMs: 900, visibleMs: 100,
+    }));
+  } finally { vi.restoreAllMocks(); }
+});

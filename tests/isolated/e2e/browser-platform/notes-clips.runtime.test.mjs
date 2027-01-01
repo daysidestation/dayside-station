@@ -176,3 +176,46 @@ for (const unrelated of [false, true]) {
     }
   });
 }
+
+for (const width of [360, 1440]) {
+  for (const saving of [false, true]) {
+    test(`Share replacement retires ${saving ? 'a delayed final POST' : 'a proposal across tabs'} at ${width}`, async ({ page }) => {
+      let reads = 0, posts = 0;
+      const gate = Promise.withResolvers();
+      await openHeld(page, {
+        name: 'share-session', width, url: '/share#url=https%3A%2F%2Fexample.invalid%2Fprivate&to=note',
+        saved: { ds_token: 'fixture.' + btoa(JSON.stringify({ sub: 'first' })) + '.fixture' },
+        answer: ({ pathname }) => {
+          if (pathname.endsWith('/auth/context')) return { needsSetup: false, user: { sub: 'first' }, householdId: 'test' };
+          if (pathname.endsWith('/notebooks')) return { notebooks: [], notebook: { id: 'one' } };
+          if (pathname.endsWith('/page')) { reads++; return { html: '' }; }
+          if (pathname.endsWith('/notes')) { posts++; return gate.promise; }
+        },
+      });
+      const note = page.getByRole('tab', { name: 'Note', exact: true });
+      const journal = page.getByRole('tab', { name: 'Journal' });
+      await expect(page.locator('.article-clip__page')).toHaveAttribute('aria-label', 'Bookmark');
+      await journal.click();
+      await note.click();
+      await expect(page.locator('.article-clip__page')).toHaveAttribute('aria-label', 'Bookmark');
+      await page.locator('.article-clip__title').fill('Private title');
+      if (saving) {
+        await page.locator('.article-clip > :last-child button').click();
+        await expect.poll(() => posts).toBe(1);
+      } else await journal.click();
+      const before = reads;
+      await page.evaluate(() => {
+        localStorage.setItem('ds_token', 'fixture.' + btoa(JSON.stringify({ sub: 'second' })) + '.fixture');
+        window.dispatchEvent(new StorageEvent('storage', { key: 'ds_token', storageArea: localStorage }));
+      });
+      gate.resolve({ id: 'old' });
+      await expect(page.getByRole('alert')).toContainText('Sign-in changed');
+      await expect(page.locator('.article-clip,.share-page [role=tab]')).toHaveCount(0);
+      await expect(page).toHaveURL(/\/share$/);
+      await page.waitForTimeout(250);
+      await expect(page.getByText('Private title')).toHaveCount(0);
+      await expect(page.getByRole('link', { name: 'Open note' })).toHaveCount(0);
+      expect(reads).toBe(before);
+    });
+  }
+}

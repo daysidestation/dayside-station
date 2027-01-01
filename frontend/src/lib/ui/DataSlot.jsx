@@ -1,5 +1,5 @@
 import { useLoadingRegion } from './useLoadingRegion.js';
-import { useLayoutEffect, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { createAppLogger } from './createAppLogger.js';
 import { Button } from './Button.jsx';
 import { SkeletonText } from './Skeleton.jsx';
@@ -66,13 +66,22 @@ export function DataSlot({
   const local = useLoadingRegion(componentId, regionId, timing ? null : outcome, waitType, !Placeholder);
   useLoadingRegion(componentId, regionId, refreshing && outcome !== 'loading' ? 'loading' :
     refreshFailed ? 'failed' : outcome === 'loading' ? 'cancelled' : outcome, 'refresh');
+  // A mounted owner may keep reading after this slot leaves the screen.
+  // Keep a reused node attached across a change of scope until it really leaves.
+  const body = useRef(null);
+  const active = useRef(null);
+  useLayoutEffect(() => { active.current = timing ?? local; });
+  useLayoutEffect(() => {
+    const node = body.current;
+    return () => { if (node) active.current.hide?.(node); };
+  }, [outcome]);
   const shape = Placeholder ? <Placeholder count={count} /> : <FallbackPlaceholder name={componentId + '/' + regionId} />;
   const retryButton = onRetry && <Button density="compact" variant="secondary" onClick={retry}>Retry</Button>;
 
   return (
     <div {...props} {...regionProps} className={`ds-slot ds-slot--${outcome} ${className}`.trim()}>
       {header}
-      {outcome === 'loading' && <div className="ds-slot__body" style={appear} onAnimationStart={(timing ?? local).animation} aria-hidden="true">{shape}</div>}
+      {outcome === 'loading' && <div ref={body} className="ds-slot__body" style={appear} onAnimationStart={(timing ?? local).animation} aria-hidden="true">{shape}</div>}
       {outcome === 'failed' && (
         <div className="ds-slot__body">
           <div className="ds-slot__held" aria-hidden="true">{shape}</div>
