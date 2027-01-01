@@ -21,6 +21,7 @@ for (const width of [360, 1440]) {
       };
       const row = { sessionId: 'probe', date: '2026-05-28', startTime: Date.now() - 1800000,
         endTime: Date.now(), elapsedMs: 1800000, durationMs: 1800000, timezone: 'UTC',
+        timeline: { series: { 'fixture:hr': [85, 101, 125] } },
         participants: { fixture: { displayName: 'Fixture', measuredDurationMs: 1800000 } } };
       const path = menu ? '/api/v1/fitness/menu/5' : momentum ? '/api/v1/probe/sessions' : '/api/v1/fitness/sessions/probe';
       const config = Promise.withResolvers();
@@ -46,7 +47,7 @@ for (const width of [360, 1440]) {
       const anchors = ['.fitness-app-viewport', ...(menu ? ['.fitness-navbar', '.fitness-grid', '.show-card']
         : ['.screen-widget', '.screen-widget:nth-child(2)', ...(roster
           ? ['card', 'who', 'hero', 'weekbar', 'weekfill'].map(k => '.fitness-momentum__' + k)
-          : momentum ? ['.fitness-momentum__headline'] : ['.session-detail__header', '.session-detail__chart', '.session-detail__timeline'])])];
+          : momentum ? ['.fitness-momentum__headline'] : ['.session-detail__header', '.session-detail__chart', '.session-detail__timeline', '.session-detail__close'])])];
       await expect(region.locator('.ds-slot--loading').first()).toBeVisible();
       await probe.settle();
       await expect(region.locator('[aria-hidden=true] :is(a[href],button:enabled,input:enabled,[tabindex="0"])')).toHaveCount(0);
@@ -68,13 +69,27 @@ for (const width of [360, 1440]) {
       await probe.settle();
       probe.expectStill(before, await probe.places(anchors));
       retry.resolve(menu ? { items: [{ id: '1', label: 'Workout', type: 'show' }] }
-        : momentum ? { sessions: [row] } : { session: row });
-      await expect(region.locator(menu ? '[data-testid=show-card]' : momentum ? '.fitness-momentum__zero' : '.session-detail__delete')).toBeAttached();
+        : momentum ? { sessions: [] } : { session: row });
+      await expect(region.locator(menu ? '[data-testid=show-card]' : momentum ? '.fitness-momentum__zero' : '.session-detail__delete')).toBeVisible();
       await probe.settle();
+      if (momentum) {
+        const message = region.locator('.fitness-momentum__zero');
+        await expect(message).toBeInViewport({ ratio: 1 });
+        // Gecko rounds the two line boxes and scroll height independently.
+        const overflow = await message.evaluate(el => Math.max(el.scrollWidth - el.clientWidth, el.scrollHeight - el.clientHeight));
+        expect(overflow).toBeLessThanOrEqual(1);
+      }
       const after = await probe.places(anchors);
       console.log(JSON.stringify({ before, after }));
       probe.expectStill(before, after);
       if (owner === 'session-detail') {
+        const timeline = region.locator('.fitness-timeline__hr-max');
+        await expect(timeline).toHaveText('125 bpm');
+        await expect(timeline).toBeVisible();
+        const original = await timeline.elementHandle();
+        for (const action of ['close', 'delete', 'add-memo']) {
+          await expect(region.locator('.session-detail__' + action)).toBeInViewport({ ratio: 1 });
+        }
         read = Promise.withResolvers();
         const requested = page.waitForRequest(request => new URL(request.url()).pathname === path);
         await page.evaluate(() => window.dispatchEvent(new CustomEvent('fitness-session-saved', { detail: { sessionId: 'probe' } })));
@@ -85,6 +100,36 @@ for (const width of [360, 1440]) {
         read.resolve({ status: 503 });
         await expect(region.getByText(/Couldn’t refresh/)).toBeVisible();
         await expect(region.locator('.session-detail__delete')).toBeVisible();
+        probe.expectStill(before, await probe.places(anchors));
+        read = Promise.withResolvers();
+        await button.click();
+        await probe.settle();
+        expect(await original.evaluate(node => node.isConnected)).toBe(true);
+        await expect(region.locator('.session-detail__delete')).toBeEnabled();
+        read.resolve({ session: null });
+        const empty = region.getByText('Session unavailable');
+        await expect(empty).toBeVisible();
+        const stable = ['.screen-widget', '.screen-widget:nth-child(2)', '.session-detail__close', '.session-detail-slot > p'];
+        const atEmpty = await probe.places(stable);
+        read = Promise.withResolvers();
+        const refresh = page.waitForRequest(request => new URL(request.url()).pathname === path);
+        await page.evaluate(() => window.dispatchEvent(new CustomEvent('fitness-session-saved', { detail: { sessionId: 'probe' } })));
+        await refresh;
+        await expect(empty).toBeVisible();
+        read.resolve({ status: 503 });
+        await expect(region.getByText(/Couldn’t refresh/)).toBeVisible();
+        await expect(button).toBeInViewport();
+        probe.expectStill(atEmpty, await probe.places(stable));
+        read = Promise.withResolvers();
+        await button.click();
+        await probe.settle();
+        await expect(region.locator('.ds-slot--loading')).toHaveCount(0);
+        probe.expectStill(atEmpty, await probe.places(stable));
+        read.resolve({ session: row });
+        await expect(timeline).toBeVisible();
+        await expect(region.locator('.session-detail__delete')).toBeEnabled();
+        await expect(empty).toHaveCount(0);
+        await probe.settle();
         probe.expectStill(before, await probe.places(anchors));
       }
       if (browserName === 'chromium') await probe.expectNoShift();
@@ -204,7 +249,10 @@ test.describe('Momentum roster changes', () => {
         const sources = { sessions: { source: '/api/sessions' } };
         function Screen() {
           const [roster, setRoster] = useState([]);
-          useEffect(() => { fetch('/api/roster').then(r => r.json()).then(setRoster); }, []);
+          useEffect(() => {
+            fetch('/api/roster').then(r => r.json()).then(setRoster);
+            window.replaceRoster = setRoster;
+          }, []);
           return <FitnessScreenProvider roster={roster}>
             <ScreenDataProvider sources={sources}>
               <section className="screen-widget"><Momentum /></section>
@@ -272,6 +320,13 @@ test.describe('Momentum roster changes', () => {
       const after = await probe.places(anchors);
       console.log(JSON.stringify({ initial, before, after }));
       probe.expectStill(before, after);
+      await page.evaluate(() => window.replaceRoster([{ id: 'next', name: 'Next' }]));
+      await expect(page.locator('.fitness-momentum__hero')).toHaveText('0');
+      await expect(page.locator('.fitness-momentum__zero')).toBeVisible();
+      await expect(page.locator('.fitness-momentum__who')).toContainText('Next');
+      await expect(page.locator('.fitness-momentum__weekseg')).toHaveCount(0);
+      await probe.settle();
+      probe.expectStill(after, await probe.places(anchors));
       if (browserName === 'chromium') await probe.expectNoShift();
     });
   }

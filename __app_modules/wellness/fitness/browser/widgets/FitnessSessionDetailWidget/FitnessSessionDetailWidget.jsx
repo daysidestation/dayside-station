@@ -434,7 +434,7 @@ function SessionPane({ sessionId }) {
   if (!sessionData && !pending) {
     return (
       <DataSlot timing={timing} className="session-detail-slot" name="session" outcome={outcome}
-        placeholder={SessionDetailSkeleton} onRetry={fetchSession}
+        placeholder={SessionDetailSkeleton} onRetry={fetchSession} refreshFailed={refresh === 'failed'}
         header={<button type="button" className="session-detail__close" title="Close" onClick={() => restore('right-area')}>&times;</button>}
         empty={<p role="status">Session unavailable</p>} />
     );

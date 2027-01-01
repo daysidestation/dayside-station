@@ -3,6 +3,10 @@
 // state — skeleton, pre-hydrated header, a short map session, a tall chart — shrink
 // to the SAME box, so the 25% header / chart / 33% lanes resolve identically and
 // nothing moves when data lands (a map session used to stop 40px short).
+$header-block-padding: 8px;
+$header-inline-padding: 12px;
+$close-inset: 4px;
+
 .session-detail {
   position: relative; // TimelineOverlay is placed against the pane
   display: flex;
@@ -68,7 +72,7 @@
     align-items: stretch;
     gap: 0;
     overflow: hidden;
-    padding: 8px 12px;
+    padding: $header-block-padding $header-inline-padding;
   }
 
   &__poster,
@@ -99,7 +103,11 @@
     }
   }
 
+  // The right box carries Close, Delete and Add Memo. Keep it inside narrow
+  // headers even when both media aspect ratios would exceed the available width.
+  &__poster { max-width: 20%; }
   &__thumb {
+    max-width: 55%;
     aspect-ratio: 16/9;
     position: relative;
   }
@@ -161,8 +169,8 @@
 
   &__close {
     position: absolute;
-    top: 4px;
-    right: 4px;
+    top: $close-inset;
+    right: $close-inset;
     z-index: 2;
     transform: translateZ(0); // own compositor layer → stays above the playing recap <video>
     width: 36px;
@@ -570,6 +578,10 @@
   height: 100vh;
   width: 100%;
   overflow: hidden;
+  > .session-detail__close {
+    top: $header-block-padding + $close-inset;
+    right: $header-inline-padding + $close-inset;
+  }
   > .ds-slot__body { overflow: hidden; }
   .ds-slot__held, .session-detail { height: 100%; min-height: 0; }
 }

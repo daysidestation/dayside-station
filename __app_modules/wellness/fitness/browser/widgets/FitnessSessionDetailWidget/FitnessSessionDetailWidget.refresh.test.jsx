@@ -349,3 +349,24 @@ it.each(['delete', 'refetch'])('does not close a new pane after the old %s compl
   expect(restore).not.toHaveBeenCalled();
   expect(view.getByText('Mon, Jun 1')).toBeTruthy();
 });
+
+it('retains a confirmed empty session and Close through a failed refresh and retry', async () => {
+  const retry = Promise.withResolvers();
+  global.fetch.mockResolvedValueOnce({ ok: true, json: async () => ({ session: null }) })
+    .mockResolvedValueOnce({ ok: false, status: 503 })
+    .mockReturnValueOnce(retry.promise);
+  const view = render(<FitnessSessionDetailWidget sessionId={ID} />);
+  const empty = await view.findByText('Session unavailable');
+  const close = view.getByTitle('Close');
+  act(() => { window.dispatchEvent(new CustomEvent(SESSION_SAVED_EVENT, { detail: { sessionId: ID } })); });
+  await view.findByText(/Couldn’t refresh/);
+  expect(view.getByText('Session unavailable')).toBe(empty);
+  fireEvent.click(view.getByRole('button', { name: 'Retry' }));
+  expect(view.getByTitle('Close')).toBe(close);
+  expect(view.getByText('Session unavailable')).toBe(empty);
+  expect(view.container.querySelector('.ds-slot--loading')).toBeNull();
+  await act(async () => retry.resolve({ ok: true, json: async () => ({ sessionId: ID }) }));
+  expect(view.queryByText(/Couldn’t refresh|Session unavailable/)).toBeNull();
+  expect(view.getByText('Thu, May 28')).toBeTruthy();
+  expect(outcomes()).toEqual([['api', 'empty'], ['refresh', 'failed'], ['refresh', 'loaded']]);
+});
