@@ -34,6 +34,7 @@ import PropTypes from 'prop-types';
 import { Player as Player } from "../../../../media/media-library/browser/playback.mjs";
 import SurroundFrame from "../../../../../__capabilities/playback/browser/surround-frame.mjs";
 import ProfileAvatar from "../../../../../frontend/src/lib/identity/ProfileAvatar.jsx";
+import { useLoadingRegion } from '#frontend/lib/ui/useLoadingRegion.js';
 import { DataSlot } from '#frontend/lib/ui/DataSlot.jsx';
 import { Skeleton, SkeletonText } from '#frontend/lib/ui/Skeleton.jsx';
 import { useScreenOverlay } from "../../../../../__capabilities/screen-host/browser/overlays.mjs";
@@ -819,6 +820,8 @@ export function ReadingSessionScreen({ location = 'livingroom', confirmMs = DEFA
 export function ReadingSessionView({ session }) {
   const { view, learner, summary, pick, notice, idleTimeoutMs, idleEpoch, tapPulse, confirmRemainingMs, confirmTotalMs,
     windDownSeconds, windDownTotalSeconds, windDownFailed } = session;
+  const timing = useLoadingRegion('school-reading', 'recent',
+    view !== 'open' || notice ? 'cancelled' : summary ? 'loaded' : session.summaryStatus);
   if (view === 'playing' || (view === 'idle' && !notice)) return null;
 
   const name = learner?.name || null;
@@ -882,7 +885,7 @@ export function ReadingSessionView({ session }) {
             )}
 
             {view === 'open' && !summary && session.summaryStatus && !notice && (
-              <DataSlot name="recent stories" outcome={session.summaryStatus}
+              <DataSlot timing={timing} name="recent stories" outcome={session.summaryStatus}
                 placeholder={ReadingShelfShape} onRetry={session.retrySummary} />
             )}
             {view === 'open' && summary && (

@@ -38,7 +38,7 @@ export function SchoolRead({ load, placeholder, children, navigation, onDenied, 
 
 /** The space a view is about to fill, in the view's own layout (shapes.jsx). */
 export function Waiting({ label, placeholder }) {
-  return <DataSlot role="status" aria-label={'Loading ' + label} name={label} outcome="loading" placeholder={placeholder} />;
+  return <DataSlot componentId="SchoolRead.Waiting" regionId="placeholder" role="status" aria-label={'Loading ' + label} name={label} outcome="loading" placeholder={placeholder} />;
 }
 
 export function Refused({ denied, label, title, onRetry }) {

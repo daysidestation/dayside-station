@@ -30,7 +30,7 @@ function FrozenRecord({ learnerId, periodId, titles }) {
     deps: [learnerId, periodId],
     panel: 'frozen-record',
   });
-  if (record.state === 'loading') return <DataSlot name="the closed period" outcome="loading" placeholder={LinesShape} />;
+  if (record.state === 'loading') return <DataSlot componentId="FrozenRecord" regionId="Lines" name="the closed period" outcome="loading" placeholder={LinesShape} />;
   if (record.state !== 'ok') {
     return (
       <p className="teacher-panel__error">

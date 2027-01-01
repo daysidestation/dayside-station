@@ -21,15 +21,3 @@ export function initializer(ctx: Context, path: string, name: string) {
   }
   throw new Error(`Missing exported declaration ${name} in ${path}`);
 }
-
-const exceptions = 'tools/scripts/registration/placeholder-debt.mjs';
-export function readPlaceholderDebt(ctx: Context): string[] {
-  const init = initializer(ctx, exceptions, 'PLACEHOLDER_DEBT');
-  if (init.type !== 'NewExpression' || init.callee.type !== 'Identifier' || init.callee.name !== 'Set'
-      || init.arguments.length !== 1 || init.arguments[0].type !== 'ArrayExpression')
-    throw new Error(`Expected a literal set in ${exceptions}`);
-  return init.arguments[0].elements.map(item => {
-    if (item?.type !== 'StringLiteral') throw new Error(`Expected literal role identities in ${exceptions}`);
-    return item.value;
-  });
-}

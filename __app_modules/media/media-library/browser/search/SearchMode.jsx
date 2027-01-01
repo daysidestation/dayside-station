@@ -716,12 +716,12 @@ export function SearchMode({ onClose, addTo = null, restoreSearchFocus, keepScop
         {(isSearching || awaitingResults) && results.length === 0 && (
           <li className="search-mode-skeleton" data-testid="search-mode-loading">
             <span className="media-sr-only" role="status">Searching…</span>
-            <DataSlot name="search results" outcome="loading" placeholder={ResultsShape} />
+            <DataSlot componentId="SearchMode" regionId="Results" name="search results" outcome="loading" placeholder={ResultsShape} />
           </li>
         )}
         {showHeld && crossItems.length === 0 && (
           <li className="search-mode-skeleton" data-testid="search-mode-held">
-            <DataSlot name="search results" outcome="empty" empty="reserve" placeholder={ResultsShape} />
+            <DataSlot componentId="SearchMode" regionId="Results2" name="search results" outcome="empty" empty="reserve" placeholder={ResultsShape} />
           </li>
         )}
         {showEmpty && (

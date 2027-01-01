@@ -17,7 +17,7 @@ export function FocusGoals() {
 
   return <section className="life-focus" aria-label="In focus">
     <div className="life-row"><h3>In focus</h3><Link className="life-action" to="/life/plan/goals">Choose goals</Link></div>
-    <DataSlot name="goals" outcome={outcome} placeholder={FocusGoalsShape} onRetry={refetch}
+    <DataSlot componentId="FocusGoals" regionId="FocusGoals" name="goals" outcome={outcome} placeholder={FocusGoalsShape} onRetry={refetch}
       refreshFailed={!!error} empty={<p className="life-muted">{current.length ? 'You’ve met today’s targets.' :
         goals.some(goal => goal.tracking && goal.tracking.focus !== 'off') ? 'No goals scheduled today.' :
           'Use Tracking in Goals to choose what appears here and when.'}</p>}>

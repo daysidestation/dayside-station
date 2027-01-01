@@ -90,7 +90,7 @@ function DayDetail({ learnerId, deckId, day, actorId }) {
     deps: [learnerId, deckId, day, actorId], panel: `${PANEL}-day`,
     isEmpty: (d) => !(d?.answers ?? []).length && !(d?.recordings ?? []).length,
   });
-  if (record.state === 'loading') return <DataSlot name="the day" outcome="loading" placeholder={LinesShape} role="status" aria-label="Loading the day" />;
+  if (record.state === 'loading') return <DataSlot componentId="DayDetail" regionId="Lines" name="the day" outcome="loading" placeholder={LinesShape} role="status" aria-label="Loading the day" />;
   if (record.state === 'error') {
     return <p className="teacher-panel__error">Couldn’t load this day. <SchoolButton variant="plain" type="button" className="teacher-panel__retry" onClick={record.retry}>Retry</SchoolButton></p>;
   }

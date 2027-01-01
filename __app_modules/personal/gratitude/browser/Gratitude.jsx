@@ -1,3 +1,6 @@
+import { useLoadingRegion } from '#frontend/lib/ui/useLoadingRegion.js';
+import { DataSlot } from '#frontend/lib/ui/DataSlot.jsx';
+import { GratitudeShape } from './LaunchShapes.jsx';
 import { mergeGratitudeItems,shouldPersistIncoming } from './gratitudeLiveItems.js';
 import { MantineProvider } from "@mantine/core";
 import React, { useState, useCallback, useEffect, useRef } from "react";
@@ -5,7 +8,7 @@ import { useWebSocketSubscription } from "../../../../frontend/src/hooks/useWebS
 import { getChildLogger } from '@/lib/logging/singleton.js';
 import { DaysideAPI, DaysideMediaPath } from '@/lib/api.mjs';
 import { useApiResource } from '../../../../frontend/src/lib/hooks/useApiResource.js';
-import { ErrorState, LoadingState } from '@/lib/ui/index.js';
+import { ErrorState } from '@/lib/ui/index.js';
 import { isToday, format } from 'date-fns';
 import "./Gratitude.scss";
 import { useFitText } from "./fitText.js";
@@ -1082,19 +1085,21 @@ function GratitudeApp({
 // ============================================================================
 
 export default function Gratitude({ clear }) {
-  const { data, hasResult, loading, error, reload } = useApiResource('/api/v1/gratitude/bootstrap', {
+  const { data, hasResult, revalidating, error, reload } = useApiResource('/api/v1/gratitude/bootstrap', {
     retryTransient: false,
     label: 'gratitude bootstrap',
   });
-  const resourceError = error || (hasResult && !Array.isArray(data?.users)
+  const resourceError = (!hasResult && error) || (hasResult && !Array.isArray(data?.users)
     ? new Error('The household response did not include a valid roster.')
     : null);
 
-  if (!resourceError && (loading || !hasResult)) {
+  const timing = useLoadingRegion('gratitude', 'bootstrap', resourceError ? 'failed' : !hasResult ? 'loading' : 'loaded');
+  useLoadingRegion('gratitude', 'bootstrap', hasResult && revalidating ? 'loading' : error ? 'failed' : 'loaded', 'refresh');
+  if (!resourceError && !hasResult) {
     return (
       <MantineProvider>
         <div className="app gratitude-app">
-          <LoadingState label="Gratitude" rows={2} />
+          <DataSlot timing={timing} name="Gratitude" outcome="loading" placeholder={GratitudeShape} style={{ height: '100%' }} />
         </div>
       </MantineProvider>
     );

@@ -23,7 +23,7 @@ function verifyCode(snapshot:Context) {
     ...(snapshot.full ? ['__backend/src/5_composition/access/apiContract.schema.json',
       '__backend/src/5_composition/access/contractManifest.mjs','scripts/access/docs/model.mjs'] : []),
     ...[...snapshot.files].filter(path=>/^tools\/(?:governance\/(?:checkers\/)?[^/]+\.ts|scripts\/registration\/[^/]+\.mjs)$/.test(path)
-      && !path.endsWith('.test.ts') && !path.endsWith('/placeholder-debt.mjs')),
+      && !path.endsWith('.test.ts')),
   ];
   for (const path of inputs) {
     if (snapshot.read(path)!==readFileSync(new URL('../../'+path,import.meta.url),'utf8'))

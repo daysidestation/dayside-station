@@ -346,7 +346,7 @@ function PhonePage({ deviceId }) {
     notice: (page.storeUnavailable || failed) && (
       <>
         {page.storeUnavailable && <Callout tone="danger" data-testid="phone-keeps-store">Home cannot save keep requests right now; new ones will fail until it can.</Callout>}
-        {failed && <DataSlot name={`what ${page.name} keeps`} outcome="empty" refreshFailed onRetry={ask} data-testid="phone-keeps-stale" />}
+        {failed && <DataSlot componentId="PhoneKeepsView.PhonePage" regionId="content" name={`what ${page.name} keeps`} outcome="empty" refreshFailed onRetry={ask} data-testid="phone-keeps-stale" />}
       </>
     ),
   });

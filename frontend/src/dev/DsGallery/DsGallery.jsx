@@ -194,8 +194,8 @@ function FeedbackExamples() {
       <Demo primitives="DataSlot SkeletonText">
         <SectionCard title="A region that waits">
           <Stack gap="var(--ds-space-md)">
-            <DataSlot name="the notes" outcome="loading" placeholder={NotesShape} />
-            <DataSlot name="the notes" outcome="failed" placeholder={NotesShape} onRetry={() => {}} />
+            <DataSlot componentId="FeedbackExamples" regionId="Notes" name="the notes" outcome="loading" placeholder={NotesShape} />
+            <DataSlot componentId="FeedbackExamples" regionId="Notes2" name="the notes" outcome="failed" placeholder={NotesShape} onRetry={() => {}} />
           </Stack>
         </SectionCard>
       </Demo>

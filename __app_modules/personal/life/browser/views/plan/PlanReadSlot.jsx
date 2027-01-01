@@ -19,7 +19,7 @@ export function PlanReadSlot({ label, regionLabel = label + ' results', failureT
     </StateMessage>
   );
   return <section {...regionProps} aria-label={regionLabel}>
-    <DataSlot name={label} outcome={outcome} placeholder={placeholder} count={count} empty={empty}
+    <DataSlot componentId="PlanReadSlot" regionId="placeholder" name={label} outcome={outcome} placeholder={placeholder} count={count} empty={empty}
       refused={failure} refreshFailed={refreshFailed}>
       {children}
     </DataSlot>

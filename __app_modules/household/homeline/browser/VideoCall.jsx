@@ -1,3 +1,6 @@
+import { useLoadingRegion } from '#frontend/lib/ui/useLoadingRegion.js';
+import { DataSlot } from '#frontend/lib/ui/DataSlot.jsx';
+import { VideoCallShape } from './LaunchShapes.jsx';
 import React, { useRef, useEffect, useMemo, useState } from 'react';
 import { DaysideAPI } from "../../../../frontend/src/lib/api.mjs";
 import { useDeviceConfig } from "../../../../frontend/src/lib/hooks/useDeviceConfig.js";
@@ -185,6 +188,7 @@ function DeviceVideoCall({ deviceId, clear, inputConfig, configError }) {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [clear]);
 
+  const timing = useLoadingRegion('videocall', 'join', joinError || iceError ? 'failed' : callSession ? 'loaded' : 'loading');
   const formatDuration = (s) => {
     const m = Math.floor(s / 60);
     const sec = s % 60;
@@ -194,6 +198,8 @@ function DeviceVideoCall({ deviceId, clear, inputConfig, configError }) {
   return (
     <div className={`videocall-tv ${peerConnected ? 'videocall-tv--connected' : ''}`}>
       {/* Local: TV landscape camera — always mounted */}
+      {!callSession && !joinError && !iceError && <DataSlot timing={timing} name="VideoCall" outcome="loading" placeholder={VideoCallShape}
+        style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }} />}
       <div className="videocall-tv__local-panel">
         <video
           ref={videoRef}

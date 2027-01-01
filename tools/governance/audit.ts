@@ -1,4 +1,3 @@
-import { readPlaceholderDebt } from './checkers/pilot-source.ts';
 import { catalogPath, compareCatalogs, evaluate, readCatalog } from './runner.ts';
 import type { Checker, Context } from './types.ts';
 
@@ -6,12 +5,7 @@ export function history(base:Context, candidate:Context) {
   const next = readCatalog(candidate.read(catalogPath));
   const trusted = base.files.has(catalogPath) ? readCatalog(base.read(catalogPath)) :
     {policies:[],baseline:[],waivers:[]};
-  const failures = compareCatalogs(trusted, next);
-  const previous = new Set(readPlaceholderDebt(base));
-  for (const subject of readPlaceholderDebt(candidate)) {
-    if (!previous.has(subject)) failures.push(subject + ' added to placeholder debt. Declare and render its loading shape.');
-  }
-  return failures;
+  return compareCatalogs(trusted, next);
 }
 
 export function audit(base:Context, ctx:Context, checkers:Record<string,Checker>) {
@@ -32,7 +26,7 @@ export function audit(base:Context, ctx:Context, checkers:Record<string,Checker>
   return {
     blocked:blocked || problems.length>0,
     problems, results, baseline:catalog.baseline, waivers:catalog.waivers,
-    placeholderDebt:readPlaceholderDebt(ctx), full:ctx.full, elapsedMs:Math.round(performance.now()-start),
+    full:ctx.full, elapsedMs:Math.round(performance.now()-start),
   };
 }
 
@@ -48,10 +42,10 @@ export function format(report:ReturnType<typeof audit>):string {
       '    '+issue.message+' '+issue.remedy);
     if (visible.length<findings.length) lines.push(`  ${findings.length-visible.length} more in --json`);
   }
-  lines.push(`Baseline ${report.baseline.length}, waivers ${report.waivers.length}, existing loading gaps ${report.placeholderDebt.length}`);
+  lines.push(`Baseline ${report.baseline.length}, waivers ${report.waivers.length}`);
   for (const item of [...report.baseline,...report.waivers])
     lines.push(`  ${item.policy} ${item.subject} · ${item.path} · ${item.owner} · ${item.reason} · expires ${item.expires} · ${item.repair}`);
-  if (report.placeholderDebt.length) lines.push('  '+report.placeholderDebt.join(', '));
+
   for (const message of report.problems) lines.push('[blocked] '+message);
   const incomplete=report.results.filter(r=>r.status==='off'||r.status==='incomplete').length;
   const warnings=report.results.filter(r=>r.status==='warn').length;

@@ -59,7 +59,7 @@ function GoalRow({ goal, closed, sources, today, updateTracking, edit }) {
           </div>
         </div>
         {(waitingForProgress || Number.isFinite(reading.progress)) && (
-          <DataSlot name="goal progress" className="life-plan__measure" placeholder={ProgressShape}
+          <DataSlot componentId="GoalRow" regionId="Progress" name="goal progress" className="life-plan__measure" placeholder={ProgressShape}
             outcome={dataOutcome({ data: reading.progress, loading: waitingForProgress })}>
             {!goal.tracking && <small>{pct}%</small>}
             <Progress aria-label={`Progress toward ${goal.name}`} value={pct} color={goalStateColor(goal.state)} size="sm" />

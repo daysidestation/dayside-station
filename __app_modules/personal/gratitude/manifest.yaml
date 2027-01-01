@@ -8,6 +8,9 @@ experiences:
       exported: gratitudeIcon
     launch:
       data: self
+      placeholder:
+        file: "./browser/launch-shapes.mjs"
+        exported: GratitudeShape
       key: gratitude
       order: 3
       appContainer: true

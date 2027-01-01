@@ -1,3 +1,6 @@
+import { useLoadingRegion } from '#frontend/lib/ui/useLoadingRegion.js';
+import { PartyGamesShape } from './PartyGamesShape.jsx';
+export { PartyGamesShape };
 import { InheritedLaunch } from '../experiences/usePartyActivity.js';
 // Shell root: outer flow (loading → set-picker → team-setup → buzzer-bind →
 // playing → results). Mounts the selected game from the registry
@@ -7,7 +10,6 @@ import {participantSessionAttachment} from '../participants/participantSessionAt
 import React, { useContext, useReducer, useEffect, useLayoutEffect, useState, useCallback, useMemo, useRef } from 'react';
 import { useWebSocketStatus, useWebSocketSubscription } from '@/hooks/useWebSocket.js';
 import { DataSlot } from '@/lib/ui/DataSlot.jsx';
-import { SkeletonText } from '@/lib/ui/Skeleton.jsx';
 import { flowReducer, initialFlowState } from "./flowReducer.js";
 import { fetchSession } from "../../../../../__capabilities/gaming/browser/platform/api/sessionClient.js";
 import { fetchBoot, createSession, canResumeSavedSession } from "./sessionClient.js";
@@ -31,21 +33,6 @@ import { AudioCueEngine } from "../effects/AudioCueEngine.js";
 import PartyStage from "../../../../../__capabilities/gaming/browser/platform/ui/PartyStage.jsx";
 import GameButton from "../../../../../__capabilities/gaming/browser/platform/ui/GameButton.jsx";
 import CompanionPanel from "../../../../../__capabilities/gaming/browser/platform/ui/CompanionPanel.jsx";
-
-export function PartyGamesShape({ count = 4 }) {
-  return (
-    <div className="party-games__sets" aria-hidden="true">
-      <TitleCard title="Party Games" subtitle={<SkeletonText width="10ch" center />} />
-      {Array.from({ length: count }, (_, i) => (
-        <div className="party-games__set-card" key={i}>
-          <strong><SkeletonText width="9ch" /></strong>
-          <SkeletonText width="85%" />
-          <SkeletonText width="50%" />
-        </div>
-      ))}
-    </div>
-  );
-}
 
 // Corner QR the host scans to open the mobile companion for this session.
 // Uses the existing /api/v1/qrcode SVG endpoint — no client QR library.
@@ -424,6 +411,7 @@ export default function PartyGamesApp({ dismiss, clear, definitionId, param, app
   const experienceLookup = { presenterId: flow.presenterId, game: flow.game || requestedGame, definitionId: flow.definitionId || requestedDefinition };
   const shell = shellFor(EXPERIENCE_REGISTRY, experienceLookup);
   const resetTitle = shell.forceReset?.label;
+  const timing = useLoadingRegion('party-games', 'sets', flow.error ? 'failed' : flow.phase === 'loading' ? 'loading' : 'loaded');
   const isBoard = shell.layout === 'board';
   const canForceReset = !itemLaunch && !sourceAttachment && Boolean(shell.forceReset) && Boolean(experienceFor(EXPERIENCE_REGISTRY, experienceLookup));
   const Game = EXPERIENCE_REGISTRY[flow.presenterId]?.component;
@@ -444,7 +432,7 @@ export default function PartyGamesApp({ dismiss, clear, definitionId, param, app
       {!connected && <div className="party-games__ws-warn" role="status"><strong>Controllers offline</strong><span>{isBoard ? 'Host controls are unavailable. Reconnecting…' : 'Keyboard and on-screen controls still work.'}</span></div>}
 
       {flow.phase === 'loading' && !flow.error && (
-        <DataSlot name="Party Games" outcome="loading" placeholder={PartyGamesShape}
+        <DataSlot timing={timing} name="Party Games" outcome="loading" placeholder={PartyGamesShape}
           role="status" aria-label="Loading Party Games" style={{ flex: 1 }} />
       )}
 

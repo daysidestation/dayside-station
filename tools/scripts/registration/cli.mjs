@@ -112,12 +112,12 @@ function reservedRoutes(source) {
 /**
  * @param {string} [shell]
  * @param {unknown[]} [operations]
- * @param {{publicEntries?: ReadonlySet<string>, placeholderDebt?: ReadonlySet<string>}} [policies]
+ * @param {{publicEntries?: ReadonlySet<string>}} [policies]
  */
 export function compileRegistrations(records, read, shell, operations, policies = {}) {
   const reserved = shell === undefined ? [] : reservedRoutes(shell);
-  const {publicEntries = PUBLIC_OWNER_ENTRIES, placeholderDebt} = policies;
-  const model = resolve(records, {reserved, exports: entryExports(records, read, publicEntries), placeholderDebt});
+  const {publicEntries = PUBLIC_OWNER_ENTRIES} = policies;
+  const model = resolve(records, {reserved, exports: entryExports(records, read, publicEntries)});
   return emit(model, operations);
 }
 

@@ -1,3 +1,4 @@
+import { useLoadingRegion } from '../../lib/ui/useLoadingRegion.js';
 import { capabilities } from '../../../../shared/registration/generated/catalog.mjs';
 import { getActionBus } from '../../../../__capabilities/screen-host/browser/input.mjs';
 import { Presentation, bindInput, offerBack } from '../../../../__capabilities/screen-host/browser/runtime.mjs';
@@ -224,9 +225,20 @@ export function createAppHost() {
   };
 }
 
+function CodeFallback({ entry, timing }) {
+  useLayoutEffect(() => { timing.begin(!entry.placeholder); }, [entry, timing]);
+  return <DataSlot timing={timing} style={{ height: '100%' }} name={entry.label} outcome="loading" placeholder={entry.placeholder} />;
+}
+
+function CodeReady({ timing }) {
+  useLayoutEffect(() => { timing.finish('loaded'); }, [timing]);
+  return null;
+}
+
 function AppFrame({frame, host, visible, clear, standalone, preview, participantLaunch, bindings}) {
   const {id:app, mode, params, param, open} = frame.request;
   const entry = getApp(app);
+  const codeTiming = useLoadingRegion(app, 'launch', null, 'code');
   const needs = declarations.get(app);
   const allowed = useRoomApp(app);
   const featureOff = useFeatureOff(feature => feature.screenApps.includes(app));
@@ -282,7 +294,8 @@ function AppFrame({frame, host, visible, clear, standalone, preview, participant
   if (app === 'school') appProps.standalone = standalone && !preview;
   const mounted = decision === 'ready' && frame.scope && !frame.scope.signal.aborted && (
     <Presentation scope={frame.scope} needs={needs} bindings={services} mode={mode}>
-      <Suspense fallback={entry.placeholder ? <DataSlot style={{ height: '100%' }} name={entry.label} outcome="loading" placeholder={entry.placeholder} /> : null}>
+      <Suspense fallback={<CodeFallback timing={codeTiming} entry={entry} />}>
+        <CodeReady timing={codeTiming} />
         {visible && !preview && <RouteActivity key={app} appId={app} label={entry.label} embedded={!standalone || app === 'school'} />}
         <Component {...appProps} />
       </Suspense>

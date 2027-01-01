@@ -87,7 +87,7 @@ function RecentDays({ range }) {
     isEmpty: records => !Object.values(records).some(day => Object.keys(day.sources ?? {}).length),
   });
   return <section ref={outcome === 'loading' ? null : ready} aria-label="Recent days" className="life-recent-days">
-    <DataSlot name="recent days" outcome={outcome} placeholder={DailyRowsShape} count={days}
+    <DataSlot componentId="RecentDays" regionId="DailyRows" name="recent days" outcome={outcome} placeholder={DailyRowsShape} count={days}
       onRetry={read.refetch} refreshFailed={!!read.error}
       empty={<p className="life-muted">No records for these dates. Try an earlier period.</p>}>
       <DailyRows days={read.days} fromLife="Lately" today={today} />
@@ -110,7 +110,7 @@ function RecentImages({ period, gallery = false }) {
       {gallery && photos?.length === limit && <small>Showing the latest {limit} photos</small>}
       <Link to="/life/log/photos" className="life-action">Library</Link>
     </div>
-    <DataSlot name="photos" outcome={outcome} placeholder={RecentImagesShape} count={gallery ? 12 : 4}
+    <DataSlot componentId="RecentImages" regionId="RecentImages" name="photos" outcome={outcome} placeholder={RecentImagesShape} count={gallery ? 12 : 4}
       onRetry={reload} refreshFailed={!!error} empty={<p className="life-muted life-photos-empty">No photos for these dates.</p>}>
       <div className="life-negative-strip">{photos?.map(item => {
         const date = dateOf(item);

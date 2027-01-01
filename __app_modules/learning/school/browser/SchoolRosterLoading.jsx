@@ -16,6 +16,6 @@ export function SchoolRosterShape({ count = 4 }) {
   );
 }
 
-export function SchoolRosterLoading() {
-  return <DataSlot name="learners" outcome="loading" placeholder={SchoolRosterShape} style={{ width: '100%' }} />;
+export function SchoolRosterLoading({ timing }) {
+  return <DataSlot timing={timing} name="learners" outcome="loading" placeholder={SchoolRosterShape} style={{ width: '100%' }} />;
 }

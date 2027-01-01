@@ -247,7 +247,7 @@ function SectionPage({ section, source, ...props }) {
   if (isFolder) return <BrowsePage {...props} />;
   return (
     <Stack role="region" aria-label="Browse results" aria-busy="true" data-testid="browse-view" className="browse-view" gap="md">
-      <DataSlot name="this list" data-testid="browse-view-loading" outcome="loading" placeholder={Shape} />
+      <DataSlot componentId="BrowseView.SectionPage" regionId="content" name="this list" data-testid="browse-view-loading" outcome="loading" placeholder={Shape} />
     </Stack>
   );
 }
@@ -917,7 +917,7 @@ function BrowsePage({
       )}
 
       {(loading || error) && (
-        <DataSlot name="this list" data-testid={listWait.outcome === 'loading' ? 'browse-view-loading' : 'browse-view-error'}
+        <DataSlot componentId="BrowsePage" regionId="content" name="this list" data-testid={listWait.outcome === 'loading' ? 'browse-view-loading' : 'browse-view-error'}
           placeholder={isLibrariesPage || isSources ? LibraryGroupsShape : ListHere}
           outcome={listWait.outcome} onRetry={retry} />
       )}

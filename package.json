@@ -113,6 +113,7 @@
     "governance:types": "tsc -p tools/governance",
     "governance:test": "node --test tools/governance/*.test.ts tools/governance/checkers/*.test.ts",
     "registration:generate": "node tools/scripts/registration/cli.mjs",
+    "audit:loading-shapes": "node tools/scripts/audit-loading-shapes.mjs",
     "registration:check": "node tools/scripts/registration/cli.mjs --check",
     "prepare": "node tools/scripts/install-git-hooks.mjs && node tools/scripts/setup-owner-dependencies.mjs",
     "hooks:install": "node tools/scripts/install-git-hooks.mjs",

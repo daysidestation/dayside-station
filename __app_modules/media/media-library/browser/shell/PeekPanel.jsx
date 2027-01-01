@@ -476,7 +476,7 @@ function DevicePage({ deviceId }) {
 
       {!alone && <section key={waiting ? 'shape' : 'queue'} className="peek-queue" aria-label="Queue" ref={queueRef} tabIndex={-1}>
         {waiting ? !wasIdle && (answer.outcome === 'failed' ? <div className="ds-slot__held" aria-hidden="true"><QueueShape /></div>
-          : <DataSlot name="the queue" outcome="loading" placeholder={QueueShape} />)
+          : <DataSlot componentId="DevicePage" regionId="Queue" name="the queue" outcome="loading" placeholder={QueueShape} />)
           : <QueuePanel target={{ deviceId }} availability={availability} showPlayedEarlier={false} emptySaid={addInBar && !reading} />}
         {/* Only this device is named here: where this page's own plays go is said by the header, and
             beside this button it read as where the button adds. */}

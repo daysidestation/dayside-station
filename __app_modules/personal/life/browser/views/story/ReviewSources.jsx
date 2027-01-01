@@ -66,7 +66,7 @@ function SealedSources({ renderItems, mapEnabled }) {
   const sealed = reviews.filter(row => row.status === 'sealed');
   const outcome = dataOutcome({ data: status === 'ready' ? sealed : null, error: status !== 'loading' });
   const active = selected && sealed[selected.index]?.id === selected.id ? selected : null;
-  return <DataSlot name="your reviews" outcome={outcome} placeholder={StoryListShape}
+  return <DataSlot componentId="SealedSources" regionId="StoryList" name="your reviews" outcome={outcome} placeholder={StoryListShape}
     onRetry={refresh} refreshFailed={refreshFailed}
     refused={status === 'signin' ? <>Sign in to read your reviews. <Button variant="plain" density="compact" onClick={refresh}>Retry</Button></> : null}
     empty={<p role="status" className="life-muted">Seal a review in Reflect to use it here.</p>}>
@@ -77,7 +77,7 @@ function SealedSources({ renderItems, mapEnabled }) {
         <span className="life-muted">{reviewDates(row.period)}</span>
       </Button>)}
     </div>
-    {active && <DataSlot name="review excerpts" outcome={dataOutcome({ data: active.items, error: active.error })}
+    {active && <DataSlot componentId="SealedSources" regionId="StoryItems" name="review excerpts" outcome={dataOutcome({ data: active.items, error: active.error })}
       placeholder={StoryItemsShape} onRetry={() => open(sealed[active.index], active.index)}
       empty={<p role="status" className="life-muted">No available moments or reflections in this review.</p>}>
       {active.items?.length > 0 && renderItems(active.items)}

@@ -56,6 +56,9 @@ experiences:
       exported: default
     launch:
       data: none
+      placeholder:
+        file: "@shell/modules/AppContainer/LaunchShapes.jsx"
+        exported: WebcamShape
       key: webcam
       order: 0
       appContainer: true
@@ -78,6 +81,9 @@ experiences:
       exported: default
     launch:
       data: none
+      placeholder:
+        file: "@shell/modules/AppContainer/LaunchShapes.jsx"
+        exported: KeyTestShape
       key: keycode
       order: 6
       appContainer: true
@@ -127,6 +133,9 @@ experiences:
       exported: default
     launch:
       data: none
+      placeholder:
+        file: "@shell/modules/AppContainer/LaunchShapes.jsx"
+        exported: GlympseShape
       key: glympse
       order: 8
       appContainer: true
@@ -150,6 +159,9 @@ experiences:
       exported: default
     launch:
       data: none
+      placeholder:
+        file: "@shell/modules/AppContainer/LaunchShapes.jsx"
+        exported: WebSocketShape
       key: websocket
       order: 9
       appContainer: true

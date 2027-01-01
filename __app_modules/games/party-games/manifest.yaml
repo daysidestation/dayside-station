@@ -6,6 +6,9 @@ experiences:
     order: 13
     launch:
       data: self
+      placeholder:
+        file: "./browser/launch-shapes.mjs"
+        exported: PartyGamesShape
       key: party-games
       order: 11
       browserOrder: 12

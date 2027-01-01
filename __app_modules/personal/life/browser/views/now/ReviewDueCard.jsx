@@ -15,7 +15,7 @@ export function ReviewDueCard() {
   const outcome = dataOutcome({ data: due, isEmpty: value => !value });
   if (outcome === 'empty') return null;
   return (
-    <DataSlot role="region" aria-label="Review follow-up" name="review follow-up"
+    <DataSlot componentId="ReviewDueCard" regionId="ReviewDue" role="region" aria-label="Review follow-up" name="review follow-up"
       outcome={outcome} placeholder={ReviewDueShape}>
       <SectionCard title="Review">
         <Group justify="space-between" align="center" wrap="wrap" gap="var(--ds-space-sm)">

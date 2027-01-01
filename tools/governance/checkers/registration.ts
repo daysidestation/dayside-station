@@ -3,13 +3,12 @@ import { load } from 'js-yaml';
 import { compileRegistrations } from '../../scripts/registration/cli.mjs';
 import { backend, browser, fitnessOutput, portable, warning } from '../../scripts/registration/emit.mjs';
 import { discoverFiles } from '../../scripts/registration/read.mjs';
-import { shellTarget } from '../../scripts/registration/resolve.mjs';
+import { needsPlaceholder, shellTarget } from '../../scripts/registration/resolve.mjs';
 import type { Context, Finding, Outcome } from '../types.ts';
 import { readOwnerEntries } from './capabilities.ts';
-import { initializer, statements, readPlaceholderDebt } from './pilot-source.ts';
+import { initializer, statements } from './pilot-source.ts';
 
 const observedBehavior = 'tests/unit/registration/baseline.json';
-const exceptions = 'tools/scripts/registration/placeholder-debt.mjs';
 const shellManifest = 'frontend/src/composition/manifest.yaml';
 const shell = 'frontend/src/main.jsx';
 const contract = 'frontend/api.contract.yml';
@@ -95,8 +94,7 @@ function emitted(ctx: Context, path: string, name: string, out: Outcome) {
   }
 }
 
-function checkArtifacts(ctx: Context, records: ReturnType<typeof discoverFiles>, experiences: Outcome, features: Outcome,
-    placeholderDebt: Set<string>) {
+function checkArtifacts(ctx: Context, records: ReturnType<typeof discoverFiles>, experiences: Outcome, features: Outcome) {
   const publicEntries = readOwnerEntries(ctx);
   let path = contract;
   try {
@@ -108,7 +106,7 @@ function checkArtifacts(ctx: Context, records: ReturnType<typeof discoverFiles>,
       path = target;
       if (!ctx.files.has(target)) throw new Error(`Missing registration entry ${target}`);
       return ctx.read(target);
-    }, main, operations, {publicEntries, placeholderDebt});
+    }, main, operations, {publicEntries});
     const stale = (file: string) => (file === switches ? features : experiences).findings.push({
       subject: file, path: file, code: 'generated-drift', message: 'Generated registration is missing, stale or unexpected.', remedy: repair,
     });
@@ -160,12 +158,6 @@ export function check(ctx: Context): Outcome[] {
   features.registered = records.flatMap(({manifest}) => manifest.features.map(({id}: {id:string}) => id));
 
   const widgets = new Set<string>(), launches = new Set<string>(), mounted = new Set<string>();
-  const debt = new Set<string>(), waiting = new Set<string>();
-  for (const subject of readPlaceholderDebt(ctx)) {
-    if (debt.has(subject)) experiences.findings.push({subject, path: exceptions, code: 'duplicate-exception',
-      message: 'Repeated placeholder exception.', remedy: 'Remove the duplicate role from the debt list.'});
-    debt.add(subject);
-  }
   for (const {path, manifest} of records) {
     for (const app of manifest.experiences) {
       experiences.registered.push(app.id);
@@ -194,27 +186,18 @@ export function check(ctx: Context): Outcome[] {
         if (!features.registered.includes(id)) features.findings.push({subject: id, path, code: 'unresolved-feature',
           message: `${app.id} references an unknown feature ${id}.`, remedy: 'Use a registered feature ID or declare the switch at its owner.'});
       }
-      // The compiler checks data, source names and exports. Account for *all*
-      // missing roles independently, including deleted roles on the debt list.
       for (const role of ['widget', 'launch'] as const) {
         const part = app[role];
-        if (!part || part.data === 'none' || part.placeholder ||
-            (part.appContainer === false && part.waitsFor?.length === 0)) continue;
+        if (!part || !needsPlaceholder(part) || part.placeholder) continue;
         const subject = app.id + ' ' + role;
-        waiting.add(subject);
-        const advisory = role === 'launch' && debt.has(subject);
-        experiences.findings.push({subject, path, advisory, code: advisory ? 'legacy-placeholder' : 'missing-placeholder',
-          message: `${subject} waits for data without a placeholder.`,
-          remedy: 'Export a loading shape, set placeholder.file and placeholder.exported, remove any debt entry and regenerate.'});
+        experiences.findings.push({subject, path, code: 'missing-placeholder',
+          message: `${subject} waits for code or data without a placeholder.`,
+          remedy: 'Export a loading shape, set placeholder.file and placeholder.exported and regenerate.'});
       }
     }
   }
-  for (const subject of debt) if (!waiting.has(subject)) experiences.findings.push({
-    subject, path: exceptions, code: 'stale-exception', message: 'The exempt role was removed or no longer needs an exception.',
-    remedy: 'Remove this role from the placeholder debt list.',
-  });
   checkEntryFiles(ctx, mounted, experiences);
   checkBindings(ctx, widgets, launches, experiences, features);
-  checkArtifacts(ctx, records, experiences, features, debt);
+  checkArtifacts(ctx, records, experiences, features);
   return [experiences, features];
 }

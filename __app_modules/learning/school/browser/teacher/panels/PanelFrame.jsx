@@ -33,7 +33,7 @@ export default function PanelFrame({
     <section className="teacher-panel" data-state={state}>
       <h2 className={hideTitle ? 'teacher-visually-hidden' : 'teacher-panel__title'}>{title}</h2>
       {feedback}
-      {state === 'loading' && <DataSlot name={title} outcome="loading" placeholder={placeholder} count={count}
+      {state === 'loading' && <DataSlot componentId="PanelFrame" regionId="placeholder" name={title} outcome="loading" placeholder={placeholder} count={count}
         role="status" aria-label={`Loading ${title}`} />}
       {state === 'error' && (
         <StateMessage state="error" role="alert" className="teacher-panel__error" title={errorCopy ?? <>Couldn&rsquo;t load {title}.</>}>

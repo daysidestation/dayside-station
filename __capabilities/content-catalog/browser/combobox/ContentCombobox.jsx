@@ -1295,7 +1295,7 @@ export function ContentCombobox({
                 </Combobox.Empty>
               ) : !isBrowse && items.length === 0 && (streamError || (hasUnresolvedSourceFailures && widenIdx < 0)) ? (
                 // A line beside the list says that it failed and offers it again; the rows keep their room.
-                <DataSlot name="search results" data-testid="combobox-held" outcome="empty" empty="reserve" placeholder={SearchSkeletonRows} />
+                <DataSlot componentId="ContentCombobox" regionId="SearchSkeletonRows" name="search results" data-testid="combobox-held" outcome="empty" empty="reserve" placeholder={SearchSkeletonRows} />
               ) : widenIdx >= 0 && !streamError ? (
                 <>
                   <Combobox.Empty data-testid="combobox-scope-empty">

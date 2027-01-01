@@ -35,7 +35,7 @@ function ScopedContent({ owner, phase, retry, error, placeholder, children }) {
 
   if (placeholder && !showContent) {
     return <RegionBoundary retry={retry}>
-      <DataSlot name="profile" outcome={phase === 'failed' ? 'failed' : 'loading'}
+      <DataSlot componentId="ChromeRegion.ScopedContent" regionId="placeholder" name="profile" outcome={phase === 'failed' ? 'failed' : 'loading'}
         placeholder={placeholder} onRetry={retry}
         refused={error?.message && <>
           <span>Couldn’t load profile</span>

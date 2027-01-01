@@ -1,3 +1,6 @@
+import { ArcadeShape } from '../ui/ArcadeShape.jsx';
+import { DataSlot } from '@/lib/ui/DataSlot.jsx';
+import { useLoadingRegion } from '@/lib/ui/useLoadingRegion.js';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { DaysideAPI, DaysideMediaPath } from "../../../../../frontend/src/lib/api.mjs";
@@ -690,9 +693,10 @@ export default function GamePlayer({ host: hostProp, directLaunch = null, onMoun
       : null
   ), [hostTimer, arcadeGameBudget.visible, arcadeGameBudget.ms, arcadeGameBudget.urgency, arcadeGameBudget.stale, arcadeGameBudget.label]);
 
+  const libraryTiming = useLoadingRegion('GamePlayer', 'library', error ? 'failed' : library ? 'loaded' : 'loading');
   if (error) return <div className="fitness-emulator__error">Video games are not available right now. Check that this server has a games folder set up, then open the page again.</div>;
-  if (!library && Placeholder) return <Placeholder />;
-  if (!library) return <div className="fitness-emulator__loading">Loading…</div>;
+  if (!library) return <DataSlot timing={libraryTiming} name="games" outcome="loading"
+    placeholder={Placeholder ?? ArcadeShape} style={{ height: '100%' }} />;
 
   // Who sent the running game here, when that is somebody other than the player.
   const sender = launch?.userId ? sent?.({ viewer, game: launch.game })?.startedBy : null;

@@ -80,7 +80,7 @@ export function ActionLog({ loadLog, onUndo }) {
 
   const outcome = dataOutcome({ data: entries, loading, error: loadError });
   return <section aria-label="Triage action log" {...regionProps}>
-    <DataSlot name="what was done" outcome={outcome} placeholder={ActionLogShape}
+    <DataSlot componentId="ActionLog" regionId="ActionLog" name="what was done" outcome={outcome} placeholder={ActionLogShape}
       aria-label={outcome === 'loading' ? 'Loading what was done' : undefined}
       refreshFailed={!!loadError}
       empty={<Text fz="var(--ds-type-detail)" c="var(--ds-text-mid)">Nothing in the last week.</Text>}

@@ -1,3 +1,4 @@
+import { useLoadingRegion } from '#frontend/lib/ui/useLoadingRegion.js';
 import { StationApp } from '../../../../__capabilities/screen-host/browser/station.mjs';
 import {MyLessons} from '../../../../frontend/src/composition/learning.jsx';
 import { SubmitButton } from '#frontend/lib/ui/SubmitButton.jsx';
@@ -1249,6 +1250,7 @@ function SchoolShell({ clear, mode = null, idleTimeoutSeconds = null, screenOffT
   const scanScope = shelfOwner && shelfScanReady ? shelfOwner : null;
   // `!lock.resolved` is part of this gate on purpose: a locked panel must never
   // flash the browsable home for the beat it takes the screen config to land.
+  const timing = useLoadingRegion('school', 'roster', status === 'error' ? 'failed' : status === 'ready' && lock.resolved ? 'loaded' : 'loading');
   if (status !== 'ready' || !lock.resolved) {
     const retryingRoster = status === 'retrying';
     const showRecovery = status === 'error' || retryingRoster;
@@ -1265,7 +1267,7 @@ function SchoolShell({ clear, mode = null, idleTimeoutSeconds = null, screenOffT
               </SubmitButton>
             </>
           ) : <p role="status">Opening School…</p>}
-          {status !== 'error' && <SchoolRosterLoading />}
+          {status !== 'error' && <SchoolRosterLoading timing={timing} />}
         </StateMessage>
       </SchoolActivityFrame>
     </div>;

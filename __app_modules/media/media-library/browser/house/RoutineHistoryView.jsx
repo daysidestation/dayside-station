@@ -231,7 +231,7 @@ export function RoutineHistoryView({ api = defaultApi }) {
           </ReadSlot>
         </section>
 
-        {history.outcome === 'loading' && <DataSlot name="the routines" outcome="loading" placeholder={RoutineSummaryShape} />}
+        {history.outcome === 'loading' && <DataSlot componentId="RoutineHistoryView" regionId="RoutineSummary" name="the routines" outcome="loading" placeholder={RoutineSummaryShape} />}
         {/* The starts have the message and Retry; the space under them stays. */}
         {history.outcome === 'failed' && <div className="ds-slot__held" aria-hidden="true"><RoutineSummaryShape /></div>}
         {summary.length > 0 && (

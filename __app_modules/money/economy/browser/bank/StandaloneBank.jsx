@@ -1,3 +1,6 @@
+import { useLoadingRegion } from '#frontend/lib/ui/useLoadingRegion.js';
+import { DataSlot } from '#frontend/lib/ui/DataSlot.jsx';
+import { BankShape } from '../LaunchShapes.jsx';
 /**
  * The kid Bank on its own page (`/app/bank`, `/app/bank/<id>`), outside the
  * Fitness frame: for testing and looking at it in an ordinary browser.
@@ -18,25 +21,36 @@ import './StandaloneBank.scss';
 export default function StandaloneBank({ person = null }) {
   const logger = useMemo(() => getLogger().child({ component: 'economy-bank-standalone' }), []);
   const [roster, setRoster] = useState(null);
+  const [rosterFailed, setRosterFailed] = useState(false);
+  const [attempt, retry] = useState(0);
 
   useEffect(() => {
     let live = true;
-    marketApi.people().then((r) => {
+    marketApi.people().catch(() => ({ ok: false, code: 'offline' })).then((r) => {
       if (!live) return;
       if (!r.ok) logger.warn('bank.standalone.people-failed', { code: r.code });
-      setRoster(r.ok && Array.isArray(r.value) ? r.value : []);
+      const valid = r.ok && Array.isArray(r.value);
+      setRosterFailed(!valid);
+      if (valid) setRoster(r.value);
     });
     logger.info('bank.standalone.mounted', { person });
     return () => { live = false; };
-  }, [logger, person]);
+  }, [logger, person, attempt]);
 
+  const timing = useLoadingRegion('bank', 'roster',
+    roster ? (roster.length ? 'loaded' : 'empty') : rosterFailed ? 'failed' : 'loading');
+  const retryRoster = () => {
+    setRosterFailed(false);
+    retry(n => n + 1);
+  };
   return (
     <div className="bank-standalone">
-      {roster && (
+      {roster ? (
         <BankIdentityProvider value={null}>
           <BankApp key={person} config={{ people: roster }} roster={roster} deviceId="browser" initialPerson={person} />
         </BankIdentityProvider>
-      )}
+      ) : <DataSlot timing={timing} name="bank" outcome={rosterFailed ? 'failed' : 'loading'}
+        placeholder={BankShape} onRetry={retryRoster} />}
     </div>
   );
 }

@@ -35,7 +35,7 @@ function Curtain({ open = false }) {
 
 /** Before a picture is up, the picture's space with its curtain closed: how the scene itself waits. */
 export function ArtShape() {
-  return <div className="artmode"><div className="artmode__stage"><Curtain /></div></div>;
+  return <div className="artmode" aria-hidden="true"><div className="artmode__stage"><Curtain /></div></div>;
 }
 
 // How often to ask again after installed artwork was withdrawn and nothing replaced it.

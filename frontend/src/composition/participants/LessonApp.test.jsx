@@ -16,6 +16,6 @@ it('asks for a lesson, and starts nothing, when the address names none', () => {
 
 it('opens the lesson the address names', () => {
   render(<LessonApp lessonPath="tides/one" />);
-  expect(screen.getByText('Opening lesson…')).toBeTruthy();
+  expect(screen.getByRole('status', { name: 'Opening lesson' }).querySelector('.ds-skeleton')).toBeTruthy();
   expect(begin.mock.calls[0][0].target.path).toBe('tides/one');
 });

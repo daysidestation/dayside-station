@@ -5,6 +5,9 @@ experiences:
     feature: economy
     launch:
       data: self
+      placeholder:
+        file: "./browser/launch-shapes.mjs"
+        exported: BankShape
       key: bank
       order: 15
       browserOrder: 14

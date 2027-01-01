@@ -74,7 +74,7 @@ function SearchResultsShape({ count = 2 }) {
 
 function Matches({ name, read, items, empty, close }) {
   const { hasResult, loading, error, refetch } = read;
-  return <DataSlot name={name} placeholder={SearchResultsShape} onRetry={refetch}
+  return <DataSlot componentId="LifeNavigation.Matches" regionId="SearchResults" name={name} placeholder={SearchResultsShape} onRetry={refetch}
     outcome={dataOutcome({ data: hasResult ? items : null, loading, error })} refreshFailed={!!error}
     empty={<p>{empty}</p>}>
     <Results items={items} close={close} />
@@ -154,6 +154,6 @@ export function HeaderControls({ setPanel, waitingForMember }) {
   return <>
     {enabled('search') && <Button variant="plain" density="compact" wrapLabel={false} aria-label="Search Life" onClick={() => setPanel('search')}><IconSearch size={20}/></Button>}
     <Button variant="plain" density="compact" wrapLabel={false} aria-label="Life tools" onClick={() => setPanel('tools')}>Tools<IconChevronDown size={15}/></Button>
-    {waitingForMember && <DataSlot name="household member" outcome="loading" placeholder={MemberShape} />}
+    {waitingForMember && <DataSlot componentId="LifeNavigation.HeaderControls" regionId="Member" name="household member" outcome="loading" placeholder={MemberShape} />}
   </>;
 }

@@ -54,7 +54,7 @@ function GoalChoice({ goalId, onChange, close }) {
           onChange={event => setSelected(event.currentTarget.value)} />;
   }
   return <Stack gap="xs" style={{ minWidth: 0, width: '100%' }}>
-    <DataSlot name="goals" placeholder={choosing ? GoalChoiceShape : LinkedGoalShape}
+    <DataSlot componentId="GoalChoice" regionId="content" name="goals" placeholder={choosing ? GoalChoiceShape : LinkedGoalShape}
       outcome={dataOutcome({ data: known ? goals : null, loading, error, isEmpty: () => false })}
       onRetry={refetch} refreshFailed={!!error}>
       {content}

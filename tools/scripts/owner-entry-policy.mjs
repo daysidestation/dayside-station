@@ -1,5 +1,12 @@
 /** Reviewed build-time visibility and executable server layer; no discovery. */
 export const OWNER_ENTRY_POLICY = Object.freeze({
+  '__app_modules/household/home/browser/launch-shapes.mjs': null,
+  '__app_modules/household/homeline/browser/launch-shapes.mjs': null,
+  '__app_modules/personal/gratitude/browser/launch-shapes.mjs': null,
+  '__app_modules/money/economy/browser/launch-shapes.mjs': null,
+  '__app_modules/personal/weekly-review/browser/launch-shapes.mjs': null,
+  '__app_modules/learning/school/browser/launch-shapes.mjs': null,
+  '__app_modules/games/party-games/browser/launch-shapes.mjs': null,
   '__capabilities/presentation/server/public.mjs': 'application',
   '__capabilities/presentation/browser/public.mjs': null,
   '__app_modules/learning/school/services/ti86-app/ti86.cli.mjs': 'cli',

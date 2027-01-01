@@ -59,7 +59,7 @@ function Item({ cover, title, line, where, bare }) {
 function Looking() {
   return <>
     <Text className="media-sr-only" role="status">Checking link and screens…</Text>
-    <DataSlot name="the devices" outcome="loading" placeholder={SendShape} />
+    <DataSlot componentId="SendToScreen.Looking" regionId="Send" name="the devices" outcome="loading" placeholder={SendShape} />
   </>;
 }
 
@@ -241,7 +241,7 @@ export function SendToScreen({ url, sender: { state, offer, retry, error }, titl
       const item = itemOn(reports, one.deviceId), paged = hasPages(item);
       return <React.Fragment key={one.deviceId}>
         {only ? !paged && heading : <Text fw={600}>On {one.name}</Text>}
-        <DataSlot name={`the remote for ${one.name}`} outcome="loading" placeholder={paged ? item.format === 'readable_paged' ? PagesRemoteShape : PhotoRemoteShape : RemoteShape} />
+        <DataSlot componentId="SendToScreen" regionId="content" name={`the remote for ${one.name}`} outcome="loading" placeholder={paged ? item.format === 'readable_paged' ? PagesRemoteShape : PhotoRemoteShape : RemoteShape} />
       </React.Fragment>;
     })}>
       {remotes.map(one => <ScreenRemote key={one.deviceId} deviceId={one.deviceId} name={one.name} item={itemOn(reports, one.deviceId)} title={name} named={!only} stale={reports.get(one.deviceId).isStale}
