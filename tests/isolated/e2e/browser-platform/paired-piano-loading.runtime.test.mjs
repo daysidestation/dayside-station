@@ -9,7 +9,7 @@ const config = { parsed: {} };
 async function open(page, width, replies) {
   await page.route('**/*', route => new URL(route.request().url()).hostname === '127.0.0.1' ? route.continue() : route.abort());
   if (replies.code) await page.route('**/OfficeSheetMusic-*.js', async route => {
-    await replies.code;
+    if (await replies.code === 'reject') return route.fulfill({ status: 503, body: '' });
     await route.fallback();
   });
   const events = [];
@@ -204,3 +204,34 @@ for (const width of [360, 1440]) test('MIDI retries profiles and rechecks an amb
   expect(outcomes('checkpoint')).toEqual(['loaded', 'empty']);
   await probe.expectNoShift();
 });
+
+for (const width of [360, 1440]) {
+  for (const outcome of ['failed', 'cancelled']) test('practice code ' + outcome + ' ' + width, async ({ page }) => {
+    const code = Promise.withResolvers();
+    const replies = { checkpoint: active, code: code.promise };
+    const { region, probe, stable, change, events, outcomes } = await open(page, width, replies);
+    const stage = region.locator('.tetris-fullscreen__stage');
+    await expect(stage.locator('.ds-slot--loaded .ds-slot--loading')).toBeVisible();
+    await stable();
+    expect(outcomes('practiceCode')).toEqual([]);
+    if (outcome === 'failed') {
+      // Model the second failure after the shell's one automatic stale-chunk reload.
+      await page.evaluate(() => sessionStorage.setItem('dayside.chunkReload.attempted', String(Date.now())));
+      code.resolve('reject');
+      await expect(stage.getByRole('alert')).toContainText('Sheet Music stopped.');
+      await stage.getByRole('button', { name: 'Back to games' }).press('Enter');
+    } else {
+      replies.checkpoint = empty;
+      change();
+      await expect(stage).toHaveCount(0, { timeout: 6500 });
+      code.resolve();
+    }
+    await expect(region.locator('.note-count')).toBeVisible({ timeout: 6500 });
+    await stable();
+    expect(outcomes('practiceCode')).toEqual([outcome]);
+    const completion = events.find(e => e.regionId === 'practiceCode');
+    expect(completion).toMatchObject({ waitType: 'code', missing: false });
+    expect(completion.visibleMs).toBeGreaterThan(0);
+    await probe.expectNoShift();
+  });
+}

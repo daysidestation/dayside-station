@@ -118,8 +118,7 @@ function GameStage({ paired, children, ...props }) {
 }
 
 function PracticeStage({ activeNotes, practice, onLeave, rosterStatus, retryRoster, configFailed,
-  configRefused, retryConfig, ready, children }) {
-  const code = useLoadingRegion('PianoVisualizer', 'practiceCode', null, 'code');
+  configRefused, retryConfig, ready, code, children }) {
   const refused = rosterStatus === 'refused' || configRefused;
   const empty = rosterStatus === 'empty';
   const failed = refused || rosterStatus === 'failed' || configFailed;
@@ -366,6 +365,9 @@ export function PianoVisualizer({ onClose, onSessionEnd, initialGame = null }) {
     && gateAppliesTo(appConfig?.gameGate, { learnerId: currentUser, gameId: activeGameEntry.gateAs ?? activeGameId });
   const [passedGateKey, setPassedGateKey] = useState(null);
   const [officeMatchId, setOfficeMatchId] = useState(1);
+  const gameKey = `${activeGameId}:${launchNonce}:${officeMatchId}`;
+  // The crash card replaces PracticeStage before GameBoundary reports the error.
+  const practiceCode = useLoadingRegion('PianoVisualizer', 'practiceCode', null, 'code', false, gameKey);
   const gatePending = Boolean(gateKey) && (gateConfigLoading || (gameGateEnabled && passedGateKey !== gateKey));
   const requestOfficeRematch = useCallback(() => {
     if (gameGateEnabled) setPassedGateKey(null);
@@ -715,18 +717,22 @@ export function PianoVisualizer({ onClose, onSessionEnd, initialGame = null }) {
               keysHint="Hold the lowest and highest keys to go back."
             />
           ) : <GameBoundary
-            key={`${activeGameId}:${launchNonce}:${officeMatchId}`}
+            key={gameKey}
             resetKey={`${activeGameId}:${launchNonce}`}
             gameId={activeGameId}
             label={activeGameEntry.label ?? 'This game'}
-            onCrash={() => { crashedLaunchRef.current = `${activeGameId}:${launchNonce}`; }}
+            onCrash={() => {
+              practiceCode.finish('failed');
+              crashedLaunchRef.current = `${activeGameId}:${launchNonce}`;
+            }}
             onExit={quitCrashedGame}
           >
             <Suspense fallback={null}>
               {!activeIsPractice && <GameOnScreen gameId={activeGameId} learnerId={currentUser} />}
               <MatchGateContext.Provider value={officeMatchGate}>
               <GameBudgetContext.Provider value={gameBudget}><PianoGameLeave.Provider value={quitGame}>
-              <GameStage paired={practice && activeGameId === 'sheet-music'} activeNotes={activeNotes} practice={practice} onLeave={quitGame}
+              <GameStage paired={practice && activeGameId === 'sheet-music'} code={practiceCode}
+                activeNotes={activeNotes} practice={practice} onLeave={quitGame}
                 rosterStatus={rosterStatus} retryRoster={retryRoster} configFailed={configFailed}
                 configRefused={configRefused} retryConfig={retryConfig} ready={Boolean(users.length && appConfig)}>
                 <MountedGame
