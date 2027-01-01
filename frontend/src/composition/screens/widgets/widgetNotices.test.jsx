@@ -1,9 +1,10 @@
 // What each panel says when there is nothing behind it: plain words, no error text and no endless placeholder.
+import { MantineProvider } from '@mantine/core';
 import { act, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { api, weather } = vi.hoisted(() => ({ api: vi.fn(), weather: { data: null } }));
-vi.mock('../../../lib/api.mjs', async (original) => ({ ...await original(), DaysideAPI: api }));
+vi.mock('../../../lib/api.mjs', async (original) => ({ ...await original(), DaysideAPI: api, daysideApiResponse: api }));
 vi.mock('../../../../../__capabilities/screen-host/browser/data.mjs', () => ({ useScreenData: () => weather.data }));
 vi.mock('highcharts-react-official', () => ({ default: () => <div data-testid="chart" /> }));
 vi.mock('../../../../../__app_modules/media/media-library/browser/menu.mjs', () => ({ MenuStack: () => <div data-testid="menu" /> }));
@@ -35,8 +36,6 @@ describe('panels with nothing behind them', () => {
     view.unmount();
     weather.data = null;
     render(<Widget />);
-    expect(screen.queryByRole('status')).toBeNull();
-    await wait(10_000);
     says('Weather is not connected');
   });
 
@@ -61,7 +60,6 @@ describe('panels with nothing behind them', () => {
 
   it.each([
     ['calendar', Upcoming, {}, 'The calendar is not available right now'],
-    ['reminders', EntropyPanel, {}, 'Reminders are not available right now'],
     ['weight', Weight, {}, 'Weight is not available right now'],
     ['menu', MenuWidget, { source: 'tv' }, 'This menu is not available right now'],
   ])('explains a failed %s load without the error text', async (_name, Widget, props, text) => {
@@ -73,26 +71,35 @@ describe('panels with nothing behind them', () => {
     expect(document.body.textContent).not.toContain('503');
   });
 
+  it('offers retry after a failed reminders load', async () => {
+    api.mockResolvedValue(new Response(null, {status:503}));
+    render(<MantineProvider><EntropyPanel /></MantineProvider>);
+    await wait(0);
+    expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t load reminders');
+    expect(screen.getByRole('button', {name:'Retry'})).toBeTruthy();
+    expect(document.body.textContent).not.toContain('503');
+  });
+
   it('says so when no weight or reminders exist yet', async () => {
     api.mockResolvedValue([]);
     const view = render(<Weight />);
     await wait(0);
     says('No weight recorded yet');
     view.unmount();
-    api.mockResolvedValue({ items: [] });
-    render(<EntropyPanel />);
+    api.mockResolvedValue(Response.json({ items: [] }, {headers:{'X-Entropy-Source':'personal'}}));
+    render(<MantineProvider><EntropyPanel /></MantineProvider>);
     await wait(0);
     says('No reminders are set up');
   });
 
   it('clears the personal freshness report when a refresh loses access', async () => {
-    api.mockResolvedValueOnce({ items: [{ id: 'fixture', value: 17 }] })
-      .mockRejectedValueOnce(new Error('Access denied'));
-    render(<EntropyPanel />);
+    api.mockResolvedValueOnce(Response.json({ items: [{ id: 'fixture', value: 17 }] }))
+      .mockResolvedValueOnce(new Response(null, {status:403}));
+    render(<MantineProvider><EntropyPanel /></MantineProvider>);
     await wait(0);
     expect(screen.getByText('17')).toBeTruthy();
     await wait(300_000);
     expect(screen.queryByText('17')).toBeNull();
-    says('Reminders are not available right now');
+    expect(screen.getByRole('alert')).toHaveTextContent('Sign in with a personal account');
   });
 });

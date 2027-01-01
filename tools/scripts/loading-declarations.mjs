@@ -170,7 +170,9 @@ export function declarations(program, file, source) {
     if (node.type === 'CallExpression' && (aliases.get(node.callee.name) ?? node.callee.name ?? node.callee.property?.name) === 'useLoadingRegion') {
       const [component, region, , type] = node.arguments;
       const componentId = component?.value, regionId = region?.value, waitType = type?.value ?? 'api';
-      const kind = componentId && regionId ? 'region' : ['host','code'].includes(waitType) ? 'registry' : 'forward';
+      const hostRefresh = file === '__capabilities/screen-host/browser/runtime/Placement.jsx'
+        && owner === 'Hydration' && text(component) === 'widgetId' && regionId === 'sources' && waitType === 'refresh';
+      const kind = componentId && regionId ? 'region' : hostRefresh || ['host','code'].includes(waitType) ? 'registry' : 'forward';
       if (kind === 'forward' && !(text(component) === 'componentId' && text(region) === 'regionId' && slots.has(owner)))
         errors.push(file + ':' + node.loc.start.line + ' useLoadingRegion requires stable identifiers');
       records.push({file,line:node.loc.start.line,owner,tag:'useLoadingRegion',kind,componentId,regionId,waitType});

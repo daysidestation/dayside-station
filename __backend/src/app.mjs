@@ -68,7 +68,7 @@ import { createPianoLessonCalls } from "../../__app_modules/learning/piano/serve
 import { createCallLease, createCallVolumeHoldStore } from "../../__capabilities/calling/server/composition.mjs";
 import { createAmbientScheduler, createAmbienceRuntime, startAmbienceReceiver, YamlAmbienceCatalog } from "../../__app_modules/household/screens/server/ambient-runtime.mjs";
 import { createHouseholdMqttInputs, mqttCredentialVerifier } from '#composition/access/householdMqttInputs.mjs';
-import { inspectBrokerInputs } from '#composition/access/brokerInventory.mjs';
+import { inspectBrokerInputs, reconcileHouseholdBrokerInventory } from '#composition/access/brokerInventory.mjs';
 import { MqttActionAdapter } from '#adapters/hardware/MqttActionAdapter.mjs';
 import { createNutribotDestinationResolver } from "../../__app_modules/wellness/nutribot/server/composition/destinations.mjs";
 import { createHealthMentionsApi, createHealthScanRuntime, createHealthNutritionLookup, startHealthScaleObservation, registerHealthMaintenance } from "../../__app_modules/wellness/health/server/composition/app-runtime.mjs";
@@ -6723,10 +6723,15 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
   registerRuntimeSurfaceInventory?.('mqtt', () => {
     if (!legacyMqtt) {
       const reports = [...householdInputs.values()].map(inputs => inputs.surfaceInventory());
-      return {
-        mounted: reports.flatMap(report => report.mounted),
-        opaque: [...unavailableInputs, ...reports.flatMap(report => report.opaque)],
-      };
+      return reconcileHouseholdBrokerInventory({
+        households: scopedHouseholds.map(id => ({
+          householdId: id,
+          fitness: configService.getHouseholdAppConfig(id, 'fitness') ?? {},
+          partySelectors: buzzersToSelectors(configService.getHouseholdAppConfig(id, 'party-games')?.buzzers),
+        })),
+        reports,
+        unavailable: unavailableInputs,
+      });
     }
     const inputs = [];
     if (enableMqtt) {

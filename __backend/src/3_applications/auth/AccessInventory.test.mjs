@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AccessInventory } from './AccessInventory.mjs';
+import { AccessInventory, coverageGaps } from './AccessInventory.mjs';
 
 const hour = 60 * 60 * 1000;
 const window = (sequence, start, end, observations = [], overflow = false) => ({
@@ -55,8 +55,10 @@ describe('AccessInventory', () => {
       const { coverage } = await inventory(records).report({ since, until });
       expect(coverage.complete).toBe(false);
     }
-    const { hosts } = await inventory([partial, last]).report({ since, until });
+    const { hosts, coverage } = await inventory([partial, last]).report({ since, until });
     expect(hosts).toEqual([]);
+    expect(coverage.gaps).toEqual([{ start: start + hour, end: start + 2 * hour }]);
+    expect(coverage.missingMs).toBe(hour);
   });
 
   it('rejects malformed or conflicting records, and surfaces unregistered sightings', async () => {
@@ -69,4 +71,11 @@ describe('AccessInventory', () => {
     }).report({ since, until });
     expect(unknown.map(row => row.id)).toEqual(expect.arrayContaining(['unknown', 'unregistered']));
   });
+});
+
+it('counts the exact gap across overlapping writers', () => {
+  const span = 7 * 86400000;
+  expect(coverageGaps([{ start: 91, end: span }, { start: -10, end: 60 }, { start: 50, end: 90 }], 0, span))
+    .toEqual([{ start: 90, end: 91 }]);
+  expect(coverageGaps([], 0, span)).toEqual([{ start: 0, end: span }]);
 });

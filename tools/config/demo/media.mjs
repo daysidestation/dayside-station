@@ -171,7 +171,10 @@ function writeLedger(dataDir, rowsByDay) {
   for (const [day, rows] of rowsByDay) {
     const file = path.join(root, `${day}.yml`);
     const existing = fs.existsSync(file) ? readYamlFromPath(file) : [];
-    const kept = (Array.isArray(existing) ? existing : []).filter((row) => !String(row?.deviceId).startsWith(SCREEN_PREFIX));
+    // A clock reversal must not truncate a day already populated by a later refresh.
+    const latest = rows.at(-1).startedAt;
+    const kept = (Array.isArray(existing) ? existing : []).filter((row) =>
+      !String(row?.deviceId).startsWith(SCREEN_PREFIX) || row.startedAt > latest);
     const next = [...kept, ...rows].sort((a, b) => String(a.localTime).localeCompare(String(b.localTime)));
     if (!same(existing, next)) saveYamlToPathAtomic(file, next);
   }
@@ -187,11 +190,13 @@ async function writeProgress(dataDir, plays) {
     const held = await memory.findProgress(id, item.storage);
     // Somebody using the demo has played this since: their place stands.
     const ours = String(held?.lastDevice ?? '').startsWith(SCREEN_PREFIX) && held.spots?.[held.lastDevice]?.lastPlayed === held.lastPlayed;
-    if (held && !ours) continue;
+    // A seek on another screen can update just its spot, leaving lastDevice unchanged.
+    if (held && (!ours || Object.keys(held.spots ?? {}).some(device => !device.startsWith(SCREEN_PREFIX)))) continue;
     const share = last.share ?? 1;
     const playhead = Math.round(item.seconds * share);
     const percent = Math.round(share * 1000) / 10;
     const lastPlayed = last.localTime;
+    if (held?.lastPlayed > lastPlayed) continue;
     if (held && held.lastPlayed === lastPlayed && held.playCount === count && held.playhead === playhead) continue;
     await memory.saveProgress(new MediaProgress({
       contentId: id, playhead, duration: item.seconds, percent, playCount: count, lastPlayed,
@@ -199,7 +204,7 @@ async function writeProgress(dataDir, plays) {
       completedAt: share === 1 ? lastPlayed : null,
       lastDevice: last.deviceId,
       spots: { [last.deviceId]: { playhead, duration: item.seconds, percent, lastPlayed } },
-    }), item.storage);
+    }), item.storage, last.deviceId);
   }
   return seen.size;
 }

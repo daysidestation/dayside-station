@@ -1,0 +1,45 @@
+{
+  "title": "Four things to try today",
+  "pages": [
+    {
+      "index": 1,
+      "role": "cover",
+      "label": "Front cover",
+      "imageId": "first-activities-image-1",
+      "descriptionId": "first-activities-description-1",
+      "transcriptionId": "first-activities-text-1"
+    },
+    {
+      "index": 2,
+      "role": "page",
+      "label": "Page 2",
+      "imageId": "first-activities-image-2",
+      "descriptionId": "first-activities-description-2",
+      "transcriptionId": "first-activities-text-2"
+    },
+    {
+      "index": 3,
+      "role": "page",
+      "label": "Page 3",
+      "imageId": "first-activities-image-3",
+      "descriptionId": "first-activities-description-3",
+      "transcriptionId": "first-activities-text-3"
+    },
+    {
+      "index": 4,
+      "role": "page",
+      "label": "Page 4",
+      "imageId": "first-activities-image-4",
+      "descriptionId": "first-activities-description-4",
+      "transcriptionId": "first-activities-text-4"
+    },
+    {
+      "index": 5,
+      "role": "page",
+      "label": "Page 5",
+      "imageId": "first-activities-image-5",
+      "descriptionId": "first-activities-description-5",
+      "transcriptionId": "first-activities-text-5"
+    }
+  ]
+}

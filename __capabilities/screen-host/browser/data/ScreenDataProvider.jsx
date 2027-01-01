@@ -90,7 +90,7 @@ export function ScreenDataProvider({ sources = {}, persistKey, persist, cacheVer
   const currentStore = useMemo(() => Object.fromEntries(Object.entries(store)
     .filter(([key]) => sources[key]?.source === urls[key])), [store, sources, urls]);
   const currentReads = useMemo(() => Object.fromEntries(Object.entries(sources).map(([key, entry]) =>
-    [key, reads[key]?.url === entry.source ? reads[key] : { loading: true }])), [reads, sources]);
+    [key, reads[key]?.url === entry.source ? reads[key] : { url: entry.source, loading: true }])), [reads, sources]);
   const failures = useMemo(() => Object.fromEntries(Object.entries(currentReads)
     .filter(([, read]) => read.failed).map(([key]) => [key, true])), [currentReads]);
   const intervalsRef = useRef([]);
@@ -99,9 +99,16 @@ export function ScreenDataProvider({ sources = {}, persistKey, persist, cacheVer
 
   const fetchSource = useCallback(async (key, url) => {
     const startedAt = performance.now();
+    const superseded = latest.current.has(key);
     const request = {};
     latest.current.set(key, request);
-    const update = (loading, failed) => setReads(prev => ({ ...prev, [key]: { url, loading, failed } }));
+    const update = (loading, failed) => setReads(prev => {
+      // Keep one identity from the first render through settlement. Only a
+      // superseding read of the same URL interrupts an outstanding wait.
+      const prior = prev[key]?.url === url ? prev[key].revision : 0;
+      const revision = prior + Number(loading && superseded);
+      return { ...prev, [key]: { url, loading, failed, revision } };
+    });
     update(true, false);
     try {
       const res = await fetch(url);

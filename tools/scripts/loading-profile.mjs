@@ -6,8 +6,10 @@ const report = process.argv[2] && JSON.parse(readFileSync(process.argv[2],'utf8'
 const declared = new Set(report?.inventory.regions);
 for (const entry of report?.entries ?? []) {
   if (entry.appContainer) declared.add(entry.key + '/launch/code');
-  if (entry.role === 'widget' && ['host','mixed'].includes(entry.data) && entry.waitsFor?.length !== 0)
+  if (entry.role === 'widget' && ['host','mixed'].includes(entry.data) && entry.waitsFor?.length !== 0) {
     declared.add(entry.key + '/sources/host');
+    declared.add(entry.key + '/sources/refresh');
+  }
 }
 const observed = new Set(), unknown = new Set(), missing = new Set();
 for await (const line of createInterface({ input: process.stdin })) {
