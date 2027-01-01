@@ -1,5 +1,7 @@
 # Library
 
+See [Content types](../content/types.md) for the hierarchy and [Library access](../content/library-access.md) for local, windowed and remote use.
+
 The Library page shows everything the household can browse, grouped by what you
 do with it (Watch, Listen, Read, Learn, ...) instead of by where it is stored. A
 shelf draws from one or more content sources; a library no shelf names still

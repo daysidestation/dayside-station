@@ -12,7 +12,7 @@ public enum Registration {
         ThisScreen.owner = { server in
             try await ReaderFeature.proof(for: server)
         }
-        HeaderMenu.contribute(id: "reading-monitor", title: "Reading Monitor…") { ReaderFeature.shared?.showSettings() }
+        HeaderMenu.contribute(id: "reading-monitor", title: "Reading & Game Monitors…") { ReaderFeature.shared?.showSettings() }
         let control = ReadingControl(client: SessionClient())
         // This order is the order in the Keyboard Shortcuts editor.
         for action in ReadingAction.allCases {
@@ -94,6 +94,7 @@ public enum Registration {
             },
             now: Date.init,
             log: { event, fields in Diagnostics.app.notice(event, fields) }))
+        receiver.readGames = { session in try await ReaderStation.games(client: client, session: session) }
         receiver.open = { [unowned self] document in
             guard let session = self.session else { return false }
             return self.window.show(document, session: session)
@@ -190,7 +191,7 @@ public enum Registration {
     func showSettings() {
         if settingsPanel == nil {
             let panel = NSPanel(contentViewController: ReaderSettingsView.controller(settings, pairing))
-            panel.title = "Reading Monitor"
+            panel.title = "Reading & Game Monitors"
             panel.styleMask = [.titled, .closable]
             panel.isReleasedWhenClosed = false
             settingsPanel = panel

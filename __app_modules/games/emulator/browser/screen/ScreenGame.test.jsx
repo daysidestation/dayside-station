@@ -55,6 +55,13 @@ afterEach(() => { cleanup(); vi.useRealTimers(); delete window.__DAYSIDE_DEVICE_
 const shown = () => [...entries.values()].map(({ value }) => value).filter(({ schema }) => schema === 'game.session');
 
 describe('ScreenGame', () => {
+  it('starts an unsaved send without asking the person at the screen to press Play again', async () => {
+    open(library({}, { savesHere: false }));
+    await screen.findByTestId('console');
+    expect(save.props.confirmUnsaved).toBe(false);
+    expect(screen.getByText(/Progress won’t be saved/)).toBeTruthy();
+  });
+
   it('shows what is played, by whom, and how long, counting only while it is played', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     open(); await screen.findByTestId('console');

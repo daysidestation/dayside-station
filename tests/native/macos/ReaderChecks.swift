@@ -19,6 +19,15 @@ enum ReaderChecks {
         try await checkOwner()
         checkBecome()
         checkPresence()
+        let mac = Bench()
+        mac.receiver.readGames = { _ in ["gb:web"] }
+        _ = mac.connected()
+        await mac.receiver.gameRequest?.value
+        let presence = mac.socket.frames("command-handler-presence:" + identity.id).last
+        precondition((presence?["capabilities"] as? [String: [String]])?["games"] == ["gb:web"])
+        mac.command("game", #""command":"display","params":{"contentId":"app:game/gb/sample"}"#)
+        precondition(mac.opened.last?.isGame == true)
+        mac.receiver.stop()
         checkDelivery()
         checkHandover()
         checkReconnect()
@@ -55,7 +64,7 @@ enum ReaderChecks {
         func reading() -> [String] { DesktopShortcuts.contributions.filter { $0.id.hasPrefix("reading-") }.map(\.label) }
         precondition(reading().isEmpty && HomeSection.items.isEmpty)
         Reader.Registration.install()
-        precondition(HeaderMenu.items.map(\.title) == ["Reading Monitor…"])
+        precondition(HeaderMenu.items.map(\.title) == ["Reading & Game Monitors…"])
         precondition(reading() == ["Next page", "Previous page", "Zoom in", "Zoom out", "Close document"])
         precondition(DesktopShortcuts.contributions.filter { $0.id.hasPrefix("reading-") }.allSatisfy { $0.run != nil })
         // A key macOS uses itself is refused with a reason, and the same key with a modifier is not.
@@ -78,6 +87,9 @@ enum ReaderChecks {
         let tall = Display(id: "tall", name: "Tall", width: 1440, height: 2560, isMain: false)
         let taller = Display(id: "taller", name: "Taller", width: 1600, height: 2880, isMain: false)
 
+        precondition(readingDisplay(saved: nil, connected: [tall, laptop], game: true)?.display == laptop)
+        precondition(readingDisplay(saved: "wide", connected: [laptop, wide], game: true)?.display == wide)
+        precondition(readingDisplay(saved: "gone", connected: [tall, laptop], game: true)?.isFallback == true)
         let saved = readingDisplay(saved: "wide", connected: [laptop, wide, tall])
         precondition(saved?.display == wide && saved?.isFallback == false)
         let unplugged = readingDisplay(saved: "gone", connected: [laptop, wide, tall])
@@ -123,6 +135,8 @@ enum ReaderChecks {
         #"{"server":"https://test.example","token":"fixture-secret","account":{"username":"test","householdId":"fixture","householdName":"sample"}}"#.utf8))
 
     static func checkPage() {
+        let game = ReaderDocument(contentId: "app:game/gb/sample")
+        precondition(game.isGame && ReaderPage.url(server: session.server, document: game)?.absoluteString == "https://test.example/screen?display=app:game/gb/sample")
         let url = ReaderPage.url(server: session.server, document: ReaderDocument(contentId: "komga:book 1&x=y"))!
         precondition(url.absoluteString == "https://test.example/screen?display=komga:book%201%26x%3Dy")
         let article = ReaderPage.url(server: session.server, document: ReaderDocument(contentId: "komga:7", page: 125, range: 125...128))!
@@ -198,7 +212,9 @@ enum ReaderChecks {
             let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil,
                                            headerFields: ["Content-Type": "application/json"])!
             client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-            client?.urlProtocol(self, didLoad: Data(#"{"screen":{"id":"browser:a1b2c3d4e5f60718"}}"#.utf8))
+            let json = request.url?.path == "/api/v1/emulator/library"
+                ? #"{"systems":{"snes":{"core":"test"},"gb":{}}}"# : #"{"screen":{"id":"browser:a1b2c3d4e5f60718"}}"#
+            client?.urlProtocol(self, didLoad: Data(json.utf8))
             client?.urlProtocolDidFinishLoading(self)
         }
         override func stopLoading() {}
@@ -476,6 +492,8 @@ enum ReaderChecks {
         precondition(request.value(forHTTPHeaderField: "Authorization") == "Bearer fixture-secret")
         let body = try JSONSerialization.jsonObject(with: AnnounceProtocol.bodies[0]) as? [String: String]
         precondition(body == ["id": "browser:a1b2c3d4e5f60718", "name": "Study Mac"])
+        let games = try await ReaderStation.games(client: SessionClient(configuration: config), session: session)
+        precondition(games == ["gb:web", "snes:web"])
         let upgrade = LiveSocket.request(session.server, session.token)!
         precondition(upgrade.url?.absoluteString == "wss://test.example/ws")
         precondition(upgrade.value(forHTTPHeaderField: "Authorization") == "Bearer fixture-secret")

@@ -10,6 +10,7 @@ vi.mock('../../../../../__capabilities/screen-host/browser/input.mjs', async (or
 vi.mock('../../../../../__capabilities/screen-host/browser/overlays.mjs', async (original) => ({ ...await original(), useScreenOverlay: () => overlay }));
 vi.mock('../../../../../__app_modules/wellness/fitness/browser/ways.mjs', () => ({ readFitnessPage: (...args) => fitness(...args) }));
 vi.mock('../../../../../__app_modules/learning/piano/browser/score-window.mjs', () => ({ ScoreWindow: ({ contentId }) => <p>score {contentId}</p> }));
+vi.mock('../../../../../__app_modules/games/emulator/browser/standalone.mjs', () => ({ default: ({ target, onLeave }) => <button onClick={onLeave}>{target.system}/{target.game}</button> }));
 vi.mock('./ArtMode.jsx', () => ({ default: ({ picture, onExit }) => <button onClick={onExit}>art {picture.panels[0].image}</button> }));
 import TitleWindow, { artOf } from './TitleWindow.jsx';
 
@@ -64,13 +65,22 @@ describe('one title in a window of its own', () => {
     expect(await screen.findByText('score files:docs/a.mxl')).toBeTruthy();
   });
 
-  it('goes to the game’s and the workout’s own pages', async () => {
+  it('opens a console list without requesting a game record', async () => {
+    show('retroarch:snes'); await settle();
+    expect(go).toHaveBeenCalledWith('/library/catalog/games/snes');
+    expect(api).not.toHaveBeenCalled();
+    expect(emit).not.toHaveBeenCalled();
+  });
+
+  it('keeps a game in its window and sends a workout to Fitness', async () => {
     api.mockResolvedValue({ type: 'game', metadata: { runtimes: {}, library: { system: 'gb', gameId: 'a', saves: true } } });
     show('retroarch:gb/a'); await settle();
+    fireEvent.click(await screen.findByText('gb/a'));
+    expect(close).toHaveBeenCalledOnce();
     fitness.mockResolvedValue('/fitness/play/9');
     api.mockResolvedValue({ type: 'episode' });
     show('plex:9'); await settle();
-    expect(go.mock.calls).toEqual([['/games/play/gb/a'], ['/fitness/play/9']]);
+    expect(go.mock.calls).toEqual([['/fitness/play/9']]);
     expect(emit).not.toHaveBeenCalled();
   });
 

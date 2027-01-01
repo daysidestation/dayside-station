@@ -8,9 +8,16 @@ import SwiftUI
     var changed: () -> Void = {}
     @Published private(set) var displays: [Display] = []
     @Published private(set) var saved: String?
+    @Published var gameDisplay: String? {
+        didSet {
+            defaults.set(gameDisplay, forKey: "games.display")
+            changed()
+        }
+    }
 
     init(defaults: UserDefaults) {
         self.defaults = defaults
+        gameDisplay = defaults.string(forKey: "games.display")
         saved = defaults.string(forKey: Self.key)
     }
 
@@ -41,6 +48,16 @@ struct ReaderSettingsView: View {
             if let saved = settings.saved, !settings.displays.contains(where: { $0.id == saved }) {
                 Text("The chosen monitor is not connected. Documents open on the automatic choice until it returns.")
                     .font(.caption).foregroundStyle(.secondary).padding(.top, 6)
+            }
+            Divider().padding(.vertical, 8)
+            Picker("Games", selection: $settings.gameDisplay) {
+                Text("Main display").tag(nil as String?)
+                ForEach(settings.displays, id: \.id) { display in
+                    Text(display.summary).tag(Optional(display.id))
+                }
+                if let id = settings.gameDisplay, !settings.displays.contains(where: { $0.id == id }) {
+                    Text("Disconnected (using main)").tag(Optional(id))
+                }
             }
             Divider().padding(.vertical, 8)
             household

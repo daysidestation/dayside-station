@@ -48,7 +48,7 @@ A web game page has three layers:
 | `followsScreenVolume` | `false` | `false`; `true` in the game app |
 | `startCard` | null: the newest progress first | `'save-first'`: the garage's own card, the in-game save first ([emulator progress](emulator-progress.md#launching)) |
 | `startLevel` | 70 | 0: with no level saved the garage starts mute |
-| `unsavable` | `null`: such a game opens like any other; `'owner'` on `/games/play`, where a game kept for one person opens for them alone | `null`; `'anyone'` in the game app, where it is anyone's. Both say on the start card that nothing is kept. A signed-in person still plays it as themselves, and only saving is off |
+| `unsavable` | `null`: such a game opens like any other; `'owner'` on `/games/play`, where a game kept for one person opens for them alone | `null`; `'anyone'` in the game app, where it is anyone's. Both warn during play that nothing is kept. A signed-in person still plays it as themselves, and only saving is off |
 | `onStartRefused({ title, detail })` | null: the words show for a few seconds | null; the game app shows them, then closes |
 | `onLaunched`, `activityBy()` | null | null; the game app shows the game as its own device activity, and says `'screen'` while the station takes it |
 | `closing()` | null | null; the game app says why the game was closed, or null at a reload |
@@ -104,14 +104,10 @@ household-market grant; see `__docs/reference/economy/market.md`.
 own lazy chunk in `frontend/src/main.jsx` (behind `PhoneServiceAuth`, outside
 `BrowserAppViewport`). `/games` alone is reserved for browse.
 
-- **Who plays**: a signed-in person plays as themselves (`viewer.userId`): a
-  save game boots into their own save, and the server writes it. A declared
-  screen (`?device=office-tv`, a devices.yml fleet id) plays anonymous: nothing
-  is saved. A page the server does not admit shows the sign-in form.
-- **Start**: a start card (cover, title, Play). The Play tap asks for full screen
-  and a landscape lock (phones grant both only on a gesture); on a TV, A or Start
-  on a gamepad is the tap. Once the game runs, the gamepad belongs to
-  EmulatorJS as in Fitness. Upright phones see "Turn the phone sideways".
+The [Library window](../content/library-access.md) embeds the same player. The old game address remains available.
+
+- **Who plays** depends on admission. Signed-in players see permitted saves. A declared screen can play anonymously. An unrecognized visitor must sign in.
+- **Start** loads the console directly. When a save needs a decision, the choices appear inside the bezel. Starting fresh with an existing save keeps the prior revision in history. The browser keeps its window size and fits the console within black margins. Fullscreen is a separate user or receiver choice.
 - **Metering**: by `?device=` when named, else by this browser's device id
   (`browser-<token>`), so the play is never unmetered. The gate is
   `serverMeteredGate`: it reports `playing` when the budget is absent, idle,

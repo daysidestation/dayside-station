@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useLoadingRegion } from '../../../../frontend/src/lib/ui/useLoadingRegion.js';
 import { resolveParamOptions } from '../../../../frontend/src/lib/appRegistry.js';
 
 export function useAppParamOptions() {
@@ -49,5 +50,7 @@ export function useAppParamOptions() {
     controller.current = null;
   }, []);
 
-  return { resolution, select, retry, clear };
+  const timing = useLoadingRegion('AppParamPicker', 'options',
+    resolution?.phase === 'loading' ? 'loading' : resolution?.phase === 'error' ? 'failed' : resolution ? 'loaded' : 'cancelled');
+  return { resolution, timing, select, retry, clear };
 }

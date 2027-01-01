@@ -41,7 +41,7 @@ export function EmptyItemRow({ onAdd, nextIndex, isWatchlist, columns = null }) 
   const [action, setAction] = useState('Play');
   const [input, setInput] = useState('');
   const contentInfo = useCatalogContentInfo(input, contentInfoMap.get(input));
-  const { resolution: pendingApp, select: selectAppParam, retry: retryAppParam, clear: clearAppParam } = useAppParamOptions();
+  const { resolution: pendingApp, timing: optionTiming, select: selectAppParam, retry: retryAppParam, clear: clearAppParam } = useAppParamOptions();
   const addedRef = useRef(false); // prevent double-add from rapid state changes
   const labelInputRef = useRef(null);
 
@@ -131,7 +131,7 @@ export function EmptyItemRow({ onAdd, nextIndex, isWatchlist, columns = null }) 
     />
   ) : (
     <>
-      <AppParamResolutionNotice resolution={pendingApp} onRetry={retryAppParam} onCancel={clearAppParam} />
+      <AppParamResolutionNotice timing={optionTiming} resolution={pendingApp} onRetry={retryAppParam} onCancel={clearAppParam} />
       <ContentCombobox
         value={input}
         onChange={handleComboboxChange}

@@ -1,5 +1,7 @@
 # Content Model
 
+See [Content types](../content/types.md) for the hierarchy and [Library access](../content/library-access.md) for local, windowed and remote use.
+
 Every piece of content has a compound id, `{source}:{localId}`. Four independent things describe it: the **source** that
 holds it, its **format**, its **capabilities**, and whether it is a **container** or a **leaf**.
 

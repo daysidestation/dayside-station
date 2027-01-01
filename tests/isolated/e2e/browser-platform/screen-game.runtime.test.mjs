@@ -404,12 +404,18 @@ async function played(fixture) {
   await fixture.saved({ battery: 3, moment: 7, at: before(2) });
 }
 const own = { startedBy: 'child-a' };
+test('a game without saves starts without another Play prompt', async ({ page }) => {
+  fixture = await screenGame(page, { game: { savesHere: false }, sent: { player: null } });
+  await page.goto(ADDRESS);
+  await running(page);
+  await expect(page.locator('.emulator-launch-card')).toHaveCount(0);
+});
+
 const CARDS = {
   'own-game': { sent: own, seed: played },
   'started-by-a-parent': { seed: played },
   'back-to-before-a-parent': { sent: own, seed: async (f) => { await played(f); await f.saved({ battery: 9, moment: 9, at: before(1), by: 'adult-a' }); } },
   'moment-only': { game: { saveMode: 'state' }, seed: (f) => f.saved({ battery: null, moment: 7, at: before(26) }) },
-  'cannot-save': { game: { savesHere: false }, sent: { player: null } },
   'long-names': { game: { title: 'The Extraordinary Adventures of the Sample Game Heroes and the Lost Kingdom of the Seventh Moon, Gold Edition' },
     people: { 'child-a': 'Bartholomew-Alexander Featherstonehaugh', 'adult-a': 'Grandmother Wilhelmina Featherstonehaugh' },
     seed: async (f) => { await played(f); await f.saved({ battery: 9, moment: 9, at: before(1), by: 'adult-a' }); } },
@@ -426,9 +432,9 @@ for (const [name, { seed, ...options }] of Object.entries(CARDS)) {
       await expect(sheet.getByRole('button').first()).toBeFocused();
       const [images, overflow] = await sheet.evaluate(async (node) => {
         await Promise.all([...node.querySelectorAll('img')].map((image) => image.decode()));
-        return [node.querySelectorAll('img').length, node.scrollWidth - node.clientWidth];
+        return [[...node.querySelectorAll('img')].filter(image => image.getClientRects().length).length, node.scrollWidth - node.clientWidth];
       });
-      expect(images).toBe(name === 'cannot-save' ? 1 : 2);
+      expect(images).toBe(1); // The player's picture stays inside the bezel.
       expect(overflow).toBe(0);
       if (width > 1000) expect(await sheet.evaluate((node) => node.scrollHeight - node.clientHeight)).toBe(0);
       await page.screenshot({ path: info.outputPath(`${name}-${width}x${height}.png`) });

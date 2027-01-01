@@ -36,6 +36,7 @@
     "operations": [
       {"surfaceId":"shared","channel":"spa","operation":"/app/:appId","variant":"","operationId":"browser.app.appId"},
       {"surfaceId":"shared","channel":"spa","operation":"/app/:appId/*","variant":"","operationId":"browser.app.appId.splat"},
+      {"surfaceId":"shared","channel":"spa","operation":"/content/*","variant":"","operationId":"browser.content.splat"},
       {"surfaceId":"shared","channel":"spa","operation":"/fitness/*","variant":"","operationId":"browser.fitness.splat"},
       {"surfaceId":"shared","channel":"spa","operation":"/learning/host/:roomId","variant":"","operationId":"browser.learning.host.roomId"},
       {"surfaceId":"shared","channel":"spa","operation":"/media/channels/*","variant":"","operationId":"browser.media.channels.splat"},

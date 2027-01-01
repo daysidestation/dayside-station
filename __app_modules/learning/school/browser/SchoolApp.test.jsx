@@ -417,7 +417,10 @@ describe('authored learning Catalog', () => {
     for (const label of ['Core', 'Quantitative', 'Rates', 'Introduction', 'Unit rates']) {
       fireEvent.click(await screen.findByRole('button', { name: new RegExp(label, 'i') }));
     }
-    fireEvent.click(await screen.findByRole('button', { name: /Gate quiz/ }));
+    // Certification can settle after the lesson's buttons first appear.
+    const gate = await screen.findByRole('button', { name: /Gate quiz/ });
+    await waitFor(() => expect(gate).toBeEnabled());
+    fireEvent.click(gate);
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
     fireEvent.click(screen.getByText('Alpha'));
     // The shared `answer` mock always grades "correct" regardless of which
