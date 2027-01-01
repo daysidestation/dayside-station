@@ -16,7 +16,7 @@ import getLogger from '@/lib/logging/Logger.js';
 import { useMarketIntent } from '../market/useMarketIntent.js';
 import { useBankIdentity } from './identityContext.js';
 import { Face, CurrencyIcon } from './components.jsx';
-import { FingerPic, ScannerArrow } from './pictures.jsx';
+import { FingerPic } from './pictures.jsx';
 
 /** The household coin cue (media mount), the one School's coin ceremony plays. */
 export const COIN_SOUND = 'school/_ux/coin.mp3';
@@ -43,7 +43,7 @@ function CoinBurst({ currency = 'gold', flow = 'spend', count = 9 }) {
 export default function ConfirmSheet({
   request, title, lines = [], confirmLabel = 'Yes, do it', nameOf, renderResult, onDone, onCancel, onBusyChange,
   doneTitle = 'Done!', picture = null, flow = 'spend', coin = null, coins = 9, onSettled = null, nextStep = null, sound = COIN_SOUND,
-  privateReview = false, renderAfter = null, bank = null, scannerAt = 'below',
+  privateReview = false, renderAfter = null, bank = null,
 }) {
   const logger = useMemo(() => getLogger().child({ component: 'economy-bank-confirm' }), []);
   const { start, cancel, phase, intent, error, result, waitingFor } = useMarketIntent({ cancelOnUnmount: privateReview });
@@ -151,8 +151,6 @@ export default function ConfirmSheet({
           </div>
         )}
       </div>
-      {/* Where coins move, a finger has to leave the screen: point at the scanner itself. */}
-      {phase === 'waiting' && <div className={`bank-sheet__arrow is-${scannerAt}`} aria-hidden="true"><ScannerArrow side={scannerAt} /></div>}
     </div>
   );
 }

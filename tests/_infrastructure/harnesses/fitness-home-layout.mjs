@@ -245,12 +245,11 @@ try {
     await shot('bank');
     const bank = await page.evaluate(() => {
       const r = s => document.querySelector(s).getBoundingClientRect().toJSON();
-      return { main: r('.fitness-frame__main'), bank: r('.bank-app'), title: r('.bank-door__title'), arrow: r('.bank-door__arrow') };
+      return { main: r('.fitness-frame__main'), bank: r('.bank-app'), first: r('.bank-door__coins'), last: r('.bank-door__title') };
     });
     check('bank: fills everything beside the menu', ['left', 'top', 'right', 'bottom'].every(k => Math.abs(bank.main[k] - bank.bank[k]) <= 1), { main: bank.main, bank: bank.bank });
-    const gap = bank.arrow.top - bank.title.bottom, foot = bank.bank.bottom - bank.arrow.bottom;
-    check('bank: the arrow follows the message', gap >= 0 && gap <= 40, gap);
-    check('bank: the arrow clears the bottom edge', foot >= 24, foot);
+    const above = bank.first.top - bank.bank.top, below = bank.bank.bottom - bank.last.bottom;
+    check('bank: the message sits in the middle', Math.abs(above - below) <= 24, { above, below });
   }
   if (has('window')) {
     for (const size of [{ width: 1371, height: 771 }, { width: 1512, height: 900 }, { width: 1920, height: 1080 }]) {

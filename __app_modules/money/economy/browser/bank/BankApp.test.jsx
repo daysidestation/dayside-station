@@ -397,11 +397,6 @@ describe('BankApp v4 round two', () => {
     expect(screen.queryByRole('button', { name: /^Give \d/ })).toBeNull();
   });
 
-  it('the Door points at the scanner below the screen', () => {
-    const { container } = render(<BankApp />);
-    expect(container.querySelector('.bank-door.is-scanner-below .bank-pic--arrow')).not.toBeNull();
-  });
-
   it('the success sheet shows the game time now', async () => {
     await openByFinger();
     fireEvent.click(screen.getByRole('button', { name: 'Buy game time' }));
@@ -432,15 +427,6 @@ describe('BankApp round three', () => {
     await waitFor(() => expect(api.previewDeposit).toHaveBeenCalledWith('kid1', 'save-4w', 25));
     await act(async () => { answer(); });
     await waitFor(() => expect(screen.getByRole('button', { name: 'Save 25 gold coins' })).not.toBeDisabled());
-  });
-
-  it('the waiting sheet points at the scanner', async () => {
-    await openByFinger({ config: { scannerAt: 'below' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Buy game time' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Buy with 2 Gold' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Pay 2 gold coins' }));
-    await screen.findByTestId('bank-waiting');
-    expect(document.querySelector('.bank-sheet__arrow.is-below .bank-pic--arrow')).not.toBeNull();
   });
 
   it('a tap on a shop card buys when exactly one price can be paid, and nudges the prices when there is a choice', async () => {
@@ -476,12 +462,6 @@ describe('BankApp round three', () => {
     expect(await screen.findByTestId('time-now')).toHaveTextContent('25 minutes');
     // 25 before + 15 bought, though the refresh never answers.
     await waitFor(() => expect(screen.getByTestId('time-now')).toHaveTextContent('40 minutes of game time now'), { timeout: 4000 });
-  });
-
-  it('a touch on the Door’s drawing makes the arrow to the scanner jump', () => {
-    const { container } = render(<BankApp />);
-    fireEvent.pointerDown(container.querySelector('.bank-door__pad'));
-    expect(container.querySelector('.bank-door__arrow.is-poked')).not.toBeNull();
   });
 });
 
