@@ -164,12 +164,13 @@ activity. No page uses it yet: `/chess/friends`, lessons and calls keep their ow
   topic carries the id and a number. The answer is the whole snapshot, as that screen may see it.
 - `screen` in the answer tells it what to open. Its number changes only when that activity comes to the screen, so a page
   obeys each number once.
-- It reports use and readiness with `POST /:id/seen`.
+- It reports use and readiness with `POST /:id/seen`. A person is ready or not as the screen of theirs that said so last.
+  A screen that has not been seen for 30 seconds no longer counts, and with none that said anything the person is ready.
 - A refusal is a 400, 404 or 409. The routes are in
   [`api.contract.yml`](../../../__capabilities/gathering/api.contract.yml).
 
 A gathering ends four hours after the last input or move. An open page alone does not keep it. Each one is saved in
-`household/state/gatherings/<id>.yml`, and the file is deleted at the end. A damaged file is left as it is, and the other
+`household/state/gatherings/<id>.yml`, and the file is deleted at the end, also when that end comes while the station is off. A damaged file is left as it is, and the other
 gatherings still come back. Chess keeps no copy of a finished game, so a game cannot be counted twice.
 
 A request may see and do what the way it came in allows, each time anew. `mayChange` is the one place that says who may

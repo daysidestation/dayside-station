@@ -7,6 +7,8 @@ const isNamedId = value => isText(value, /^[^\s/\\]{1,64}$/);
 const FROM = ['home', 'outside'];
 /** How many screens and people one gathering holds, and after how long an unused screen may be dropped. */
 export const GATHERING_LIMITS = Object.freeze({ visits: 40, attendees: 20, staleMs: 5 * 60 * 1000 });
+/** What a screen said of being ready counts for this long after it was last seen. A page reads every few seconds. */
+const READY_COUNTS_MS = 30_000;
 
 const invalid = (code, message) => new GatheringError(code, message, 'invalid');
 const missing = (code, message) => new GatheringError(code, message, 'missing');
@@ -19,8 +21,7 @@ const checkFrom = from => { if (!FROM.includes(from)) throw new TypeError('A req
  *
  * A plain container. It names activities by their kind and knows nothing else about them, and it outlives each one.
  *
- * - An attendee is a person. A visit is one screen in use; a shared screen may have no attendee. Visits are in the order
- *   in which they last said something.
+ * - An attendee is a person. A visit is one screen in use; a shared screen may have no attendee.
  * - At most one activity is open. The others wait, in the order they were last open.
  * - A person has one part in an activity.
  * - `number` counts the changes, so a page can tell a newer snapshot from an older one. An activity's `since` is the
@@ -28,6 +29,8 @@ const checkFrom = from => { if (!FROM.includes(from)) throw new TypeError('A req
  */
 export class Gathering {
   #attendees; #visits; #activities;
+  /** Counts what screens said of being ready, so that the last one is known. */
+  #said = 0;
 
   constructor({ id, openedAt, lastInputAt = openedAt, number = 0, attendees = [], visits = [], activities = [] }) {
     this.id = id;
@@ -72,11 +75,13 @@ export class Gathering {
     }
     if (attendee === null && from !== 'home') throw invalid('name_required', 'Say who you are');
     const who = attendee === null ? null : this.#whoIs(attendee, from, newId);
+    const before = this.#visits.find(row => row.screenId === screen.id && row.attendeeId === (who?.id ?? null));
     const visits = this.#visits.filter(row => !(row.screenId === screen.id && (from === 'home' || this.#cameFrom(row) === from))
       && !(who && who.from !== from && row.attendeeId === who.id));
     const room = this.#makeRoom(visits, who, from, at);
     if (who) who.from = from;
-    const visit = { id: newId(), attendeeId: who?.id ?? null, screenId: screen.id, shared: screen.shared === true, ready: null, usedAt: at };
+    const visit = { id: newId(), attendeeId: who?.id ?? null, screenId: screen.id, shared: screen.shared === true,
+      ready: before?.ready ?? null, said: before?.said ?? 0, usedAt: at };
     this.#attendees = room.attendees;
     this.#visits = [...room.visits, visit];
     return visit;
@@ -136,8 +141,11 @@ export class Gathering {
     return visit;
   }
 
-  /** This screen said something of itself, after all the others. */
-  see(visit) { this.#visits = [...this.#visits.filter(row => row !== visit), visit]; }
+  /** This screen can show what is open, or cannot. */
+  say(visit, ready) {
+    visit.ready = ready;
+    visit.said = this.#said += 1;
+  }
 
   attendee(id) {
     const attendee = this.#attendees.find(row => row.id === id);
@@ -148,8 +156,11 @@ export class Gathering {
   /** Who a visit belongs to, or null for a screen without a person. */
   attendeeOf(visit) { return visit.attendeeId === null ? null : this.attendee(visit.attendeeId); }
 
-  /** False when this person's screen that was seen last says that it cannot show what is open. */
-  isReady(attendeeId) { return this.#visits.findLast(row => row.attendeeId === attendeeId)?.ready !== false; }
+  /** False when, of this person's screens that are still there, the last one to say so cannot show what is open. */
+  isReady(attendeeId, at) {
+    const said = this.#visits.filter(row => row.attendeeId === attendeeId && row.ready !== null && at - row.usedAt < READY_COUNTS_MS);
+    return said.length === 0 || said.reduce((last, row) => (row.said > last.said ? row : last)).ready;
+  }
 
   activity(id) {
     const activity = this.#activities.find(row => row.id === id);
@@ -214,7 +225,7 @@ export class Gathering {
     return new Gathering({
       id, number, openedAt: Date.parse(openedAt), lastInputAt: Date.parse(lastInputAt),
       attendees: attendees.map(row => ({ ...row })),
-      visits: visits.map(row => ({ ...row, ready: null, usedAt: at })),
+      visits: visits.map(row => ({ ...row, ready: null, said: 0, usedAt: at })),
       activities: activities.map(({ saved: _saved, ...row }) => ({ ...row, holders: row.holders.map(holder => ({ ...holder })) })),
     });
   }

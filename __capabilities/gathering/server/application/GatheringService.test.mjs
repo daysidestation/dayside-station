@@ -235,6 +235,22 @@ describe('what the screens are told', () => {
     await expect(on.service.seen(here.id, { visit: here.alex, ready: 'no' })).rejects.toMatchObject({ code: 'invalid_seen' });
   });
 
+  it('a screen that only says it is there, or comes in, leaves it as the piano said', async () => {
+    const here = await together();
+    const ready = () => on.service.viewFor(here.id, here.robin).attendees.find(row => row.name === 'Alex').ready;
+    await on.service.seen(here.id, { visit: here.alex, ready: false });
+    const { visit: phone } = await on.service.join(here.id, { attendee: { person: 'alex' }, screen: { id: 'phone' } });
+    await on.service.seen(here.id, { visit: phone, input: true });
+    expect(ready()).toBe(false);
+    // The piano is read every few seconds while it is there, and then it is not there any more.
+    on.now.at += 29_999;
+    on.service.viewFor(here.id, here.alex);
+    on.now.at += 29_999;
+    expect(ready()).toBe(false);
+    on.now.at += 1;
+    expect(ready()).toBe(true);
+  });
+
   it('announces the id and the number of each change and nothing else, and keeps going when nobody can hear', async () => {
     const here = await together();
     const { number } = on.service.viewFor(here.id, here.alex);
@@ -377,6 +393,30 @@ describe('a restart', () => {
     expect(files.get(bad.id)).toBe(text);
     expect(later.log).toEqual([['open', []], ['resume', 'charades'], ['release', 'charades'], ['open', []], ['resume', 'charades']]);
     expect(error.mock.calls).toEqual([['gathering.restore-failed', { gatheringId: bad.id, code: 'unknown_activity' }]]);
+  });
+
+  it('forgets one that nobody had used for four hours, without opening what was in it', async () => {
+    const old = await together();
+    await openOne(old);
+    on.now.at += 1;
+    const recent = await together();
+    for (const cannotDelete of [false, true]) {
+      const store = memoryStore(new Map(on.files));
+      if (cannotDelete) store.remove = () => { throw Object.assign(new Error('no'), { code: 'EACCES' }); };
+      const later = station({ store, now: { at: on.now.at - 1 + IDLE_MS } });
+      await later.service.restore();
+      expect(later.service.listOpen().map(({ id }) => id)).toEqual([recent.id]);
+      expect(later.log).toEqual([]);
+      expect(cannotDelete ? JSON.parse(store.files.get(old.id)) : store.files.has(old.id))
+        .toEqual(cannotDelete ? expect.objectContaining({ state: 'ended', activities: [] }) : false);
+    }
+  });
+
+  it('keeps a damaged file however old it is', async () => {
+    const store = { ...memoryStore(), readAll: () => [{ id: 'bad', error: Object.assign(new Error('no'), { code: 'INVALID' }) }], remove: vi.fn() };
+    const later = station({ store, now: { at: IDLE_MS * 10 } });
+    await later.service.restore();
+    expect([store.remove.mock.calls, store.save.mock.calls]).toEqual([[], []]);
   });
 
   it('starts with nothing when the files cannot be listed, and plays on when they cannot be written', async () => {

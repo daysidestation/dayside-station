@@ -159,12 +159,13 @@ export class GatheringService {
       if (!isFlag(input) || !isFlag(ready)) throw invalid('invalid_seen', 'input and ready are true or false');
       const screen = gathering.visit(visit, from);
       if (!this.#may(gathering, screen, from, { what: 'seen' })) return this.viewFor(id, visit, { from });
-      const wasReady = gathering.isReady(screen.attendeeId);
-      gathering.see(screen);
+      const now = this.#clock();
+      const wasReady = gathering.isReady(screen.attendeeId, now);
       const before = gathering.lastInputAt;
-      if (input) gathering.touch(this.#clock());
-      if (ready !== undefined) screen.ready = ready;
-      if (gathering.isReady(screen.attendeeId) !== wasReady) {
+      screen.usedAt = now;
+      if (input) gathering.touch(now);
+      if (ready !== undefined) gathering.say(screen, ready);
+      if (gathering.isReady(screen.attendeeId, now) !== wasReady) {
         this.#commit(gathering);
       } else if (Math.floor(before / SAVE_INPUT_MS) !== Math.floor(gathering.lastInputAt / SAVE_INPUT_MS)) {
         this.#save(gathering);
@@ -177,7 +178,8 @@ export class GatheringService {
   viewFor(id, visitId, { from } = {}) {
     const gathering = this.#find(id);
     const visit = gathering.visit(visitId, from);
-    visit.usedAt = this.#clock();
+    const now = this.#clock();
+    visit.usedAt = now;
     const open = gathering.current;
     const part = open && (gathering.holding(open, visit.attendeeId)?.part ?? null);
     let activity = null;
@@ -194,7 +196,7 @@ export class GatheringService {
       number: gathering.number,
       state: 'open',
       you: { visit: visit.id, attendeeId: visit.attendeeId, shared: visit.shared },
-      attendees: gathering.attendees.map(row => ({ ...asPerson(row), ready: gathering.isReady(row.id) })),
+      attendees: gathering.attendees.map(row => ({ ...asPerson(row), ready: gathering.isReady(row.id, now) })),
       activities: gathering.activities.map(row => ({
         id: row.id, kind: row.kind, state: row.state,
         parts: this.#providers.get(row.kind).parts.map(spec => ({ ...spec })),
@@ -230,15 +232,18 @@ export class GatheringService {
     }
   }
 
-  /** Brings back what was saved. What cannot be brought back keeps its file, and the others still come. */
+  /**
+   * Brings back what was saved. What cannot be brought back keeps its file, and the others still come. One that ended, or
+   * that nobody has used for as long as ends one, is forgotten without opening what was in it.
+   */
   async restore() {
     let saved;
     try { saved = this.#store.readAll(); } catch (error) { return this.#failed('gathering.restore-failed', error); }
     for (const { id, record, error } of saved) {
       try {
         if (error) throw error;
-        if (record.state === 'ended') {
-          this.#forget(record);
+        if (record.state === 'ended' || this.#isIdle({ lastInputAt: Date.parse(record.lastInputAt) })) {
+          this.#forget({ ...record, state: 'ended', activities: [] });
           continue;
         }
         await this.#restoreOne(record);

@@ -131,17 +131,50 @@ describe('how many', () => {
   });
 });
 
-it('a person is as ready as the screen of theirs that was seen last', () => {
-  const { gathering, newId } = begun();
-  const closed = comes(gathering, { attendee: { person: 'alex' }, screen: { id: 'tab-1' } }, newId);
-  closed.ready = false;
-  expect(gathering.isReady(closed.attendeeId)).toBe(false);
-  const open = comes(gathering, { attendee: { person: 'alex' }, screen: { id: 'tab-2' } }, newId);
-  expect(gathering.isReady(closed.attendeeId)).toBe(true);
-  gathering.see(closed);
-  expect(gathering.isReady(closed.attendeeId)).toBe(false);
-  gathering.see(open);
-  expect(gathering.isReady(closed.attendeeId)).toBe(true);
+describe('who is ready', () => {
+  const on = () => {
+    const { gathering, newId } = begun();
+    const tab = (id, at = 1000) => comes(gathering, { attendee: { person: 'alex' }, screen: { id } }, newId, at);
+    const ready = (at = 1000) => gathering.isReady(gathering.attendees[0].id, at);
+    return { gathering, tab, ready };
+  };
+
+  it('a person is ready or not as the screen of theirs that said so last', () => {
+    const { gathering, tab, ready } = on();
+    const [first, second] = [tab('tab-1'), tab('tab-2')];
+    expect(ready()).toBe(true);
+    gathering.say(first, false);
+    expect(ready()).toBe(false);
+    gathering.say(second, true);
+    expect(ready()).toBe(true);
+    gathering.say(first, false);
+    expect(ready()).toBe(false);
+  });
+
+  it('joining does not change it, on another screen or again on the same one', () => {
+    const { gathering, tab, ready } = on();
+    const [first, second] = [tab('tab-1'), tab('tab-2')];
+    gathering.say(first, false);
+    tab('tab-3');
+    expect(ready()).toBe(false);
+    tab('tab-1');
+    expect(ready()).toBe(false);
+    gathering.say(second, true);
+    tab('tab-1');
+    expect(ready()).toBe(true);
+  });
+
+  it('a screen that has not been seen for 30 seconds does not count, until it is seen again', () => {
+    const { gathering, tab, ready } = on();
+    const [piano, page] = [tab('piano'), tab('page')];
+    gathering.say(page, true);
+    gathering.say(piano, false);
+    expect(ready(30_999)).toBe(false);
+    page.usedAt = 31_000;
+    expect(ready(31_000)).toBe(true);
+    piano.usedAt = 31_000;
+    expect(ready(31_000)).toBe(false);
+  });
 });
 
 describe('a saved gathering', () => {
