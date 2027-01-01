@@ -294,8 +294,9 @@ it.each(['refresh', 'partial save', 'refresh during save'])('uses current roles 
   fireEvent.click(roles());
   fireEvent.click(await screen.findByRole('option', { name: 'kiosk' }));
   DaysideAPI.mockResolvedValueOnce({ ok: true });
+  reads.profile = { promise: Promise.resolve({ member: { ...fresh, roles: ['member', 'kiosk', 'household-admin'] } }) };
   await act(async () => fireEvent.click(save));
-  const [, saved, method] = DaysideAPI.mock.calls.at(-1);
+  const [, saved, method] = DaysideAPI.mock.calls.findLast(([, , verb]) => verb === 'PUT');
   expect(method).toBe('PUT');
   expect(saved.display_name).toBe(scenario === 'refresh' ? 'Draft' : 'Later edit');
   expect([...saved.roles].sort()).toEqual(['household-admin', 'kiosk', 'member']);
@@ -308,3 +309,59 @@ it.each(['refresh', 'partial save', 'refresh during save'])('uses current roles 
   expect([...document.querySelectorAll('.mantine-Pill-label')].map(pill => pill.textContent).sort())
     .toEqual(['kiosk', 'member']);
 });
+
+it.each(['before acknowledgement', 'after confirmation', 'failed confirmation'])(
+  'never restores a removed role from a stale GET %s', async order => {
+    const reads = holdReads();
+    const submitted = { ...member.member, display_name: order };
+    const old = { member: { ...submitted, roles: ['member', 'parent'] } };
+    await act(async () => {
+      reads.profile.resolve(old);
+      reads.access.resolve({ ...verified, mode: 'warn' });
+    });
+    const name = screen.getByLabelText('Display Name');
+    const auth = screen.getByRole('tab', { name: 'Auth' });
+    fireEvent.click(auth);
+    fireEvent.click(roles());
+    fireEvent.click(await screen.findByRole('option', { name: 'parent' }));
+    const save = screen.getByTestId('config-save-button');
+    const put = Promise.withResolvers();
+    DaysideAPI.mockImplementationOnce(() => put.promise);
+    fireEvent.click(save);
+    expect(DaysideAPI.mock.calls.at(-1).slice(1, 3)).toEqual([submitted, 'PUT']);
+    fireEvent.click(screen.getByRole('tab', { name: 'Identity' }));
+    fireEvent.change(name, { target: { value: 'Later edit' } });
+    const stale = Promise.withResolvers();
+    reads.profile = stale;
+    await act(async () => pollApiResources(path => path.endsWith('/members/test-user')));
+    expect(DaysideAPI.mock.calls.at(-1)[0]).toBe('/api/v1/admin/household/members/test-user');
+    expect(DaysideAPI.mock.calls.at(-1)[2]).not.toBe('PUT');
+    if (order === 'before acknowledgement') await act(async () => stale.resolve(structuredClone(old)));
+    const after = Promise.withResolvers();
+    reads.profile = after;
+    DaysideAPI.mockClear();
+    await act(async () => put.resolve({ ok: true, member: submitted }));
+    expect(DaysideAPI.mock.calls.map(([path]) => path)).toEqual(['/api/v1/admin/household/members/test-user']);
+    fireEvent.click(auth);
+    expect(roles().readOnly).toBe(true);
+    expect([...document.querySelectorAll('.mantine-Pill-label')].map(pill => pill.textContent)).toEqual(['member']);
+    if (order === 'failed confirmation') {
+      await act(async () => after.reject({ status: 400 }));
+      await act(async () => stale.resolve(structuredClone(old)));
+      expect(roles().readOnly).toBe(true);
+      expect(screen.getByText('Couldn’t refresh editor')).toBeTruthy();
+      reads.profile = Promise.withResolvers();
+      fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    }
+    const current = { member: { ...member.member, roles: ['member', 'household-admin'] } };
+    await act(async () => reads.profile.resolve(current));
+    if (order === 'after confirmation') await act(async () => stale.resolve(structuredClone(old)));
+    expect(roles().readOnly).toBe(false);
+    fireEvent.click(roles());
+    fireEvent.click(await screen.findByRole('option', { name: 'kiosk' }));
+    const next = { ...current.member, roles: ['member', 'kiosk', 'household-admin'], display_name: 'Later edit' };
+    reads.profile = { promise: Promise.resolve({ member: next }) };
+    DaysideAPI.mockResolvedValueOnce({ ok: true });
+    await act(async () => fireEvent.click(save));
+    expect(DaysideAPI.mock.calls.find(([, , method]) => method === 'PUT')[1]).toEqual(next);
+  });

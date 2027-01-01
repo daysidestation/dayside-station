@@ -54,7 +54,7 @@ function MemberAccessShape() {
 }
 
 function MemberEditorSession({ username, sessionKey, householdId }) {
-  const { data, loading, error, reload } = useApiResource(`/api/v1/admin/household/members/${username}`, {
+  const { data, loading, error, reload, refresh } = useApiResource(`/api/v1/admin/household/members/${username}`, {
     dedupe: false, label: 'member profile',
   });
   const access = useApiResource('api/v1/admin/access', { dedupe: false, label: 'member access', retryTransient: false });
@@ -115,20 +115,23 @@ function MemberEditorSession({ username, sessionKey, householdId }) {
       back={back}
     >
       {data?.member && <MemberDraft username={username} sessionKey={sessionKey} householdId={householdId}
+        refreshProfile={refresh} profileReady={!loading && !error}
         initialProfile={data.member} authStatus={data.authStatus} place={data.place}
         roleAccess={roleAccess} accessWarning={accessWarning} legacy={legacy} confirmed={confirmed} />}
     </EditorReadRegion>
   );
 }
 
-function MemberDraft({ username, sessionKey, householdId, initialProfile, authStatus, place, roleAccess, accessWarning, legacy, confirmed }) {
-  const editable = confirmed && legacy;
+function MemberDraft({ username, sessionKey, householdId, initialProfile, authStatus, place,
+  roleAccess, accessWarning, legacy, confirmed, refreshProfile, profileReady }) {
+  const [saving, setSaving] = useState(null);
+  const savingRoles = saving === 'roles';
+  const editable = confirmed && legacy && profileReady && !savingRoles;
   const managed = confirmed && !legacy;
   const { generateInvite } = useAdminHousehold();
 
   const draftKey = adminDraftOwnerKey('member', sessionKey, householdId, username);
   const [profile, setProfile, original, setOriginal] = useAdminDraftState(draftKey, initialProfile);
-  const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
   const [inviteUrl, setInviteUrl] = useState(null);
   const [recipientCode, setRecipientCode] = useState(null);
@@ -143,12 +146,12 @@ function MemberDraft({ username, sessionKey, householdId, initialProfile, authSt
   // Rebase only roles, before a permission change can unlock the old list.
   const latestRead = useRef(initialProfile);
   useLayoutEffect(() => {
-    if (latestRead.current === initialProfile) return;
+    if (savingRoles || !profileReady || latestRead.current === initialProfile) return;
     latestRead.current = initialProfile;
     if (JSON.stringify(original.roles) === JSON.stringify(initialProfile.roles)) return;
     setOriginal({ ...original, roles: initialProfile.roles });
     setProfile(current => ({ ...current, roles: initialProfile.roles }));
-  }, [initialProfile, original, setOriginal, setProfile]);
+  }, [initialProfile, original, profileReady, savingRoles, setOriginal, setProfile]);
 
   // A recheck can return a managed assignment after a legacy edit. Keep all
   // other fields, including changes restored by browser Back and Forward.
@@ -209,7 +212,7 @@ function MemberDraft({ username, sessionKey, householdId, initialProfile, authSt
 
   const handleSave = useCallback(async () => {
     if (saveBlocked) return;
-    setSaving(true);
+    setSaving(rolesChanged ? 'roles' : 'profile');
     setError(null);
     try {
       // The server merges fields. A display-name edit must never replay a
@@ -217,20 +220,31 @@ function MemberDraft({ username, sessionKey, householdId, initialProfile, authSt
       const changes = { ...profile };
       if (!rolesChanged) delete changes.roles;
       const saved = await DaysideAPI(`/api/v1/admin/household/members/${username}`, changes, 'PUT');
-      // A partial acknowledgement may omit roles. A newer profile read
-      // takes precedence over the response to an earlier submission.
-      const roles = latestRead.current !== initialProfile ? latestRead.current.roles
-        : Object.hasOwn(saved?.member ?? {}, 'roles') ? saved.member.roles : profile.roles;
-      setOriginal({ ...profile, roles });
-      if (JSON.stringify(roles) !== JSON.stringify(profile.roles)) {
-        setProfile(current => ({ ...current, roles }));
+      const acknowledged = Object.hasOwn(saved?.member ?? {}, 'roles') ? saved.member.roles : profile.roles;
+      if (rolesChanged) {
+        // A GET overlapping this write can carry pre-commit roles, even if
+        // delivered later. Supersede it and unlock only after a fresh read.
+        setOriginal({ ...profile, roles: acknowledged });
+        setProfile(current => ({ ...current, roles: acknowledged }));
+        try {
+          await refreshProfile({ followSuperseding: true });
+        } catch {
+          // EditorReadRegion owns read errors and Retry. The PUT succeeded.
+        }
+      } else {
+        // This patch omitted roles, so retain any concurrent profile update.
+        const roles = latestRead.current !== initialProfile ? latestRead.current.roles : acknowledged;
+        setOriginal({ ...profile, roles });
+        if (JSON.stringify(roles) !== JSON.stringify(profile.roles)) {
+          setProfile(current => ({ ...current, roles }));
+        }
       }
     } catch (err) {
       setError(err.message || 'Failed to save profile');
     } finally {
-      setSaving(false);
+      setSaving(null);
     }
-  }, [username, profile, initialProfile, saveBlocked, rolesChanged, setOriginal, setProfile]);
+  }, [username, profile, initialProfile, refreshProfile, saveBlocked, rolesChanged, setOriginal, setProfile]);
 
   const handleRevert = useCallback(() => {
     setProfile(JSON.parse(JSON.stringify(original)));
@@ -258,7 +272,7 @@ function MemberDraft({ username, sessionKey, householdId, initialProfile, authSt
           </Group>
         )}
         dirty={dirty}
-        saving={saving}
+        saving={Boolean(saving)}
         saveDisabled={saveBlocked}
         onSave={handleSave}
         onRevert={handleRevert}
