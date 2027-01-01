@@ -14,6 +14,15 @@ const rec = (id, over = {}) => ({
 });
 const put = (slot, record, at) => recordIntoSlot(slot, record, at).slot;
 
+it('only matches algebraic prefixes with the same played notation', () => {
+  const game = moves => rec('match', { moves });
+  expect(isPrefixLine(game(['e4']), game(['d4', 'd5']))).toBe(false);
+  expect(isPrefixLine(game(['e4', 'c5']), game(['e4', 'e5']))).toBe(false);
+  expect(isPrefixLine(game(['e4']), game(['e4', 'e5']))).toBe(true);
+  expect(isPrefixLine(game(['e4']), game([{ from: 'e2', to: 'e4' }]))).toBe(false);
+  expect(isPrefixLine(game(['e4']), game([{ from: 'e2', to: 'e4', san: 'e4' }]))).toBe(true);
+});
+
 describe('selectResumable', () => {
   it('returns nothing for an empty slot', () => {
     expect(selectResumable(emptySlot(), { now: NOW })).toBeNull();

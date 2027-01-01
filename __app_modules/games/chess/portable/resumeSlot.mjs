@@ -28,6 +28,28 @@ export const STATE = Object.freeze({
 });
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+const mapping = value => value != null && Object.getPrototypeOf(value) === Object.prototype;
+const text = value => typeof value === 'string' && !!value.trim();
+const states = new Set(Object.values(STATE));
+
+/** The HTTP contract accepts algebraic moves and archived moves with squares. */
+export function isSupportedArchiveRecord(record) {
+  return mapping(record) && text(record.game_id)
+    && (record.completed == null || typeof record.completed === 'boolean')
+    && (record.steps == null || (Number.isSafeInteger(record.steps) && record.steps >= 0))
+    && Array.isArray(record.moves) && record.moves.length > 0 && record.moves.every(move =>
+      text(move) || (mapping(move) && text(move.from) && text(move.to)));
+}
+
+/** Both the server and the pin tool check identity before replacing a slot. */
+export function isSupportedResumeSlot(slot, userId) {
+  if (!mapping(slot) || (slot.version !== undefined && slot.version !== 1) || !mapping(slot.games)) return false;
+  if (slot.pinned != null && (!text(slot.pinned) || !Object.hasOwn(slot.games, slot.pinned))) return false;
+  return Object.entries(slot.games).every(([id, entry]) =>
+    mapping(entry) && states.has(entry.state) && isSupportedArchiveRecord(entry.record)
+    && entry.record.game_id === id && entry.record.user_id === userId);
+}
+
 export function emptySlot() {
   return { version: 1, pinned: null, games: {} };
 }
@@ -51,7 +73,12 @@ export function isPrefixLine(shorter, longer) {
   const a = playedMoves(shorter);
   const b = playedMoves(longer);
   if (!a.length || a.length > b.length) return false;
-  return a.every((move, i) => move.from === b[i].from && move.to === b[i].to);
+  return a.every((move, i) => {
+    const other = b[i];
+    if (typeof move === 'string') return text(move) && move === (typeof other === 'string' ? other : other.san);
+    if (typeof other === 'string') return text(other) && other === move.san;
+    return text(move.from) && text(move.to) && move.from === other.from && move.to === other.to;
+  });
 }
 
 /**
@@ -227,6 +254,7 @@ export function pinGame(rawSlot, record, now = new Date(), newerUnfinished = [])
 }
 
 export default {
+  isSupportedArchiveRecord, isSupportedResumeSlot,
   DEFAULT_RESUME_MAX_DAYS, STATE, emptySlot, normalizeSlot, playedMoves, isPrefixLine, stepsOf, gameIdsOf,
   stateForRecord, recordIntoSlot, markAbandoned, selectResumable, pinGame,
 };

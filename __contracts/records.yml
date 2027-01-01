@@ -4,6 +4,7 @@ records:
   - __app_modules/games/arcade/server/adapters/persistence/YamlArcadeGameSessionDatastore.record.yml
   - __app_modules/games/arcade/server/adapters/persistence/YamlArcadeGameSessionIntentDatastore.record.yml
   - __app_modules/games/chess/cli/chess-resume-pin.cli.record.yml
+  - __app_modules/games/chess/server/adapters/persistence/ChessResumeStore.record.yml
   - __app_modules/household/agenda/server/adapters/yaml/YamlOccurrenceRepository.record.yml
   - __app_modules/household/agenda/server/adapters/yaml/YamlSeriesRepository.record.yml
   - __app_modules/household/donow/server/adapters/persistence/YamlDoNowDatastore.record.yml
@@ -78,6 +79,7 @@ records:
   - __capabilities/agent-runtime/server/adapters/AgentTranscriptFileStore.record.yml
   - __capabilities/agent-runtime/server/adapters/YamlConversationStore.record.yml
   - __capabilities/approvals/server/adapters/YamlApprovalAuditLog.record.yml
+  - __capabilities/approvals/server/adapters/YamlApprovalStore.record.yml
   - __capabilities/connectivity/services/relay/container/fileStore.record.yml
   - __capabilities/content-catalog/server/adapters/persistence/YamlListDatastore.record.yml
   - __capabilities/device-dispatch/server/adapters/YamlNfcUsageStore.record.yml

@@ -1,0 +1,17 @@
+version: 1
+id: approvals.requests
+compatibility: >-
+  Update the existing requests.yml or requests.yaml in place, keeping its mode.
+  Preserve document and request annotations. Keep open requests and retain
+  closed requests for 30 days.
+migration: >-
+  No conversion. Create requests.yml only when neither spelling exists.
+recovery: >-
+  If both spellings exist, preserve both and reconcile their request IDs and
+  decisions against the audit history. Restore a single verified requests
+  mapping with known statuses and no challenge or credential fields.
+  Reload it before retrying the update.
+test: __capabilities/approvals/server/adapters/YamlApprovalStore.test.mjs
+cases:
+  compatibility: updates the sole .yaml file and reloads both open and closed requests
+  recovery: leaves conflicting approval histories intact and reloads after reconciliation

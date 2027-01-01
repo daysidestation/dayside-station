@@ -97,6 +97,17 @@ describe('pinning into an existing slot', () => {
     put(slot, stored);
   });
 
+  it('pins an algebraic archive into a slot containing both supported move formats', () => {
+    const algebraic = { ...copy, moves: ['e4', 'e5'] };
+    put(archive + 'sample.yml', algebraic);
+    put(slot, { games: { [game]: entry({ ...copy, moves: ['e4'] }), other: entry(other) } });
+    run(options(), quiet);
+    const saved = YAML.parse(fs.readFileSync(primary(), 'utf8'));
+    expect(saved.games[game].record.moves).toEqual(['e4', 'e5']);
+    expect(saved.games.other.record.moves).toEqual(other.moves);
+    expect(selectResumable(saved, { now: NOW }).gameId).toBe(game);
+  });
+
   it('pins a legacy slot while retaining other games, extensions and file access', () => {
     put(slot, { extra: 'kept', games: {
       [game]: { ...entry({ ...copy, note: 'keep' }), state: 'superseded', superseded_by: 'other', revision: 4 },

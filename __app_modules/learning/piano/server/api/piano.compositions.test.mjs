@@ -58,6 +58,22 @@ describe('piano compositions routes', () => {
     expect(c.status).toBe(201);
     expect((await request(a).get(`/api/v1/piano/users/kc/compositions/${c.body.id}`)).body.musicxml).toBe(EMPTY_VALID_XML);
   });
+  it('acknowledges deletion only for a complete existing composition', async () => {
+    const a = app();
+    const route = '/api/v1/piano/users/kc/compositions';
+    const { body: { id } } = await request(a).post(route).send({ title: 'Empty', musicxml: EMPTY_VALID_XML });
+    const url = `${route}/${id}`;
+    const dir = path.join(root, 'kc', 'apps', 'piano', 'composer');
+    const alternate = path.join(dir, id + '.meta.yaml');
+    fs.copyFileSync(path.join(dir, id + '.meta.yml'), alternate);
+    const blocked = await request(a).delete(url);
+    expect(blocked.status).toBe(503);
+    expect(blocked.body.ok).not.toBe(true);
+    fs.unlinkSync(alternate);
+    expect((await request(a).get(url)).body.musicxml).toBe(EMPTY_VALID_XML);
+    expect((await request(a).delete(url)).body).toEqual({ ok: true, id });
+    expect((await request(a).delete(url)).body).toEqual({ ok: false, id });
+  });
   it('rejects invalid xml on save (validation gate, 400)', async () => {
     const a = app();
     const id = (await request(a).post('/api/v1/piano/users/kc/compositions').send({ title: 'T', musicxml: VALID_XML })).body.id;
