@@ -476,6 +476,23 @@ describe('DaysideAndroidRemoteAdministrationAdapter', () => {
       expect(lastCall(calls).body.js).toContain('__daysideTestMode');
     });
 
+    it('reads, moves and measures what the page holds', async () => {
+      const held = { state: { on: true }, moves: ['stop'] };
+      const { adapter, calls } = build({ 'POST /debug/eval': json({ result: held }) });
+      expect(await adapter.useHands('tablet', 'state', { machine: 'game' })).toEqual(held);
+      expect(await adapter.useHands('tablet', 'move', { machine: 'game', move: 'stop' })).toEqual(held);
+      expect(lastCall(calls).body.js).toContain('{"machine":"game","move":"stop"}');
+      await adapter.useHands('tablet', 'measure', { seconds: 20 });
+      expect(lastCall(calls).body.timeoutMs).toBeGreaterThan(20_000);
+      expect(await adapter.useHands('tablet', 'eval', { js: '1 + 1' })).toEqual({ value: held });
+      expect(lastCall(calls).body.js).toBe('1 + 1');
+    });
+
+    it('says why the page has no such thing to move', async () => {
+      const { adapter } = build({ 'POST /debug/eval': json({ result: { error: 'The page has no "game"' } }) });
+      await expect(adapter.useHands('tablet', 'move', { machine: 'game', move: 'stop' })).rejects.toThrow('The page has no "game"');
+    });
+
     it('opens pages of the station only', async () => {
       const { adapter, calls } = build({ 'GET /kiosk/status': json({ startUrl: 'https://dayside.test/screen' }) });
       expect(await adapter.useHands('tablet', 'open', { path: '/piano/games' })).toEqual({ opened: '/piano/games' });
