@@ -1,6 +1,45 @@
 {
   "tests": [
     {
+      "id": "cli.device",
+      "dimensions": [
+        [
+          "page",
+          "touch",
+          "key",
+          "type",
+          "notes",
+          "open",
+          "screen",
+          "reboot",
+          "test"
+        ]
+      ],
+      "file": "tests/isolated/api/access/scopedCli.test.mjs",
+      "fullName": "requires operator authentication and a live exact grant for each installed dscli action",
+      "assembly": "Installed CLI operator authorization with synthetic workload credentials",
+      "cases": {
+        "positive": [
+          "allow"
+        ],
+        "denied": [
+          "forbidden"
+        ],
+        "invalid-context": [
+          "unauthenticated"
+        ],
+        "unavailable": [
+          "Job grant unavailable"
+        ]
+      },
+      "descriptions": {
+        "positive": "Valid operator proof and an active workload grant for the exact household command authorize dispatch.",
+        "denied": "A signed-in operator without the CLI grant is refused before checking the workload credential.",
+        "invalid-context": "An expired operator proof is rejected before checking the workload credential.",
+        "unavailable": "The operator has the CLI grant but the command's delegated workload credential has been revoked."
+      }
+    },
+    {
       "id": "homeline.share.start",
       "file": "__app_modules/household/homeline/api.contract.test.mjs",
       "fullName": "places and controls video calls only for a caller holding the household grant",
