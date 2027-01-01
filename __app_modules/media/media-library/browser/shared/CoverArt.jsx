@@ -1,20 +1,21 @@
-// shared/ArtFrame.jsx
+// shared/CoverArt.jsx
 // The one component that draws a library item's cover. Its frame comes from the
-// set it stands in (ArtCollection.jsx), or from the item's own shape when it is
+// set it stands in (CoverArtSet.jsx), or from the item's own shape when it is
 // `alone`. The frame has its final size and a neutral fill from
 // the first paint; the sign for the item's kind stands in it until the picture
 // arrives, and stays when there is none or it fails to load.
 //
-// The picture fills the frame: one of another shape is cut at its edges, evenly.
+// The picture fills the frame: one of another shape is cut at its edges, evenly. Where the server says
+// a picture is seen whole (a game's box), it stands inside the frame instead, as does its whole set.
 // It says which title it is, so a right-click on it opens the title's menu (household/TitleMenu.jsx).
 import React, { useContext, useEffect, useRef, useState } from 'react';
 import { normalizeImageUrl } from '../../../../../frontend/src/lib/api.mjs';
-import { artShapeOf, artUrlOf } from "../browse/artShape.js";
+import { artShapeOf, artUrlOf, artWholeOf } from "../browse/artShape.js";
 import { sourceIconComponent } from "../browse/sourceIcons.jsx";
 import Skeleton from '@/lib/ui/Skeleton.jsx';
-import { ArtContext } from "./ArtCollection.jsx";
+import { CoverArtContext } from "./CoverArtSet.jsx";
 import { titleProps } from '../household/titleAt.js';
-import './ArtFrame.scss';
+import './CoverArt.scss';
 
 /**
  * The shape an item's cover has on its own, held for as long as that item stays:
@@ -40,8 +41,8 @@ export function useHeldShape(item, boxed = false) {
  * The space of a cover that is not known yet, for a loading shape: the same frame,
  * empty. In a set it takes the set's frame; `alone` it is `frame`.
  */
-export function ArtShape({ frame = null, alone = false, className = '' }) {
-  const set = useContext(ArtContext);
+export function CoverArtShape({ frame = null, alone = false, className = '' }) {
+  const set = useContext(CoverArtContext);
   return (
     <span className={`art-frame ${className}`.trim()} data-art-frame={frame ?? set?.frame ?? 'square'} data-art-alone={alone ? '' : undefined}>
       <Skeleton height="100%" radius={0} />
@@ -63,13 +64,14 @@ export function ArtShape({ frame = null, alone = false, className = '' }) {
  *   way to it. An album's tracks each have an address of their own for the one cover, so it stands still
  * @param {React.ReactNode} [props.children] - marks drawn over the picture (progress, a badge)
  */
-export function ArtFrame({
+export function CoverArt({
   item, alone = false, icon = null, iconSize = 20, className = '', testId, imgTestId, onFailed = null, menu = null, steady = false, children = null,
 }) {
-  const set = useContext(ArtContext);
+  const set = useContext(CoverArtContext);
   const boxed = !alone && !!set;
   const own = useHeldShape(item, boxed);
   const shape = boxed ? set.frame : own;
+  const whole = boxed ? set.whole : artWholeOf(item);
 
   const url = artUrlOf(item);
   const [seen, setSeen] = useState({ url: null, state: null });
@@ -98,6 +100,7 @@ export function ArtFrame({
       data-testid={testId}
       data-art-frame={shape}
       data-art-alone={boxed ? undefined : ''}
+      data-art-fit={whole ? 'whole' : undefined}
     >
       {state !== 'loaded' && !kept.length && (
         <span className="art-frame__sign" aria-hidden><KindIcon size={iconSize} stroke={1.5} /></span>
@@ -125,4 +128,4 @@ export function ArtFrame({
   );
 }
 
-export default ArtFrame;
+export default CoverArt;

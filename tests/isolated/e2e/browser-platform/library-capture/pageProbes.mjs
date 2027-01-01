@@ -115,6 +115,7 @@ export function collectArt() {
           naturalWidth: image.naturalWidth, naturalHeight: image.naturalHeight,
           boxWidth: Math.round(box.width * 10) / 10, boxHeight: Math.round(box.height * 10) / 10,
           fit: getComputedStyle(image).objectFit,
+        whole: image.closest('[data-art-fit="whole"]') !== null,
         };
       }),
     }));

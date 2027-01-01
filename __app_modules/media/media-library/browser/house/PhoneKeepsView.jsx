@@ -27,8 +27,8 @@ import { NotFoundView } from '../shell/NotFoundView.jsx';
 import { useNav } from "../shell/NavProvider.jsx";
 import { useShelfRows } from "../browse/shelfSummaries.js";
 import { OVERVIEW_URL, shelvesOf } from "../catalog/overview.js";
-import { ArtCollection } from "../shared/ArtCollection.jsx";
-import { ArtFrame, ArtShape } from "../shared/ArtFrame.jsx";
+import { CoverArtSet } from "../shared/CoverArtSet.jsx";
+import { CoverArt, CoverArtShape } from "../shared/CoverArt.jsx";
 import { PlainButton } from "../shared/PlainButton.jsx";
 import { WaitSlot, useEnded } from "../shared/waits.jsx";
 import { LIST_WAIT_MS } from "../fleet/useConnection.js";
@@ -47,7 +47,7 @@ function coverSrc(contentId) {
 
 /** A kept item with its picture; the phone reports no shape, so every one stands whole in a square. */
 const pictured = (it) => ({ ...it, id: it.contentId, thumbnail: coverSrc(it.contentId) });
-const Cover = ({ it }) => <ArtFrame item={pictured(it)} icon={IconMusic} />;
+const Cover = ({ it }) => <CoverArt item={pictured(it)} icon={IconMusic} />;
 
 // The shelves a phone keeps from: music and books.
 const AREA_ICONS = { music: IconMusic, book: IconBook };
@@ -227,7 +227,7 @@ function PhonePage({ deviceId }) {
   const open = (it) => push('item', { contentId: it.contentId });
 
   const items = (install) => (
-    <ArtCollection as="ul" className="keeps-items" items={[...install.groups.flatMap((g) => g.units), ...install.loose].map(pictured)}>
+    <CoverArtSet as="ul" className="keeps-items" items={[...install.groups.flatMap((g) => g.units), ...install.loose].map(pictured)}>
       {install.groups.map((g) => (
         <li key={g.id} className="keeps-group" data-testid="phone-keeps-group" data-group={g.id}>
           <div className="keeps-group-head">
@@ -244,7 +244,7 @@ function PhonePage({ deviceId }) {
         </li>
       ))}
       {install.loose.map((it) => <KeptRow key={it.contentId} it={it} onOpen={open} onRemove={() => remove(install, it)} />)}
-    </ArtCollection>
+    </CoverArtSet>
   );
 
   // A phone never seen says so where a seen one says whether it is connected.
@@ -269,7 +269,7 @@ function PhonePage({ deviceId }) {
       {page.waiting.length > 0 && (
         <section className="keeps-section" data-testid="phone-keeps-waiting">
           <Title order={2}>Waiting for {page.name}</Title>
-          <ArtCollection as="ul" className="keeps-items" items={page.waiting.map(pictured)}>
+          <CoverArtSet as="ul" className="keeps-items" items={page.waiting.map(pictured)}>
             {page.waiting.map((w) => (
               <li key={w.commandId} className="keeps-item" data-testid="phone-keeps-waiting-row">
                 <Cover it={w} />
@@ -282,7 +282,7 @@ function PhonePage({ deviceId }) {
                 )}
               </li>
             ))}
-          </ArtCollection>
+          </CoverArtSet>
         </section>
       )}
       {page.refused.length > 0 && (
@@ -360,17 +360,17 @@ export function KeptShape() {
         <Title order={2}>Kept on this phone</Title>
         <span className="keeps-space"><SkeletonText width="12em" /></span>
       </div>
-      <ArtCollection as="ul" className="keeps-items" items={[]}>
+      <CoverArtSet as="ul" className="keeps-items" items={[]}>
         {Array.from({ length: 6 }, (_, i) => (
           <li key={i} className="keeps-item">
-            <ArtShape />
+            <CoverArtShape />
             <span className="keeps-item-text">
               <span className="keeps-item-title"><SkeletonText width={i % 2 ? '9em' : '12em'} /></span>
               <span className="keeps-item-line"><SkeletonText width="8em" /></span>
             </span>
           </li>
         ))}
-      </ArtCollection>
+      </CoverArtSet>
     </div>
   );
 }

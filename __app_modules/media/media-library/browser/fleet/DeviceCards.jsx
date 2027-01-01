@@ -23,7 +23,7 @@ import { useDevicePosition } from '../peek/useDevicePosition.js';
 import { useIntent } from '../peek/useIntent.js';
 import { usePeek } from '../peek/usePeek.js';
 import { usePickFor } from '../search/pickFor.js';
-import { ArtFrame } from '../shared/ArtFrame.jsx';
+import { CoverArt } from '../shared/CoverArt.jsx';
 import { PlainButton } from '../shared/PlainButton.jsx';
 import { useNav } from '../shell/NavProvider.jsx';
 import { useSlideshowStopGuard } from '../shell/PlayerFeatureControls.jsx';
@@ -223,7 +223,7 @@ export function PlayingCard({ device, state: reportedState, now, activity, match
   const here = thisPage();
   return (
     <li data-testid={`fleet-card-${deviceId}`} data-device={deviceId} className="fleet-card" data-lead={lead || undefined}>
-      {picture ? <ArtFrame steady item={picture} iconSize={28} className="fleet-cover" />
+      {picture ? <CoverArt steady item={picture} iconSize={28} className="fleet-cover" />
         : <span className="fleet-cover fleet-cover--none"><DeviceIcon device={device} size={32} /></span>}
       <div className="fleet-card-head">
         <NameButton device={device} name={name} className="fleet-card-open" opensPlayer={device.isLocal === true}

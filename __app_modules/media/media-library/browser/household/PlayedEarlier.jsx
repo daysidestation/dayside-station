@@ -7,8 +7,8 @@ import { ResumeChapter } from '../household/ResumeChapter.jsx';
 // Each row has the same verbs as anywhere else, including favourites.
 import React, { useEffect, useRef, useState } from 'react';
 import { Button, Text } from '@mantine/core';
-import { ArtCollection } from "../shared/ArtCollection.jsx";
-import { ArtFrame, ArtShape } from "../shared/ArtFrame.jsx";
+import { CoverArtSet } from "../shared/CoverArtSet.jsx";
+import { CoverArt, CoverArtShape } from "../shared/CoverArt.jsx";
 import { PlainButton } from "../shared/PlainButton.jsx";
 import { useEnded } from "../shared/waits.jsx";
 import { useApiResource } from "../../../../../frontend/src/lib/hooks/useApiResource.js";
@@ -91,7 +91,7 @@ export function PlayedEarlier({ screenId, currentContentId = null, waiting = fal
       <ReadSlot componentId="PlayedEarlier" regionId="PlayedEarlier" name="what played here" outcome={outcome} error={readError} placeholder={PlayedEarlierShape} onRetry={retry}
         refreshFailed={!!readError && !busy} data-testid={outcome === 'loading' ? 'played-earlier-loading' : undefined}
         empty={<Text size="sm" c="dimmed" data-testid="played-earlier-empty">Nothing has played here yet.</Text>}>
-        <ArtCollection as="ul" className="played-earlier-list" items={items}>
+        <CoverArtSet as="ul" className="played-earlier-list" items={items}>
           {items.map((row, index) => {
             const title = readableTitle(row);
             const item = toItem({ ...row, title, kind: 'item' });
@@ -107,7 +107,7 @@ export function PlayedEarlier({ screenId, currentContentId = null, waiting = fal
                   aria-description={context || undefined}
                   onClick={() => run('open', item, { via: 'played-earlier' })}
                 >
-                  <ArtFrame item={row} />
+                  <CoverArt item={row} />
                   <span className="played-earlier-text">
                     <span className="played-earlier-name" title={title}>{title}<ResumeChapter row={row} /></span>
                     <span className="played-earlier-meta" data-testid={`${testId}-when`}>{context}</span>
@@ -119,7 +119,7 @@ export function PlayedEarlier({ screenId, currentContentId = null, waiting = fal
               </li>
             );
           })}
-        </ArtCollection>
+        </CoverArtSet>
       </ReadSlot>
       {(items.length >= limit || (loading && items.length > 0)) && limit < MAX && (
         <Button variant="subtle" color="gray" size="sm" data-testid="played-earlier-more"
@@ -139,11 +139,11 @@ export function PlayedEarlier({ screenId, currentContentId = null, waiting = fal
 /** The first page of rows, before they are read. */
 export function PlayedEarlierShape({ count = FIRST_PAGE }) {
   return (
-    <ArtCollection as="div" className="played-earlier-list" items={[]} aria-hidden="true">
+    <CoverArtSet as="div" className="played-earlier-list" items={[]} aria-hidden="true">
       {Array.from({ length: count }, (_, i) => (
         <div key={i} className="played-earlier-row">
           <div className="played-earlier-main">
-            <ArtShape />
+            <CoverArtShape />
             <span className="played-earlier-text">
               <span className="played-earlier-name"><SkeletonText width={i % 2 ? '9em' : '12em'} /></span>
               <span className="played-earlier-meta"><SkeletonText width="8em" /></span>
@@ -151,7 +151,7 @@ export function PlayedEarlierShape({ count = FIRST_PAGE }) {
           </div>
         </div>
       ))}
-    </ArtCollection>
+    </CoverArtSet>
   );
 }
 

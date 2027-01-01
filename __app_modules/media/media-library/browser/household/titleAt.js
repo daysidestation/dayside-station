@@ -1,6 +1,6 @@
 // household/titleAt.js
 // Which title is drawn at a place on the page. Whatever draws one says so on its element (`titleProps`): a cover
-// (shared/ArtFrame.jsx, browse/CoverShelf.jsx) and a row's ⋯ (ItemMenu.jsx) do it themselves, so a page that draws
+// (shared/CoverArt.jsx, browse/CoverShelf.jsx) and a row's ⋯ (ItemMenu.jsx) do it themselves, so a page that draws
 // titles with them has nothing to add. TitleMenu.jsx asks here what a right-click was on.
 const titles = new WeakMap();
 const MARKED = '[data-title-id]';

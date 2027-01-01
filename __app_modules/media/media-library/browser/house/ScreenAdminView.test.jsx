@@ -2,7 +2,7 @@
 // screen, merge a duplicate (confirm, then Undo/Unmerge), retire after the
 // routines are shown, "Not seen lately", restore.
 import React from 'react';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
 import { DispatchContext } from "../cast/DispatchProvider.jsx";
@@ -24,8 +24,13 @@ const wrap = () => render(
   </MantineProvider>,
 );
 
+afterEach(() => { vi.useRealTimers(); });
+
 beforeEach(() => {
   vi.clearAllMocks();
+  // The days listed below are read against today: a day of an earlier year is written with its year.
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-08-10T12:00:00'));
   const screens = [
     { id: 'fleet:livingroom-tv', kind: 'screen', name: 'Den TV', wasName: 'Living Room TV', room: 'Den', online: true, lastSeen: new Date().toISOString(), aliases: [] },
     { id: 'browser:new', kind: 'browser', name: 'Kitchen tablet (aaaa1111)', room: null, lastSeen: new Date().toISOString(), aliases: [] },

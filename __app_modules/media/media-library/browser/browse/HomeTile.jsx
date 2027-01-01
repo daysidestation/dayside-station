@@ -11,7 +11,7 @@
 // and its accessible name says where it plays ("Play Sonic on Office Screen").
 // A right-click or a long press on ▶ opens the destination list for that one
 // play (search/PlayChoice.jsx).
-// The picture is an ArtFrame (shared/ArtFrame.jsx): a lead's has the item's own
+// The picture is an CoverArt (shared/CoverArt.jsx): a lead's has the item's own
 // shape, a row's the one frame of the list it stands in.
 import React, { useEffect } from 'react';
 import { Loader } from '@mantine/core';
@@ -24,7 +24,7 @@ import { itemLabels } from "../shared/itemVerbs.js";
 import mediaLog from "../logging/mediaLog.js";
 import { useUnwatchedCount } from "./unwatchedCounts.js";
 import { ItemMenu } from "../household/ItemMenu.jsx";
-import { ArtFrame, useHeldShape, ArtShape } from "../shared/ArtFrame.jsx";
+import { CoverArt, useHeldShape, CoverArtShape } from "../shared/CoverArt.jsx";
 import { Skeleton, SkeletonText } from '@/lib/ui/Skeleton.jsx';
 import { usePlayingOn, wordsOn } from "../fleet/usePlayingOn.js";
 import { useStartingOn } from "../cast/useStartingOn.js";
@@ -131,7 +131,7 @@ export function HomeTile({
         aria-label={spokenPictureName}
         onClick={onPicture}
       >
-        <ArtFrame item={item} alone={lead} iconSize={lead ? 48 : 24}>
+        <CoverArt item={item} alone={lead} iconSize={lead ? 48 : 24}>
           {Number.isFinite(progress) && progress > 0 && (
             <span className="home-tile-progress" aria-hidden>
               <span className="home-tile-progress-fill" style={{ width: `${Math.min(100, Math.max(2, progress))}%` }} />
@@ -142,7 +142,7 @@ export function HomeTile({
               {badge.text ?? <IconCheck size={14} aria-hidden />}
             </span>
           )}
-        </ArtFrame>
+        </CoverArt>
       </PlainButton>
       <div className="home-tile-head">
         <div className="home-tile-body">
@@ -185,7 +185,7 @@ export function HomeTile({
 export function TileShape({ lead = false, frame = 'landscape', context = false, lines = 1, at = 0 }) {
   return (
     <div className={`home-tile ${lead ? `home-tile--large home-tile--${frame} home-tile--as-lead` : 'home-tile--normal home-tile--as-row'}`} aria-hidden="true">
-      <span className="home-tile-picture"><ArtShape alone={lead} frame={lead ? frame : null} /></span>
+      <span className="home-tile-picture"><CoverArtShape alone={lead} frame={lead ? frame : null} /></span>
       <div className="home-tile-head">
         <div className="home-tile-body">
           {context && <span className="home-tile-context"><SkeletonText width="4em" /></span>}

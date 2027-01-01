@@ -7,7 +7,7 @@ import { MantineProvider } from '@mantine/core';
 const h = vi.hoisted(() => ({ run: vi.fn() }));
 vi.mock('./useItemVerbs.jsx', async (real) => ({ ...await real(), useItemVerbs: () => ({ run: h.run, overlays: null }) }));
 
-import { ArtFrame } from '../shared/ArtFrame.jsx';
+import { CoverArt } from '../shared/CoverArt.jsx';
 import { OwnCover } from '../shared/OwnCover.jsx';
 import { ItemMenu } from './ItemMenu.jsx';
 import { TitleMenuProvider } from './TitleMenu.jsx';
@@ -19,7 +19,7 @@ const onOpen = vi.fn();
 const onVerb = vi.fn();
 
 const show = (children) => render(<MantineProvider><TitleMenuProvider><main>{children}</main></TitleMenuProvider></MantineProvider>);
-const Cover = ({ item }) => <li><button type="button" onClick={onOpen}><ArtFrame item={item} /><span>{item.title}</span></button></li>;
+const Cover = ({ item }) => <li><button type="button" onClick={onOpen}><CoverArt item={item} /><span>{item.title}</span></button></li>;
 const menu = () => screen.queryByTestId('title-menu-menu');
 const rightClick = (target, more) => fireEvent.contextMenu(target, { clientX: 40, clientY: 60, ...more });
 const touch = (target, type, at = {}) => fireEvent(target, Object.assign(new MouseEvent(type, { bubbles: true, cancelable: true, clientX: 10, clientY: 10, ...at }), { pointerType: 'touch', isPrimary: true }));
@@ -47,7 +47,7 @@ describe('the menu of a title', () => {
   });
 
   it('beside a ⋯ it is that menu, with all the row knows', async () => {
-    show(<ul><li><button type="button"><ArtFrame item={film} />words</button><ItemMenu item={film} onVerb={onVerb} testId="row" removable watched /></li></ul>);
+    show(<ul><li><button type="button"><CoverArt item={film} />words</button><ItemMenu item={film} onVerb={onVerb} testId="row" removable watched /></li></ul>);
     rightClick(screen.getByText('words'));
     fireEvent.click(await screen.findByTestId('title-menu-verb-more-more'));
     fireEvent.click(screen.getByTestId('title-menu-verb-hide'));
@@ -56,7 +56,7 @@ describe('the menu of a title', () => {
   });
 
   it('a row says itself which title it is, before the picture in it', async () => {
-    show(<div {...titleProps(other)}><ArtFrame item={film} testId="art" /></div>);
+    show(<div {...titleProps(other)}><CoverArt item={film} testId="art" /></div>);
     rightClick(screen.getByTestId('art'));
     expect(await screen.findByTestId('title-menu-menu-title')).toHaveTextContent('Other Film');
   });

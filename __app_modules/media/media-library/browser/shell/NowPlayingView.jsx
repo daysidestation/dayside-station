@@ -15,7 +15,7 @@ import { thisPage } from "../fleet/thisPage.js";
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { normalizeImageUrl } from '../../../../../frontend/src/lib/api.mjs';
 import { ActionIcon, Tooltip } from '@mantine/core';
-import { ArtFrame } from "../shared/ArtFrame.jsx";
+import { CoverArt } from "../shared/CoverArt.jsx";
 import { PlainButton } from "../shared/PlainButton.jsx";
 import { Button } from '@/lib/ui/Button.jsx';
 import { PlayedEarlier } from "../household/PlayedEarlier.jsx";
@@ -301,7 +301,7 @@ export function NowPlayingView({ destinationControlRef = null }) {
             {((shown?.thumbnail && !isVideo) || !expanded) && (
               <div className="np-head">
                 {shown?.thumbnail && !isVideo && (
-                  <ArtFrame alone steady item={shown} iconSize={40} className="np-art" testId="np-art" imgTestId="np-meta-art" />
+                  <CoverArt alone steady item={shown} iconSize={40} className="np-art" testId="np-art" imgTestId="np-meta-art" />
                 )}
                 {lastLoading && <span className="np-last-art" aria-hidden><PeekLastArtShape className="np-art np-art--last" /></span>}
                 {lastHere?.thumbnail && (
@@ -311,7 +311,7 @@ export function NowPlayingView({ destinationControlRef = null }) {
                     aria-label={`Open ${lastHere.title ?? 'what played last'}`}
                     onClick={() => push?.('item', { contentId: lastHere.contentId })}
                   >
-                    <ArtFrame alone item={lastHere} iconSize={48} className="np-art np-art--last" />
+                    <CoverArt alone item={lastHere} iconSize={48} className="np-art np-art--last" />
                   </PlainButton>
                 )}
                 {!expanded && titleBlock}

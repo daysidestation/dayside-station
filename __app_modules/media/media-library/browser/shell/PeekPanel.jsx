@@ -8,7 +8,7 @@ import React, { useCallback, useContext, useEffect, useLayoutEffect, useMemo, us
 import { Button, Title, Text, Menu } from '@mantine/core';
 import { PlainButton } from "../shared/PlainButton.jsx";
 import { PlayedEarlier } from "../household/PlayedEarlier.jsx";
-import { ArtFrame, ArtShape } from "../shared/ArtFrame.jsx";
+import { CoverArt, CoverArtShape } from "../shared/CoverArt.jsx";
 import { useLastPlay, PeekLastArtShape, PeekLastLineShape, PeekLastOnArt, PeekLastOnLine } from "./PeekLastOn.jsx";
 import { DataSlot } from '@/lib/ui/DataSlot.jsx';
 import { ReadSlot, SignInButton } from '../shared/ReadSlot.jsx';
@@ -100,7 +100,7 @@ export function PeekPlayerShape() {
   return (
     <div className="peek-main" aria-hidden="true">
       <div className="np-head np-head--remote">
-        <ArtShape alone className="np-art np-art--remote" />
+        <CoverArtShape alone className="np-art np-art--remote" />
         <div className="np-titles">
           <div className="now-playing-title peek-item-title"><SkeletonText width="9em" /></div>
           <div className="np-subtitle"><SkeletonText width="7em" /></div>
@@ -340,7 +340,7 @@ function DevicePage({ deviceId }) {
         picture, the title once, a subtitle, and the state in one word. */}
     <div className={`np-head np-head--remote${heroArt ? '' : ' np-head--bare'}`}>
       {heroArt && (
-        <ArtFrame alone steady item={heroPicture} iconSize={32} className="np-art np-art--remote" imgTestId="peek-art" />
+        <CoverArt alone steady item={heroPicture} iconSize={32} className="np-art np-art--remote" imgTestId="peek-art" />
       )}
       {!heroArt && (lastLoading ? <PeekLastArtShape /> : <PeekLastOnArt row={lastOn} />)}
       <div className="np-titles">

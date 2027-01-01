@@ -7,7 +7,7 @@ vi.mock("../logging/mediaLog.js", () => {
   const stub = new Proxy({}, { get: (t, k) => (t[k] ??= vi.fn()) });
   return { default: stub, mediaLog: stub };
 });
-import { ArtCollection } from "../shared/ArtCollection.jsx";
+import { CoverArtSet } from "../shared/CoverArtSet.jsx";
 import { HomeTile, DISC_HOLD_MS } from "./HomeTile.jsx";
 import mediaLog from "../logging/mediaLog.js";
 import { FleetContext } from "../fleet/FleetProvider.jsx";
@@ -179,7 +179,7 @@ describe('HomeTile: its cover', () => {
   });
 
   it('a row\'s has the frame of its list', () => {
-    render(<ArtCollection items={[film, { ...film, id: 'x', art: { shape: 'square' } }]}>{tile(film)}</ArtCollection>);
+    render(<CoverArtSet items={[film, { ...film, id: 'x', art: { shape: 'square' } }]}>{tile(film)}</CoverArtSet>);
     expect(frame()).toHaveAttribute('data-art-frame', 'square');
   });
 
