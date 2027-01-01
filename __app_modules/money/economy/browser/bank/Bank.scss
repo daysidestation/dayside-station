@@ -894,7 +894,7 @@
   .bank-head .bank-check, .bank-head .bank-done { padding-inline: 0.4em; min-width: auto; font-size: 0.75em; }
   .bank-head__name { font-size: 1em; }
   .bank-head__balances { font-size: 0.6em; }
-  .bank-screen:has(.bank-save-preview), .bank-give {
+  .bank-save, .bank-give {
     font-size: 0.65em;
     .bank-split { grid-template-columns: minmax(0, 1fr); grid-template-rows: 20em minmax(22em, 1fr); }
     .bank-split__controls { overflow: auto; }

@@ -64,15 +64,21 @@ function useParentProof(logger) {
   useIdentifyHold(phase === 'waiting', 'bank-parent-confirm');
 
   const read = useCallback(() => marketApi.parent.overview(parentIntentId), [parentIntentId]);
-  const panel = useBankRead(parentIntentId ? read : null);
+  // A denial invalidates the whole proof. Drop the reader immediately so an
+  // older overview or another action finishing cannot reopen the panel.
+  const [revoked, onDenied] = useState(null);
+  const panel = useBankRead(parentIntentId && !revoked ? read : null);
 
   const failed = ['failed', 'refused', 'expired'].includes(phase)
     ? (phase === 'expired' ? 'Time ran out. Try again.' : (error?.message || 'That did not work.'))
     : null;
-  return { who, phase, intent, overview: panel.data, refusal: failed, parentIntentId, ...panel };
+  return {
+    who, phase, intent, overview: panel.data, refusal: failed, parentIntentId, onDenied, reload: panel.reload,
+    loading: panel.loading, error: revoked || panel.error, outcome: revoked ? 'failed' : panel.outcome,
+  };
 }
 
-function CashIn({ kids, nameOf, parentIntentId, onChanged, logger }) {
+function CashIn({ kids, nameOf, parentIntentId, onDenied, onChanged, logger }) {
   const [person, setPerson] = useState(kids[0] || null);
   const [usd, setUsd] = useState(5);
   const [state, setState] = useState({ phase: 'idle' });
@@ -83,6 +89,7 @@ function CashIn({ kids, nameOf, parentIntentId, onChanged, logger }) {
   const go = async () => {
     setState({ phase: 'opening' });
     const r = await marketApi.parent.cashIn(person, usd, parentIntentId);
+    if (denied(r)) return onDenied(r);
     if (!r.ok) { setState({ phase: 'failed', message: r.message }); logger.warn('bank.parent.cash-in.refused', { person, code: r.code }); return; }
     setState({ phase: 'waiting' });
     const ctl = new AbortController(); abort.current = ctl;
@@ -107,13 +114,14 @@ function CashIn({ kids, nameOf, parentIntentId, onChanged, logger }) {
   );
 }
 
-function FamilyTime({ screens, parentIntentId, logger }) {
+function FamilyTime({ screens, parentIntentId, onDenied, logger }) {
   const [device, setDevice] = useState(screens[0]?.id || null);
   const [msg, setMsg] = useState(null);
   const label = (id) => screens.find((s) => s.id === id)?.label || id;
   if (!screens.length) return <Empty>No screens are set up for games.</Empty>;
   const go = async () => {
     const r = await marketApi.parent.familyTime({ parentIntentId, product: 'game-time', device, consumer: 'arcade' });
+    if (denied(r)) return onDenied(r);
     logger.info('bank.parent.family-time', { device, ok: r.ok, code: r.ok ? null : r.code });
     setMsg(r.ok ? { ok: true, text: `Family time is open on ${label(device)}.` } : { ok: false, text: r.message });
   };
@@ -126,7 +134,7 @@ function FamilyTime({ screens, parentIntentId, logger }) {
   );
 }
 
-function FreeTime({ kids, nameOf, parentIntentId, onChanged, logger }) {
+function FreeTime({ kids, nameOf, parentIntentId, onDenied, onChanged, logger }) {
   const [person, setPerson] = useState(kids[0] || null);
   const [minutes, setMinutes] = useState(15);
   const [note, setNote] = useState(FREE_TIME_REASONS[0]);
@@ -134,6 +142,7 @@ function FreeTime({ kids, nameOf, parentIntentId, onChanged, logger }) {
   if (!kids.length) return <Empty>No kids to give time to.</Empty>;
   const go = async () => {
     const r = await marketApi.parent.freeGrant({ parentIntentId, person, product: 'game-time', units: minutes, note });
+    if (denied(r)) return onDenied(r);
     logger.info('bank.parent.free-time', { person, minutes, ok: r.ok, code: r.ok ? null : r.code });
     setMsg(r.ok ? { ok: true, text: `${nameOf(person)} got ${minutes} free minutes.` } : { ok: false, text: r.message });
     if (r.ok) onChanged();
@@ -151,7 +160,7 @@ function FreeTime({ kids, nameOf, parentIntentId, onChanged, logger }) {
 }
 
 /** One unpaid certificate: hand over the cash, then mark it paid (redeem by its token). */
-function CertificateRow({ cert, nameOf, parentIntentId, onChanged, logger }) {
+function CertificateRow({ cert, nameOf, parentIntentId, onDenied, onChanged, logger }) {
   const [step, setStep] = useState('idle'); // idle | confirm | sending
   const [msg, setMsg] = useState(null);
   const name = nameOf(cert.owner);
@@ -159,6 +168,7 @@ function CertificateRow({ cert, nameOf, parentIntentId, onChanged, logger }) {
   const pay = async () => {
     setStep('sending');
     const r = await marketApi.parent.redeem(`dsx:certificate:${cert.id}`, parentIntentId);
+    if (denied(r)) return onDenied(r);
     logger.info('bank.parent.redeem', { id: cert.id, ok: r.ok, code: r.ok ? null : r.code });
     setStep('idle');
     if (r.ok) { setMsg(null); onChanged(); } else setMsg(r.message);
@@ -184,7 +194,7 @@ function CertificateRow({ cert, nameOf, parentIntentId, onChanged, logger }) {
 export default function AdminPanel({ people = [], screens = [], nameOf: baseName, onClose, idleMs = PARENT_IDLE_MS }) {
   const logger = useMemo(() => getLogger().child({ component: 'economy-bank-parent' }), []);
   const proof = useParentProof(logger);
-  const { overview, parentIntentId, reload } = proof;
+  const { overview, parentIntentId, reload, onDenied } = proof;
   const [busyId, setBusyId] = useState(null);
   const [actionMsg, setActionMsg] = useState(null);
 
@@ -198,6 +208,7 @@ export default function AdminPanel({ people = [], screens = [], nameOf: baseName
   const decide = async (a, approve) => {
     setBusyId(a.id);
     const r = await marketApi.parent.decide(a.id, approve, parentIntentId);
+    if (denied(r)) return onDenied(r);
     setBusyId(null);
     logger.info('bank.parent.decided', { id: a.id, kind: a.kind, approve, ok: r.ok, code: r.ok ? null : r.code });
     setActionMsg(r.ok ? null : r.message);
@@ -206,6 +217,7 @@ export default function AdminPanel({ people = [], screens = [], nameOf: baseName
   const togglePause = async () => {
     const paused = !overview?.switches?.spending_paused;
     const r = await marketApi.parent.switches({ parentIntentId, spending_paused: paused });
+    if (denied(r)) return onDenied(r);
     logger.info('bank.parent.switch', { spending_paused: paused, ok: r.ok });
     setActionMsg(r.ok ? null : r.message);
     if (r.ok) reload();
@@ -258,17 +270,17 @@ export default function AdminPanel({ people = [], screens = [], nameOf: baseName
 
         <section className="bank-card">
           <h3 className="bank-card__title">Record cash</h3>
-          <CashIn kids={kids} nameOf={nameOf} parentIntentId={parentIntentId} onChanged={reload} logger={logger} />
+          <CashIn kids={kids} nameOf={nameOf} parentIntentId={parentIntentId} onDenied={onDenied} onChanged={reload} logger={logger} />
         </section>
 
         <section className="bank-card">
           <h3 className="bank-card__title">Free game time</h3>
-          <FreeTime kids={kids} nameOf={nameOf} parentIntentId={parentIntentId} onChanged={reload} logger={logger} />
+          <FreeTime kids={kids} nameOf={nameOf} parentIntentId={parentIntentId} onDenied={onDenied} onChanged={reload} logger={logger} />
         </section>
 
         <section className="bank-card">
           <h3 className="bank-card__title">Family time</h3>
-          <FamilyTime screens={screens} parentIntentId={parentIntentId} logger={logger} />
+          <FamilyTime screens={screens} parentIntentId={parentIntentId} onDenied={onDenied} logger={logger} />
         </section>
 
         <section className="bank-card">
@@ -276,7 +288,7 @@ export default function AdminPanel({ people = [], screens = [], nameOf: baseName
           {(o.openCertificates || []).length === 0 ? <Empty>None.</Empty> : (
             <ul className="bank-list bank-parent__approvals">
               {o.openCertificates.map((c) => (
-                <CertificateRow key={c.id} cert={c} nameOf={nameOf} parentIntentId={parentIntentId} onChanged={reload} logger={logger} />
+                <CertificateRow key={c.id} cert={c} nameOf={nameOf} parentIntentId={parentIntentId} onDenied={onDenied} onChanged={reload} logger={logger} />
               ))}
             </ul>
           )}

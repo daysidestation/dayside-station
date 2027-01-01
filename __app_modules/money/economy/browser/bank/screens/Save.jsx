@@ -68,7 +68,8 @@ export default function Save({ bank, person, confirm, onBack }) {
   }
   // Learning a higher minimum can require two requests for one selection.
   // End that wait only when the usable preview (or insufficient balance) is known.
-  const timing = useLoadingRegion('Save', 'preview', enough ? outcome : 'empty', 'api', false,
+  const previewOutcome = enough ? outcome : 'empty';
+  const timing = useLoadingRegion('Save', 'preview', previewOutcome, 'api', false,
     JSON.stringify([person, offer?.id, want]));
   const extra = wholeCoins(current?.interestAtMaturity ?? 0);
   const ready = enough && learned && !!current && (extra > 0 || rate.perCoin === 0);
@@ -101,7 +102,7 @@ export default function Save({ bank, person, confirm, onBack }) {
   });
 
   return (
-    <div className="bank-screen">
+    <div className="bank-screen bank-save">
       <ScreenHead title="Save" onBack={onBack} />
       {(bank.deposits || []).length > 0 && (
         <div className="bank-cards">
@@ -137,16 +138,16 @@ export default function Save({ bank, person, confirm, onBack }) {
           </div>
           <div className="bank-split__picture" aria-live="polite">
             <div className="bank-stage"><JarPic amount={enough && learned ? amount : 0} extra={enough && learned ? extra : 0} currency={cur} /></div>
-            {enough && <DataSlot timing={timing}
-              className="bank-save-preview" name="savings preview" outcome={outcome} onRetry={reload} placeholder={SavingsShape}>
+            <DataSlot timing={timing} empty="reserve"
+              className="bank-save-preview" name="savings preview" outcome={previewOutcome} onRetry={reload} placeholder={SavingsShape}>
               {back && (
                 <p className="bank-split__caption" role="status">
                   On {back} you get <Amount currency={cur} n={amount} name={currencyName(bank, cur)} /> back
                   {extra > 0 && <> plus <strong className="bank-split__extra"><Amount currency={cur} n={extra} name={currencyName(bank, cur)} /> extra</strong></>}
                 </p>
               )}
-            </DataSlot>}
-            {enough && !learned && <div className="bank-save-space" aria-hidden="true" />}
+            </DataSlot>
+            {(!enough || !learned) && <div className="bank-save-space" aria-hidden="true" />}
             {enough && learned && <Button variant="primary" className="bank-primary" disabled={!ready} onClick={save}>Save {amountText(bank, cur, amount)}</Button>}
           </div>
         </article>

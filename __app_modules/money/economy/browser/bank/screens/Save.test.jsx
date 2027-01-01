@@ -46,3 +46,22 @@ it('settles discovery and the adjusted minimum as a single usable preview', asyn
     ['ui.loading.complete', expect.objectContaining({ componentId: 'Save', regionId: 'preview', outcome: 'loaded' })],
   ]);
 });
+
+it('reserves the preview and action when the minimum for one extra coin exceeds the balance', async () => {
+  log.mockClear();
+  const result = Promise.withResolvers();
+  marketApi.previewDeposit.mockReset().mockReturnValue(result.promise);
+  const bank = { balances: { silver: 10 }, depositOffers: [{ id: 'week', currency: 'silver', min: 1, term: '1w' }] };
+  const { container } = render(<Save bank={bank} person="sender" confirm={vi.fn()} />);
+  const slot = container.querySelector('.bank-save-preview');
+  const space = container.querySelector('.bank-save-space');
+  expect(slot).toHaveClass('ds-slot--loading');
+  await act(async () => result.resolve({ ok: true, value: { interestAtMaturity: 0.05 } }));
+  expect(screen.getByText(/Save at least 20/)).toBeVisible();
+  expect(container.querySelector('.bank-save-preview')).toBe(slot);
+  expect(slot).toHaveClass('ds-slot--empty');
+  expect(container.querySelector('.bank-save-space')).toBe(space);
+  expect(container.querySelector('.bank-primary')).toBeNull();
+  expect(marketApi.previewDeposit).toHaveBeenCalledExactlyOnceWith('sender', 'week', 1);
+  expect(log).toHaveBeenCalledWith('ui.loading.complete', expect.objectContaining({ componentId: 'Save', outcome: 'empty' }));
+});

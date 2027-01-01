@@ -57,11 +57,11 @@ test.beforeAll(async () => {
       mock(/marketApi\.js$/, `
         export const read = async path => {
           const response = await fetch('/api/' + path);
-          return { ok: response.ok, value: await response.json() };
+          return { ok: response.ok, status: response.status, value: await response.json() };
         };
         export const waitForIntent = () => {};
         export const marketApi = {
-          parent: { overview: () => read('parent') },
+          parent: { overview: () => read('parent'), switches: () => read('switches') },
           people: async () => ({ ok: true, value: [{ id: 'one' }, { id: 'two' }] }),
           bank: () => read('account'), previewTransfer: () => read('give'),
           previewDeposit: () => read('save'), arcadeQuote: () => read('game'),
@@ -122,6 +122,51 @@ for (const width of [360, 1440]) for (const [name, [owner, value, loaded]] of Ob
     await check();
     expect(await page.evaluate(id => events.filter(e => e.componentId === id).map(e => e.outcome), owner))
       .toEqual(['failed', 'loaded']);
+    await probe.expectNoShift();
+  });
+}
+
+for (const width of [360, 1440]) {
+  test(`Parent action denial removes the panel at ${width}`, async ({ page }) => {
+    await page.route('**/*', route => route.request().isNavigationRequest()
+      ? route.fulfill({ contentType: 'text/html', body: html }) : route.abort());
+    const probe = await openHeld(page, { name: 'parent-denial', width, url: '/fixture/parent',
+      answer: ({ pathname }) => pathname === '/api/switches' ? { status: 403 } : cases.parent[1] });
+    const action = page.getByRole('switch');
+    await expect(action).toBeVisible();
+    const anchors = ['.bank-head h1', '.bank-head button:last-child', '.bank-body'];
+    const before = await probe.places(anchors);
+    await action.click();
+    await expect(page.getByTestId('parent-refused')).toBeVisible();
+    await probe.settle();
+    await expect(page.getByTestId('parent-panel')).toHaveCount(0);
+    probe.expectStill(before, await probe.places(anchors));
+  });
+
+  test(`Save keeps its layout when the learned minimum exceeds the balance at ${width}`, async ({ page }) => {
+    await page.route('**/*', route => route.request().isNavigationRequest()
+      ? route.fulfill({ contentType: 'text/html', body: html }) : route.abort());
+    const preview = Promise.withResolvers();
+    const bank = { ...account, balances: { silver: 10 }, depositOffers: [{ ...account.depositOffers[0], min: 1 }] };
+    const probe = await openHeld(page, { name: 'save-empty', width, url: '/fixture/save',
+      answer: ({ pathname }) => pathname === '/api/save' ? preview.promise : bank });
+    await page.locator('[data-verb=save]').evaluate(node => node.click());
+    await expect(page.locator('.bank-save-preview.ds-slot--loading')).toBeVisible();
+    await probe.settle();
+    const anchors = ['.bank-stage', '.bank-split__controls button', '.bank-save-preview', '.bank-save-space'];
+    const before = await probe.places(anchors);
+    const stage = page.locator('.bank-stage');
+    const size = await stage.boundingBox();
+    await page.evaluate(() => { window.shifts = []; });
+    preview.resolve({ interestAtMaturity: 0.05 });
+    await expect(page.getByText(/Save at least 20/)).toBeVisible();
+    await probe.settle();
+    const after = await probe.places(anchors);
+    console.log('save-empty', width, 'before', before, 'after', after);
+    probe.expectStill(before, after);
+    expect(Math.abs(size.height - (await stage.boundingBox()).height)).toBeLessThanOrEqual(8);
+    await expect(page.locator('.bank-save-preview.ds-slot--empty')).toBeVisible();
+    await expect(page.locator('.bank-primary')).toHaveCount(0);
     await probe.expectNoShift();
   });
 }

@@ -182,3 +182,31 @@ it('holds a known panel inert through a failed recheck and removes it on denial'
   await screen.findByTestId('parent-refused');
   expect(screen.queryByTestId('parent-panel')).toBeNull();
 });
+
+it('requires a fresh fingerprint after a denied spending switch', async () => {
+  await openPanel();
+  api.switches.mockResolvedValueOnce({ ok: false, status: 403 });
+  await act(async () => fireEvent.click(screen.getByRole('switch')));
+  expect(screen.queryByTestId('parent-panel')).toBeNull();
+  expect(screen.getByTestId('parent-refused')).toBeVisible();
+  fireEvent.click(screen.getByText('Done'));
+  fireEvent.click(screen.getByRole('button', { name: 'Grown-up' }));
+  expect(screen.getByText('Grown-up, put your finger on the scanner')).toBeVisible();
+  expect(api.overview).toHaveBeenCalledTimes(1);
+});
+
+it('a denied approval invalidates an older overview that settles later', async () => {
+  await openPanel();
+  const decision = Promise.withResolvers();
+  const overview = Promise.withResolvers();
+  api.decide.mockReturnValueOnce(decision.promise);
+  api.overview.mockReturnValueOnce(overview.promise);
+  fireEvent.click(screen.getAllByRole('button', { name: 'Approve' })[0]);
+  fireEvent.click(screen.getByRole('switch'));
+  await waitFor(() => expect(api.overview).toHaveBeenCalledTimes(2));
+  await act(async () => decision.resolve({ ok: false, code: 'NOT_PARENT' }));
+  expect(screen.queryByTestId('parent-panel')).toBeNull();
+  await act(async () => overview.resolve({ ok: true, value: OVERVIEW }));
+  expect(screen.queryByRole('switch')).toBeNull();
+  expect(screen.getByTestId('parent-refused')).toBeVisible();
+});
