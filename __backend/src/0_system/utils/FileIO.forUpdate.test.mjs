@@ -1,9 +1,9 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { keepUnreadableCopy, loadYamlForUpdate } from './FileIO.mjs';
+import { keepUnreadableCopy, loadYamlCachedEntry, loadYamlForUpdate, resolveYamlPath, resolveYamlPathStrict, selectFromYamlCached } from './FileIO.mjs';
 
 describe('reading a document that will be written back (SD04.3)', () => {
   let dir; let file; let base;
@@ -14,6 +14,36 @@ describe('reading a document that will be written back (SD04.3)', () => {
     expect(loadYamlForUpdate(base, Array.isArray)).toEqual({ found: false, file: null, value: undefined });
     writeFileSync(file, '[]\n');
     expect(loadYamlForUpdate(base, Array.isArray)).toEqual({ found: true, file, value: [] });
+  });
+
+  it.each(['.yml', '.yaml'])('refuses a dangling %s link with or without an explicit suffix', suffix => {
+    const link = base + suffix;
+    symlinkSync('absent.yml', link);
+    for (const target of [base, link]) {
+      const error = expect.objectContaining({ code: 'YAML_DANGLING_LINK', file: link });
+      expect(() => loadYamlForUpdate(target, Array.isArray)).toThrow(error);
+      expect(() => resolveYamlPathStrict(target)).toThrow(error);
+      expect(() => loadYamlCachedEntry(target)).toThrow(error);
+      expect(() => selectFromYamlCached(target, value => value)).toThrow(error);
+      expect(resolveYamlPath(target)).toBeNull();
+    }
+    expect(readlinkSync(link)).toBe('absent.yml');
+  });
+
+  it('does not skip a broken preferred extension to update a different document', () => {
+    const alternate = base + '.yaml';
+    writeFileSync(alternate, '[prior]');
+    symlinkSync('absent.yml', file);
+    expect(() => loadYamlForUpdate(base, Array.isArray)).toThrow(expect.objectContaining({ code: 'YAML_DANGLING_LINK', file }));
+    expect(loadYamlForUpdate(alternate, Array.isArray)).toEqual({ found: true, file: alternate, value: ['prior'] });
+    expect(resolveYamlPath(base)).toBe(alternate);
+    expect(readlinkSync(file)).toBe('absent.yml');
+  });
+
+  it('retains strict read access to a resolvable link', () => {
+    writeFileSync(path.join(dir, 'source.yml'), '[prior]');
+    symlinkSync('../source.yml', file);
+    expect(loadYamlForUpdate(base, Array.isArray)).toEqual({ found: true, file, value: ['prior'] });
   });
 
   it.each([['YAML_MALFORMED', 'a: [1\n'], ['YAML_WRONG_SHAPE', ''], ['YAML_WRONG_SHAPE', 'a: 1\n']])('%s for %j', (code, text) => {

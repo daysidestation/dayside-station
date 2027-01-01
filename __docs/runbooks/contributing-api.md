@@ -2,16 +2,16 @@
 
 [Governance guide](../reference/core/governance.md) · [API contract schema](../../__backend/src/5_composition/access/apiContract.schema.json) · [Installed verification](api-contract-playbook.md)
 
-Follow one request from the router to its tests. Home Line lets a caller start a screen
-share during a call. The mounted address is `POST /api/v1/homeline/calls/:callId/share`.
-You can run the example with a simulated TV and a synthetic household. For pages,
+Follow one request from the router to its tests. A household member can challenge
+another member's result with `POST /api/v1/economy/reviews/:id`. Economy owns the
+review decision even when the original score comes from Fitness. For pages,
 jobs, sockets and commands, use the [other channel examples](../reference/api/README.md).
 
 ## Answer six questions before adding a route
 
 | Decision | What to record |
 | --- | --- |
-| Who owns the effect? | Find the module that provides the behavior in the [owner registry](../../__contracts/api.manifest.yml). Check whether it already exposes the operation. Home Line owns starting a share even when another app opens the call. |
+| Who owns the effect? | Find the module that provides the behavior in the [owner registry](../../__contracts/api.manifest.yml). Check whether it already exposes the operation. Follow the action to its saved state. Use the providing capability when an app only displays or starts the action. |
 | How will callers find it? | Lead with the provider's subject under `/api/v1/`. Keep caller roles in access policy. Record the method, mounted path, surface, stable operation ID and variant. Check clients and aliases before moving any existing route. |
 | What can change? | List every read, write and external effect. Reuse a permission only if the authority and effects match. Record the resolver, target, scope, caller kinds, surfaces, proof and explicit default roles. Review inherited grants too. |
 | Who can do it? | Choose protected, public or refused. For protected operations, verify the target against trusted state and check every prerequisite before disclosure or mutation. For public or refused HTTP operations set `action: null` and give a reason. |
@@ -31,11 +31,11 @@ These classes describe behavior and do not add a field to the contract schema.
 
 | Class | Example in its owner contract | What to decide and test |
 | --- | --- | --- |
-| Mutable collection | [`POST /api/v1/homeline/calls`](../../__app_modules/household/homeline/api.contract.yml) | Which resource is created, who owns it and what happens on duplicate submission? |
-| Read-only collection | [`GET /api/v1/gaming/catalog`](../../__app_modules/games/party-games/api.contract.yml) | Which entries can this caller enumerate? Show empty and restricted results. |
+| Mutable collection | [`POST /api/v1/media/my-displays`](../../__app_modules/media/media-library/api.contract.yml) | Which resource is created, who owns it and what happens on duplicate submission? |
+| Read-only collection | [`GET /api/v1/economy/reviews`](../../__app_modules/money/economy/api.contract.yml) | Which entries can this caller enumerate? Show empty and restricted results. |
 | Singleton | [`GET /api/v1/supervision/status`](../../__app_modules/household/supervision/api.contract.yml) | Which household, user or device determines the one returned state? |
 | Query | [`GET /api/v1/feed/search`](../../__app_modules/media/feed/api.contract.yml) | Specify search inputs, bounds, ordering and the treatment of unavailable results. |
-| Command | [`POST /api/v1/homeline/calls/:callId/share`](../../__app_modules/household/homeline/api.contract.yml) | Check the target and grant before the effect. Specify conflict and retry behavior. |
+| Command | [`POST /api/v1/economy/reviews/:id`](../../__app_modules/money/economy/api.contract.yml) | Check the target and grant before the effect. Specify conflict and retry behavior. |
 | Stream | [`GET /api/v1/camera/:id/live/stream.m3u8`](../../__app_modules/household/camera/api.contract.yml) | Document the media type, access to related segments and disconnect behavior. |
 | Webhook | [`POST /api/v1/homebot/webhook`](../../__app_modules/household/homebot/api.contract.yml) | Identify the sender, validate the request and test replay or duplicate delivery. |
 | Proxy | [`GET /api/v1/proxy/plex`](../../__backend/api.contract.yml) | Bound destinations, methods and suffixes. Verify forwarded authority, errors and redaction. |
@@ -44,15 +44,18 @@ These classes describe behavior and do not add a field to the contract schema.
 Use the owner's subject first in new addresses. Keep the client's navigation and
 the server's permission decision separate from the address. A name change needs a
 caller inventory, a compatibility plan, tests for old and new clients and a
-verified retirement path. Existing proxy addresses illustrate forwarding behavior.
+verified retirement path. The proxy and health-check rows show existing behavior
+and need naming review. For new code, put media forwarding under the capability
+responsible for the content. Name the resource being checked so that service
+availability cannot be confused with personal health data.
 
 ## Change the owner and its declaration together
 
 1. Put the handler in the owner's router and call its application service. Compare
-   [Home Line's router](../../__app_modules/household/homeline/server/api/homeline.mjs)
-   with the `v1Routers.homeline` assembly in [app.mjs](../../__backend/src/app.mjs).
-   The router sees `/calls/:callId/share`. The contract includes the entire mounted path.
-2. Open the owner's [api.contract.yml](../../__app_modules/household/homeline/api.contract.yml).
+   [Economy's router](../../__app_modules/money/economy/server/api/economy.mjs)
+   with the `v1Routers.economy` assembly in [app.mjs](../../__backend/src/app.mjs).
+   The router sees `/reviews/:id`. The contract includes the entire mounted path.
+2. Open the owner's [api.contract.yml](../../__app_modules/money/economy/api.contract.yml).
    A version 1 file declares `owner` (the repository directory), `permissions` and
    `operations`. Add the operation to the existing list. For a new owner, also
    [register the file](../../__contracts/README.md) and review its activation and
@@ -63,22 +66,23 @@ verified retirement path. Existing proxy addresses illustrate forwarding behavio
    `publication`, `stability` and `sandbox` sections.
 
 ```yaml
-- surfaceId: http.homeline
+- surfaceId: http.economy
   channel: http
-  operation: "POST /api/v1/homeline/calls/:callId/share"
+  operation: "POST /api/v1/economy/reviews/:id"
   variant: ""
-  operationId: homeline.share.start
-  action: homeline.write
+  operationId: economy.reviews.by-id.post
+  action: economy.reviews.write
   access: protected
-  registeredDispatch: {owner: homeline, kind: command, effectTarget: homeline.write}
+  registeredDispatch: {owner: economy, kind: command, effectTarget: economy.reviews.write}
 ```
 
-Here `homeline.share.start` identifies one operation. Its `action` refers to the
-household permission `homeline.write`, with `defaultRoles: []`. The permission uses
-the `registered.dispatch` resolver. The command's effect target must match the
-registered binding. The handler also requires a current call credential. The
-[contract dispatch code](../../__backend/src/5_composition/access/contractDispatch.mjs)
-and the call service protect different parts of the request. Keep both checks.
+Here `economy.reviews.by-id.post` identifies one operation. Its `action` refers to
+the household permission `economy.reviews.write` with `defaultRoles: []`. A browser
+account must present a session. The permission uses the `registered.dispatch`
+resolver. The effect target must match the [registered binding](../../__backend/src/5_composition/access/contractDispatch.mjs).
+The handler checks membership and passes the authenticated reviewer to the service.
+A member cannot challenge their own result. The owner contract separately withholds
+publication pending review. Running the route does not release it for general use.
 
 Account for implicit HEAD routes and aliases with their own IDs. For several
 actions under one method and path, use a shared operation ID, distinct variants
@@ -87,36 +91,32 @@ for a write that also needs permission to read its result.
 
 ## Prove the behavior
 
-Start with the [owner test](../../__app_modules/household/homeline/api.contract.test.mjs).
-It mounts the router with [routerFixture](../../tests/_lib/api-contract/routerFixture.mjs),
-reserves a synthetic call and uses its returned phone credential. Run from the root
+Start with the [Economy contract test](../../__app_modules/money/economy/api.contract.test.mjs).
+Its fixture mounts the router with enforced access rules and simulated household members.
+It lists Fitness reviews to obtain a real review ID and submits
+`{"context":"fitness","action":"challenge"}`. Run from the repository root
 after [installing dependencies](../../.github/CONTRIBUTING.md#development-setup).
 
 ```sh
-npm run test:file -- __app_modules/household/homeline/api.contract.test.mjs
+npm run test:file -- __app_modules/money/economy/api.contract.test.mjs
 npm run governance -- --full
 ```
 
-The [fixture](../../tests/_lib/api-contract/routerFixture.mjs) forces contract
-enforcement and substitutes a call permission check. Its 401 and 403 results prove
-the enforced path. The [server assembly](../../__backend/src/app.mjs) also handles
-trusted local callers. For any prerequisite that must hold when enforcement is
-disabled or warning only, keep a guard in the owner and test those modes too.
-
 | Request in the fixture | Expected result |
 | --- | --- |
-| Signed out or signed in without the grant | 401 or 403 respectively, with no call to the service |
-| Granted caller with the phone credential | 201 and a new share session matching the response schema |
-| Missing credential or credential for the other end | 400 or 404 respectively |
-| Another share already on stage | 409 with `SHARE_OPEN` |
+| Signed out | 401 |
+| Learner challenges their own result | 403 |
+| Peer uses the wrong activity context | 409 |
+| Signed peer challenges the Fitness result | 200 with `{"state":"disputed"}` |
+| Review service absent | 503 |
 
 For your operation, add the same kinds of assertions to its owner's
 `api.contract.test.mjs` and run that file. Check the actual effect as well as the
 response. Use [observeOutcome](../../tests/_lib/api-contract/observeOutcome.mjs)
 on each required scenario and register the exact ID, test file, full test name,
 assembly and expected observations in [mounted evidence](../../scripts/access/mounted-evidence.json).
-Look up `homeline.share.start` for `positive: [201]`, `denied: [403]` and
-`invalid-context: [401]`. Include [additional applicable scenarios](api-contract-playbook.md#operation-evidence-and-ci)
+Look up `economy.reviews.by-id.post` for `positive: [200]`, `denied: [403]` and
+`invalid-context: [401]`, plus `unavailable: [503]`. Include [additional applicable scenarios](api-contract-playbook.md#operation-evidence-and-ci)
 such as a conditional prerequisite or an unavailable upstream.
 
 ## Verify what the tests covered
@@ -146,10 +146,10 @@ or use the full SHA from before your change for a multi-commit comparison.
 
 On Linux, follow the [disposable capture steps](api-contract-playbook.md#1-capture-the-installed-surface)
 at the committed revision you want to check. Use the resulting private `$work`
-directory. Substitute your owner for Home Line.
+directory. Substitute your owner for Economy.
 
 ```sh
-npm run api:scaffold -- --owner __app_modules/household/homeline --inventory "$work/inventory.json" --dry-run
+npm run api:scaffold -- --owner __app_modules/money/economy --inventory "$work/inventory.json" --dry-run
 npm run api:contracts:check -- --inventory "$work/inventory.json"
 ```
 

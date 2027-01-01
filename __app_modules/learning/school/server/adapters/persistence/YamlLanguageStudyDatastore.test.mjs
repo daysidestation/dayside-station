@@ -184,6 +184,25 @@ describe('language history and progress', () => {
     expect(read(log, 'utf8')).toBe('[]');
     expect(read(progress, 'utf8')).toBe('day: 2');
   });
+  it.each(['webm', 'wav'])('retains private recording permissions during a replacement in %s format', format => {
+    const target = store.writeRecording(course, learner, 2, 'KR', Buffer.from('prior'), 'webm');
+    fs.chmodSync(target, 0o600);
+    const installed = store.writeRecording(course, learner, 2, 'KR', Buffer.from('new'), format);
+    expect(fs.statSync(installed).mode & 0o777).toBe(0o600);
+    expect(fs.readFileSync(installed, 'utf8')).toBe('new');
+    expect(fs.readdirSync(path.dirname(target))).toEqual([path.basename(installed)]);
+  });
+  it('refuses progress and attempts with a dangling link at the destination', () => {
+    const log = path.join(folder, 'log', day + '.yml');
+    const progress = path.join(folder, 'progress.yaml');
+    fs.symlinkSync('absent.yml', log);
+    fs.symlinkSync('absent.yml', progress);
+    expect(() => store.appendEvent(learner, course, event)).toThrow();
+    expect(() => store.writeProgress(learner, course, { day: 1 })).toThrow();
+    expect(fs.readlinkSync(log)).toBe('absent.yml');
+    expect(fs.readlinkSync(progress)).toBe('absent.yml');
+    expect(fs.existsSync(path.join(folder, 'progress.yml'))).toBe(false);
+  });
   it('keeps the prior recording if the replacement cannot be installed', () => {
     const target = store.writeRecording(course, learner, 2, 'KR', Buffer.from('prior'));
     const rename = fs.renameSync;

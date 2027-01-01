@@ -55,6 +55,12 @@ are authoritative where older examples in this reference use broader imports.
 A count can stay level while a new site replaces an old one, so every commit also lists the sites it added and removed.
 For a branch, run `npm run audit:layers -- --site-diff=origin/main`.
 
+`apps-no-api`, `adapters-no-api` and `rendering-no-api` reject dependencies on
+HTTP handlers from those layers. This includes static re-exports through a mixed
+public entry. Import the service or port where it is allowed. Wire the router in
+composition. Keep the public entry’s layer in [the entry policy](../../../../tools/scripts/owner-entry-policy.mjs)
+aligned with what it assembles. A computed module name still requires review.
+
 **The inner layers are stable; the outer layers are volatile.**
 
 ### Filesystem Access

@@ -18,7 +18,7 @@
 import path from 'path';
 import {
   dirExists, listEntries, readDirectory, loadYamlSafe, loadYamlForUpdate, resolveYamlPath,
-  saveYaml, listYamlFiles, writeBinaryAtomic, deleteFile,
+  saveYaml, listYamlFiles, getLinkStatsIfPresent, writeBinaryAtomic, deleteFile,
 } from '#system/utils/FileIO.mjs';
 import { InfrastructureError } from '#system/utils/errors/index.mjs';
 import { RECORDING_FORMATS, isRecordingFormat } from "../../domain/language/recordingFormats.mjs";
@@ -209,12 +209,19 @@ export class YamlLanguageStudyDatastore {
   writeRecording(corpusId, userId, seq, language, buffer, ext = 'webm') {
     const target = this.resolveRecordingPath(corpusId, userId, seq, language, ext);
     if (!target) return null;
-    writeBinaryAtomic(target, buffer);
     const base = target.slice(0, -path.extname(target).length);
-    for (const format of RECORDING_FORMATS) {
-      const sibling = `${base}.${format}`;
-      if (sibling !== target) deleteFile(sibling);
+    const files = RECORDING_FORMATS.map(format => `${base}.${format}`);
+    // All formats replace the same take. Stage the new bytes with the prior
+    // permissions, even when the recording changes from WebM to WAV.
+    let mode;
+    for (const file of files) {
+      const existing = getLinkStatsIfPresent(file);
+      if (!existing) continue;
+      if (!existing.isFile()) throw new Error('Expected a regular recording file');
+      mode = (mode ?? 0o777) & existing.mode;
     }
+    writeBinaryAtomic(target, buffer, { mode });
+    for (const sibling of files) if (sibling !== target) deleteFile(sibling);
     return target;
   }
 

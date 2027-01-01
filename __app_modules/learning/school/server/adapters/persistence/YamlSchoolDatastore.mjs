@@ -19,7 +19,7 @@ import { shortId } from '#system/utils/id.mjs';
 import { takeTurns } from '#system/utils/takeTurns.mjs';
 import yaml from 'js-yaml';
 import {
-  copyFileExclusive, deleteFileStrict, fileExists, loadYaml, loadYamlForUpdate, loadYamlSafe, saveYamlToPathAtomic, ensureDir, listYamlFiles,
+  copyFileExclusive, deleteFileStrict, getLinkStatsIfPresent, loadYamlForUpdate, loadYamlSafe, saveYamlToPathAtomic, listYamlFiles,
   readDirectory, readTextFromPathAsync, resolveYamlPath,
 } from '#system/utils/FileIO.mjs';
 import { SUBJECT_IDS } from "../../domain/curriculum/unitValidation.mjs";
@@ -74,21 +74,31 @@ export class YamlSchoolDatastore {
    * clobbered down to a single new row, destroying every prior attempt.
    *
    * `file` in the returned shape is the ACTUAL on-disk path when one exists
-   * (via `resolveYamlPath`, which tries `.yml` then `.yaml`) — used for
-   * diagnostics (log/error `details.file`) so a legacy `.yaml` shard isn't
-   * misreported as `.yml`. For `missing`, no such path exists yet, so this
+   * (first `.yml` then `.yaml`) for updates and diagnostics.
+   * For `missing`, no such path exists yet, so this
    * falls back to the `.yml` name a write would create.
    */
-  #readAttemptShard(base) {
-    const resolved = resolveYamlPath(base);
-    if (!resolved) return { state: 'missing', rows: [], file: withYamlExt(base) };
+  #readAttemptShard(base, forUpdate = false) {
     try {
-      const rows = loadYaml(base);
-      if (!Array.isArray(rows)) return { state: 'corrupt', rows: [], file: resolved };
-      return { state: 'ok', rows, file: resolved };
-    } catch {
-      return { state: 'corrupt', rows: [], file: resolved };
+      const { file, value } = loadYamlForUpdate(base, Array.isArray);
+      if (!file) return { state: 'missing', rows: [], file: withYamlExt(base) };
+      if (forUpdate && file.endsWith('.yml') && getLinkStatsIfPresent(base + '.yaml')) {
+        return { state: 'corrupt', rows: [], file };
+      }
+      return { state: 'ok', rows: value, file };
+    } catch (error) {
+      return { state: 'corrupt', rows: [], file: error.file ?? error.path ?? withYamlExt(base) };
     }
+  }
+
+  #attemptForUpdate(base, userId) {
+    const read = this.#readAttemptShard(base, true);
+    if (read.state === 'corrupt') {
+      throw new DomainInvariantError('attempt shard is corrupt or ambiguous — refusing to overwrite recorded evidence', {
+        code: 'ATTEMPT_SHARD_CORRUPT', details: { userId, file: read.file },
+      });
+    }
+    return read;
   }
 
   #schoolDir() { return path.join(this.#configService.getDataDir(), 'content', 'school'); }
@@ -339,14 +349,9 @@ export class YamlSchoolDatastore {
     const dir = this.#attemptsDir(userId);
     if (!dir) return null;
     const day = String(attempt.at).slice(0, 10);
-    const base = path.join(dir, day);
-    const read = this.#readAttemptShard(base);
-    if (read.state === 'corrupt') {
-      throw new DomainInvariantError('attempt shard is corrupt — refusing to overwrite recorded evidence', {
-        code: 'ATTEMPT_SHARD_CORRUPT', details: { userId, file: read.file },
-      });
-    }
-    saveYamlToPathAtomic(withYamlExt(base), [...read.rows, attempt], { noRefs: true });
+    if (!DAY_RE.test(day)) throw new Error('Attempt requires a valid day');
+    const read = this.#attemptForUpdate(path.join(dir, day), userId);
+    saveYamlToPathAtomic(read.file, [...read.rows, attempt], { noRefs: true, preserveMode: true });
     return attempt;
   }
 
@@ -366,32 +371,19 @@ export class YamlSchoolDatastore {
     const dayStr = String(day);
     if (!DAY_RE.test(dayStr)) return 0;
     const fromBase = path.join(fromDir, dayStr);
-    const toBaseCheck = path.join(toDir, dayStr);
+    const toBase = path.join(toDir, dayStr);
     // Same shard = the two writes below would erase the assessment entirely.
     // The use case already refuses from===to; the persistence layer refuses
     // independently — one caller must not be the only thing between an
     // append-only evidence store and silent loss.
-    if (path.resolve(fromBase) === path.resolve(toBaseCheck)) return 0;
-    const rows = loadYamlSafe(fromBase) || [];
+    if (path.resolve(fromBase) === path.resolve(toBase)) return 0;
+    const source = this.#attemptForUpdate(fromBase, fromUserId);
+    const rows = source.rows;
     const matches = (a) => (a?.sessionId ?? a?.provenance?.recordId ?? null) === assessmentId;
     const moving = rows.filter(matches);
     if (!moving.length) return 0;
     const keeping = rows.filter((a) => !matches(a));
-    const toBase = path.join(toDir, dayStr);
-    // Destination gated the same way appendAttempt is: `loadYamlSafe(toBase)
-    // || []` would treat an existing-but-corrupt destination shard as empty
-    // and then atomically overwrite it with ONLY the moved rows — the exact
-    // clobber class this store exists to close, just reached via reassignment
-    // instead of a plain append. Source-side stays tolerant (an unreadable
-    // fromBase already returned 0 above, via `rows = loadYamlSafe(...) || []`)
-    // because nothing is destroyed there — there is simply nothing to move.
-    const destRead = this.#readAttemptShard(toBase);
-    if (destRead.state === 'corrupt') {
-      throw new DomainInvariantError('attempt shard is corrupt — refusing to overwrite recorded evidence', {
-        code: 'ATTEMPT_SHARD_CORRUPT', details: { userId: toUserId, file: destRead.file },
-      });
-    }
-    ensureDir(toDir);
+    const destRead = this.#attemptForUpdate(toBase, toUserId);
     const target = destRead.rows;
     for (const attempt of moving) {
       target.push({
@@ -408,8 +400,8 @@ export class YamlSchoolDatastore {
     // MID-write can no longer leave a torn/partial shard — this ordering
     // only covers the gap BETWEEN the two atomic writes.
 
-    saveYamlToPathAtomic(withYamlExt(toBase), target, { noRefs: true });
-    saveYamlToPathAtomic(withYamlExt(fromBase), keeping, { noRefs: true });
+    saveYamlToPathAtomic(destRead.file, target, { noRefs: true, preserveMode: true });
+    saveYamlToPathAtomic(source.file, keeping, { noRefs: true, preserveMode: true });
     return moving.length;
   }
 
@@ -418,8 +410,11 @@ export class YamlSchoolDatastore {
     if (!dir) return [];
     const dayStr = String(day);
     if (!DAY_RE.test(dayStr)) return [];
-    const base = path.join(dir, dayStr);
-    const read = this.#readAttemptShard(base);
+    return this.#attemptRows(dir, dayStr);
+  }
+
+  #attemptRows(dir, day) {
+    const read = this.#readAttemptShard(path.join(dir, day));
     if (read.state === 'corrupt') {
       this.#logger.error?.('school.attempts.shard-corrupt', { file: read.file });
     }
@@ -428,38 +423,21 @@ export class YamlSchoolDatastore {
 
   /** Day stamps (YYYY-MM-DD) that have recorded attempts, newest first. */
   listAttemptDays(userId) {
-    const dir = this.#attemptsDir(userId);
-    if (!dir || !fileExists(dir)) return [];
-    return readDirectory(dir)
-      .filter((f) => /^\d{4}-\d{2}-\d{2}\.yml$/.test(f))
-      .map((f) => f.replace(/\.yml$/, ''))
-      .sort()
-      .reverse();
+    return this.#attemptDays(this.#attemptsDir(userId)).reverse();
   }
 
-  /**
-   * One day file's rows for the multi-day readers below — routed through
-   * `#readAttemptShard` (not raw `loadYamlSafe`) so a corrupt day is LOUD
-   * (logged, same `school.attempts.shard-corrupt` event as `readAttemptDay`)
-   * instead of silently vanishing into an empty array. These readers stay
-   * tolerant either way — a corrupt day is dropped from the aggregate, the
-   * healthy days around it still come back.
-   */
-  #readAttemptDayFile(dir, filename) {
-    const read = this.#readAttemptShard(path.join(dir, filename.replace(/\.yml$/, '')));
-    if (read.state === 'corrupt') {
-      this.#logger.error?.('school.attempts.shard-corrupt', { file: read.file });
-    }
-    return read.rows;
+  #attemptDays(dir) {
+    if (!dir || !getLinkStatsIfPresent(dir)) return [];
+    const days = readDirectory(dir)
+      .filter((f) => /^\d{4}-\d{2}-\d{2}\.ya?ml$/.test(f))
+      .map((f) => f.slice(0, 10));
+    return [...new Set(days)].sort();
   }
 
+  /** Multi-day reads log a damaged day and keep the other days. */
   readAllAttempts(userId) {
     const dir = this.#attemptsDir(userId);
-    if (!dir || !fileExists(dir)) return [];
-    return readDirectory(dir)
-      .filter((f) => /^\d{4}-\d{2}-\d{2}\.yml$/.test(f))
-      .sort()
-      .flatMap((f) => this.#readAttemptDayFile(dir, f));
+    return this.#attemptDays(dir).flatMap(day => this.#attemptRows(dir, day));
   }
 
   /**
@@ -470,19 +448,13 @@ export class YamlSchoolDatastore {
    * Date parsing is needed to bound the readdir listing.
    */
   readAttemptsInRange(userId, fromDay, toDay) {
-    const dir = this.#attemptsDir(userId);
-    if (!dir || !fileExists(dir)) return [];
     const from = String(fromDay);
     const to = String(toDay);
     if (!DAY_RE.test(from) || !DAY_RE.test(to)) return [];
-    return readDirectory(dir)
-      .filter((f) => /^\d{4}-\d{2}-\d{2}\.yml$/.test(f))
-      .filter((f) => {
-        const day = f.slice(0, 10);
-        return day >= from && day <= to;
-      })
-      .sort()
-      .flatMap((f) => this.#readAttemptDayFile(dir, f));
+    const dir = this.#attemptsDir(userId);
+    return this.#attemptDays(dir)
+      .filter(day => day >= from && day <= to)
+      .flatMap(day => this.#attemptRows(dir, day));
   }
 
   // --- report cards (Task 6, spec R5b) --------------------------------------

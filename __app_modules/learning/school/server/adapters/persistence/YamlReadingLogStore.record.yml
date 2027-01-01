@@ -10,7 +10,8 @@ recovery: >-
   Reads return an empty list for a missing, unreadable or corrupt day. Append refuses unreadable files.
   For corrupt YAML or a missing reads array, append saves the original text to a .corrupt-<stamp> sibling
   before restarting the day. Review that copy and merge recovered entries with newer reads.
-  Blank files are replaced with a warning.
+  Blank files are replaced with a warning. An unavailable linked day or rescue copy
+  still owns its name. Repair the link before retrying a failed append.
 test: tests/isolated/adapter/persistence/YamlReadingLogStore.test.mjs
 cases:
   compatibility: preserves older reads without pick IDs and additional fields on the day and row

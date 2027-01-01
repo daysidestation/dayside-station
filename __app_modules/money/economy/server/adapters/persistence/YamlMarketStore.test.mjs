@@ -24,6 +24,26 @@ describe('YamlMarketStore', () => {
     expect(store.readJournal()).toEqual([]);
     expect(fs.readFileSync(path.join(dir, 'journal', '2026-11-28.yml'), 'utf8')).toBe('a: [unclosed');
   });
+  it('refuses a blank, null or unavailable journal before appending any of the requested days', async () => {
+    const journal = path.join(dir, 'journal');
+    fs.mkdirSync(journal);
+    const first = path.join(journal, '2026-11-27.yml');
+    const second = path.join(journal, '2026-11-28.yml');
+    const txns = [{ id: 'x', at: '2026-11-27T00:00:00Z' }, { id: 'y', at: '2026-11-28T00:00:00Z' }];
+    for (const source of ['', 'null', 'txns: [broken', 'old: 1']) {
+      fs.writeFileSync(second, source);
+      await expect(store.appendTransactions(txns)).rejects.toMatchObject({ code: 'CORRUPT_JOURNAL' });
+      expect(fs.existsSync(first)).toBe(false);
+      expect(fs.readFileSync(second, 'utf8')).toBe(source);
+    }
+    fs.unlinkSync(second);
+    fs.symlinkSync('absent.yml', second);
+    expect(store.readJournal()).toEqual([]);
+    expect(() => store.readJournal({ strict: true })).toThrow(/cannot parse/);
+    await expect(store.appendTransactions(txns)).rejects.toMatchObject({ code: 'CORRUPT_JOURNAL' });
+    expect(fs.readlinkSync(second)).toBe('absent.yml');
+    expect(fs.existsSync(first)).toBe(false);
+  });
   it('serializes concurrent updates and the lock is reentrant', async () => {
     await Promise.all(Array.from({ length: 20 }, (_, i) => store.updateState('n', (s) => ({ ...s, [i]: i }))));
     expect(Object.keys(store.readState('n'))).toHaveLength(20);

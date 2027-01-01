@@ -86,7 +86,15 @@ const isCompositionSource = (f) => isCompositionRoot(f) || /(?:^|\/)__backend\/s
 const isTest = (f) => /(^|\/)(__tests__|test|tests|fixtures)(\/|$)/.test(f) ||
   /\.(test|spec)\.(mjs|js|cjs)$/.test(f);
 
+const targetsApi = (specifier, target) => /^#(?:api|backend\/src\/4_api)\//.test(specifier) || targetsLayer(target, '4_api');
+const API_IMPORT_RULES = [
+  { rule: 'apps-no-api', layer: '3_applications/', bad: targetsApi },
+  { rule: 'adapters-no-api', layer: '1_adapters/', bad: targetsApi },
+  { rule: 'rendering-no-api', layer: '1_rendering/', bad: targetsApi },
+];
+
 export const RULES = [
+  ...API_IMPORT_RULES,
   // D4 shared-kernel exception: 0_system may import pure domain shared-kernel utils (#domains/core/utils/*)
   { rule: 'system-no-upward', layer: '0_system/', bad: (s, p) => /^#(domains(?!\/core\/utils)|adapters|apps|applications|api|rendering)\//.test(s) || (targetsLayer(p, '1_adapters', '1_rendering', '2_domains', '3_applications', '4_api') && !p.includes(`${SOURCE_ROOT}2_domains/core/utils/`)), exempt: isCompositionRoot },
   { rule: 'domains-no-adapters', layer: '2_domains/', bad: (s, p) => /^#(adapters|apps|applications|api|system|rendering)\//.test(s) || targetsLayer(p, '0_system', '1_adapters', '1_rendering', '3_applications', '4_api') || declaredServerEntry(p)?.layer === 'composition' },
@@ -172,6 +180,7 @@ const isInjectedDefault = path => Boolean(path.findParent(parent => parent.isAss
 // for runtime infrastructure, so the pre-commit gate and a human audit use the
 // same definition of "application infrastructure".
 export const APPLICATION_INFRASTRUCTURE_RULES = Object.freeze([
+  'apps-no-api',
   'apps-no-adapters',
   'apps-no-config-internals',
   'apps-no-fs',
@@ -504,6 +513,7 @@ function projectSpecifier(filePath, specifier) {
     '#domains/': '__backend/src/2_domains/',
     '#apps/': '__backend/src/3_applications/',
     '#api/': '__backend/src/4_api/',
+    '#backend/': '__backend/',
     '#composition/': '__backend/src/5_composition/',
   };
   for (const [prefix, target] of Object.entries(aliases)) {
@@ -588,7 +598,7 @@ function portModuleMetadata(filePath, content) {
       if (path.node.superClass?.type === 'Identifier') superClasses.add(path.node.superClass.name);
     },
   });
-  return { filePath: resolve(filePath), references, reexports, adapterPortBindings, superClasses, exportedClasses };
+  return { file: filePath, filePath: resolve(filePath), references, reexports, adapterPortBindings, superClasses, exportedClasses };
 }
 
 /** Analyze D7 and dead-port governance across the complete production module
@@ -615,10 +625,61 @@ export function diffSites(before, after) {
   return { added: pick(1), removed: pick(-1) };
 }
 
-export function analyzePortGovernance(modules) {
-  const metadata = modules
-    .filter(({ file }) => !isTest(file))
+function moduleGraph(modules) {
+  return modules.filter(({ file }) => !isTest(file))
     .map(({ file, content }) => portModuleMetadata(file, content));
+}
+
+// A mixed entry can expose a router beside ordinary services. Follow static
+// re-exports in the same snapshot so a rename or a second barrel cannot
+// turn an API binding into an application dependency.
+function apiReexportViolations(metadata) {
+  const forwarded = new Map();
+  const barrels = metadata.filter(module => module.reexports.length && !targetsLayer(module.filePath, '4_api'));
+  let changed;
+  do {
+    changed = false;
+    for (const { filePath, reexports } of barrels) {
+      for (const { target, names, all } of reexports) {
+        const direct = targetsLayer(target, '4_api');
+        const previous = forwarded.get(target);
+        if (!direct && !previous) continue;
+        const exposed = forwarded.get(filePath) ?? new Set();
+        const before = exposed.size;
+        if (all) {
+          for (const name of direct ? ['*'] : previous) exposed.add(name);
+        } else {
+          for (const { imported, exported } of names) {
+            if (direct || previous.has('*') || previous.has(imported)) exposed.add(exported);
+          }
+        }
+        if (exposed.size > before) {
+          forwarded.set(filePath, exposed);
+          changed = true;
+        }
+      }
+    }
+  } while (changed);
+
+  const findings = [];
+  for (const { file, references } of metadata) {
+    const source = API_IMPORT_RULES.find(({ layer }) => matchesAuditLayer(file, layer));
+    if (!source) continue;
+    for (const { target, importedNames, line, specifier } of references) {
+      const api = forwarded.get(target);
+      if (api && (api.has('*') || importedNames.some(name => name === '*' || api.has(name)))) {
+        findings.push({ rule: source.rule, file, line, spec: specifier });
+      }
+    }
+  }
+  return findings;
+}
+
+export function analyzePortGovernance(modules) {
+  return analyzePortGraph(moduleGraph(modules));
+}
+
+function analyzePortGraph(metadata) {
   const portFiles = new Set(metadata
     .map(({ filePath }) => filePath)
     .filter((filePath) => isApplicationPort(filePath) && !isIndexBarrel(filePath, true)));
@@ -767,9 +828,10 @@ if (isMain) {
   const useDomainHierarchyReport = args.includes('--domain-hierarchy-report');
   // AST is authoritative in both modes. --ast-report remains useful because it
   // prints the complete object without comparing or rewriting the ratchet.
-  const all = files.flatMap(f => scanAstViolations(f, readSource(f)));
+  const graph = moduleGraph(portGraphFiles.map(file => ({ file, content: readSource(file) })));
+  const all = files.flatMap(f => scanAstViolations(f, readSource(f))).concat(apiReexportViolations(graph));
   const domainHierarchy = files.flatMap(f => scanDomainHierarchyViolations(f, readSource(f)));
-  const portGovernance = analyzePortGovernance(portGraphFiles.map((file) => ({ file, content: readSource(file) })));
+  const portGovernance = analyzePortGraph(graph);
   const allContent = files.flatMap(f => [...scanContent(f, readSource(f)), ...scanVendorNames(f, readSource(f))]);
   const counts = {};
   for (const r of RULES) counts[r.rule] = all.filter(v => v.rule === r.rule).length;

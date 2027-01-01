@@ -13,7 +13,7 @@ operation and configuration. Importing a control alone needs no new operation.
 
 | I want to… | Worked example or contract | Policy and checker | Mode |
 | --- | --- | --- | --- |
-| [Create or change an API](#operation) | [Home Line request](../../runbooks/contributing-api.md) | [operation.conformance](../../../tools/governance/checkers/operations.ts) | `block` |
+| [Create or change an API](#operation) | [Economy result review](../../runbooks/contributing-api.md) | [operation.conformance](../../../tools/governance/checkers/operations.ts) | `block` |
 | [Add configuration YAML](#configuration) | [Reading Goal settings](../../runbooks/contributing-configuration.md) | [configuration.conformance](../../../tools/governance/checkers/configuration.ts) | `block` |
 | [Build a view or call an API](#shared-ui) | [Study dashboard](../../runbooks/contributing-client.md) | [shared-ui.conformance](../../../tools/governance/checkers/capabilities.ts) | `block` |
 | [Use or publish a capability](#capability) | [Presentation controls](../../runbooks/contributing-client.md#import-a-capability) | [capability.conformance](../../../tools/governance/checkers/capabilities.ts) | `block` |
@@ -59,14 +59,14 @@ Answer six questions first. Who owns it? How is it addressed? What can it change
 Who can call it? What crosses the wire? How will you prove it works and fails safely?
 
 - Put the method, mounted path, operation ID, variants, access, request and response
-  contracts in the owner's [contract file](../../../__app_modules/household/homeline/api.contract.yml).
+  contracts in the owner's [contract file](../../../__app_modules/money/economy/api.contract.yml).
   Register a new owner in the [API manifest](../../../__contracts/api.manifest.yml).
-  Prefer a subject such as `/api/v1/homeline`. A new address starting with `/admin` after the version
+  Prefer a subject such as `/api/v1/economy/reviews`. A new address starting with `/admin` after the version
   blocks the change. Existing method, address and operation identities are advisory
   pending a caller, grant and alias review.
 - **Checks.** Both modes reconcile files and owners, expand variants and check the
-schema, IDs, permission references, address rules and disclosure decisions.
-  Run the [router fixture](../../../__app_modules/household/homeline/api.contract.test.mjs)
+  schema, IDs, permission references, address rules and disclosure decisions.
+  Run the [router fixture](../../../__app_modules/money/economy/api.contract.test.mjs)
   to prove success, refusal and side effects. The [installed comparison](../../runbooks/api-contract-playbook.md)
   checks actual mounted operations and required evidence in CI. See [channel examples](../api/README.md)
   for pages, sockets, jobs and commands. An API file alone cannot prove a route is mounted.
