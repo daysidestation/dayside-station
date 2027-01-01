@@ -16,6 +16,7 @@ const RECHECK_WAIT_MS = 5_000;
 export class KioskLockWatch {
   #readDevices; #isKiosk; #gateway; #sendPush; #store; #scheduler; #clock; #logger;
   #records = null;
+  #dirty = false;
   #busy = new Set();
   #cancel = null;
 
@@ -74,7 +75,7 @@ export class KioskLockWatch {
     const iso = at => (at ? new Date(at).toISOString() : null);
     const nothing = { text: null, fix: null, since: null, checkedAt: null };
     if (!device.expected_lock || !this.#cancel) return { state: 'not-watched', ...nothing };
-    const record = this.#all()[deviceId];
+    const record = this.#all()?.[deviceId];
     if (!record) return { state: 'unknown', ...nothing, text: 'Not checked yet.' };
     const { state, text, fix, since, checkedAt } = record;
     return { state, text: text ?? null, fix: fix ?? null, since: iso(since), checkedAt: iso(checkedAt) };
@@ -85,6 +86,7 @@ export class KioskLockWatch {
     if (this.#busy.has(deviceId)) return;
     this.#busy.add(deviceId);
     try {
+      if (!this.#all()) return;
       const read = await this.#read(deviceId);
       const now = this.#clock();
       const before = this.#all()[deviceId];
@@ -129,8 +131,12 @@ export class KioskLockWatch {
     // Only the time of the check moved: not worth a write every five minutes.
     const { checkedAt: _a, ...was } = before ?? {};
     const { checkedAt: _b, ...is } = record;
-    if (before && JSON.stringify(was) === JSON.stringify(is)) return;
-    try { this.#store.save(this.#all()); } catch (error) {
+    if (!this.#dirty && before && JSON.stringify(was) === JSON.stringify(is)) return;
+    try {
+      this.#store.save(this.#all());
+      this.#dirty = false;
+    } catch (error) {
+      this.#dirty = true;
       this.#logger.warn?.('kiosk.lock.save_failed', { deviceId, error: error?.message });
     }
   }
@@ -140,6 +146,7 @@ export class KioskLockWatch {
     let saved = null;
     try { saved = this.#store.load(); } catch (error) {
       this.#logger.warn?.('kiosk.lock.load_failed', { error: error?.message });
+      return null;
     }
     this.#records = { ...saved };
     return this.#records;

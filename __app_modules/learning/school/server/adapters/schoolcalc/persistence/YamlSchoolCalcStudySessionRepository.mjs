@@ -3,7 +3,7 @@ import { ISchoolCalcStudySessionRepository } from "../../../application/ports/IS
 import { DomainInvariantError } from '#domains/core/errors/index.mjs';
 import { saveYamlToPathAtomic } from '#system/utils/FileIO.mjs';
 import { isRecord } from '#system/utils/canonicalJson.mjs';
-import { readSchoolCalcRecord } from './readSchoolCalcRecord.mjs';
+import { readSchoolCalcDocument } from './readSchoolCalcRecord.mjs';
 
 const CODE = /^\d{6}$/;
 const SAFE_ID = /^[A-Za-z0-9][A-Za-z0-9_.:-]{2,127}$/;
@@ -16,19 +16,19 @@ export class YamlSchoolCalcStudySessionRepository extends ISchoolCalcStudySessio
     super();
     if (typeof directory !== 'string' || !directory) throw new Error('Study session repository requires directory');
     this.#file = path.join(directory, 'adaptive-study-sessions.yml');
-    this.#io = { load: io.load ?? readSchoolCalcRecord, save: io.save ?? saveYamlToPathAtomic };
+    this.#io = { load: io.load, save: io.save ?? saveYamlToPathAtomic };
   }
 
   async getByWorkSession(workSessionId) {
     assertSafeId(workSessionId, 'workSessionId');
-    const document = this.#load();
+    const { document } = this.#load();
     const id = document.byWorkSession[workSessionId];
     return id ? structuredClone(document.sessions[id]) : null;
   }
 
   async getByCode(sixDigitCode) {
     assertCode(sixDigitCode);
-    const document = this.#load();
+    const { document } = this.#load();
     const id = document.byCode[sixDigitCode];
     return id ? structuredClone(document.sessions[id]) : null;
   }
@@ -98,9 +98,9 @@ export class YamlSchoolCalcStudySessionRepository extends ISchoolCalcStudySessio
 
   async #mutate(mutation) {
     const operation = this.#writeChain.then(() => {
-      const document = this.#load();
+      const { file, document } = this.#load();
       const result = mutation(document);
-      this.#io.save(this.#file, document, { noRefs: true, preserveMode: true });
+      this.#io.save(file, document, { noRefs: true, preserveMode: true });
       return result;
     });
     this.#writeChain = operation.catch(() => {});
@@ -108,14 +108,14 @@ export class YamlSchoolCalcStudySessionRepository extends ISchoolCalcStudySessio
   }
 
   #load() {
-    const loaded = this.#io.load(this.#file);
-    if (loaded === null) return emptyDocument();
+    const { file, value: loaded } = readSchoolCalcDocument(this.#file, this.#io);
+    if (loaded === null) return { file, document: emptyDocument() };
     if (loaded?.schema !== 'school.calc.adaptive-study-registry/v1' || !consistentIndexes(loaded)) {
       throw new DomainInvariantError('SchoolCalc adaptive study registry is invalid', {
         code: 'INVALID_SCHOOLCALC_STUDY_REGISTRY',
       });
     }
-    return loaded;
+    return { file, document: loaded };
   }
 }
 
@@ -129,7 +129,8 @@ function consistentIndexes({ sessions, byWorkSession, byCode }) {
       && row.schema === 'school.calc.adaptive-study-session/v1'
       && SAFE_ID.test(row.workSessionId || '') && byWorkSession[row.workSessionId] === id
       && CODE.test(row.code || '') && byCode[row.code] === id
-      && (row.status === 'open' || (row.status === 'closed' && typeof row.result?.resultDigest === 'string' && row.result.resultDigest)));
+      && ((row.status === 'open' && row.result == null)
+        || (row.status === 'closed' && typeof row.result?.resultDigest === 'string' && row.result.resultDigest)));
 }
 
 function emptyDocument() {
@@ -142,7 +143,9 @@ function validateSession(value) {
   assertSafeId(value.workSessionId, 'workSessionId');
   assertSafeId(value.learnerId, 'learnerId');
   assertCode(value.code);
-  if (value.status !== 'open' || !isTimestamp(value.createdAt)) throw new Error('New study session must be open and timestamped');
+  if (value.status !== 'open' || value.result != null || !isTimestamp(value.createdAt)) {
+    throw new Error('New study session must be open, timestamped and without a result');
+  }
   if (value.schema !== 'school.calc.adaptive-study-session/v1' || !isRecord(value.curation)
       || !isRecord(value.artifact) || typeof value.artifact.artifactId !== 'string'
       || typeof value.artifact.byteDigest !== 'string') {

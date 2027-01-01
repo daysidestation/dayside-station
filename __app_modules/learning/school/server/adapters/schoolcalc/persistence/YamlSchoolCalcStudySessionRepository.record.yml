@@ -5,11 +5,12 @@ compatibility: >-
   session returns the original study. Closing a session keeps its code
   permanently reserved and preserves the final result digest.
 migration: >-
-  Retain studies/adaptive-study-sessions.yml and both v1 indexes by work
-  session and six-digit code. Create the registry only on verified absence.
+  Keep studies/adaptive-study-sessions.yml or .yaml and both v1 indexes by
+  work session and six-digit code. Create .yml only when both paths are absent.
 recovery: >-
-  Refuse an unreadable registry or indexes inconsistent with the stored
-  sessions. Restore a verified copy with open and closed sessions and
+  Refuse competing extensions, an unreadable registry, an open session
+  with a result or indexes inconsistent with the stored sessions.
+  Restore one verified copy with open and closed sessions and
   both indexes before retrying. Never recycle an issued code.
 test: __app_modules/learning/school/server/adapters/schoolcalc/persistence/SchoolCalcRecordPreservation.test.mjs
 cases:

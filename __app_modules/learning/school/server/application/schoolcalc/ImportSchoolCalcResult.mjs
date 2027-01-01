@@ -1,5 +1,6 @@
 import { EntityNotFoundError, ValidationError } from '#domains/core/errors/index.mjs';
 import {
+  schoolCalcResultIdentity,
   validateSchoolCalcSubmission,
   verifySchoolCalcLocalScore,
 } from "../../domain/schoolcalc/index.mjs";
@@ -16,6 +17,7 @@ const TRANSPORTS = new Set(['qr', 'relay']);
 export class ImportSchoolCalcResult {
   #codecs; #devices; #artifacts; #ledger; #grader; #progress; #remediationOffers; #probeEvidence;
   #studies; #studyOutcomes; #clock;
+  #imports = new Map();
 
   constructor({
     codecs, devices, artifacts, ledger, grader, progress,
@@ -41,6 +43,20 @@ export class ImportSchoolCalcResult {
   async execute({ record, transport } = {}) {
     if (!TRANSPORTS.has(transport)) throw new ValidationError('SchoolCalc result transport must be qr|relay');
     const { codec, result } = this.#codecs.decodeResult(record);
+    // A claim can resume after a crash. It must not resume while another
+    // transport is still grading the same result. Run both arrivals in order.
+    let key;
+    try { key = schoolCalcResultIdentity(result); }
+    catch { throw new ValidationError('SchoolCalc result requires a device ID and a non-negative sequence'); }
+    const previous = this.#imports.get(key) ?? Promise.resolve();
+    const attempt = previous.then(() => this.#importResult(codec, result, transport));
+    const settled = attempt.then(() => {}, () => {});
+    this.#imports.set(key, settled);
+    try { return await attempt; }
+    finally { if (this.#imports.get(key) === settled) this.#imports.delete(key); }
+  }
+
+  async #importResult(codec, result, transport) {
     const device = await this.#devices.getDevice(result.deviceId);
     if (!device) throw new EntityNotFoundError('SchoolCalc device', result.deviceId);
     if (device.platformId !== codec.platformId) throw new ValidationError('SchoolCalc result codec does not match enrolled device platform');

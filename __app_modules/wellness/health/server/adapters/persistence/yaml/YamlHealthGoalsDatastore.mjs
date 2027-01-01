@@ -1,6 +1,25 @@
 // Storage: data/users/{username}/apps/health/goals.yml
 import { IHealthGoalsDatastore } from "../../../application/health/ports/IHealthGoalsDatastore.mjs";
 
+import { isRecord } from '#system/utils/canonicalJson.mjs';
+
+// A client replaces the optional targets it owns. Preserve annotations
+// outside that vocabulary without restoring a target it deliberately removed.
+const owned = new Set(['sex', 'heightIn', 'birthYear', 'targetWeightLbs', 'targetDate', 'targetBodyFatPct',
+  'activityBaseline', 'maintenanceKcal', 'budgetFloor', 'weeklyRateLbs', 'maxWeeklyRateLbs', 'macroGoals', 'watchMicros']);
+
+function updatedGoals(previous, goals) {
+  if (!isRecord(previous) || !isRecord(goals)) throw new Error('Invalid goals document');
+  const extra = Object.entries(previous).filter(([key]) => !owned.has(key));
+  const next = { ...Object.fromEntries(extra), ...goals };
+  if (Array.isArray(goals.watchMicros) && Array.isArray(previous.watchMicros)) {
+    const old = new Map(previous.watchMicros.map(item => [item?.key, item]));
+    if (old.size !== previous.watchMicros.length) throw new Error('Ambiguous watch targets');
+    next.watchMicros = goals.watchMicros.map(item => ({ ...old.get(item.key), ...item }));
+  }
+  return next;
+}
+
 export class YamlHealthGoalsDatastore extends IHealthGoalsDatastore {
   #dataService;
   static GOALS_PATH = 'apps/health/goals';
@@ -17,8 +36,20 @@ export class YamlHealthGoalsDatastore extends IHealthGoalsDatastore {
   }
 
   async save(goals, userId) {
-    const result = this.#dataService.user.write?.(YamlHealthGoalsDatastore.GOALS_PATH, goals, userId);
-    if (result === false) {
+    const user = this.#dataService.user;
+    const path = YamlHealthGoalsDatastore.GOALS_PATH;
+    try {
+      let previous;
+      if (user.readStrictEntry) {
+        const entry = user.readStrictEntry(path, userId);
+        previous = entry.found === false ? {} : entry.value;
+      } else {
+        previous = user.read?.(path, userId) ?? {};
+      }
+      const next = updatedGoals(previous, goals);
+      const result = await (user.writeAtomic ?? user.write).call(user, path, next, userId);
+      if (result === false) throw new Error('Write refused');
+    } catch {
       const err = new Error(`GOALS_WRITE_FAILED: could not write goals to ${YamlHealthGoalsDatastore.GOALS_PATH} for user ${userId}`);
       err.code = 'GOALS_WRITE_FAILED';
       throw err;

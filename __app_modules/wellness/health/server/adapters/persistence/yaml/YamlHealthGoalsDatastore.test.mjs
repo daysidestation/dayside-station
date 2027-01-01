@@ -36,3 +36,41 @@ describe('YamlHealthGoalsDatastore.save', () => {
     }
   });
 });
+
+it('keeps existing goal extensions and clears omitted targets and optional lists', async () => {
+  let saved = { ...GOALS, targetDate: '2030-01-01', macroGoals: { proteinG: 7 },
+    watchMicros: [{ key: 'fiber', limit: 7, display: { color: 'a' } }], note: 'retain' };
+  const user = {
+    readStrictEntry: () => ({ found: true, value: saved }),
+    writeAtomic: (key, value, username) => {
+      expect([key, username]).toEqual(['apps/health/goals', 'person']);
+      saved = value;
+      return true;
+    },
+  };
+  const store = new YamlHealthGoalsDatastore({ dataService: { user } });
+  await store.save({ ...GOALS, watchMicros: [{ key: 'fiber', limit: 8 }] }, 'person');
+  expect(saved).toEqual({ ...GOALS, note: 'retain', watchMicros: [{ key: 'fiber', limit: 8, display: { color: 'a' } }] });
+  await store.save(GOALS, 'person');
+  expect(saved).toEqual({ ...GOALS, note: 'retain' });
+});
+
+it('refuses a damaged goals file and writes only after repair', async () => {
+  let entry = null, writes = 0;
+  const user = {
+    readStrictEntry: () => { if (entry === null) throw Error('private'); return entry; },
+    read: () => null, write: () => { writes++; }, writeAtomic: () => { writes++; return true; },
+  };
+  const store = new YamlHealthGoalsDatastore({ dataService: { user } });
+  for (const state of [null, ...[null, [], new Date(), 'x'].map(value => ({ found: true, value }))]) {
+    entry = state;
+    await expect(store.save(GOALS, 'person')).rejects.toMatchObject({ code: 'GOALS_WRITE_FAILED' });
+  }
+  expect(writes).toBe(0);
+  entry = { found: false };
+  await store.save(GOALS, 'person');
+  expect(writes).toBe(1);
+  user.writeAtomic = async () => false;
+  await expect(store.save(GOALS, 'person')).rejects.toMatchObject({ code: 'GOALS_WRITE_FAILED' });
+  await expect(new YamlHealthGoalsDatastore({ dataService: { user: {} } }).save(GOALS, 'person')).rejects.toThrow();
+});
