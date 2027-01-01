@@ -73,7 +73,7 @@ function findYamlPath(basePath, exists) {
 
 // A dangling link still owns the filename. Falling through to another
 // extension could update the wrong document or create a shadow copy.
-function strictYamlExists(file) {
+export function strictYamlExists(file) {
   const entry = getLinkStatsIfPresent(file);
   if (!entry) return false;
   if (entry.isSymbolicLink()) {

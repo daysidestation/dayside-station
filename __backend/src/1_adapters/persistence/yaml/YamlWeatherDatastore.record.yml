@@ -2,6 +2,7 @@ version: 1
 id: weather.daily
 compatibility: >-
   Refresh the household weather/current cache separately from weather/log/<date>.
+  Accept a matching calendar date whether quoted or unquoted in YAML.
   Keep the daily high, low and additional fields while updating the latest reading.
 migration: >-
   For a legacy day with only a temperature, use that reading as the earlier
@@ -9,7 +10,7 @@ migration: >-
 recovery: >-
   Reject damaged, unreadable or mismatched daily observations. The current
   cache may already be refreshed. Restore the original dated snapshot and its
-  extremes or fix write access before retrying.
+  extremes or fix file access and broken links before retrying.
 test: __backend/src/1_adapters/persistence/yaml/householdRecords.test.mjs
 cases:
   compatibility: retains earlier extremes, a legacy temperature and extra weather fields

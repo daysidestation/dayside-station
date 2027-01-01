@@ -91,6 +91,12 @@ describe('selection counts', () => {
 });
 
 describe('daily weather', () => {
+  it('accepts an unquoted YAML day and keeps the earlier reading and extra fields', async () => {
+    plant(household.resolvePath(history, 'test-home'), 'date: 2026-12-04\ntemp: 7\nextra: sensor\n');
+    await weather.save(reading);
+    expect(await weather.loadDate(day)).toMatchObject({ date: day, low: 7, high: 15, extra: 'sensor' });
+  });
+
   it('retains earlier extremes, a legacy temperature and extra weather fields', async () => {
     household.write(history, { date: day, temp: 7, extra: 'sensor' }, 'test-home');
     await weather.save(reading);
@@ -101,7 +107,8 @@ describe('daily weather', () => {
 
   it('refuses to replace a damaged day or a different date', async () => {
     const file = household.resolvePath(history, 'test-home');
-    for (const original of ['[', 'null', '[]', '{}', 'high: x\nlow: 2', 'date: other\ntemp: 3']) {
+    for (const original of ['[', 'null', '[]', '{}', 'high: x\nlow: 2', 'date: other\ntemp: 3',
+      'date: 2026-12-03\ntemp: 7', 'date: 2026-12-04T13:30:00Z\ntemp: 7']) {
       plant(file, original);
       await expect(weather.save(reading)).rejects.toThrow();
       expect(fs.readFileSync(file, 'utf8')).toBe(original);
@@ -117,6 +124,25 @@ describe('daily weather', () => {
     await weather.save(reading);
     expect(await weather.loadDate(day)).toMatchObject({ low: 15, high: 15 });
   });
+});
+
+it('preserves unavailable links for dismissals, selection counts and daily weather observations', async () => {
+  const files = [
+    household.resolvePath(dismissed),
+    user.resolvePath(tracking, 'reader'),
+    household.resolvePath(history, 'test-home'),
+  ];
+  for (const file of files) {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.symlinkSync('absent.yml', file);
+  }
+  expect(dismissals.load()).toEqual(new Set());
+  expect(await selections.getAll('reader')).toEqual(new Map());
+  expect(await weather.loadDate(day)).toBeNull();
+  expect(() => dismissals.add(['new'])).toThrow(expect.objectContaining({ code: 'YAML_DANGLING_LINK' }));
+  await expect(selections.incrementBatch(['new'], 'reader')).rejects.toMatchObject({ code: 'YAML_DANGLING_LINK' });
+  await expect(weather.save(reading)).rejects.toMatchObject({ code: 'YAML_DANGLING_LINK' });
+  for (const file of files) expect(fs.readlinkSync(file)).toBe('absent.yml');
 });
 
 it('leaves all three records untouched on a read failure', async () => {

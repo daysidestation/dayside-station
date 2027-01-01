@@ -17,6 +17,12 @@ import { InfrastructureError } from '#system/utils/errors/index.mjs';
 const WEATHER_PATH = 'weather/current';
 const HISTORY_PREFIX = 'weather/log';
 
+// An unquoted YAML day is parsed at UTC midnight. Reject other timestamps.
+function matchesDay(date, day) {
+  return date === undefined || date === day
+    || (date instanceof Date && date.getTime() === Date.parse(day + 'T00:00:00Z'));
+}
+
 export class YamlWeatherDatastore {
   #dataService;
   #householdId;
@@ -64,7 +70,7 @@ export class YamlWeatherDatastore {
         const high = existing?.high ?? existing?.temp;
         const low = existing?.low ?? existing?.temp;
         if (!Number.isFinite(data.current.temp) || (found && (!isRecord(existing)
-          || (existing.date !== undefined && existing.date !== dateStr)
+          || !matchesDay(existing.date, dateStr)
           || !Number.isFinite(high) || !Number.isFinite(low) || high < low))) {
           throw new Error('Invalid daily weather observations');
         }
