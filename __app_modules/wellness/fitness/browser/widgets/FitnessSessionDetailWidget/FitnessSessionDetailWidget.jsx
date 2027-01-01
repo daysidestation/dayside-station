@@ -181,6 +181,11 @@ function SessionPane({ sessionId }) {
 
   // Delete takes two taps: the first arms it ("Delete?") for a few seconds. One
   // stray touch on a kiosk must never delete a workout.
+  const paneMounted = useRef(false);
+  useLayoutEffect(() => {
+    paneMounted.current = true;
+    return () => { paneMounted.current = false; };
+  }, []);
   const disarmTimerRef = useRef(null);
   useEffect(() => () => clearTimeout(disarmTimerRef.current), []);
   useEffect(() => { setDeleteArmed(false); clearTimeout(disarmTimerRef.current); }, [sessionId]);
@@ -202,7 +207,7 @@ function SessionPane({ sessionId }) {
       const res = await fetch(`/api/v1/fitness/sessions/${sessionId}`, { method: 'DELETE' });
       if (!res.ok) throw new Error(`${res.status}`);
       await refetchScreenData?.('sessions');
-      restore('right-area');
+      if (paneMounted.current) restore('right-area');
     } catch (err) {
       setDeleting(false);
       setDeleteFailed(true);

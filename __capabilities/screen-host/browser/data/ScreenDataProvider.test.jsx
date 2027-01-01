@@ -295,3 +295,28 @@ it('clears data on a source change and keeps the newest answer when the first UR
   await act(async () => last.resolve(reply('latest')));
   expect(view.container.textContent).toBe('latest');
 });
+
+it('skips automatic ticks during a slow read, resumes after settlement and honors explicit supersession', async () => {
+  const { useScreenDataState, useScreenDataRefetch } = await import('./useScreenData.js');
+  vi.useFakeTimers();
+  try {
+    const slow = Promise.withResolvers(), poll = Promise.withResolvers(), manual = Promise.withResolvers();
+    mockFetch.mockReset().mockReturnValueOnce(slow.promise).mockReturnValueOnce(poll.promise).mockReturnValueOnce(manual.promise);
+    const { result } = renderHook(() => ({ ...useScreenDataState('sessions'), refetch: useScreenDataRefetch() }), {
+      wrapper: wrapper({ sessions: { source: '/sessions', refresh: 1 } }),
+    });
+    const advance = ms => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+    await advance(3500);
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+    await act(async () => slow.resolve({ ok: false, status: 503 }));
+    expect(result.current).toMatchObject({ loading: false, failed: true });
+    await advance(1000);
+    expect(mockFetch).toHaveBeenCalledTimes(2);
+    act(() => { void result.current.refetch('sessions'); });
+    await act(async () => poll.resolve({ ok: false, status: 503 }));
+    await advance(3500);
+    expect(mockFetch).toHaveBeenCalledTimes(3);
+    await act(async () => manual.resolve({ ok: true, json: async () => 'fresh' }));
+    expect(result.current).toMatchObject({ data: 'fresh', loading: false, failed: false });
+  } finally { vi.useRealTimers(); }
+});

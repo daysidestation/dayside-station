@@ -11,10 +11,11 @@ vi.mock('@mantine/core', () => ({
 const info = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/ui/createAppLogger.js', () => ({ createAppLogger: () => ({ info }) }));
 const outcomes = () => info.mock.calls.filter(([event]) => event === 'ui.loading.complete').map(([, d]) => [d.waitType, d.outcome]);
+const restore = vi.fn(), refetch = vi.fn();
 let sessionsValue = null;
 vi.mock("../../../../../../__capabilities/screen-host/browser/data/useScreenData.js", () => ({
   useScreenData: (key) => (key === 'sessions' ? sessionsValue : null),
-  useScreenDataRefetch: () => vi.fn()
+  useScreenDataRefetch: () => refetch
 }));
 // Stub the FitnessContext hook the widget uses (voice memo add path).
 vi.mock("../../context/FitnessContext.jsx", () => ({
@@ -27,7 +28,7 @@ vi.mock("../../useFitnessScreen.js", () => ({
 }));
 // Stub useScreen (used for navigation)
 vi.mock("../../../../../../__capabilities/screen-host/browser/providers/useScreen.js", () => ({
-  useScreen: () => ({ restore: vi.fn() })
+  useScreen: () => ({ restore })
 }));
 // Stub widget registry
 vi.mock("../../../../../../__capabilities/screen-host/browser/widgets/registry.js", () => ({
@@ -43,6 +44,8 @@ let resolveFetch = null;
 beforeEach(() => {
   resetLiveSessionStore();
   info.mockClear();
+  restore.mockReset();
+  refetch.mockReset();
   sessionsValue = null;
   resolveFetch = null;
   global.fetch = vi.fn().mockResolvedValue({
@@ -212,6 +215,7 @@ describe('FitnessSessionDetailWidget — refresh when its list row changes', () 
 
     del().click();
     await waitFor(() => expect(global.fetch.mock.calls.some(([, init]) => init?.method === 'DELETE')).toBe(true));
+    await waitFor(() => expect(restore).toHaveBeenCalledWith('right-area'));
   });
 
   it('switching to a session in the list renders its header from the row at once; only the charts wait', async () => {
@@ -324,4 +328,24 @@ it('holds a known preview through a failed chart read, retries and rejects a lat
   await act(async () => stale.resolve({ ok: false, status: 503 }));
   expect(view.queryByText(/Couldn’t refresh/)).toBeNull();
   expect(view.getByText('Latest')).toBeTruthy();
+});
+
+it.each(['delete', 'refetch'])('does not close a new pane after the old %s completes', async step => {
+  const held = Promise.withResolvers();
+  const next = '20260601080000';
+  global.fetch.mockImplementation(async (url, options) => {
+    if (options?.method === 'DELETE') return step === 'delete' ? held.promise : { ok: true };
+    return { ok: true, json: async () => ({ sessionId: url.split('/').pop() }) };
+  });
+  if (step === 'refetch') refetch.mockReturnValueOnce(held.promise);
+  const view = render(<FitnessSessionDetailWidget sessionId={ID} />);
+  fireEvent.click(await view.findByLabelText('Delete session'));
+  fireEvent.click(view.getByLabelText('Confirm delete'));
+  expect(global.fetch).toHaveBeenCalledWith('/api/v1/fitness/sessions/' + ID, { method: 'DELETE' });
+  if (step === 'refetch') await waitFor(() => expect(refetch).toHaveBeenCalledWith('sessions'));
+  view.rerender(<FitnessSessionDetailWidget sessionId={next} />);
+  await view.findByText('Mon, Jun 1');
+  await act(async () => held.resolve({ ok: true }));
+  expect(restore).not.toHaveBeenCalled();
+  expect(view.getByText('Mon, Jun 1')).toBeTruthy();
 });

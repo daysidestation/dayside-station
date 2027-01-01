@@ -120,6 +120,8 @@ export function ScreenDataProvider({ sources = {}, persistKey, persist, cacheVer
       if (latest.current.get(key) !== request) return;
       update(false, true);
       logger().warn('screendataprovider.fetch-failed', { key });
+    } finally {
+      if (latest.current.get(key) === request) latest.current.delete(key);
     }
   }, [persistKey, persistSet, cacheVersion]);
 
@@ -130,7 +132,10 @@ export function ScreenDataProvider({ sources = {}, persistKey, persist, cacheVer
     const ids = entries
       .filter(([, { refresh }]) => refresh)
       .map(([key, { source, refresh }]) =>
-        setInterval(() => fetchSource(key, source), refresh * 1000)
+        setInterval(() => {
+          // Polls wait for a slow answer. Explicit refetch still supersedes it.
+          if (!latest.current.has(key)) fetchSource(key, source);
+        }, refresh * 1000)
       );
     intervalsRef.current = ids;
     return () => {

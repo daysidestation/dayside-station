@@ -65,3 +65,20 @@ it('accepts an empty collection and never paints a fallback during fast configur
     if (event === 'ui.loading.complete') expect(fields).toMatchObject({ visibleMs: 0, missing: false });
   }
 });
+
+it('appends recovered playlists and higher-rated items after visible cards', async () => {
+  api.mockResolvedValueOnce(config).mockRejectedValueOnce(new Error('503'))
+    .mockResolvedValueOnce(items('Visible'))
+    .mockResolvedValueOnce({ items: [
+      { id: 'best', rating: 10, label: 'Best' },
+      { id: 'list', sourceType: 'playlist', label: 'Playlist' },
+      { id: 'Visible', label: 'Duplicate' },
+    ] });
+  render(<FitnessMenu activeCollection={['a', 'b']} />);
+  const original = await screen.findByTestId('show-card');
+  fireEvent.click(screen.getByText('Retry'));
+  await screen.findByText('Playlist');
+  const cards = screen.getAllByTestId('show-card');
+  expect(cards.map(card => card.textContent)).toEqual(['Visible', 'Playlist', 'Best']);
+  expect(cards[0]).toBe(original);
+});

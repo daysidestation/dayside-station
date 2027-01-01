@@ -114,7 +114,7 @@ const FitnessMenu = ({ deniedShows, activeCollection, onContentSelect, setFitnes
 function CollectionGrid({ ids, selectedCollection, deniedShows, onContentSelect, setFitnessPlayQueue }) {
   const [loadedImages, setLoadedImages] = useState({});
   const [pending, setPending] = useState(() => [...new Set(ids)]);
-  const [answers, setAnswers] = useState(new Map());
+  const [{ answered, menuItems }, setAnswers] = useState(() => ({ answered: new Set(), menuItems: [] }));
   useEffect(() => {
     if (!pending.length) return;
     let active = true;
@@ -122,29 +122,32 @@ function CollectionGrid({ ids, selectedCollection, deniedShows, onContentSelect,
       .then(results => {
         if (!active) return;
         setAnswers(previous => {
-          const next = new Map(previous);
+          const answered = new Set(previous.answered);
+          const known = new Set(previous.menuItems.map(getItemKey));
+          const added = [];
           results.forEach((result, i) => {
-            if (result.status === 'fulfilled') next.set(pending[i], result.value?.items ?? []);
+            if (result.status !== 'fulfilled') return;
+            answered.add(pending[i]);
+            const items = result.value?.items;
+            if (!Array.isArray(items)) return;
+            for (const item of items) {
+              const key = getItemKey(item);
+              if (key == null || known.has(key)) continue;
+              known.add(key);
+              added.push(item);
+            }
           });
-          return next;
+          // Sort each successful batch once. Recovery must not move existing tiles.
+          added.sort((a, b) => Number(b.sourceType === 'playlist') - Number(a.sourceType === 'playlist')
+            || (b.rating || 0) - (a.rating || 0));
+          return { answered, menuItems: [...previous.menuItems, ...added] };
         });
         setPending([]);
       });
     return () => { active = false; };
   }, [pending]);
-  const missing = ids.filter(id => !answers.has(id));
+  const missing = ids.filter(id => !answered.has(id));
   const failed = !pending.length && missing.length > 0;
-  const merged = new Map();
-  for (const id of ids) {
-    const items = answers.get(id);
-    if (!Array.isArray(items)) continue;
-    for (const item of items) {
-      const key = getItemKey(item);
-      if (key != null && !merged.has(key)) merged.set(key, item);
-    }
-  }
-  const menuItems = [...merged.values()];
-
   // Scroll helpers: find nearest scrollable container and ensure element is fully visible
   const getScrollParent = (el, axis = 'y') => {
     if (!el) return null;
@@ -303,15 +306,7 @@ function CollectionGrid({ ids, selectedCollection, deniedShows, onContentSelect,
       </div></div>}>
       <div className="fitness-menu">
         <div className="fitness-grid">
-          {shows
-            .sort((a, b) => {
-              // Playlist-as-show items appear first
-              const aPlaylist = a.sourceType === 'playlist' ? 1 : 0;
-              const bPlaylist = b.sourceType === 'playlist' ? 1 : 0;
-              if (bPlaylist !== aPlaylist) return bPlaylist - aPlaylist;
-              return (b.rating || 0) - (a.rating || 0);
-            })
-            .map((show, index) => (
+          {shows.map((show, index) => (
               <div
                 key={getItemKey(show) || index}
                 className="show-card show-tile media-card"

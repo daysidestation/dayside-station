@@ -1,3 +1,6 @@
+import { build } from 'esbuild';
+import { compile } from 'sass';
+import { resolve } from 'node:path';
 import { test, expect } from '@playwright/test';
 import { openHeld } from './loadingProbe.fixture.mjs';
 
@@ -140,4 +143,136 @@ test('selecting a row retires the focused delete button before the next session 
   await expect(remove).toBeEnabled();
   await expect(remove).toHaveAccessibleName('Delete session');
   expect(writes).toEqual([]);
+});
+
+for (const width of [360, 1440]) {
+  test(`partial group recovery keeps the original show in place at ${width}`, async ({ page, baseURL, browserName }) => {
+    const held = Promise.withResolvers();
+    let failedRequests = 0, successes = 0;
+    await page.route('**/*', route => route.request().url().startsWith(baseURL + '/') ? route.continue() : route.abort());
+    const probe = await openHeld(page, { width, name: 'partial-menu', url: '/fitness/menu/5,6',
+      answer: ({ pathname }) => {
+        if (pathname === '/api/v1/fitness') return { fitness: { content: { nav_items: [
+          { type: 'collection_group', name: 'Workouts', target: { collection_ids: ['5', '6'] } },
+        ] } } };
+        if (pathname === '/api/v1/fitness/menu/5') return ++failedRequests === 1 ? { status: 503 } : held.promise;
+        if (pathname === '/api/v1/fitness/menu/6') {
+          successes++;
+          return { items: [{ id: 'existing', type: 'show', label: 'Existing' }] };
+        }
+      } });
+    const card = '[data-show-id="existing"]';
+    const anchors = ['.fitness-navbar', '.fitness-grid', card];
+    await expect(page.locator(card)).toBeVisible();
+    await probe.settle();
+    const before = await probe.places(anchors);
+    await page.getByRole('button', { name: 'Retry' }).click();
+    await probe.settle();
+    probe.expectStill(before, await probe.places(anchors));
+    held.resolve({ items: [
+      { id: 'list', type: 'show', sourceType: 'playlist', label: 'Playlist' },
+      { id: 'top', type: 'show', rating: 10, label: 'Top' },
+    ] });
+    await expect(page.locator('[data-show-id="list"]')).toBeVisible();
+    await probe.settle();
+    const after = await probe.places(anchors);
+    console.log(JSON.stringify({ before, after }));
+    probe.expectStill(before, after);
+    expect([successes, failedRequests]).toEqual([1, 2]);
+    if (browserName === 'chromium') await probe.expectNoShift();
+  });
+}
+
+// FitnessApp receives the roster in its startup config. Exercise the independent
+// provider update here with real Momentum and screen state, without a page reload.
+test.describe('Momentum roster changes', () => {
+  let html;
+  test.beforeAll(async () => {
+    const owner = resolve('__app_modules/wellness/fitness/browser');
+    const frontend = resolve('frontend/src');
+    const bundle = await build({
+      write: false, bundle: true, outdir: 'out', jsx: 'automatic', nodePaths: [resolve('frontend/node_modules')],
+      alias: { '@': frontend, '#frontend': frontend },
+      define: { 'import.meta.env': '{}' },
+      stdin: { resolveDir: owner, loader: 'jsx', contents: `
+        import { useState, useEffect } from 'react';
+        import { createRoot } from 'react-dom/client';
+        import { ScreenDataProvider } from '../../../../__capabilities/screen-host/browser/data.mjs';
+        import '../../../../__capabilities/screen-host/browser/panels/PanelRenderer.css';
+        import { FitnessScreenProvider } from './FitnessScreenProvider.jsx';
+        import Momentum from './widgets/FitnessMomentum/FitnessMomentum.jsx';
+        const sources = { sessions: { source: '/api/sessions' } };
+        function Screen() {
+          const [roster, setRoster] = useState([]);
+          useEffect(() => { fetch('/api/roster').then(r => r.json()).then(setRoster); }, []);
+          return <FitnessScreenProvider roster={roster}>
+            <ScreenDataProvider sources={sources}>
+              <section className="screen-widget"><Momentum /></section>
+              <aside>Neighbor</aside>
+            </ScreenDataProvider>
+          </FitnessScreenProvider>;
+        }
+        createRoot(document.querySelector('main')).render(<Screen />);
+      ` },
+      plugins: [{ name: 'roster-fixture', setup(builder) {
+        const mock = (filter, contents) => builder.onLoad({ filter }, () => ({ contents, loader: 'jsx', resolveDir: owner }));
+        builder.onLoad({ filter: /\.scss$/ }, ({ path }) => ({
+          loader: 'css', contents: compile(path, { loadPaths: [frontend] }).css,
+        }));
+        mock(/\/Logger\.js$/, 'const log = { child: () => log, info(){}, debug(){}, warn(){} }; export default () => log;');
+        mock(/\/fitnessRuntime\.js$/, 'export const fitnessBindings = () => ({});');
+        mock(/screen-host\/browser\/public\.mjs$/, 'export const PanelRenderer = () => null;');
+        mock(/WorkoutCoinCeremony\.jsx$/, "import { createContext } from 'react'; export const FitnessRewardsContext = createContext({});");
+        mock(/useRewardEpisodes\.js$/, 'export const useRewardEpisodes = () => ({ byChild: {} });');
+        mock(/useGamepadKeys\.js$/, 'export function useGamepadKeys() {}');
+        mock(/(RewardEpisodeFlow|RewardCollection)\.jsx$/, 'export default () => null;');
+      } }],
+    });
+    const source = ext => bundle.outputFiles.find(f => f.path.endsWith(ext)).text;
+    html = `<!doctype html><style>${source('.css')}
+      * { box-sizing: border-box } body { margin: 0 }
+      main { display: grid; grid-template-columns: 4fr 1fr; height: 100vh; }
+    </style><main></main><script>${source('.js')}</script>`;
+  });
+
+  for (const width of [360, 1440]) for (const first of ['roster', 'sessions']) {
+    test(`delayed roster with rings at ${width}, ${first} settles first`, async ({ page, browserName }) => {
+      const roster = Promise.withResolvers(), sessions = Promise.withResolvers();
+      await page.route('**/*', route => route.request().isNavigationRequest()
+        ? route.fulfill({ contentType: 'text/html', body: html }) : route.abort());
+      const probe = await openHeld(page, { width, name: 'late-roster', url: '/fixture/momentum',
+        answer: ({ pathname }) => {
+          if (pathname === '/api/roster') return roster.promise;
+          if (pathname === '/api/sessions') return sessions.promise;
+        } });
+      const riders = [{ id: 'fixture', name: 'Fixture' }];
+      const data = { sessions: [{ startTime: Date.now(), participants: {
+        fixture: { rings: 128, zoneMinutes: { active: 12, hot: 8 } },
+      } }] };
+      const anchors = ['.screen-widget', 'aside', '.fitness-momentum__headline', '.fitness-momentum__cards'];
+      await expect(page.locator('.fitness-momentum__card')).toHaveCount(4);
+      await probe.settle();
+      const initial = await probe.places(anchors);
+      if (first === 'roster') {
+        roster.resolve(riders);
+        await expect(page.locator('.fitness-momentum__card')).toHaveCount(1);
+      } else {
+        sessions.resolve(data);
+        await expect(page.locator('.fitness-momentum__card')).toHaveCount(0);
+      }
+      await probe.settle();
+      probe.expectStill(initial, await probe.places(anchors));
+      if (first === 'roster') anchors.push('.fitness-momentum__hero', '.fitness-momentum__weekbar', '.fitness-momentum__weekfill');
+      const before = await probe.places(anchors);
+      sessions.resolve(data);
+      roster.resolve(riders);
+      await expect(page.locator('.fitness-momentum__hero')).toHaveText('128');
+      await expect(page.locator('.is-current .fitness-momentum__weekseg').first()).toBeVisible();
+      await probe.settle();
+      const after = await probe.places(anchors);
+      console.log(JSON.stringify({ initial, before, after }));
+      probe.expectStill(before, after);
+      if (browserName === 'chromium') await probe.expectNoShift();
+    });
+  }
 });
