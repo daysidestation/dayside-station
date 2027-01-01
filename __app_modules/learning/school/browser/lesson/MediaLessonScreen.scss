@@ -22,12 +22,12 @@
   .media-lesson__frame > .school-activity__content { justify-content: flex-start; }
   .media-lesson__notice { pointer-events: auto; }
 }
+.media-lesson__opening, .media-lesson__interlude { width: min(100%, 54rem); }
 .media-lesson__interlude {
   display: flex;
   justify-content: center;
   align-items: center;
   gap: clamp(0.65rem, 4vmin, 2rem);
-  width: min(100%, 54rem);
   padding-block: 0.65rem;
   text-align: start;
 

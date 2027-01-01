@@ -109,6 +109,10 @@ file in `Dockerfile.dockerignore` and in the Dockerfile's "Unexpected device inp
 4. Review each route independently in `frontend/api.contract.yml` following the
    [API contract playbook](../../runbooks/api-contract-playbook.md). Confirm the
    installed route, gate and activity ID. A manifest grants no access.
+   For a new WebApp renderer, request review of the shell template in
+   [routes.mjs](../../../tools/scripts/registration/routes.mjs) and its access policy in
+   [browserEntryContract.mjs](../../../__backend/src/5_composition/access/browserEntryContract.mjs).
+   Match the SPA declaration's renderer, surface and access requirements to the reviewed wrapper.
 5. Run `npm run registration:generate` from the repository root after every change,
    including deletions. Review and commit the generated changes with the manifest.
    Check `shared/registration/generated/inventory.json` for output paths.

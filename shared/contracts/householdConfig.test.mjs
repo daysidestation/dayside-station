@@ -67,3 +67,14 @@ it('registers triage only at its explicit colocated config path',()=>{
 it('registers the supervisor presence list beside the State Gates policy (Admin-editable)', () => {
   expect(registry.appConfigRelPath('supervisor-presence')).toBe('state-gates/supervisor-presence');
 });
+
+it('requires an explicit editor decision for each household path', () => {
+  const access = registry.HOUSEHOLD_APP_CONFIG_ADMIN_ACCESS;
+  expect(Object.isFrozen(access)).toBe(true);
+  expect(Object.keys(access).sort()).toEqual(Object.values(HOUSEHOLD_APP_CONFIGS).sort());
+  for (const [rel, level] of Object.entries(access)) {
+    expect(rel).not.toMatch(/^auth\//);
+    expect(['none', 'read', 'write']).toContain(level);
+  }
+  expect(appConfigRelPath('constructor')).toBeNull();
+});

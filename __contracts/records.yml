@@ -1,0 +1,4 @@
+version: 1
+records:
+  - __app_modules/money/finance/server/adapters/persistence/YamlFinanceDatastore.record.yml
+  - __capabilities/playback/server/adapters/persistence/YamlMediaProgressMemory.record.yml

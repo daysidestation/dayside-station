@@ -1,0 +1,13 @@
+owner: reading-goal
+experiences:
+  - id: reading-goal
+    label: Reading goal
+    feature: null
+    widget:
+      key: reading-goal
+      entry: {file: ./browser/widget.mjs, exported: default}
+      data: none
+      inputs: []
+      requires: []
+      optional: []
+features: []

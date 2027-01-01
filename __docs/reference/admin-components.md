@@ -308,7 +308,7 @@ Raw YAML is validated before writing. Returns `400` with parse error details on 
 
 - Only YAML files are allowed
 - Path traversal protection (resolved paths must stay within data root)
-- Editable: the `system/config` directory, every household app file registered in `HOUSEHOLD_APP_CONFIGS` (`shared/contracts/householdConfig.mjs`), `household/integrations.yml`, `household/media/content-prefixes.yml` and `household/triggers/bindings/keyboard.yml`
+- Editable: the `system/config` directory, household app paths approved for writing in `HOUSEHOLD_APP_CONFIG_ADMIN_ACCESS` (`shared/contracts/householdConfig.mjs`), `household/integrations.yml`, `household/media/content-prefixes.yml` and `household/triggers/bindings/keyboard.yml`
 - Masked (listed, never readable or writable): `system/auth`, `household/auth` and `system/config/auth.yml`
 
 ---

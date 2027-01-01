@@ -1,0 +1,32 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { source } from './source.ts';
+
+test('working, staged and committed manifests are independent, with no traversal', t => {
+  const dir=mkdtempSync(join(tmpdir(),'gov-'));
+  t.after(()=>rmSync(dir,{recursive:true,force:true}));
+  const git=(...args:string[])=>execFileSync('git',args,{cwd:dir,encoding:'utf8'}).trim();
+  git('init','-q');
+  writeFileSync(join(dir,'manifest.yaml'),'prior');
+  git('add','manifest.yaml');
+  const ref=git('write-tree');
+  writeFileSync(join(dir,'manifest.yaml'),'staged');
+  git('add','manifest.yaml');
+  writeFileSync(join(dir,'manifest.yaml'),'candidate');
+  writeFileSync(join(dir,'new.md'),'new');
+  symlinkSync('../somewhere',join(dir,'link'));
+  const disk=source(dir,false);
+  const index=source(dir,false,'index');
+  assert.equal(disk.read('manifest.yaml'),'candidate');
+  assert.equal(index.read('manifest.yaml'),'staged');
+  assert.equal(source(dir,false,ref).read('manifest.yaml'),'prior');
+  assert.ok(disk.files.has('new.md') && !index.files.has('new.md'));
+  assert.throws(()=>disk.read('link'));
+  assert.throws(()=>index.read('../manifest.yaml'));
+  assert.throws(()=>source(dir,false,'--help'));
+  assert.throws(()=>source(dir,false,'0'.repeat(40)));
+});

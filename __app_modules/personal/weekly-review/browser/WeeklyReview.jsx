@@ -1,6 +1,9 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import getLogger, { configure } from '@/lib/logging/Logger.js';
 import { DaysideAPI } from '@/lib/api.mjs';
+import { DataSlot } from '@/lib/ui/DataSlot.jsx';
+import { Button } from '@/lib/ui/Button.jsx';
+import { Skeleton, SkeletonText } from '@/lib/ui/Skeleton.jsx';
 import DayColumn from "./components/DayColumn.jsx";
 import DayReel from "./components/DayReel.jsx";
 import DayContextPanel from "./components/DayContextPanel.jsx";
@@ -19,7 +22,7 @@ import { resolveKey } from "./state/keymap.js";
 import { reelItemsForDay, showcaseExtrasByDay } from "./state/reelItems.js";
 import { learnerIdsForDays, colorForLearner } from "./state/learnerColor.js";
 import {
-  previousWindowStart, nextWindowStart, windowStartForDate, windowEnd, windowsBackLabel,
+  previousWindowStart, nextWindowStart, windowStartForDate, windowEnd, windowsBackLabel, WINDOW_DAYS,
 } from "./state/windowMath.js";
 import "./WeeklyReview.scss";
 
@@ -33,6 +36,23 @@ const WINDOW_ERROR_MS = 6000;
 const fmtShortDate = (d) => new Date(`${d}T12:00:00Z`)
   .toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 const windowRangeLabel = (start) => (start ? `${fmtShortDate(start)} – ${fmtShortDate(windowEnd(start))}` : '');
+
+export function WeeklyReviewShape() {
+  return (
+    <div className="weekly-review" aria-hidden="true">
+      <div className="weekly-review-window-header"><SkeletonText width="16ch" /></div>
+      <div className="weekly-review-grid">
+        {Array.from({ length: WINDOW_DAYS }, (_, i) => (
+          <div className="day-column" key={i}>
+            <div className="day-header"><SkeletonText width="65%" center /></div>
+            <div className="day-photos"><Skeleton height="100%" radius="0" /></div>
+          </div>
+        ))}
+      </div>
+      <div className="recording-bar"><SkeletonText width="25%" /><SkeletonText width="15%" /></div>
+    </div>
+  );
+}
 
 export default function WeeklyReview() {
   // Persist this review's logs to media/logs/weekly-review/*.jsonl. The session-file
@@ -55,6 +75,7 @@ export default function WeeklyReview() {
   );
 
   const [data, setData] = useState(null);
+  const [bootstrapAttempt, setBootstrapAttempt] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   // eslint-disable-next-line no-unused-vars -- setUploading kept; Task 14 may revive or remove it
@@ -266,9 +287,11 @@ export default function WeeklyReview() {
 
   useEffect(() => {
     logger.info('bootstrap.fetching');
+    let cancelled = false;
     const fetchBootstrap = async () => {
       try {
         const result = await DaysideAPI('/api/v1/weekly-review/bootstrap');
+        if (cancelled) return;
         setData(result);
         // The window the server picked is both the forward stop for paging and
         // the folder this session's audio belongs to, for as long as it runs.
@@ -289,16 +312,16 @@ export default function WeeklyReview() {
           hasExistingRecording: result.recording?.exists,
         });
       } catch (err) {
+        if (cancelled) return;
         logger.error('bootstrap.failed', { error: err.message });
-        setError(err.status === 404
-          ? 'The weekly review is not set up on this server yet.'
-          : 'The weekly review could not be loaded. Check the connection and open it again.');
+        setError(err);
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     };
     fetchBootstrap();
-  }, [logger]);
+    return () => { cancelled = true; };
+  }, [logger, bootstrapAttempt]);
 
   // Swap the grid to another 8-day window. Cached windows land instantly; a
   // fresh one keeps the outgoing window painted (dimmed) until it resolves, so
@@ -694,11 +717,25 @@ export default function WeeklyReview() {
   );
 
   if (loading) {
-    return <div className="weekly-review weekly-review--loading">Loading...</div>;
+    return <DataSlot className="weekly-review" name="weekly review" outcome="loading"
+      role="status" aria-label="Loading weekly review" placeholder={WeeklyReviewShape} />;
   }
 
   if (error) {
-    return <div className="weekly-review weekly-review--error">{error}</div>;
+    return (
+      <div className="weekly-review weekly-review--error" role="alert">
+        {error.status === 404 ? 'The weekly review is not set up on this server yet.' : (
+          <>
+            <p>The weekly review could not be loaded. Check the connection and open it again.</p>
+            <Button onClick={() => {
+              setLoading(true);
+              setError(null);
+              setBootstrapAttempt(attempt => attempt + 1);
+            }}>Retry</Button>
+          </>
+        )}
+      </div>
+    );
   }
 
   return (

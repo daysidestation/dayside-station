@@ -34,6 +34,8 @@ import PropTypes from 'prop-types';
 import { Player as Player } from "../../../../media/media-library/browser/playback.mjs";
 import SurroundFrame from "../../../../../__capabilities/playback/browser/surround-frame.mjs";
 import ProfileAvatar from "../../../../../frontend/src/lib/identity/ProfileAvatar.jsx";
+import { DataSlot } from '#frontend/lib/ui/DataSlot.jsx';
+import { Skeleton, SkeletonText } from '#frontend/lib/ui/Skeleton.jsx';
 import { useScreenOverlay } from "../../../../../__capabilities/screen-host/browser/overlays.mjs";
 import { useSessionSourceContext, usePlayerSessionBinding, useDeviceAudience } from "../../../../../__capabilities/playback/browser/sessions.mjs";
 import { readingAudience } from "./readingAudience.js";
@@ -326,6 +328,26 @@ function EmptySlot({ live, idleTimeoutMs = null }) {
       {live && <span className="reading-session__slot-icon" aria-hidden="true"><Icon name="barcode" /></span>}
       <span className="reading-session__recent-title">{live ? 'Next story' : null}</span>
     </li>
+  );
+}
+
+export function ReadingShelfShape({ count = 2 }) {
+  return (
+    <section className="reading-session__recent" aria-hidden="true">
+      <div className="reading-session__recent-days">
+        {Array.from({ length: count }, (_, i) => (
+          <section className="reading-session__recent-day-group" key={i}>
+            <h2 className="reading-session__recent-day"><SkeletonText width="6ch" center /></h2>
+            <ul className="reading-session__recent-list" style={{ width: 'var(--story-tile)' }}>
+              <li className="reading-session__recent-card">
+                <div className="reading-session__recent-cover"><Skeleton height="100%" /></div>
+                <span className="reading-session__recent-title"><SkeletonText center /></span>
+              </li>
+            </ul>
+          </section>
+        ))}
+      </div>
+    </section>
   );
 }
 
@@ -859,7 +881,11 @@ export function ReadingSessionView({ session }) {
               </div>
             )}
 
-            {view === 'open' && (
+            {view === 'open' && !summary && session.summaryStatus && !notice && (
+              <DataSlot name="recent stories" outcome={session.summaryStatus}
+                placeholder={ReadingShelfShape} onRetry={session.retrySummary} />
+            )}
+            {view === 'open' && summary && (
               <Recent
                 days={summary?.recentDays} studyDay={summary?.studyDay}
                 target={summary?.target} count={summary?.count}

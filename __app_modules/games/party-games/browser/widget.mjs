@@ -1,1 +1,1 @@
-export { default } from "./app/PartyGamesApp.jsx";
+export { default, PartyGamesShape } from "./app/PartyGamesApp.jsx";

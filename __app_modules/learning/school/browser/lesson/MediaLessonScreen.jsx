@@ -511,7 +511,7 @@ export function MediaLessonScreen({ location = 'livingroom', checkpointCelebrate
   if (view === 'playing' || view === 'checkpoint') return null;
   if (view === 'celebrating' && celebration === 'checkpoint') return null;
 
-  return <MediaLessonInterlude view={view} lessonCelebration={lessonCelebration} learner={learner}
+  return <MediaLessonInterlude view={view} loading={view === 'open' && !lesson} lessonCelebration={lessonCelebration} learner={learner}
     title={lesson?.title} notice={notice} onDismissNotice={dismissNotice} onRetryCompletion={session.retryCompletion} />;
 }
 

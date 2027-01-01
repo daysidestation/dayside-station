@@ -28,6 +28,21 @@ const config={household_members:[{id:'a',name:'Alice'},{id:'b',name:'Bob'}],team
 const sets=[{id:'charades:family',definitionId:'charades:family',game:'charades',setId:'family',presenter_id:'charades-stage',setup:'individuals',setupProfile:{kind:'individuals'},competition:false,valid:true}];
 afterEach(()=>vi.restoreAllMocks());
 beforeEach(()=>{socket.connected=true;window.localStorage.clear();window.history.replaceState({},'','/screens/living-room/menu-a');fetchSession.mockReset();fetchBoot.mockReset().mockResolvedValue({config,sets});createSession.mockReset().mockResolvedValue({header:{session_id:'session-one'}});});
+it('holds the game picker while the catalog loads and recovers after a failed read', async () => {
+  const boot = Promise.withResolvers();
+  fetchBoot.mockReturnValueOnce(boot.promise);
+  const { container } = render(<PartyGamesApp />);
+  const picker = container.querySelector('.party-games__sets[aria-hidden="true"]');
+  expect(picker?.querySelectorAll('.party-games__set-card .ds-skeleton').length).toBeGreaterThan(1);
+  expect(picker.querySelector('button, [tabindex]')).toBeNull();
+
+  await act(async () => boot.reject(new Error('Catalog unavailable')));
+  expect(screen.getByRole('alert')).toHaveTextContent('Catalog unavailable');
+  expect(picker).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+  expect(await screen.findByRole('button', { name: /Choose your players/ })).toBeEnabled();
+});
+
 it('propagates AppContainer definition into casual setup and creates only one session in StrictMode', async()=>{
  render(<React.StrictMode><AppContainer open={{app:'party-games/charades:family'}} clear={()=>{}}/></React.StrictMode>);
  const start=await screen.findByRole('button',{name:'Start with 2 players'});

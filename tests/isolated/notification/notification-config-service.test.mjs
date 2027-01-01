@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { mkdtempSync, mkdirSync, rmSync, readFileSync, existsSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, rmSync, readFileSync, existsSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { ConfigService } from '#system/config/ConfigService.mjs';
@@ -150,5 +150,64 @@ describe('NotificationConfigService', () => {
     const { svc } = make('colocated');
     expect(() => svc.updateConfig({ quiet_hours: { enabled: true, start: '21:00', end: '07:00' }, cooldowns: { ceremony: -5, default: 60 } }))
       .toThrowError(/cooldown/i);
+  });
+});
+
+describe('Notification settings preservation', () => {
+  const next = { quiet_hours: { enabled: true, start: '20:00', end: '08:00' }, cooldowns: { default: 90 } };
+
+  it.each([
+    '2026-01-01', 'null', 'private: [', 'quiet_hours: []', 'quiet_hours: { $ref: times.yml }', '$ref: policy.yml',
+    'quiet_hours: { start: { $ref: time.yml } }', 'cooldowns: { default: { $ref: minutes.yml } }',
+    'cycle: &a [*a]',
+  ])(
+    'refuses an unreadable or referenced settings update (%j)', source => {
+      const { svc, dir, colocatedFile } = make('colocated');
+      try {
+        writeFileSync(colocatedFile, source);
+        expect(() => svc.updateConfig(next)).toThrow();
+        expect(readFileSync(colocatedFile, 'utf8')).toBe(source);
+      } finally { rmSync(dir, { recursive: true, force: true }); }
+    });
+
+  it('keeps omitted cooldowns including references and a configured default', () => {
+    const { svc, dir, colocatedFile } = make('colocated');
+    try {
+      writeFileSync(colocatedFile, 'cooldowns: { default: 45, ceremony: 1200, other: { $ref: minutes.yml } }');
+      expect(svc.updateConfig({ ...next, cooldowns: { meeting: 10 } }).cooldowns)
+        .toMatchObject({ default: 45, ceremony: 1200, meeting: 10 });
+      expect(readFileSync(colocatedFile, 'utf8')).toContain('$ref: minutes.yml');
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
+
+  it('preserves an omitted quiet-hours switch', () => {
+    const { svc, dir } = make('colocated');
+    try {
+      const changes = { quiet_hours: { start: '21:00', end: '09:00' } };
+      expect(svc.updateConfig(changes).quiet_hours.enabled).toBe(true);
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
+
+  it('does not write the .yaml sibling of a dangling .yml link', () => {
+    const { svc, dir, colocatedFile } = make('neither');
+    try {
+      mkdirSync(path.dirname(colocatedFile));
+      symlinkSync('missing', colocatedFile);
+      const sibling = colocatedFile.replace('.yml', '.yaml');
+      writeFileSync(sibling, 'extension: keep');
+      expect(() => svc.updateConfig(next)).toThrow();
+      expect(readFileSync(sibling, 'utf8')).toBe('extension: keep');
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
+
+  it('keeps unrelated references and extension fields on a successful change', () => {
+    const { svc, dir, colocatedFile } = make('colocated');
+    try {
+      writeFileSync(colocatedFile, 'quiet_hours: { extension: true }\ncalendar_reminders: { $ref: reminders.yml }\n');
+      expect(svc.updateConfig(next).quiet_hours.start).toBe('20:00');
+      const written = readFileSync(colocatedFile, 'utf8');
+      expect(written).toContain('extension: true');
+      expect(written).toContain('$ref: reminders.yml');
+    } finally { rmSync(dir, { recursive: true, force: true }); }
   });
 });

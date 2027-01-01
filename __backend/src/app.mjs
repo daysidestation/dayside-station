@@ -354,7 +354,7 @@ import { createDemoReset } from './5_composition/demoReset.mjs';
 import { createDemoDirectorRouter } from './5_composition/demoDirector.mjs';
 import { createVirtualHardware } from './5_composition/virtualHardware.mjs';
 import { createAdminRecheck, createStarterLibraryStation, installedStarterLibraryRouter, starterLibrarySettings } from '#composition/starterLibrary.mjs';
-import { createRelayInputPolicy } from '#composition/modules/relayInputs.mjs';
+import { createRelayInputPolicy, readRelayInputConfig } from '#composition/modules/relayInputs.mjs';
 import { createPressureMatRelay } from '#apps/hardware/pressureMatRelay.mjs';
 import { PressureMatOperations } from '#apps/hardware/PressureMatOperations.mjs';
 import { PressureMatAdapter } from '#adapters/hardware/pressure-mat/index.mjs';
@@ -1437,9 +1437,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   });
 
   const acceptsRelay = createRelayInputPolicy(configService);
-  const scalesConfig = configService.getHouseholdAppConfig(householdId, 'scales')
-    || configService.reloadHouseholdAppConfig?.(householdId, 'scales')
-    || {};
+  const scalesConfig = readRelayInputConfig(configService, householdId, 'scales');
   if (acceptsRelay(scalesConfig)) createFoodScaleRelay({
     relayGateway: new FoodScaleFirmwareGateway({
       eventBus,
@@ -1454,9 +1452,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   // derived occupancy, and press/release events. Voltage is deliberately kept
   // as voltage: the textile response is nonlinear and is not a calibrated
   // scale. See __platforms/esp32/targets/pressure-mat-relay.
-  const pressureMatConfig = configService.getHouseholdAppConfig(householdId, 'pressure-mats')
-    || configService.reloadHouseholdAppConfig?.(householdId, 'pressure-mats')
-    || {};
+  const pressureMatConfig = readRelayInputConfig(configService, householdId, 'pressure-mats');
   const pressureMatAdapter = new PressureMatAdapter({
     eventBus,
     config: acceptsRelay(pressureMatConfig) ? pressureMatConfig : {},
@@ -1475,9 +1471,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   // history/omr/<reader-id>/. The relay reports WHICH POSITIONS WERE MARKED and
   // nothing more — scoring is the consuming app's job, since the mapping from
   // columns to answers is form-specific. See __platforms/esp32/targets/omr-relay.
-  const omrReadersConfig = configService.getHouseholdAppConfig(householdId, 'omr-readers')
-    || configService.reloadHouseholdAppConfig?.(householdId, 'omr-readers')
-    || {};
+  const omrReadersConfig = readRelayInputConfig(configService, householdId, 'omr-readers');
   if (acceptsRelay(omrReadersConfig)) createOmrRelay({
     relayGateway: new OmrFirmwareGateway({
       eventBus,
@@ -1513,9 +1507,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   // stream (source: 'obd-relay') whenever the car is on home WiFi and
   // re-broadcasts on the `automotive` topic; a decoupled persister writes
   // trips + snapshots to history/automotive/. See __platforms/esp32/targets/obd-relay.
-  const vehiclesRelayConfig = configService.getHouseholdAppConfig(householdId, 'vehicles')
-    || configService.reloadHouseholdAppConfig?.(householdId, 'vehicles')
-    || {};
+  const vehiclesRelayConfig = readRelayInputConfig(configService, householdId, 'vehicles');
   if (acceptsRelay(vehiclesRelayConfig)) installAutomotiveRelay({ eventBus, vehiclesRelayConfig, configService, householdId, relayHistoryRoot, relayDayLog, rootLogger });
 
   // Content barcode input (now produced by the shared food-scale/content-barcode
@@ -4180,7 +4172,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     logger: rootLogger.child({ app: 'homeline', module: 'homeline-api' }),
   });
 
-  const barcodeRelayConfig = configService.getHouseholdAppConfig(householdId, 'barcode-relay') || {};
+  const barcodeRelayConfig = readRelayInputConfig(configService, householdId, 'barcode-relay');
   const barcodeRelayInstances = barcodeRelayConfig.relays || {};
 
   // Scan-enriched food logging: the DURABLE observation ledger. Every scale signal — a
@@ -4538,7 +4530,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
     }
     return configService.getHouseholdAppConfig?.(householdId, 'shutdown') || {};
   };
-  const shutdownConfig = readShutdownConfig();
+  const shutdownConfig = configService.getHouseholdAppConfig(householdId, 'shutdown') ?? {};
   const portal = createPortalInputLock({
     configService, householdId, deviceId:'portal', httpClient:axios,
     logger: rootLogger.child({ module: 'shutdown-portal' }),

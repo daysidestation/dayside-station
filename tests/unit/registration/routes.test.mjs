@@ -76,6 +76,14 @@ it('inspects actual generated bindings and rejects opaque fragment contents', ()
     expect(() => renderRoutes([connect], rows)).toThrow(/connect/);
 });
 
+it('rejects an unapproved renderer and identifies both approval points', () => {
+  const row = operations.find(o => o.operation === '/connect');
+  const browserEntry = {...row.browserEntry, render:'SetupCheck>GreetingApp'};
+  expect(() => renderRoutes([connect], [{...row, browserEntry}])).toThrow(
+    /Unapproved SPA renderer "SetupCheck>GreetingApp" for \/connect.*request review.*tools\/scripts\/registration\/routes\.mjs.*__backend\/src\/5_composition\/access\/browserEntryContract\.mjs.*frontend\/api\.contract\.yml/
+  );
+});
+
 it('refuses unsupported entry metadata before emitting the reviewed wrapper', () => {
   const budget = operations.find(o => o.operation === '/budget');
   const finance = {id:'finance', kind:'web', routes:[{path:'/budget'}],

@@ -18,8 +18,8 @@
  * Symlinks are not resolved before the root check; these are files the owner
  * writes.
  *
- * A writer that saves a loaded config back to disk (the notifications config
- * repository does) inlines the referenced file and loses the `$ref`.
+ * Writers must edit the original document. Serializing this expanded
+ * projection inlines the referenced file and loses the `$ref`.
  */
 
 import path from 'path';

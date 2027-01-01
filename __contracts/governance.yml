@@ -1,0 +1,91 @@
+policies:
+  - id: experience.conformance
+    version: 1
+    kind: experience
+    owner: Experience registration
+    reason: Keep discoverable launches and widgets loadable with consistent data states.
+    registry: shared/registration/generated/catalog.mjs
+    checker: registration
+    mode: block
+  - id: feature.conformance
+    version: 1
+    kind: feature
+    owner: Feature registration
+    reason: Keep feature switches aligned with the manifest and generated table.
+    registry: __backend/src/5_composition/generated/features.mjs
+    checker: registration
+    mode: block
+  - id: capability.conformance
+    version: 1
+    kind: capability
+    owner: Capability owners
+    reason: Import cross-owner services through reviewed entries.
+    registry: tools/scripts/owner-entry-policy.mjs
+    checker: capabilities
+    mode: block
+  - id: shared-ui.conformance
+    version: 1
+    kind: shared-ui
+    owner: Browser owners
+    reason: Publish reusable UI through its declared browser boundary.
+    registry: tools/scripts/owner-entry-policy.mjs
+    checker: capabilities
+    mode: block
+  - id: operation.conformance
+    version: 1
+    kind: operation
+    owner: API owners
+    reason: Every API contract belongs to a registered owner.
+    registry: __contracts/api.manifest.yml
+    checker: operations
+    mode: block
+  - id: configuration.conformance
+    version: 1
+    kind: configuration
+    owner: Configuration
+    reason: Review file location and Admin eligibility independently.
+    registry: shared/contracts/householdConfig.mjs
+    checker: configuration
+    mode: block
+  - id: record.conformance
+    version: 1
+    kind: record
+    owner: Persistence owners
+    reason: Identify durable writers and require a compatible recovery test.
+    registry: __contracts/records.yml
+    checker: records
+    mode: block
+  - id: device.conformance
+    version: 1
+    kind: device
+    owner: Device tooling
+    reason: Align adapters, discovery and hardware profiles.
+    registry: tools/device/registry.mjs
+    checker: devices
+    mode: warn
+  - id: screen.conformance
+    version: 1
+    kind: screen
+    owner: Station shell
+    reason: Reconcile station and launch identities with their browser tables.
+    registry: shared/registration/generated/catalog.mjs
+    checker: devices
+    mode: warn
+  - id: event.conformance
+    version: 1
+    kind: event
+    owner: Event producers
+    reason: Publish stable facts with payload, consumer and recovery guidance.
+    registry: __docs/reference/core/business-events.md
+    checker: topics
+    mode: warn
+  - id: topic.conformance
+    version: 1
+    kind: topic
+    owner: Live access
+    reason: Check static subscription and send rules against live callers.
+    registry: __backend/src/3_applications/auth/liveTopics.mjs
+    checker: topics
+    mode: warn
+baseline: []
+waivers: []

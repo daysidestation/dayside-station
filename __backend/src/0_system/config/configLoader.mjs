@@ -1,16 +1,16 @@
-  /**
+/**
  * Config Loader
  * 
  * Reads YAML files from disk and assembles a unified config object.
- * All I/O is done here - ConfigService receives the result and does no I/O.
+ * Boot and explicit app reloads share the readers in configDocuments.mjs.
  */
 
 import path from 'path';
-import yaml from 'js-yaml';
 import { deepMerge } from '../utils/deepMerge.mjs';
-import { resolveAppConfigRefs } from './resolveYamlRefs.mjs';
+import { isRecord } from '../utils/canonicalJson.mjs';
+import { readDocument, readCoreDocument, readOptionalDocument, readHouseholdApp } from './configDocuments.mjs';
 import { listHouseholdDirs, parseHouseholdId, toFolderName } from '../utils/householdDirs.mjs';
-import { resolveYamlPath, fileExists, readTextFromPath, listEntries, getStats } from '../utils/FileIO.mjs';
+import { listEntries, getStats } from '../utils/FileIO.mjs';
 import { HOUSEHOLD_APP_CONFIGS, COLOCATED_ONLY_HOUSEHOLD_APPS } from '#shared/contracts/householdConfig.mjs';
 
 /**
@@ -21,15 +21,17 @@ import { HOUSEHOLD_APP_CONFIGS, COLOCATED_ONLY_HOUSEHOLD_APPS } from '#shared/co
  * @returns {object} Unified config object
  */
 export function loadConfig(dataDir) {
+  const configWarnings = [];
   const config = {
+    configWarnings,
     system: loadSystemConfig(dataDir),
     // secrets, auth, systemAuth removed - now handled by SecretsHandler
-    services: loadServices(dataDir),
-    households: loadAllHouseholds(dataDir),
+    services: loadServices(dataDir, configWarnings),
+    households: loadAllHouseholds(dataDir, configWarnings),
     users: loadAllUsers(dataDir),
-    apps: loadAllApps(dataDir),
-    adapters: loadAdapters(dataDir),
-    systemBots: loadSystemBots(dataDir),
+    apps: loadAllApps(dataDir, configWarnings),
+    adapters: loadAdapters(dataDir, configWarnings),
+    systemBots: loadSystemBots(dataDir, configWarnings),
     identityMappings: {},
   };
 
@@ -43,14 +45,14 @@ export function loadConfig(dataDir) {
 
 function loadSystemConfig(dataDir) {
   const systemPath = path.join(dataDir, 'system', 'config', 'system.yml');
-  const systemYml = readYaml(systemPath) ?? {};
+  const systemYml = readCoreDocument(systemPath) ?? {};
 
   // Load environment-specific overrides if DAYSIDE_ENV is set
   const envName = process.env.DAYSIDE_ENV;
   let localOverrides = {};
   if (envName) {
     const localPath = path.join(dataDir, 'system', 'config', `system-local.${envName}.yml`);
-    localOverrides = readYaml(localPath) ?? {};
+    localOverrides = readCoreDocument(localPath) ?? {};
   }
 
   // Merge base config with local overrides
@@ -86,21 +88,21 @@ function loadSystemConfig(dataDir) {
 
 // ─── Adapters ─────────────────────────────────────────────────
 
-function loadAdapters(dataDir) {
+function loadAdapters(dataDir, configWarnings) {
   const adaptersPath = path.join(dataDir, 'system', 'config', 'adapters.yml');
-  return readYaml(adaptersPath) ?? {};
+  return readOptionalDocument(dataDir, adaptersPath, 'adapters', configWarnings, { mapping: true }) ?? {};
 }
 
 // ─── Services ─────────────────────────────────────────────────
 
-function loadServices(dataDir) {
+function loadServices(dataDir, configWarnings) {
   const servicesPath = path.join(dataDir, 'system', 'config', 'services.yml');
-  return readYaml(servicesPath) ?? {};
+  return readOptionalDocument(dataDir, servicesPath, 'services', configWarnings, { mapping: true }) ?? {};
 }
 
 // ─── Households ──────────────────────────────────────────────
 
-function loadAllHouseholds(dataDir) {
+function loadAllHouseholds(dataDir, configWarnings) {
   const households = {};
 
   // Load from flat structure (household/, household-*/)
@@ -113,14 +115,14 @@ function loadAllHouseholds(dataDir) {
     // boots — drop this fallback once every household has been moved.
     const colocatedPath = path.join(dataDir, dir, 'household.yml');
     const legacyPath = path.join(dataDir, dir, 'config', 'household.yml');
-    const config = readYaml(colocatedPath) ?? readYaml(legacyPath);
+    const config = readCoreDocument(colocatedPath) ?? readCoreDocument(legacyPath);
     if (config) {
       households[householdId] = {
         ...config,
         _folderName: dir, // Store for path resolution
-        integrations: loadHouseholdIntegrations(dataDir, dir),
-        devices: loadHouseholdDevices(dataDir, dir),
-        apps: loadHouseholdApps(dataDir, dir),
+        integrations: loadHouseholdIntegrations(dataDir, dir, configWarnings),
+        devices: loadHouseholdDevices(dataDir, dir, configWarnings),
+        apps: loadHouseholdApps(dataDir, dir, configWarnings),
       };
     }
   }
@@ -152,24 +154,27 @@ export { listHouseholdDirs, parseHouseholdId, toFolderName };
  * Non-app configs are never picked up here: household.yml and integrations.yml
  * sit at the household root, devices.yml under hardware/.
  */
-function loadHouseholdApps(dataDir, folderName) {
+function loadHouseholdApps(dataDir, folderName, configWarnings) {
   const householdDir = path.join(dataDir, folderName);
-  const appsFromLegacy = loadAppsFromDir(path.join(householdDir, 'apps'));
-  for (const appName of COLOCATED_ONLY_HOUSEHOLD_APPS) delete appsFromLegacy[appName];
+  const legacyFiles = legacyAppFiles(path.join(householdDir, 'apps'));
+  for (const app of COLOCATED_ONLY_HOUSEHOLD_APPS) legacyFiles.delete(app);
+  const apps = {};
 
-  // Registry — the only location for a household app config.
-  const appsFromRegistry = {};
-  for (const [appName, relPath] of Object.entries(HOUSEHOLD_APP_CONFIGS)) {
-    const resolved = resolveYamlPath(path.join(householdDir, relPath));
-    // `{ $ref: other.yml }` blocks are inlined here, so a config can keep a
-    // piece of policy in its own file without any consumer knowing.
-    const config = resolved
-      ? resolveAppConfigRefs(readYaml(resolved), { file: resolved, householdDir, readYaml })
-      : null;
-    if (config) appsFromRegistry[appName] = config;
+  for (const [app, relPath] of Object.entries(HOUSEHOLD_APP_CONFIGS)) {
+    const result = readHouseholdApp({ dataDir, folderName, app, base: path.join(householdDir, relPath) });
+    if (!result) continue;
+    // The registered path owns the setting even when it is damaged.
+    legacyFiles.delete(app);
+    if (result.warning) configWarnings.push(result.warning);
+    if (result.value) apps[app] = result.value;
   }
-
-  return { ...appsFromLegacy, ...appsFromRegistry };
+  for (const [app, { file, fallback, appBase }] of legacyFiles) {
+    const value = readOptionalDocument(dataDir, file, app, configWarnings, {
+      appBase, fallback, mapping: Object.hasOwn(HOUSEHOLD_APP_CONFIGS, app),
+    });
+    if (value) apps[app] = value;
+  }
+  return apps;
 }
 
 /**
@@ -177,8 +182,9 @@ function loadHouseholdApps(dataDir, folderName) {
  * Colocated: integrations.yml at the household root, beside household.yml
  * (task-13). The legacy config/integrations.yml fallback was deleted in Phase E.
  */
-function loadHouseholdIntegrations(dataDir, folderName) {
-  return readYaml(path.join(dataDir, folderName, 'integrations.yml')) ?? {};
+function loadHouseholdIntegrations(dataDir, folderName, configWarnings) {
+  const file = path.join(dataDir, folderName, 'integrations.yml');
+  return readOptionalDocument(dataDir, file, 'integrations', configWarnings, { mapping: true }) ?? {};
 }
 
 /**
@@ -186,36 +192,21 @@ function loadHouseholdIntegrations(dataDir, folderName) {
  * Colocated: hardware/devices.yml, beside the device state hardware/ already
  * holds (task-13). The legacy config/devices.yml fallback was deleted in Phase E.
  */
-function loadHouseholdDevices(dataDir, folderName) {
-  return readYaml(path.join(dataDir, folderName, 'hardware', 'devices.yml')) ?? {};
+function loadHouseholdDevices(dataDir, folderName, configWarnings) {
+  const file = path.join(dataDir, folderName, 'hardware', 'devices.yml');
+  return readOptionalDocument(dataDir, file, 'devices', configWarnings, { mapping: true }) ?? {};
 }
 
-/**
- * Load apps from an apps directory.
- * Handles both top-level YAML files and subdirectories with config.yml.
- */
-function loadAppsFromDir(appsDir) {
-  const apps = {};
-
-  // Load top-level YAML files in apps/ (e.g., chatbots.yml -> apps.chatbots)
-  for (const file of listYamlFiles(appsDir)) {
-    const appName = path.basename(file, '.yml');
-    const config = readYaml(file);
-    if (config) {
-      apps[appName] = config;
-    }
+// Select the highest-precedence file before reading. A broken override
+// cannot reactivate an older policy and a retired file is never parsed.
+function legacyAppFiles(appsDir) {
+  const files = new Map();
+  for (const [app, file] of listYamlFiles(appsDir)) files.set(app, { file });
+  for (const app of listDirs(appsDir)) {
+    const file = path.join(appsDir, app, 'config');
+    files.set(app, { file, appBase: true, fallback: files.get(app)?.file });
   }
-
-  // Load app subdirectories with config.yml (e.g., fitness/config.yml -> apps.fitness)
-  for (const subdir of listDirs(appsDir)) {
-    const configPath = path.join(appsDir, subdir, 'config.yml');
-    const config = readYaml(configPath);
-    if (config) {
-      apps[subdir] = config;
-    }
-  }
-
-  return apps;
+  return files;
 }
 
 // ─── Users ───────────────────────────────────────────────────
@@ -226,8 +217,8 @@ function loadAllUsers(dataDir) {
 
   for (const username of listDirs(usersDir)) {
     const profilePath = path.join(usersDir, username, 'profile.yml');
-    const profile = readYaml(profilePath);
-    if (profile) {
+    const profile = readDocument(profilePath)?.value;
+    if (isRecord(profile)) {
       users[username] = profile;
     }
   }
@@ -242,7 +233,7 @@ function loadAllUsers(dataDir) {
  * Excludes infrastructure configs (system, adapters, services, etc.)
  * which are loaded by their own dedicated loaders.
  */
-function loadAllApps(dataDir) {
+function loadAllApps(dataDir, configWarnings) {
   const INFRASTRUCTURE_CONFIGS = new Set([
     'system', 'adapters', 'services', 'bots', 'logging',
     'archive', 'dev', 'jobs', 'media', 'testdata', 'secrets', 'shadow',
@@ -255,28 +246,19 @@ function loadAllApps(dataDir) {
   // Also check legacy system/apps/ for backward compat
   const appsDir = path.join(dataDir, 'system', 'apps');
 
+  const files = listYamlFiles(appsDir);
+  files.delete('auth');
+  files.delete('secrets');
+  for (const [name, file] of listYamlFiles(configDir)) {
+    if (INFRASTRUCTURE_CONFIGS.has(name) || name.startsWith('system-local.')) continue;
+    files.set(name, file);
+  }
+
   const apps = {};
-
-  // Legacy: load from system/apps/ first (if still exists)
-  for (const file of listYamlFiles(appsDir)) {
-    const appName = path.basename(file, '.yml');
-    const config = readYaml(file);
-    if (config) {
-      apps[appName] = config;
-    }
+  for (const [app, file] of files) {
+    const value = readOptionalDocument(dataDir, file, app, configWarnings);
+    if (value) apps[app] = value;
   }
-
-  // New: load app configs from system/config/, excluding infrastructure
-  for (const file of listYamlFiles(configDir)) {
-    const name = path.basename(file, '.yml');
-    if (INFRASTRUCTURE_CONFIGS.has(name)) continue;
-    if (name.startsWith('system-local.')) continue;
-    const config = readYaml(file);
-    if (config) {
-      apps[name] = config;
-    }
-  }
-
   return apps;
 }
 
@@ -287,9 +269,9 @@ function loadAllApps(dataDir) {
  * @param {string} dataDir - Path to data directory
  * @returns {object} Bot configurations keyed by bot name
  */
-function loadSystemBots(dataDir) {
+function loadSystemBots(dataDir, configWarnings) {
   const botsPath = path.join(dataDir, 'system', 'config', 'bots.yml');
-  return readYaml(botsPath) ?? {};
+  return readOptionalDocument(dataDir, botsPath, 'bots', configWarnings, { mapping: true }) ?? {};
 }
 
 // ─── Identity Mappings ───────────────────────────────────────
@@ -317,18 +299,6 @@ function buildIdentityMappings(users) {
 
 // ─── File Helpers ────────────────────────────────────────────
 
-function readYaml(filePath) {
-  if (!fileExists(filePath)) return null;
-
-  try {
-    const content = readTextFromPath(filePath);
-    return yaml.load(content) ?? null;
-  } catch (err) {
-    console.error(`Failed to parse ${filePath}: ${err.message}`);
-    return null;
-  }
-}
-
 function listDirs(dir) {
   return listEntries(dir).filter(name => {
     if (name.startsWith('.') || name.startsWith('_') || name === 'example') {
@@ -339,9 +309,13 @@ function listDirs(dir) {
 }
 
 function listYamlFiles(dir) {
-  return listEntries(dir)
-    .filter(f => (f.endsWith('.yml') || f.endsWith('.yaml')) && !f.startsWith('.'))
-    .map(f => path.join(dir, f));
+  const files = new Map();
+  for (const entry of listEntries(dir)) {
+    const { name, ext } = path.parse(entry);
+    if (entry.startsWith('.') || (ext !== '.yml' && ext !== '.yaml')) continue;
+    if (!files.has(name) || ext === '.yml') files.set(name, path.join(dir, entry));
+  }
+  return files;
 }
 
 export default loadConfig;

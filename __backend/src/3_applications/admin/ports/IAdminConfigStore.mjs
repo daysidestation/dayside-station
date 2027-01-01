@@ -8,6 +8,7 @@ export class IAdminConfigStore {
   listManagedAppConfigs() { throw new Error('Not implemented'); }
   readManagedAppConfig(_appId) { throw new Error('Not implemented'); }
   writeManagedAppConfig(_appId, _content) { throw new Error('Not implemented'); }
+  listConfigWarnings() { throw new Error('Not implemented'); }
   listEditableDocuments() { throw new Error('Not implemented'); }
   readEditableDocument(_documentId) { throw new Error('Not implemented'); }
   writeEditableDocument(_documentId, _content) { throw new Error('Not implemented'); }

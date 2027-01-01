@@ -86,8 +86,8 @@ sheet music and State Gates, for example. A router whose dependencies are missin
 - `PUT /files/*` writes one, from raw YAML or a parsed object. It needs the revision that was read,
   and answers 409 when the file has changed since.
 
-Allowed files are those in `system/config/` and each application's settings file, from the registry
-in `shared/contracts/householdConfig.mjs`. The credential folders and `system/config/auth.yml` are
+Allowed files are those in `system/config/` and app settings approved by path in
+`HOUSEHOLD_APP_CONFIG_ADMIN_ACCESS` in `shared/contracts/householdConfig.mjs`. The credential folders and `system/config/auth.yml` are
 masked: never read or written here. Paths outside the data folder are refused.
 
 See [Admin components](../admin-components.md) for the browser side.

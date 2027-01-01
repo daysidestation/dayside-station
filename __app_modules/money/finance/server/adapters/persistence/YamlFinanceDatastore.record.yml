@@ -1,0 +1,6 @@
+version: 1
+id: finance.annotations
+compatibility: Preserve existing annotations when changing a memo, transfer pair or categorization decision.
+migration: Read the original YAML representation and keep the existing keys. No conversion is needed.
+recovery: Refuse updates to unreadable or malformed annotations. Restore a verified copy and retry.
+test: tests/isolated/adapter/persistence/yaml/YamlFinanceDatastore.test.mjs

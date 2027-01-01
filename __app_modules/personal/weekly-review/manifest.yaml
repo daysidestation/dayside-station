@@ -23,6 +23,9 @@ experiences:
     widget:
       data: self
       key: weekly-review
+      placeholder:
+        file: ./browser/widget.mjs
+        exported: WeeklyReviewShape
       entry:
         file: ./browser/widget.mjs
         exported: default

@@ -1,2 +1,2 @@
 /** Explicit owner facet for existing consumers. */
-export { default } from "./reading/ReadingSessionScreen.jsx";
+export { default, ReadingShelfShape } from "./reading/ReadingSessionScreen.jsx";

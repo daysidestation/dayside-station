@@ -5,20 +5,8 @@
  * Filename = the facet: `config` for domain policy, another name for a
  * surface or a second facet of the same domain.
  *
- * This replaces the directory scan that `configLoader` used to do. A scan
- * cannot express grouping (`hardware/scales.yml` is not `<app>/config.yml`),
- * and — more importantly — it left `AppsConfigService.APP_CONFIGS` and
- * `YamlConfigFileService.ALLOWED_FILES` to be maintained BY HAND. Both drifted:
- * ALLOWED_FILES shipped covering 3 of the 11 files task-13 created, silently
- * 403ing the rest in the admin YAML browser. Both now derive from this map, so
- * adding an app here is the only edit an app needs.
- *
- * SECURITY: this registry is a security boundary. Adding an entry grants the
- * admin YAML browser read/write on that file, because
- * YamlConfigFileService.ALLOWED_FILES derives from it. That is the intended
- * trade — drift-proof beats hand-maintained — but never register a path under
- * an auth directory. (MASKED_DIRS is checked before the allowlist, so a mask
- * would still win, but do not rely on that as the only defence.)
+ * Registration locates a file. Admin access requires an independent decision
+ * for its exact path in HOUSEHOLD_APP_CONFIG_ADMIN_ACCESS below.
  *
  * Paths are relative to the household folder, WITHOUT extension — callers
  * resolve .yml/.yaml via `resolveYamlPath`.
@@ -134,9 +122,69 @@ export const HOUSEHOLD_APP_CONFIGS = Object.freeze({
   'weekly-review':  'weekly-review/config',
 });
 
+// Explicit path approval prevents a registration or rename from granting access.
+// Use none, read or write. A missing or unknown decision always denies access.
+export const HOUSEHOLD_APP_CONFIG_ADMIN_ACCESS = Object.freeze({
+  'agendas/config': 'write',
+  'agents/concierge': 'write',
+  'agents/config': 'write',
+  'ambient/config': 'write',
+  'art/artmode': 'write',
+  'art/config': 'write',
+  'audio/mix': 'write',
+  'automotive/vehicles': 'write',
+  'camera/archive': 'write',
+  'coaching/config': 'write',
+  'demo-station/config': 'write',
+  'device-trust/config': 'write',
+  'donow/config': 'write',
+  'economy/config': 'write',
+  'entropy/config': 'write',
+  'feedback/config': 'write',
+  'finance/config': 'write',
+  'fitness/config': 'write',
+  'gaming/arcade-overlay': 'write',
+  'gaming/chess': 'write',
+  'gaming/games': 'write',
+  'gaming/party-games/config': 'write',
+  'gratitude/config': 'write',
+  'hardware/barcode/config': 'write',
+  'hardware/barcode/relay': 'write',
+  'hardware/omr/readers': 'write',
+  'hardware/pressure-mats/config': 'write',
+  'hardware/scales': 'write',
+  'hardware/virtual-devices': 'write',
+  'harvest/config': 'write',
+  'home-assistant-bridge/config': 'write',
+  'lifelog/config': 'write',
+  'livestream/config': 'write',
+  'media/app': 'write',
+  'media/config': 'write',
+  'media/intake': 'write',
+  'media/provenance': 'write',
+  'media/text-editions': 'write',
+  'newsreporter/config': 'write',
+  'notifications/config': 'write',
+  'piano/config': 'write',
+  'playback-hub/config': 'write',
+  'player/config': 'write',
+  'school/school': 'write',
+  'share/config': 'write',
+  'sheets/config': 'write',
+  'shutdown/config': 'write',
+  'speech/config': 'write',
+  'state-gates/approvals': 'write',
+  'state-gates/config': 'write',
+  'state-gates/supervisor-presence': 'write',
+  'supervision/config': 'write',
+  'triage/config': 'write',
+  'weekly-review/config': 'write',
+  'work/config': 'write',
+});
+
 /** Grouped path for an app, or null when the app is not registered. */
 export function appConfigRelPath(appName) {
-  return HOUSEHOLD_APP_CONFIGS[appName] ?? null;
+  return Object.hasOwn(HOUSEHOLD_APP_CONFIGS, appName) ? HOUSEHOLD_APP_CONFIGS[appName] : null;
 }
 
 /** Every registered app name. */
