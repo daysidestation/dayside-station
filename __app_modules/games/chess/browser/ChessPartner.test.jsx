@@ -61,6 +61,14 @@ describe('the tablet side of a live chess game', () => {
     expect(act).toHaveBeenCalledWith('move', 'live-1', { by: 'kid-b', ply: 0, from: 'e2', to: 'e4' });
   });
 
+  it('still shows the pieces each side took when the piece pictures are not installed', () => {
+    const fen = 'rnbqkbnr/ppp1pppp/8/3P4/8/8/PPPP1PPP/RNBQKBNR b KQkq - 0 2';
+    render(<ChessPartner playerId="kid-b" live={liveWith([playing({ fen, turn: 'b' })])} />);
+    const piece = screen.getByRole('img', { name: 'Took 1' }).querySelector('img');
+    fireEvent.error(piece);
+    expect(piece.getAttribute('src')).toMatch(/^data:image\/svg/);
+  });
+
   it('does not move on the partner\'s turn', () => {
     const act = vi.fn(async () => ({ error: null }));
     render(<ChessPartner playerId="kid-b" live={liveWith([playing({ fen: AFTER_E4, turn: 'b' })], act)} />);

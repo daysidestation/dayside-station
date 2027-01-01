@@ -3,7 +3,7 @@ import { LIVE_CHESS_TOPIC } from '../../../../shared/contracts/games/liveChess.m
 import { staysHere } from '../../../../shared/contracts/device-activity/moving.mjs';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import ChessBoard from "./ChessBoard.jsx";
-import { pieceSource } from "./pieceAssets.js";
+import { pieceSource, showPieceFallback } from "./pieceAssets.js";
 import ProfileAvatar from '../../../../frontend/src/lib/identity/ProfileAvatar.jsx';
 import {
   boardStatusOf, currentGameFor, destinationsFrom, headlineFor, isMyTurn, lastMoveOf, mayEnd, moveInWords, offersFor,
@@ -295,7 +295,7 @@ function Player({ player, fen, played, children }) {
             {played && <span className="chess-partner__last">{played}</span>}
             {taken.length > 0 && (
               <span className="chess-partner__taken" role="img" aria-label={`Took ${taken.length}`}>
-                {taken.map((piece, at) => <img key={`${piece}${at}`} src={pieceSource(piece)} alt="" />)}
+                {taken.map((piece, at) => <img key={`${piece}${at}`} src={pieceSource(piece)} onError={({ currentTarget }) => showPieceFallback(currentTarget, piece)} alt="" />)}
               </span>
             )}
           </div>
