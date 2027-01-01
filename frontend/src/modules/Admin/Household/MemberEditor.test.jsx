@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { DaysideAPI } from '../../../lib/api.mjs';
-import { render, screen, fireEvent, cleanup } from '@testing-library/react';
+import { pollApiResources } from '../../../lib/hooks/useApiResource.js';
+import { act, render, screen, fireEvent, cleanup } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import { UnsavedGuardProvider } from '../shared/UnsavedGuardContext.jsx';
@@ -23,6 +24,7 @@ vi.mock('../../../hooks/admin/useAdminHousehold', () => ({
 }));
 
 import MemberEditor from './MemberEditor.jsx';
+import { PublicAuthContext } from '../../Auth/PublicAuthContext.jsx';
 
 function RegistryGrabber({ onGrab }) {
   const registry = useUnsavedGuardRegistry();
@@ -37,7 +39,11 @@ function renderEditor(onGrabRegistry = () => {}) {
         <UnsavedGuardProvider>
           <RegistryGrabber onGrab={onGrabRegistry} />
           <Routes>
-            <Route path="/admin/household/members/:username" element={<MemberEditor />} />
+            <Route path="/admin/household/members/:username" element={
+              <PublicAuthContext.Provider value={{ data: { householdId: 'home' } }}>
+                <MemberEditor />
+              </PublicAuthContext.Provider>
+            } />
           </Routes>
         </UnsavedGuardProvider>
       </MemoryRouter>
@@ -115,4 +121,142 @@ it('shows Owner and Administrator as the person’s place, links to their Access
   await screen.findByTestId('member-place');
   const saved = DaysideAPI.mock.calls.find(([, , method]) => method === 'PUT')?.[1];
   expect(saved.roles.sort()).toEqual(['admin', 'household-admin', 'kiosk', 'parent']);
+});
+
+const events = vi.hoisted(() => vi.fn());
+vi.mock('../../../lib/ui/createAppLogger.js', () => ({
+  createAppLogger: () => ({ info: events, debug() {}, warn() {} }),
+}));
+
+const member = { member: { username: 'test-user', display_name: 'Known', roles: ['member'] } };
+const verified = { catalogAvailable: true, householdId: 'home', subjects: [{ kind: 'person', profileKey: 'test-user', id: 'a' }] };
+const accessPath = 'api/v1/admin/access';
+function holdReads() {
+  events.mockClear();
+  DaysideAPI.mockClear();
+  const reads = { profile: Promise.withResolvers(), access: Promise.withResolvers() };
+  DaysideAPI.mockImplementation(path => reads[path === accessPath ? 'access' : 'profile'].promise);
+  renderEditor();
+  return reads;
+}
+const completions = id => events.mock.calls
+  .filter(([event, data]) => event === 'ui.loading.complete' && data.componentId === id)
+  .map(([, data]) => [data.regionId, data.waitType, data.outcome]);
+const roles = () => screen.getByPlaceholderText('Select roles');
+
+it('locks roles through a late access failure and retry, preserving the profile draft and measuring both reads', async () => {
+  const reads = holdReads();
+  await act(async () => reads.profile.resolve(member));
+  fireEvent.change(screen.getByLabelText('Display Name'), { target: { value: 'Draft' } });
+  fireEvent.click(screen.getByRole('tab', { name: 'Auth' }));
+  expect(roles().readOnly).toBe(true);
+  expect(screen.queryByTestId('member-place')).toBeNull();
+  await act(async () => reads.access.reject({ status: 400 }));
+  expect(roles().readOnly).toBe(true);
+  expect(screen.getByRole('alert')).toBeTruthy();
+  reads.access = Promise.withResolvers();
+  fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+  expect(roles().readOnly).toBe(true);
+  await act(async () => reads.access.resolve(verified));
+  expect(screen.getByRole('link', { name: /Review role assignments/ })).toBeTruthy();
+  expect(roles().readOnly).toBe(true);
+  fireEvent.click(screen.getByRole('tab', { name: 'Identity' }));
+  expect(screen.getByLabelText('Display Name').value).toBe('Draft');
+  expect(completions('EditorReadRegion')).toEqual([['content', 'api', 'loaded']]);
+  expect(completions('MemberEditorSession')).toEqual([['access', 'api', 'failed'], ['access', 'api', 'loaded']]);
+  fireEvent.click(screen.getByRole('button', { name: /revert/i }));
+});
+
+it('records access first, profile failure, empty retry and successful retry', async () => {
+  const reads = holdReads();
+  await act(async () => reads.access.resolve(verified));
+  expect(completions('MemberEditorSession')).toEqual([['access', 'api', 'loaded']]);
+  await act(async () => reads.profile.reject({ status: 400 }));
+  for (const answer of [{}, member]) {
+    reads.profile = Promise.withResolvers();
+    fireEvent.click(screen.getByRole('button', { name: /retry|try again/i }));
+    await act(async () => reads.profile.resolve(answer));
+  }
+  expect(screen.getByLabelText('Display Name').value).toBe('Known');
+  expect(completions('EditorReadRegion')).toEqual(['failed', 'empty', 'loaded'].map(outcome => ['content', 'api', outcome]));
+});
+
+it('locks a dirty legacy role on recheck and failed refresh and drops it on confirmed reversal without losing unrelated edits', async () => {
+  const reads = holdReads();
+  await act(async () => {
+    reads.profile.resolve(member);
+    reads.access.resolve({ ...verified, mode: 'warn' });
+  });
+  fireEvent.change(screen.getByLabelText('Display Name'), { target: { value: 'New name' } });
+  fireEvent.click(screen.getByRole('tab', { name: 'Auth' }));
+  fireEvent.click(roles());
+  fireEvent.click(await screen.findByRole('option', { name: 'kiosk' }));
+  reads.access = Promise.withResolvers();
+  act(() => pollApiResources(path => path === accessPath));
+  expect(roles().readOnly).toBe(true);
+  expect(screen.getByTestId('config-save-button').disabled).toBe(true);
+  expect(document.querySelector('.ds-slot--loading')).toBeNull();
+  await act(async () => reads.access.reject({ status: 400 }));
+  expect(roles().readOnly).toBe(true);
+  expect(screen.getByTestId('config-save-button').disabled).toBe(true);
+  reads.access = Promise.withResolvers();
+  fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+  await act(async () => reads.access.resolve(verified));
+  expect(roles().readOnly).toBe(true);
+  expect(screen.queryByTestId('member-place')).toBeNull();
+  await act(async () => fireEvent.click(screen.getByTestId('config-save-button')));
+  const saved = DaysideAPI.mock.calls.find(([, , method]) => method === 'PUT')[1];
+  expect(saved.display_name).toBe('New name');
+  expect(saved).not.toHaveProperty('roles');
+  expect(completions('MemberEditorSession')).toEqual([
+    ['access', 'api', 'loaded'], ['access', 'refresh', 'failed'], ['access', 'refresh', 'loaded'],
+  ]);
+});
+
+it('retains the profile draft after a failed profile refresh and revokes managed links on refusal', async () => {
+  const reads = holdReads();
+  await act(async () => {
+    reads.profile.resolve(member);
+    reads.access.resolve(verified);
+  });
+  const name = screen.getByLabelText('Display Name');
+  fireEvent.change(name, { target: { value: 'Draft' } });
+  reads.profile = Promise.withResolvers();
+  act(() => pollApiResources(path => path.endsWith('/members/test-user')));
+  expect(document.querySelector('.ds-slot--loading')).toBeNull();
+  await act(async () => reads.profile.reject({ status: 400 }));
+  expect(screen.getByText('Couldn’t refresh editor')).toBeTruthy();
+  expect(completions('EditorReadRegion')).toEqual([['content', 'api', 'loaded'], ['content', 'refresh', 'failed']]);
+  expect(screen.getByLabelText('Display Name')).toBe(name);
+  expect(name.value).toBe('Draft');
+  reads.access = Promise.withResolvers();
+  act(() => pollApiResources(path => path === accessPath));
+  await act(async () => reads.access.reject({ status: 403 }));
+  expect(screen.queryByRole('link', { name: /Review role assignments/ })).toBeNull();
+  fireEvent.click(screen.getByRole('tab', { name: 'Auth' }));
+  expect(roles().readOnly).toBe(true);
+  expect(screen.queryByTestId('member-place')).toBeNull();
+  expect(completions('MemberEditorSession')).toEqual([['access', 'api', 'loaded'], ['access', 'refresh', 'failed']]);
+  fireEvent.click(screen.getByRole('button', { name: /revert/i }));
+});
+
+it.each([
+  ['a different household', { ...verified, householdId: 'other', mode: 'warn' }],
+  ['an empty access response', {}],
+  ['no matching person', { ...verified, subjects: [] }],
+])('keeps profile edits separate from roles for %s', async (_, answer) => {
+  const reads = holdReads();
+  await act(async () => {
+    reads.profile.resolve(member);
+    reads.access.resolve(answer);
+  });
+  fireEvent.change(screen.getByLabelText('Display Name'), { target: { value: 'New name' } });
+  fireEvent.click(screen.getByRole('tab', { name: 'Auth' }));
+  expect(roles().readOnly).toBe(true);
+  expect(screen.getByRole('button', { name: 'Retry' })).toBeTruthy();
+  expect(screen.queryByTestId('member-place')).toBeNull();
+  await act(async () => fireEvent.click(screen.getByTestId('config-save-button')));
+  const saved = DaysideAPI.mock.calls.find(([, , method]) => method === 'PUT')[1];
+  expect(saved.display_name).toBe('New name');
+  expect(saved).not.toHaveProperty('roles');
 });
