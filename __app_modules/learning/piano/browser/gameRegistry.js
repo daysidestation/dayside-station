@@ -116,14 +116,18 @@ const GAME_REGISTRY = {
     LazyComponent: lazyWithReload(() => import('./Piano2048/Piano2048.jsx')),
   },
   // Chess against a friend on the kids' tablet (owner, 2026-12-15): the server
-  // holds the game. Counts toward game time and the match gate like Chess,
-  // never the ladder. Last, so no launcher key moves; off the office launcher,
+  // holds the game. Counts toward the match gate like Chess, never the ladder.
+  // `social`: playing it uses no game time (owner, 2026-12-31). When it stops
+  // being with a friend it says so (`onSocialChange(false)`), and the host opens
+  // the `gateAs` game in its place: that is an ordinary game in every way.
+  // Last, so no launcher key moves; off the office launcher,
   // whose screen has no tablet partner flow and no touch for the waiting card.
   'chess-live': {
     label: 'Chess with a friend', icon: 'game-chess', status: 'released', family: 'addressed-board',
     exerciseGate: true,
     // A household that scopes its match gate to `chess` means this game too.
     gateAs: 'chess',
+    social: true,
     officeHidden: true,
     component: () => importWithReload(() => import('./PianoChessGame/PianoLiveChess.jsx')),
     hook: () => importWithReload(() => import('./PianoChessGame/PianoLiveChess.jsx')),

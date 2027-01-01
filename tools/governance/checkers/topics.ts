@@ -388,6 +388,16 @@ function discover(ctx: Context, event: Outcome, topic: Outcome, rules: Rules) {
         }
         return;
       }
+      // Some server adapters accept just the bus's broadcast callback. A
+      // named topic at the call site is a live family, not evidence that the
+      // wrapper also delivers to private server listeners.
+      if (!adapter && /\/(?:server\/adapters|1_adapters)\//.test(path) && method === '#broadcast'
+          && arg?.type === 'Identifier' && /_TOPIC$/.test(arg.name) && call.arguments.length >= 2) {
+        const subject = literal(arg, variables, true);
+        if (subject?.trim()) families.set(subject.split(':')[0], path);
+        else unknownLive++;
+        return;
+      }
       // Server publish stays private. Broadcast also reaches subscribers on the same bus.
       const bound = adapter && method === 'call' && bus.test(nameOf(arg) ?? '');
       const action = bound && receiver === 'publish' ? 'publish' : bound && receiver === 'deliver' ? 'broadcast'
@@ -420,7 +430,7 @@ function discover(ctx: Context, event: Outcome, topic: Outcome, rules: Rules) {
   for (const [subject, path] of families) if (!rules.hears.has(subject))
     topic.findings.push({subject, path, code: 'missing', message: 'No receive rule covers this live family.', remedy: permissionRepair});
   topic.limits!.push(ctx.full
-    ? `${requests} firmware subscription requests with a named family, ${dynamicRequests} unresolved firmware requests. Only adjacent ESP32 String and ws.sendTXT statements are recognized.`
+    ? `${requests} firmware subscription request${requests === 1 ? '' : 's'} with a named family, ${dynamicRequests} unresolved firmware request${dynamicRequests === 1 ? '' : 's'}. Only adjacent ESP32 String and ws.sendTXT statements are recognized.`
     : 'Run full mode for direct ESP32 subscription requests.');
   topic.limits!.push(`${unknownLive} dynamic broadcasts, subscription filters or client messages unresolved. Indirect wrappers and relay firmware require native checks.`);
   event.limits!.push(`${unknownEvent} dynamic server calls unresolved. Delivery, ownership and payload compatibility require review.`);

@@ -269,7 +269,7 @@ export function PianoVisualizer({ onClose, onSessionEnd, initialGame = null }) {
     return u ? (u.group_label || u.name) : null;
   }, [users, currentUser]);
 
-  const { isOpen: launcherOpen, activeGameId, isHolding, dismiss, exitGame, timeoutMs, launchNonce } =
+  const { isOpen: launcherOpen, activeGameId, isHolding, dismiss, exitGame, switchGame, timeoutMs, launchNonce } =
     useNoteLauncher({
       activeNotes, slots: availableSlots, initialGame, onRequestUser: openPicker,
       // Games off or locked takes the game keys away (`availableSlots`), not the practice ones.
@@ -318,12 +318,11 @@ export function PianoVisualizer({ onClose, onSessionEnd, initialGame = null }) {
   // a game and opening it again asks again. Back-to-back games were free before
   // this: the key could not tell a second launch from the first.
   const regate = appConfig?.gameGate?.regate ?? 'per-launch';
-  const gateKey = activeGameEntry?.exerciseGate && activeGameId
-    ? `${activeGameId}:${currentUser ?? 'guest'}${regate === 'per-launch' ? `:${launchNonce}` : ''}`
-    : null;
+  const gateKeyOf = (gameId, launch) => `${gameId}:${currentUser ?? 'guest'}${regate === 'per-launch' ? `:${launch}` : ''}`;
+  const gateKey = activeGameEntry?.exerciseGate && activeGameId ? gateKeyOf(activeGameId, launchNonce) : null;
   const gateConfigLoading = Boolean(gateKey) && appConfig === null;
   const gameGateEnabled = Boolean(gateKey) && !gateConfigLoading
-    && gateAppliesTo(appConfig?.gameGate, { learnerId: currentUser, gameId: activeGameId });
+    && gateAppliesTo(appConfig?.gameGate, { learnerId: currentUser, gameId: activeGameEntry.gateAs ?? activeGameId });
   const [passedGateKey, setPassedGateKey] = useState(null);
   const [officeMatchId, setOfficeMatchId] = useState(1);
   const gatePending = Boolean(gateKey) && (gateConfigLoading || (gameGateEnabled && passedGateKey !== gateKey));
@@ -331,6 +330,15 @@ export function PianoVisualizer({ onClose, onSessionEnd, initialGame = null }) {
     if (gameGateEnabled) setPassedGateKey(null);
     setOfficeMatchId((value) => value + 1);
   }, [gameGateEnabled]);
+  // As on the tablet (Games.jsx): a game with a friend goes on against the
+  // computer as the ordinary game, on the exercise already played, and only for
+  // a player who is offered that game.
+  const ordinary = activeGameEntry?.gateAs;
+  const onSocialChange = ordinary && gameOfferedTo(appConfig?.gameAccess, currentUser ?? null, ordinary) ? (social) => {
+    if (social) return;
+    setPassedGateKey(gateKeyOf(ordinary, launchNonce + 1));
+    switchGame(ordinary);
+  } : null;
   const officeMatchGate = useMemo(() => ({
     armed: gameGateEnabled,
     requestRematch: requestOfficeRematch,
@@ -344,7 +352,7 @@ export function PianoVisualizer({ onClose, onSessionEnd, initialGame = null }) {
   /**
    * THE DAY'S GAME TIME — the same allowance the tablet keeps, for the same
    * player: one meter across every piano game, wherever it is played. Counted
-   * while a game runs (never the challenge, never practice); a guest is the
+   * while a game runs (never the challenge, practice, or a game with a friend); a guest is the
    * household's `guest`, as on the tablet. The meter's "someone is here" rule
    * reads `activitySignal`, which on the tablet the kiosk's input bumps; here
    * the keys are the only input, so a key played is the bump.
@@ -355,7 +363,7 @@ export function PianoVisualizer({ onClose, onSessionEnd, initialGame = null }) {
   const meter = useGameBudgetMeter({
     learnerId: currentUser ?? 'guest',
     deviceId: officeDeviceId,
-    active: Boolean(isFullscreenGame && activeGameEntry?.LazyComponent && !activeIsPractice && !gatePending),
+    active: Boolean(isFullscreenGame && activeGameEntry?.LazyComponent && !activeIsPractice && !activeGameEntry.social && !gatePending),
   });
   const gameBudget = useMemo(() => gameBudgetFrom(meter), [meter.idleAfterSeconds, meter.limited, meter.secondsLeft, meter.state, meter.todaySeconds, meter.warn]); // eslint-disable-line react-hooks/exhaustive-deps -- by field
   const budgetSpent = !activeIsPractice && (meter.state === 'depleted' || meter.state === 'device-depleted');
@@ -708,6 +716,7 @@ export function PianoVisualizer({ onClose, onSessionEnd, initialGame = null }) {
                 users={users}
                 identityStale={practice?.checkpoint ? !!practice.confirm : identityStale}
                 onPickUser={pickUser}
+                onSocialChange={onSocialChange}
                 onDeactivate={quitGame}
               />}
               </PianoGameLeave.Provider></GameBudgetContext.Provider>

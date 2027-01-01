@@ -143,12 +143,47 @@ Look up `economy.reviews.by-id.post` for `positive: [200]`, `denied: [403]` and
 `invalid-context: [401]`, plus `unavailable: [503]`. Include [additional applicable scenarios](api-contract-playbook.md#operation-evidence-and-ci)
 such as a conditional prerequisite or an unavailable upstream.
 
+## Trace a command through its reference
+
+For a non-HTTP example, follow `cli.device.hold`. The
+[CLI implementation](../../tools/cli/commands/device.mjs) parses the arguments.
+The [tools contract](../../tools/api.contract.yml) names the operation, action,
+dispatch owner, effect target and delegated authority. The
+[Admin dispatch reference](../../__capabilities/iam/server/application/dispatchReference.mjs)
+describes the accepted arguments, successful result and refusals. Add each
+command there so Admin can explain how to use it. A rendered reference gives
+the reader no grant.
+
+Test the command with a fake device and exercise the actual installed command
+selector with synthetic operator identities. The operator test covers signed-out
+access, the matching grant, a refusal and an unavailable grant. Verify its
+individual observations against the evidence registry. Run the reference test
+to catch a missing mapping even when the command and contract already agree.
+
+```sh
+npm run test:file -- tests/unit/cli/commands/device.test.mjs tests/isolated/api/access/scopedCli.test.mjs scripts/access/reference-links.test.mjs
+```
+
 ## Verify what the tests covered
 
 For an example with both GET and HEAD, follow the [screen reports and pictures](../../tests/isolated/composition/backendContract.hardware.test.mjs).
 The test submits each request to the mounted router. It checks that neither
 reader runs for a signed-out or denied caller. It also checks the response when
 the service is unavailable. Each method and path records its own four outcomes.
+
+The [registry](../../scripts/access/mounted-evidence.json) can list additional
+test files under `testFiles`. Each name refers to a nonempty JSON array under
+`scripts/access/mounted-evidence/`. For example, [account selectors](../../scripts/access/mounted-evidence/account-selectors.json)
+lists fixed cases for School, Fitness, Piano and Chess. Keep each case in one
+place. Both current and historical checks read the named files from the same
+revision as the index.
+
+A 403 can also come from an earlier middleware or a missing participant.
+For a shared fixture such as [Fitness](../../__app_modules/wellness/fitness/api.contract.test.mjs),
+the [account refusal helper](../../tests/_lib/api-contract/observeAccountRefusals.mjs)
+checks the selected operation and the authorization decision for the same request.
+When a room guard stops the request before selection, test that guard separately.
+Do not count its response as proof for each route behind it.
 
 To list gaps for a committed revision, fetch the full history, then run the
 [scenario report](../../scripts/access/operation-evidence-report.mjs) from that checkout.
@@ -185,6 +220,11 @@ the missing files. Its generated tests are placeholders.
 
 ## Know what each check catches
 
+For a committed change, save the destination's full SHA in `base_revision`.
+Use `base_revision=$(git rev-parse origin/main)` while that ref still points
+to the pre-change commit. After a push, use the original push event's
+`before` SHA. Comparing the candidate to itself hides changes.
+
 - **Commit and push.** Governance compares tracked declarations with the registry.
   Both modes expand variants and validate the native schema, IDs, permission references,
   access decisions and documentation. Both compare leading `/api/v1/admin` and `/api/v1/dev`
@@ -192,9 +232,9 @@ the missing files. Its generated tests are placeholders.
   `audience-first`. Existing identities stay visible for compatibility review.
   Review vendor and hardware names, synonyms, duplicated effects and whether
   the declared owner really controls the record. A schema cannot determine these.
-  On a committed change, repeat the push check with
-  `npm run api:contracts:baseline -- --ref HEAD --base origin/main` against the
-  pre-change destination. For `unreviewed-permission-change`, inspect grants and
+  Repeat the push check with
+  `npm run api:contracts:baseline -- --ref HEAD --base "${base_revision:?Set the pre-change SHA}"`.
+  For `unreviewed-permission-change`, inspect grants and
   role changes before [updating the reviewed snapshot](api-contract-playbook.md#5-test-recapture-and-inspect-discovery).
 - **Installed comparison.** Local warnings can exit successfully. For a new
   `missing-declaration`, compare the mounted method, path and selector with the
@@ -202,8 +242,16 @@ the missing files. Its generated tests are placeholders.
   and check whether the disposable fixture actually mounted your route.
 - **Architecture CI.** The [API job](../../.github/workflows/architecture.yml) runs
   by default unless `DAYSIDE_IAM_CONTRACTS` is `0`. When enabled, it blocks new omissions, unresolved proposals and missing required evidence.
-  Reproduce the contract comparison with
-  `npm run api:contracts:ci -- --inventory "$work/inventory.json"`.
+  Reproduce the installed comparison with the same destination. Omitting
+  `API_CONTRACT_BASELINE_REF` skips the historical role comparison.
+
+  ```sh
+  API_CONTRACT_BASELINE_REF="${base_revision:?Set the pre-change SHA}" \
+    npm run api:contracts:ci -- --inventory "$work/inventory.json"
+  ```
+
+  To replay [operation evidence](api-contract-playbook.md#operation-evidence-and-ci),
+  use that same SHA for every comparison and collect the reports in `$work`.
   Check the exact ID, including `~variant` where applicable, in the
   [coverage reports](../reference/api/README.md#inventory-and-verification).
   Confirm documentation coverage separately from the owner test.

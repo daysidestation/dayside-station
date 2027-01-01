@@ -140,7 +140,7 @@ import { activitySignal } from './PianoKiosk/activitySignal.js';
 
 const freePlay = () => ({
   isOpen: false, activeGameId: null, isHolding: false,
-  dismiss: vi.fn(), exitGame: vi.fn(), timeoutMs: 30000,
+  dismiss: vi.fn(), exitGame: vi.fn(), switchGame: vi.fn(), timeoutMs: 30000, launchNonce: 0,
 });
 
 beforeEach(() => {
@@ -759,6 +759,43 @@ describe('PianoVisualizer: the day\'s game time, the same allowance as the table
     launcherState = { ...launcherState, activeGameId: 'sheet-music' };
     render(<PianoVisualizer />);
     expect(budgetMeter.args).toMatchObject({ active: false });
+  });
+
+  it('a game with a friend is not game time, and opens with no time left', () => {
+    launcherState = { ...launcherState, activeGameId: 'chess-live' };
+    const { getByTestId } = render(<PianoVisualizer />);
+    expect(budgetMeter.args).toMatchObject({ active: false });
+    expect(getByTestId('game-stub')).toBeTruthy();
+  });
+
+  it('a friend game handed over to the computer becomes ordinary chess: metered, with no second exercise', () => {
+    appConfig = { gameGate: { enabled: true, games: ['chess'] } };
+    launcherState = { ...launcherState, activeGameId: 'chess', launchNonce: 4 };
+    const gated = render(<PianoVisualizer />);
+    expect(gated.queryByTestId('game-stub')).toBeNull();
+    gated.unmount();
+
+    appConfig = { gameGate: { enabled: true, games: ['other'] } };
+    launcherState = { ...launcherState, activeGameId: 'chess-live', launchNonce: 4 };
+    const view = render(<PianoVisualizer />);
+    act(() => gameProps.onSocialChange(false));
+    expect(launcherState.switchGame).toHaveBeenCalledWith('chess');
+    appConfig = { gameGate: { enabled: true, games: ['chess'] } };
+    launcherState = { ...launcherState, activeGameId: 'chess', launchNonce: 5 };
+    view.rerender(<PianoVisualizer />);
+    expect(view.getByTestId('game-stub')).toBeTruthy();
+    expect(budgetMeter.args).toMatchObject({ active: true });
+  });
+
+  it('hands a friend game no way to the computer when the player has no ordinary chess', () => {
+    launcherState = { ...launcherState, activeGameId: 'chess-live' };
+    appConfig = { gameAccess: { disabledFor: ['learner_1'], allow: { learner_1: ['chess-live'] } } };
+    const view = render(<PianoVisualizer />);
+    expect(view.getByTestId('game-stub')).toBeTruthy();
+    expect(gameProps.onSocialChange).toBeNull();
+    appConfig = { gameAccess: { disabledFor: ['learner_1'], allow: { learner_1: ['chess-live', 'chess'] } } };
+    view.rerender(<PianoVisualizer />);
+    expect(gameProps.onSocialChange).toBeTypeOf('function');
   });
 
   it('hands the game the day\'s clocks', () => {

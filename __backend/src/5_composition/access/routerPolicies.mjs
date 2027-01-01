@@ -296,7 +296,7 @@ export function policyForHttp(method, path) {
     }
   }
   if (family === 'device' && group === 'station' && method === 'POST'
-      && ['pair', 'redeem', 'challenge', 'session', 'report'].includes(route) && !detail) {
+      && ['pair', 'redeem', 'challenge', 'session', 'report', 'package'].includes(route) && !detail) {
     return policy('device', kind, { action: 'device.enrollment', scope: 'system', credential: open, delegated: true });
   }
   if (family === 'auth') {

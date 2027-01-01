@@ -87,7 +87,7 @@ const services = {
   // `dscli device`, on the computer of whoever looks after the devices.
   'device-operator': {
     name: 'Device operator',
-    calls: [['GET /fleet/devices'], ['GET /fleet/hardware'], ['GET /fleet/:id'], ['GET /fleet/:id/screen-checks'], ['GET /fleet/:id/screen-checks/:build/:page'], ['POST /fleet/:id/commands'], ['GET /device'], ['GET /device/config'], ['GET /fitness'],
+    calls: [['GET /fleet/devices'], ['GET /fleet/hardware'], ['GET /fleet/:id'], ['GET /fleet/:id/screen-checks'], ['GET /fleet/:id/screen-checks/:build/:page'], ['POST /fleet/:id/commands'], ['PUT /fleet/:id/package/:digest'], ['GET /device'], ['GET /device/config'], ['GET /fitness'],
       ['GET /device/:deviceId/on'], ['GET /device/:deviceId/off'], ['GET /device/:deviceId/volume/:level']],
   },
 };

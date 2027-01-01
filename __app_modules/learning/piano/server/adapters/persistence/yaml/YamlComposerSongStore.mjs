@@ -1,9 +1,149 @@
 // __backend/src/1_adapters/persistence/yaml/YamlComposerSongStore.mjs
-import path from 'path';
-import { loadYaml, saveYaml, listYamlFiles, deleteYaml, deleteFile, ensureDir, writeBinary, readFile, listFiles } from '#system/utils/FileIO.mjs';
+import path from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
+import AdmZip from 'adm-zip';
+import sax from 'sax';
+import {
+  deleteFile, deleteFileStrict, ensureDir, getLinkStatsIfPresent, listFiles, listYamlFiles, loadYaml,
+  loadYamlForUpdate, readBinaryFromPath, readDirectory, readFile, saveYamlToPathAtomic,
+  writeBinaryAtomic, writeBinaryExclusive,
+} from '#system/utils/FileIO.mjs';
+import { isRecord } from '#system/utils/canonicalJson.mjs';
+import { InfrastructureError } from '#system/utils/errors/index.mjs';
 import { shortId } from '#system/utils/id.mjs';
 
 const ID_RE = /^[a-z0-9-]{1,64}$/;
+const replacement = { durable: true, preserveMode: true };
+
+function refused() {
+  return new InfrastructureError('Cannot safely save this composition. Check the score, metadata and saved versions.', {
+    code: 'COMPOSER_RECORD_UNAVAILABLE',
+  });
+}
+
+// The editor accepts empty scores. Check only XML syntax and the container,
+// without interpreting the contents or normalizing the stored bytes.
+function checkScore(bytes) {
+  try {
+    const parser = sax.parser(true);
+    let depth = 0;
+    let roots = 0;
+    parser.onopentag = tag => {
+      if (depth++ === 0 && (++roots !== 1 || tag.name !== 'score-partwise')) throw refused();
+    };
+    parser.onclosetag = () => { depth -= 1; };
+    parser.onerror = () => { throw refused(); };
+    parser.write(new TextDecoder('utf-8', { fatal: true }).decode(bytes)).close();
+    if (roots !== 1 || depth) throw refused();
+  } catch {
+    throw refused(); // parser diagnostics may contain the learner's work
+  }
+}
+
+function scoreBytes(text) {
+  if (typeof text !== 'string') throw refused();
+  const bytes = Buffer.from(text);
+  checkScore(bytes);
+  return bytes;
+}
+
+function readMetadata(base, id) {
+  const entries = ['.yml', '.yaml'].map(ext => getLinkStatsIfPresent(base + ext)).filter(Boolean);
+  if (entries.length === 0) return null;
+  if (entries.length !== 1 || !entries[0].isFile()) throw refused();
+  try {
+    const { file, value } = loadYamlForUpdate(base, row => isRecord(row) && row.id === id
+      && Number.isSafeInteger(row.revision) && row.revision > 0);
+    if (!file) throw refused();
+    return { file, value };
+  } catch {
+    throw refused();
+  }
+}
+
+function readScore(file) {
+  const stat = getLinkStatsIfPresent(file);
+  if (!stat?.isFile()) throw refused();
+  const bytes = readBinaryFromPath(file);
+  checkScore(bytes);
+  return { bytes, mode: stat.mode & 0o777 };
+}
+
+function deletionPath(dir, id) {
+  const file = path.join(dir, id + '.delete-pending.zip');
+  if (getLinkStatsIfPresent(file)) throw refused();
+  return file;
+}
+
+// The two live files cannot be unlinked together. Keep one private, durable
+// copy of both originals until both unlinks are confirmed. A crash leaves
+// standard ZIP entries with the original names, bytes and permission bits.
+function deletePair(head, xml, pending) {
+  const score = { file: xml, ...readScore(xml) };
+  const metadata = {
+    file: head.file, bytes: readBinaryFromPath(head.file),
+    mode: getLinkStatsIfPresent(head.file).mode & 0o777,
+  };
+  const base = head.file.replace(/\.ya?ml$/, '');
+  const alternate = base + (head.file.endsWith('.yaml') ? '.yml' : '.yaml');
+  if (!isDeepStrictEqual(readMetadata(base, head.value.id), head)) throw refused();
+  const entries = [metadata, score];
+  const matches = ({ file, bytes, mode }) => {
+    const stat = getLinkStatsIfPresent(file);
+    return stat?.isFile() && (mode == null || (stat.mode & 0o777) === mode) && readBinaryFromPath(file).equals(bytes);
+  };
+  const archive = new AdmZip();
+  for (const entry of entries) archive.addFile(path.basename(entry.file), entry.bytes, '', entry.mode);
+  const recovery = { file: pending, bytes: archive.toBuffer(), mode: 0o600 };
+  writeBinaryExclusive(pending, recovery.bytes, { durable: true, mode: recovery.mode });
+  // Comparing large score bytes may overlap an external editor. Recheck
+  // each live file immediately before removing it, metadata first.
+  if (!matches(recovery) || !matches(score) || getLinkStatsIfPresent(alternate) || !matches(metadata)) throw refused();
+  try {
+    // Metadata is the listing. Remove it first and restore it last.
+    deleteFileStrict(head.file, { durable: true });
+    if (getLinkStatsIfPresent(head.file) || getLinkStatsIfPresent(alternate)
+        || !matches(recovery) || !matches(score)) throw refused();
+    deleteFileStrict(xml, { durable: true });
+    if (getLinkStatsIfPresent(xml) || getLinkStatsIfPresent(head.file)
+        || getLinkStatsIfPresent(alternate) || !matches(recovery)) throw refused();
+    deleteFileStrict(pending, { durable: true });
+  } catch (error) {
+    // Never overwrite a newer file or publish a mismatched pair. If recovery
+    // is blocked the ZIP stays in place and prevents another edit or delete.
+    if (!getLinkStatsIfPresent(pending)) {
+      writeBinaryExclusive(pending, recovery.bytes, { durable: true, mode: recovery.mode });
+    }
+    if (getLinkStatsIfPresent(alternate)
+        || entries.some(entry => getLinkStatsIfPresent(entry.file) && !matches(entry))) throw error;
+    for (const entry of [score, metadata]) {
+      if (!getLinkStatsIfPresent(entry.file)) {
+        writeBinaryExclusive(entry.file, entry.bytes, { mode: entry.mode, durable: true });
+      }
+      if (!matches({ file: entry.file, bytes: entry.bytes })) throw error;
+    }
+    // A restrictive umask may narrow the restored modes. Keep their
+    // originals in the recovery ZIP until the operator verifies access.
+    if (entries.every(matches) && matches(recovery)) deleteFileStrict(pending, { durable: true });
+    throw error;
+  }
+}
+
+function archiveScore(dir, revision, prior) {
+  ensureDir(dir);
+  if (!getLinkStatsIfPresent(dir)?.isDirectory()) throw refused();
+  const versions = readDirectory(dir).filter(name => /^[1-9]\d*\.musicxml$/.test(name))
+    .map(name => Number.parseInt(name, 10)).sort((a, b) => a - b);
+  if (versions.some(number => number > revision)) throw refused();
+  const target = path.join(dir, `${revision}.musicxml`);
+  if (!getLinkStatsIfPresent(target)) {
+    writeBinaryExclusive(target, prior.bytes, { durable: true, mode: prior.mode });
+    versions.push(revision);
+  }
+  // A retry after an interrupted save may reuse only the exact prior bytes.
+  if (!getLinkStatsIfPresent(target)?.isFile() || !readBinaryFromPath(target).equals(prior.bytes)) throw refused();
+  return versions;
+}
 
 /**
  * ComposerSongStore — per-user Composer-mode composition persistence.
@@ -65,8 +205,11 @@ export class YamlComposerSongStore {
     const id = shortId(12).toLowerCase();
     const now = new Date().toISOString();
     const record = { id, title: title || `Song ${id}`, tags: meta.tags || [], share: !!meta.share, revision: 1, createdAt: now, updatedAt: now };
-    writeBinary(this.#xmlPath(dir, id), musicxml || '');
-    saveYaml(this.#metaPath(dir, id), record);
+    const base = this.#metaPath(dir, id);
+    deletionPath(dir, id);
+    if (readMetadata(base, id) || getLinkStatsIfPresent(this.#versionsDir(dir, id))) throw refused();
+    writeBinaryExclusive(this.#xmlPath(dir, id), scoreBytes(musicxml), { durable: true });
+    saveYamlToPathAtomic(base + '.yml', record, replacement);
     this.#logger.info?.('composer.song.created', { userId, id });
     return record;
   }
@@ -74,34 +217,49 @@ export class YamlComposerSongStore {
   save(userId, id, { musicxml, meta = {}, revision } = {}) {
     const dir = this.#dir(userId);
     if (!dir || !ID_RE.test(id)) return { conflict: true, current: null };
-    const cur = loadYaml(this.#metaPath(dir, id));
-    if (!cur) return { conflict: true, current: null };
-    if (typeof revision === 'number' && revision !== cur.revision) {
+    const base = this.#metaPath(dir, id);
+    deletionPath(dir, id);
+    const head = readMetadata(base, id);
+    if (!head) return { conflict: true, current: null };
+    const cur = head.value;
+    if (revision !== cur.revision) {
       this.#logger.info?.('composer.song.save-rejected', { userId, id, client: revision, server: cur.revision });
       return { conflict: true, current: cur };
     }
-    // rotate the prior xml into the versions ring
+    if (!Number.isSafeInteger(revision + 1)) throw refused();
+    const next = {
+      ...cur, title: meta.title ?? cur.title, tags: meta.tags ?? cur.tags,
+      share: meta.share ?? cur.share, revision: revision + 1, updatedAt: new Date().toISOString(),
+    };
+    const bytes = scoreBytes(musicxml);
+    const file = this.#xmlPath(dir, id);
+    const prior = readScore(file);
     const vdir = this.#versionsDir(dir, id);
-    ensureDir(vdir);
-    const priorXml = readFile(this.#xmlPath(dir, id));
-    if (priorXml != null) {
-      writeBinary(path.join(vdir, `${cur.revision}.musicxml`), priorXml);
-      const rawKeep = Number(this.#cfg().versions_keep);
-      const keep = Number.isFinite(rawKeep) ? rawKeep : 5;
-      const versions = listFiles(vdir).filter(n => n.endsWith('.musicxml'))
-        .map(n => Number(n.replace('.musicxml', ''))).filter(Number.isFinite).sort((a, b) => a - b);
-      while (versions.length > keep) {
-        // Version filenames are full ".musicxml" filenames, not YAML basenames —
-        // deleteYaml would look for "N.musicxml.yml"/"N.musicxml.yaml" and never
-        // find them. #deleteBlob uses FileIO's deleteFile, which targets the
-        // literal path.
-        this.#deleteBlob(path.join(vdir, `${versions.shift()}.musicxml`));
+    const rawKeep = Number(this.#cfg().versions_keep ?? 5);
+    const keep = Number.isSafeInteger(rawKeep) && rawKeep >= 0 ? rawKeep : 5;
+    const versions = archiveScore(vdir, revision, prior);
+
+    // The version copy can take time. Refuse any intervening change before
+    // replacing the score, including a second editor using the same revision.
+    deletionPath(dir, id);
+    if (!isDeepStrictEqual(readMetadata(base, id), head) || !readScore(file).bytes.equals(prior.bytes)) throw refused();
+    try {
+      writeBinaryAtomic(file, bytes, replacement);
+      saveYamlToPathAtomic(head.file, next, replacement);
+    } catch (error) {
+      // Renaming and syncing are separate steps. Restore only when the old
+      // metadata is still current and this writer's exact bytes are visible.
+      // Otherwise retain both the score and verified archive for recovery.
+      if (isDeepStrictEqual(readMetadata(base, id), head) && readScore(file).bytes.equals(bytes)) {
+        writeBinaryAtomic(file, prior.bytes, replacement);
       }
+      throw error;
     }
-    const now = new Date().toISOString();
-    const next = { ...cur, title: meta.title ?? cur.title, tags: meta.tags ?? cur.tags, share: meta.share ?? cur.share, revision: cur.revision + 1, updatedAt: now };
-    writeBinary(this.#xmlPath(dir, id), musicxml || '');
-    saveYaml(this.#metaPath(dir, id), next);
+    // A failed save must never evict an older version, even with keep=0.
+    for (const number of versions.slice(0, Math.max(0, versions.length - keep))) {
+      const version = path.join(vdir, `${number}.musicxml`);
+      if (!this.#deleteBlob(version)) this.#logger.warn?.('composer.song.prune-failed', { revision: number });
+    }
     this.#logger.info?.('composer.song.saved', { userId, id, revision: next.revision });
     return { ok: true, revision: next.revision };
   }
@@ -109,9 +267,19 @@ export class YamlComposerSongStore {
   remove(userId, id) {
     const dir = this.#dir(userId);
     if (!dir || !ID_RE.test(id)) return false;
-    deleteYaml(this.#metaPath(dir, id));
-    this.#deleteBlob(this.#xmlPath(dir, id));
-    return true;
+    try {
+      const pending = deletionPath(dir, id);
+      const head = readMetadata(this.#metaPath(dir, id), id);
+      const xml = this.#xmlPath(dir, id);
+      if (!head && !getLinkStatsIfPresent(xml)) return false;
+      if (!head) throw refused();
+      deletePair(head, xml, pending);
+      return true;
+    } catch {
+      throw new InfrastructureError('Cannot safely delete this composition. Verify the score, metadata and any .delete-pending.zip before retrying.', {
+        code: 'COMPOSER_DELETE_UNAVAILABLE',
+      });
+    }
   }
 
   // Delete a full-filename (non-.yml) blob such as an `.musicxml` file.

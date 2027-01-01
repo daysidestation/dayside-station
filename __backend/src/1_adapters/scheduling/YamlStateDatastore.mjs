@@ -4,16 +4,28 @@
  * Stores state in: {dataDir}/system/scheduling/cron-runtime.yml
  * Backup in: {dataDir}/system/scheduling/cron-runtime_bak.yml
  *
- * Uses DataService for filesystem abstraction - adapter does not
- * interact with filesystem directly.
+ * DataService resolves the runtime paths. FileIO keeps new copies private.
  */
 
 import { JobState } from '#domains/scheduling/entities/JobState.mjs';
 import { IStateDatastore } from '#apps/scheduling/ports/IStateDatastore.mjs';
 import { InfrastructureError } from '#system/utils/errors/index.mjs';
+import { isRecord } from '#system/utils/canonicalJson.mjs';
+import { AtomicWriteSyncError, getLinkStatsIfPresent, loadYamlForUpdate, saveYamlToPathAtomic } from '#system/utils/FileIO.mjs';
 
 const STATE_PATH = 'scheduling/cron-runtime';
 const BACKUP_PATH = 'scheduling/cron-runtime_bak';
+const stateFields = ['last_run', 'nextRun', 'status', 'duration_ms', 'error'];
+const isTimestamp = value => value == null || typeof value === 'string' || value instanceof Date;
+
+// Older rows can be partial. JobState also handles an unparseable timestamp
+// string, but a nested registry is not a map of jobs and cannot be restored.
+function isJobMap(value) {
+  return isRecord(value) && Object.values(value).every(row => isRecord(row)
+    && (!Object.keys(row).length || stateFields.some(key => Object.hasOwn(row, key)))
+    && isTimestamp(row.last_run) && isTimestamp(row.nextRun)
+    && (row.status == null || typeof row.status === 'string'));
+}
 
 function dehydrateState(state) {
   return {
@@ -41,31 +53,55 @@ export class YamlStateDatastore extends IStateDatastore {
     this.#logger = logger;
   }
 
-  /**
-   * Load raw state object from file
-   */
-  loadRawState() {
+  #read(path) {
     try {
-      const state = this.#dataService.system.read(STATE_PATH);
-      if (state && typeof state === 'object') {
-        return state;
+      // The scheduler and its admin reader share the exact .yml path.
+      const system = this.#dataService.system;
+      const file = system.resolvePath(path);
+      if (getLinkStatsIfPresent(file)?.isSymbolicLink() || getLinkStatsIfPresent(system.resolvePath(path + '.yaml'))) {
+        throw new Error('Ambiguous scheduler path');
       }
-
-      // Try backup
-      const backup = this.#dataService.system.read(BACKUP_PATH);
-      if (backup && typeof backup === 'object') {
-        this.#logger.info?.('scheduler.stateStore.restored_from_backup');
-        this.#dataService.system.write(STATE_PATH, backup);
-        return backup;
-      }
-
-      return {};
-    } catch (error) {
-      this.#logger.error?.('scheduler.stateStore.load_error', {
-        error: error.message
+      // A cached parse cannot prove the source is still readable before a save.
+      return loadYamlForUpdate(file, isJobMap).value ?? null;
+    } catch {
+      // A parser error can contain a job's private data. Keep it out of logs.
+      this.#logger.error?.('scheduler.stateStore.load_error', { path });
+      throw new InfrastructureError(`Cannot read scheduler ${path}.yml. Check access and restore one verified .yml copy.`, {
+        code: 'SCHEDULER_STATE_UNREADABLE',
       });
-      return {};
     }
+  }
+
+  #write(path, value) {
+    try {
+      if (!isJobMap(value)) throw new Error('Invalid job state');
+      saveYamlToPathAtomic(this.#dataService.system.resolvePath(path), value, {
+        durable: true, preserveMode: true, newFileMode: 0o600, lineWidth: -1, quotingType: '"',
+      });
+    } catch (error) {
+      // As with DataService.writeAtomic, a failed directory flush after
+      // rename does not mean the completed job needs to run again.
+      if (error instanceof AtomicWriteSyncError) {
+        this.#logger.warn?.('scheduler.stateStore.saved_unflushed', { path });
+        return;
+      }
+      this.#logger.error?.(path === BACKUP_PATH ? 'scheduler.stateStore.backup_error' : 'scheduler.stateStore.save_error');
+      throw new InfrastructureError(`Cannot save scheduler ${path}.yml. Check access and retry.`, {
+        code: 'SCHEDULER_STATE_WRITE_FAILED',
+      });
+    }
+  }
+
+  loadRawState() {
+    const state = this.#read(STATE_PATH);
+    if (state) return state;
+    // A stale backup can replay jobs. Restore it only on verified absence,
+    // and do not run any job until the restore is actually visible.
+    const backup = this.#read(BACKUP_PATH);
+    if (!backup) return {};
+    this.#write(STATE_PATH, backup);
+    this.#logger.info?.('scheduler.stateStore.restored_from_backup');
+    return backup;
   }
 
   /**
@@ -100,14 +136,7 @@ export class YamlStateDatastore extends IStateDatastore {
    * @returns {Promise<void>}
    */
   async saveState(jobId, state) {
-    const rawState = this.loadRawState();
-    rawState[jobId] = dehydrateState(state);
-
-    const result = this.#dataService.system.write(STATE_PATH, rawState);
-    if (!result) {
-      this.#logger.error?.('scheduler.stateStore.save_error', { jobId });
-      throw new Error(`Failed to save state for job ${jobId}`);
-    }
+    return this.saveAllStates(new Map([[jobId, state]]));
   }
 
   /**
@@ -116,16 +145,9 @@ export class YamlStateDatastore extends IStateDatastore {
    * @returns {Promise<void>}
    */
   async saveAllStates(states) {
-    const rawState = {};
-    for (const [jobId, state] of states) {
-      rawState[jobId] = dehydrateState(state);
-    }
-
-    const result = this.#dataService.system.write(STATE_PATH, rawState);
-    if (!result) {
-      this.#logger.error?.('scheduler.stateStore.saveAll_error');
-      throw new Error('Failed to save all states');
-    }
+    const raw = this.loadRawState();
+    const updates = Object.fromEntries(Array.from(states, ([id, state]) => [id, { ...raw[id], ...dehydrateState(state) }]));
+    this.#write(STATE_PATH, { ...raw, ...updates });
   }
 
   /**
@@ -133,14 +155,11 @@ export class YamlStateDatastore extends IStateDatastore {
    * @returns {Promise<void>}
    */
   async backup() {
-    const rawState = this.loadRawState();
-
-    const result = this.#dataService.system.write(BACKUP_PATH, rawState);
-    if (result) {
-      this.#logger.debug?.('scheduler.stateStore.backup_success');
-    } else {
-      this.#logger.error?.('scheduler.stateStore.backup_error');
-    }
+    const state = this.#read(STATE_PATH);
+    if (!state) return;
+    this.#read(BACKUP_PATH);
+    this.#write(BACKUP_PATH, state);
+    this.#logger.debug?.('scheduler.stateStore.backup_success');
   }
 }
 

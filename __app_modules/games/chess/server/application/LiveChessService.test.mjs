@@ -4,7 +4,7 @@ import { LiveChessService, LIVE_CHESS_TIMING } from './LiveChessService.mjs';
 const HOST = { id: 'kid-a', name: 'Kid A' };
 const GUEST = { id: 'kid-b', name: 'Kid B' };
 
-function harness({ budget = null, boardGameDay = undefined } = {}) {
+function harness({ boardGameDay = undefined } = {}) {
   let now = Date.parse('2026-12-15T16:00:00Z');
   let n = 0;
   const announced = [];
@@ -15,7 +15,6 @@ function harness({ budget = null, boardGameDay = undefined } = {}) {
   const service = new LiveChessService({
     announcer: { changed: (event, game) => { announced.push({ event, game }); } },
     boardGameDay: day,
-    guestBudget: budget,
     clock: () => now,
     idFactory: () => `g${++n}`,
     logger,
@@ -191,63 +190,6 @@ describe('LiveChessService', () => {
     expect((await code(h.service.move(game.id, { by: 'kid-a', ply: 0, from: 'e2', to: 'e4' }))).status).toBe(404);
   });
 
-  it('meters the guest on beats, refuses a join with no time left, and ends a game when time runs out', async () => {
-    const budget = {
-      balance: vi.fn(async ({ learnerId }) => (learnerId === 'kid-c'
-        ? { enabled: true, limited: true, secondsLeft: 0 }
-        : { enabled: true, limited: true, secondsLeft: 600 })),
-      open: vi.fn(async () => ({ enabled: true, sessionId: 's1', cumulativeSeconds: 30 })),
-      settle: vi.fn(async ({ cumulativeSeconds }) => ({ depleted: cumulativeSeconds >= 70 })),
-      close: vi.fn(async () => ({ ok: true })),
-    };
-    const h = harness({ budget });
-    const offer = await h.service.offer({ host: HOST });
-    expect((await code(h.service.join(offer.id, { player: { id: 'kid-c' }, deviceId: 'tablet' }))).code).toBe('out_of_time');
-    await h.service.join(offer.id, { player: GUEST, deviceId: 'tablet' });
-    expect(budget.open).toHaveBeenCalledWith({ learnerId: 'kid-b', deviceId: 'tablet' });
-
-    h.advance(10_000);
-    await h.service.presence(offer.id, { by: 'kid-b' });
-    expect(budget.settle).toHaveBeenLastCalledWith({ sessionId: 's1', learnerId: 'kid-b', cumulativeSeconds: 40 });
-    // A long gap is credited at most one beat's worth.
-    h.advance(300_000);
-    await h.service.presence(offer.id, { by: 'kid-b' });
-    expect(budget.settle).toHaveBeenLastCalledWith({ sessionId: 's1', learnerId: 'kid-b', cumulativeSeconds: 60 });
-    // The host's beats never charge the guest.
-    await h.service.presence(offer.id, { by: 'kid-a' });
-    expect(budget.settle).toHaveBeenCalledTimes(2);
-
-    h.advance(10_000);
-    const ended = await h.service.presence(offer.id, { by: 'kid-b' });
-    expect(ended.result.reason).toBe('out_of_time');
-    expect(budget.close).toHaveBeenCalledWith({ sessionId: 's1', learnerId: 'kid-b', cumulativeSeconds: 70 });
-  });
-
-  it('a guest who joins from no device uses no game time, on any beat', async () => {
-    const budget = { balance: vi.fn(async () => ({ enabled: true, limited: true, secondsLeft: 0 })), open: vi.fn(), settle: vi.fn(), close: vi.fn() };
-    const h = harness({ budget });
-    const offer = await h.service.offer({ host: HOST });
-    await h.service.join(offer.id, { player: GUEST });
-    h.advance(10_000);
-    expect((await h.service.presence(offer.id, { by: 'kid-b' })).state).toBe('playing');
-    for (const call of [budget.balance, budget.open, budget.settle]) expect(call).not.toHaveBeenCalled();
-  });
-
-  it('a failing budget fails open', async () => {
-    const budget = {
-      balance: vi.fn(async () => { throw new Error('down'); }),
-      open: vi.fn(async () => { throw new Error('down'); }),
-      settle: vi.fn(),
-      close: vi.fn(),
-    };
-    const h = harness({ budget });
-    const game = await started(h);
-    expect(game.state).toBe('playing');
-    await h.service.presence(game.id, { by: 'kid-b' });
-    expect(budget.settle).not.toHaveBeenCalled();
-    expect(h.logger.warn).toHaveBeenCalledWith('chess.live.budget-failed', expect.objectContaining({ step: 'open' }));
-  });
-
   it('restores a lost game from the host\'s move list, and refuses one that does not replay', async () => {
     const h = harness();
     const restored = await h.service.offer({
@@ -285,40 +227,6 @@ describe('LiveChessService', () => {
     expect(h.day.record).not.toHaveBeenCalled();
   });
 
-  it('never overwrites a result that landed while a beat was settling the budget', async () => {
-    let release;
-    const budget = {
-      balance: async () => ({ enabled: true, limited: true, secondsLeft: 600 }),
-      open: async () => ({ enabled: true, sessionId: 's1', cumulativeSeconds: 0 }),
-      settle: () => new Promise((resolve) => { release = () => resolve({ depleted: true }); }),
-      close: async () => ({ ok: true }),
-    };
-    const h = harness({ budget });
-    const game = await started(h);
-    const beat = h.service.presence(game.id, { by: 'kid-b' });
-    await h.service.resign(game.id, { by: 'kid-a' });
-    release();
-    await beat;
-    expect(h.service.get(game.id).result.reason).toBe('resigned');
-  });
-
-  it('a second player cannot take a seat taken while the first join was checking the budget', async () => {
-    let release;
-    const budget = {
-      balance: vi.fn()
-        .mockImplementationOnce(() => new Promise((resolve) => { release = () => resolve({ enabled: false }); }))
-        .mockResolvedValue({ enabled: false }),
-      open: async () => ({ enabled: false }),
-    };
-    const h = harness({ budget });
-    const offer = await h.service.offer({ host: HOST });
-    const slow = h.service.join(offer.id, { player: { id: 'kid-c' }, deviceId: 'tablet' });
-    await h.service.join(offer.id, { player: GUEST });
-    release();
-    expect((await code(slow)).code).toBe('not_open');
-    expect(h.service.get(offer.id).guest.id).toBe('kid-b');
-  });
-
   it('a stale offer\'s host is away at once, and the guest may end the game without waiting again', async () => {
     const h = harness();
     const offer = await h.service.offer({ host: HOST });
@@ -346,11 +254,90 @@ describe('LiveChessService', () => {
     expect(h.announced.length).toBe(count);
   });
 
-  it("names each seat's screen in the snapshot, so a restore can reopen the guest's time against it", async () => {
+  it("names each seat's screen in the snapshot", async () => {
     const { service } = harness();
     const offered = await service.offer({ host: { id: 'kid-a', name: 'A' }, deviceId: 'piano' });
     const joined = await service.join(offered.id, { player: { id: 'kid-b', name: 'B' }, deviceId: 'tablet' });
     expect(joined.host.deviceId).toBe('piano');
     expect(joined.guest.deviceId).toBe('tablet');
+  });
+
+  describe('a visitor, who is not one of the household', () => {
+    const VISITOR = { id: 'visitor-1', name: 'Teacher', visitor: true };
+    const FOOLS = [['f2', 'f3'], ['e7', 'e5'], ['g2', 'g4'], ['d8', 'h4']];
+    const playFools = async (h, id, guestId) => {
+      let last;
+      for (const [ply, [from, to]] of FOOLS.entries()) last = await h.service.move(id, { by: ply % 2 ? guestId : 'kid-a', ply, from, to });
+      return last;
+    };
+
+    it('is not recorded when the game finishes; the other player is', async () => {
+      const h = harness();
+      const offer = await h.service.offer({ host: HOST });
+      const joined = await h.service.join(offer.id, { player: VISITOR });
+      expect(joined.host.visitor).toBe(false);
+      expect(joined.guest.visitor).toBe(true);
+      const ended = await playFools(h, offer.id, 'visitor-1');
+      expect(ended.result.reason).toBe('checkmate');
+      expect(h.day.record.mock.calls.map(([r]) => [r.learnerId, r.result])).toEqual([['kid-a', 'loss']]);
+      expect(Object.keys(ended.boardGameDay)).toEqual(['kid-a']);
+    });
+
+    it('is a visitor by the id prefix alone', async () => {
+      const h = harness();
+      const offer = await h.service.offer({ host: HOST });
+      const joined = await h.service.join(offer.id, { player: { id: 'visitor-2' } });
+      expect(joined.guest.visitor).toBe(true);
+      await playFools(h, offer.id, 'visitor-2');
+      expect(h.day.record.mock.calls.map(([r]) => r.learnerId)).toEqual(['kid-a']);
+    });
+
+    it('cannot borrow an id without the prefix, and cannot host', async () => {
+      const h = harness();
+      const offer = await h.service.offer({ host: HOST });
+      const borrowed = await code(h.service.join(offer.id, { player: { ...GUEST, visitor: true } }));
+      expect(borrowed).toMatchObject({ code: 'invalid_visitor', status: 400 });
+      expect(h.service.get(offer.id).guest).toBeNull();
+      for (const host of [VISITOR, { id: 'visitor-3' }, { ...HOST, visitor: true }]) {
+        expect(await code(h.service.offer({ host }))).toMatchObject({ code: 'invalid_visitor', status: 400 });
+      }
+      expect(await code(h.service.offer({ host: HOST, restore: { id: 'live-x1', guest: { ...GUEST, visitor: true } } })))
+        .toMatchObject({ code: 'invalid_visitor', status: 400 });
+      expect(h.service.list()).toHaveLength(1);
+    });
+
+    it.each(['true', 1, {}, 'false', 0, null])('takes only true or false for the flag, on any seat: %j', async (visitor) => {
+      const h = harness();
+      const offer = await h.service.offer({ host: HOST });
+      for (const player of [{ ...GUEST, visitor }, { ...VISITOR, visitor }]) {
+        expect(await code(h.service.join(offer.id, { player }))).toMatchObject({ code: 'invalid_visitor', status: 400 });
+      }
+      expect(await code(h.service.offer({ host: { id: 'kim', visitor } }))).toMatchObject({ code: 'invalid_visitor', status: 400 });
+      expect((await h.service.join(offer.id, { player: { ...GUEST, visitor: false } })).guest.visitor).toBe(false);
+    });
+
+    it('stays a visitor when the game is restored', async () => {
+      const h = harness();
+      const restored = await h.service.offer({
+        host: HOST,
+        restore: {
+          id: 'live-x1', guest: VISITOR, guestDeviceId: 'tablet',
+          moves: FOOLS.slice(0, 3).map(([from, to]) => ({ from, to })),
+        },
+      });
+      expect(restored.guest.visitor).toBe(true);
+      expect(restored.host.visitor).toBe(false);
+      await h.service.move('live-x1', { by: 'visitor-1', ply: 3, from: 'd8', to: 'h4' });
+      expect(h.day.record.mock.calls.map(([r]) => r.learnerId)).toEqual(['kid-a']);
+    });
+
+    it('leaves an ordinary guest as before', async () => {
+      const h = harness();
+      const offer = await h.service.offer({ host: HOST });
+      const joined = await h.service.join(offer.id, { player: GUEST });
+      expect(joined.guest.visitor).toBe(false);
+      await playFools(h, offer.id, 'kid-b');
+      expect(h.day.record.mock.calls.map(([r]) => [r.learnerId, r.result])).toEqual([['kid-a', 'loss'], ['kid-b', 'win']]);
+    });
   });
 });

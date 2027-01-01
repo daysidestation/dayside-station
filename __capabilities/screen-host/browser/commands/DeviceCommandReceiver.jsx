@@ -109,8 +109,6 @@ export function announcePresence({ deviceId, getCapabilities = () => null, send 
   return { again: () => beat(true), stop: () => { clearInterval(timer); beat(false); } };
 }
 
-const REJECT_ALL = () => false;
-
 /** Which handler takes this envelope: [handler, group, word]; handler is undefined when the table has none. */
 function resolve(handlers, envelope) {
   const needed = capabilityOfCommand(envelope);
@@ -199,13 +197,11 @@ export function useDeviceCommandReceiver({
     }
   }, [deviceId, ack]);
 
-  const topicKey = deviceId ? [...new Set([SCREEN_COMMAND_TOPIC(deviceId), LEGACY_COMMAND_TOPIC(deviceId), ...topics])].join('|') : '';
+  // An empty array requests nothing. A predicate requests the wildcard even
+  // when it rejects every command locally.
+  const topicKey = enabled && deviceId ? [...new Set([SCREEN_COMMAND_TOPIC(deviceId), LEGACY_COMMAND_TOPIC(deviceId), ...topics])].join('|') : '';
   const exact = useMemo(() => (topicKey ? topicKey.split('|') : []), [topicKey]);
-  const filter = useMemo(() => {
-    if (!enabled) return REJECT_ALL;
-    return exact.length ? exact : REJECT_ALL;
-  }, [enabled, exact]);
-  useWebSocketSubscription(filter, onMessage, [onMessage]);
+  useWebSocketSubscription(exact, onMessage, [onMessage]);
 
   useEffect(() => {
     if (!enabled || !announce || !deviceId) return undefined;

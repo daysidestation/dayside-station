@@ -85,8 +85,8 @@ export function useLiveChessGames({ api: apiProp = null, fetchImpl, pollMs = LIV
  *
  * `present()` decides whether this beat is true. A screen that only beats on a
  * timer is "here" forever: a child who walks away from the tablet would never
- * read as away, so the player at the piano could never end the game and the
- * absent child's game time ran on. Not beating is how a seat goes away.
+ * read as away, so the player at the piano could never end the game.
+ * Not beating is how a seat goes away.
  */
 export function useLivePresence({
   gameId, by, active, act, beatMs = LIVE_CHESS_BEAT_MS, onBeat = null, present = null,

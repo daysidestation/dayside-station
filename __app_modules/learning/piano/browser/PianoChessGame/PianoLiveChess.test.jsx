@@ -69,16 +69,20 @@ describe('chess with a friend, at the piano', () => {
     expect(playerIdOf(null)).toBeNull();
   });
 
-  it('offers a game to the tablet and waits, and can play the computer instead without leaving', async () => {
+  it('offers a game to the tablet and waits, and hands over to the computer on request', async () => {
     const srv = server(open());
-    render(<PianoLiveChess currentUser="kid-a" playerName="Kid A" />);
+    const onSocialChange = vi.fn();
+    const view = render(<PianoLiveChess currentUser="kid-a" playerName="Kid A" onSocialChange={onSocialChange} />);
     expect(await screen.findByText('Waiting for a friend')).toBeTruthy();
-    expect(screen.getByText('On the tablet: tap your picture, then Join.')).toBeTruthy();
+    expect(onSocialChange).not.toHaveBeenCalled();
+    expect(screen.getByText('Your friend can join on the tablet or in a browser.')).toBeTruthy();
     const offered = srv.calls.find(([m, url]) => m === 'POST' && url.endsWith('/chess/live'));
     expect(offered[2]).toMatchObject({ host: { id: 'kid-a', name: 'Kid A' } });
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Play the computer instead' })); });
+    expect(onSocialChange.mock.calls).toEqual([[false]]);
+    // The host opens the other game in this one's place.
+    view.unmount();
     expect(srv.calls.some(([m, url, body]) => m === 'POST' && url.endsWith('/live-1/leave') && body.by === 'kid-a')).toBe(true);
-    expect(screen.queryByText('Waiting for a friend')).toBeNull();
   });
 
   it('says nobody joined, and can ask again, when the offer ran out', async () => {
@@ -88,6 +92,17 @@ describe('chess with a friend, at the piano', () => {
     const before = srv.calls.filter(([m, url]) => m === 'POST' && url.endsWith('/chess/live')).length;
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Ask again' })); });
     expect(srv.calls.filter(([m, url]) => m === 'POST' && url.endsWith('/chess/live')).length).toBe(before + 1);
+  });
+
+  it.each([
+    ['nobody joined', () => server(open({ state: 'ended', result: { reason: 'expired', winner: null, by: null } })), 'Nobody joined'],
+    ['the offer failed', () => { globalThis.fetch = vi.fn(async () => { throw new TypeError('down'); }); }, "Couldn't offer the game"],
+  ])('does not speak of the computer to a player who has no game against it: %s', async (_what, start, title) => {
+    start();
+    render(<PianoLiveChess currentUser="kid-a" playerName="Kid A" onDeactivate={() => {}} />);
+    expect(await screen.findByText(title)).toBeTruthy();
+    expect(screen.queryByText(/computer/)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Ask again' })).toBeTruthy();
   });
 
   it('asks who is playing when nobody is picked, and offers nothing', async () => {
@@ -101,7 +116,7 @@ describe('chess with a friend, at the piano', () => {
   it('becomes the chess screen once the tablet joins, and says this player is here', async () => {
     const srv = server(playing());
     render(<PianoLiveChess currentUser="kid-a" playerName="Kid A" gameConfig={{ addressing: { shuffle: 'never' } }} />);
-    expect(await screen.findByText('Playing on the tablet')).toBeTruthy();
+    expect(await screen.findByText('Playing with you')).toBeTruthy();
     await waitFor(() => expect(srv.calls.some(([m, url, body]) => m === 'POST' && url.endsWith('/live-1/presence') && body.by === 'kid-a')).toBe(true));
   });
 
@@ -117,7 +132,7 @@ describe('chess with a friend, at the piano', () => {
         <PianoLiveChess currentUser="kid-a" playerName="Kid A" gameConfig={{ addressing: { shuffle: 'never' } }} />
       </MatchGateContext.Provider>,
     );
-    await screen.findByText('Playing on the tablet');
+    await screen.findByText('Playing with you');
     await act(async () => {});
     expect(registerCompletion).toHaveBeenCalledTimes(1);
     await expect(registerCompletion.mock.calls[0][0]).resolves.toEqual({
@@ -128,7 +143,7 @@ describe('chess with a friend, at the piano', () => {
   it('leaves the game when the screen is left', async () => {
     const srv = server(playing());
     const view = render(<PianoLiveChess currentUser="kid-a" playerName="Kid A" gameConfig={{ addressing: { shuffle: 'never' } }} />);
-    await screen.findByText('Playing on the tablet');
+    await screen.findByText('Playing with you');
     view.unmount();
     expect(srv.calls.some(([m, url]) => m === 'POST' && url.endsWith('/live-1/leave'))).toBe(true);
   });
@@ -137,7 +152,7 @@ describe('chess with a friend, at the piano', () => {
     const moved = playing({ revision: 3, moves: [{ ply: 0, by: 'kid-a', color: 'w', from: 'e2', to: 'e4', san: 'e4' }] });
     const srv = server(moved);
     render(<PianoLiveChess currentUser="kid-a" playerName="Kid A" gameConfig={{ addressing: { shuffle: 'never' } }} />);
-    await screen.findByText('Playing on the tablet');
+    await screen.findByText('Playing with you');
     srv.game = null; // the server restarted and forgot it
     await act(async () => { await new Promise((r) => { setTimeout(r, 5200); }); });
     const restore = srv.calls.find(([m, url, body]) => m === 'POST' && url.endsWith('/chess/live') && body?.restore);
@@ -156,5 +171,15 @@ describe('chess with a friend, at the piano', () => {
     srv.game = null;
     await act(async () => { await new Promise((r) => { setTimeout(r, 5200); }); });
     expect(offers()).toBeGreaterThan(before);
+  }, 10000);
+
+  it('puts a visitor back as a visitor', async () => {
+    const srv = server(playing({ guest: { id: 'visitor-1', name: 'Teacher', color: 'b', away: false, deviceId: null, visitor: true } }));
+    render(<PianoLiveChess currentUser="kid-a" playerName="Kid A" gameConfig={{ addressing: { shuffle: 'never' } }} />);
+    await screen.findByText('Playing with you');
+    srv.game = null;
+    await act(async () => { await new Promise((r) => { setTimeout(r, 5200); }); });
+    const restore = srv.calls.find(([m, url, body]) => m === 'POST' && url.endsWith('/chess/live') && body?.restore);
+    expect(restore[2].restore.guest).toEqual({ id: 'visitor-1', name: 'Teacher', visitor: true });
   }, 10000);
 });

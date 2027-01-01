@@ -113,8 +113,10 @@ import cors from 'cors';
 import axios from 'axios';
 import crypto from 'node:crypto';
 import path, { join } from 'path';
+import { tmpdir } from 'node:os';
 
 
+import { mayStartPianoGame } from "../../__app_modules/learning/piano/server/application/mayStartPianoGame.mjs";
 import { PianoConfigProjection } from "../../__app_modules/learning/piano/server/adapters/PianoConfigProjection.mjs";
 import { publicResourceUrl } from '#api/v1/presenters/publicResourceRefs.mjs';
 
@@ -490,7 +492,7 @@ import { createApiRouter } from "./4_api/v1/routers/api.mjs";
 import { createFleetRouter } from "./4_api/v1/routers/fleet.mjs";
 import { createHouseholdRouter } from "./4_api/v1/routers/household.mjs";
 import { controlsOn, createDeviceRegistry, heldOn, nowOn, peopleOn } from '#composition/modules/deviceRegistry.mjs';
-import { createDeviceCommands, createHardwareManifests, createHardwareNames, createOperatorCheck, createStationOptions } from '#composition/modules/deviceCommands.mjs';
+import { createDeviceCommands, createDevicePackages, createHardwareManifests, createHardwareNames, createOperatorCheck, createStationOptions } from '#composition/modules/deviceCommands.mjs';
 import { ScreenGrantService } from '#apps/devices/services/ScreenGrantService.mjs';
 import { DeviceScreens } from '#apps/devices/services/DeviceScreens.mjs';
 import { createScreenPairs } from '#composition/modules/screenPair.mjs';
@@ -980,7 +982,8 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   });
   const hardwareNames = createHardwareNames({ reports: deviceReports, dataService, logger: rootLogger.child({ module: 'hardware-names' }) });
   const hardwareManifests = createHardwareManifests({ names: hardwareNames, dataService, logger: rootLogger.child({ module: 'hardware-manifests' }) });
-  const stationOptions = createStationOptions({ reports: deviceReports, names: hardwareNames, manifests: hardwareManifests, pairs: screenPairs, screens: deviceScreens,
+  const devicePackages = createDevicePackages({ folder: path.join(tmpdir(), 'dayside-device-packages') });
+  const stationOptions = createStationOptions({ reports: deviceReports, packages: devicePackages, names: hardwareNames, manifests: hardwareManifests, pairs: screenPairs, screens: deviceScreens,
     recoveryRoles: authConfig?.hardwareRecoveryRoles, logger: rootLogger.child({ module: 'station-hardware' }) });
   if (workloads) {
     app.post('/api/v1/device/:deviceId/offline-binding', phoneOfflineBinding(workloads, {
@@ -2359,9 +2362,9 @@ export async function createApp({ server, logger, configPaths, configExists, ena
       if(declaration.owner==='school')return {allowed:declaration.id==='school:workspace'};
       if(declaration.owner==='arcade')return arcadeGameSessionTracking.checkEligibility?.execute({userId:context.learnerId,deviceId:context.deviceId,contentId:context.activityId})??{allowed:false};
       if(declaration.owner==='piano-game'){
-        const now=Date.now(),result=await stateGatesModule.container.getCurrentEntitlements(householdId,{capabilityId:'piano.games',subjectKind:'learner',subjectId:context.learnerId});
-        const eligible=result.items?.some(item=>item.decision==='granted' && item.period.startsAt<=now && (item.period.endsAt==null || item.period.endsAt>now) && (item.validUntil==null || item.validUntil>now));
-        const budget=await pianoGameBudgetService.balance({learnerId:context.learnerId});return {allowed:eligible===true && (budget.enabled===false || budget.secondsLeft>0)};
+        return {allowed:await mayStartPianoGame(context,{now:Date.now(),
+          readEntitlements:filters=>stateGatesModule.container.getCurrentEntitlements(householdId,filters),
+          readBalance:query=>pianoGameBudgetService.balance(query)})};
       }
       if(declaration.owner==='fitness-module' && ['fitness.skyline-glider','fitness.skyline-invaders','fitness.reflex-ball'].includes(declaration.baselineCapability)){
         const now=Date.now(),result=await stateGatesModule.container.getCurrentEntitlements(householdId,{capabilityId:declaration.baselineCapability,subjectKind:'learner',subjectId:context.learnerId});
@@ -2732,16 +2735,15 @@ export async function createApp({ server, logger, configPaths, configExists, ena
       });
     },
   };
-  // The tablet player's game time in a live chess game (piano vs tablet) is
-  // metered on the server, against the piano's game budget. The service is
-  // built further down; these run only once a game is joined, after startup.
-  const liveChessGuestBudget = {
-    balance: (args) => pianoGameBudgetService?.balance(args),
-    open: (args) => pianoGameBudgetService?.open(args),
-    settle: (args) => pianoGameBudgetService?.settle(args),
-    close: (args) => pianoGameBudgetService?.close(args),
-  };
-  const pianoChessRouter = chessRuntime.createRouter({pianoBoardGameDayService,sharedChessCommentary,sharedChessRivalry,guestBudget: liveChessGuestBudget});
+  const pianoChessRouter = chessRuntime.createRouter({pianoBoardGameDayService,sharedChessCommentary,sharedChessRivalry,
+    scheduler: new NodeApplicationScheduler(),
+    // For showing a live game on a screen. Read on request: most of these are built further down.
+    houseScreens: () => ({
+      devices: deviceServices.deviceService, placeOf: id => deviceScreens.placeOf(id), tracker: screenContentTracker, handlers: commandHandlerLivenessService, displayPower: displayPowerCheck,
+      readingSessions, readingRooms: () => ({ known: triggerNfcLocationsKnown, rooms: triggerNfcLocations }), arcadeSessions: arcadeGameSessionTracking.sessions,
+      hasActiveCall, wakeAndLoad: wakeAndLoadService, sessions: sessionControlService,
+    }),
+  });
 
   pianoGamesModule = createPianoGamesModule({
     dataService,
@@ -3999,6 +4001,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   // passing it. An empty object here would be a confident — and wrong —
   // "no reader declares anything".
   let triggerNfcLocations = null;
+  let triggerNfcLocationsKnown = false;
   const nfcLocationsForReachability = () => triggerNfcLocations;
   // The trigger owner's content-tag query, so a refused story-time book can
   // suggest the other stickered books. Null until the trigger API is composed
@@ -4358,7 +4361,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
     }),
     logger: rootLogger.child({ module: 'trigger', component: 'media-policy' }),
   });
-  const { router: triggerRouter, nfcUsage, triggerDispatchService, triggerConfig, contentTags: triggerContentTagsQuery, tagRegistry: triggerTagRegistry } = createTriggerApiRouter({
+  const { router: triggerRouter, nfcUsage, triggerDispatchService, triggerConfig, triggerConfigKnown, contentTags: triggerContentTagsQuery, tagRegistry: triggerTagRegistry } = createTriggerApiRouter({
     startAmbience: request => ambienceRuntime.service.startNfc(request),
     listDir,
     learnerActions,
@@ -4443,6 +4446,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
   // The school reachability check can now answer for real (it has been
   // returning "could not tell" for every projection until this line).
   triggerNfcLocations = triggerConfig?.nfc?.locations ?? null;
+  triggerNfcLocationsKnown = triggerConfigKnown;
   triggerContentTags = triggerContentTagsQuery ?? null;
   reportUnreachableSchoolPrograms({
     launchers: schoolLifecycle?.launchers ?? null,
@@ -5463,7 +5467,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
     readAndroidStatus: (deviceId) => deviceRemoteAdministrationService.getStatus(deviceId),
     readLock: (deviceId) => kioskLockWatch.describe(deviceId),
   });
-  v1Routers.fleet = createFleetRouter({ deviceRegistry, deviceCommands, hardwareManifests, screenChecks: () => screenChecks,
+  v1Routers.fleet = createFleetRouter({ deviceRegistry, deviceCommands, hardwareManifests, packages: () => devicePackages, screenChecks: () => screenChecks,
     operatorOf: createOperatorCheck({ registry: pairAhead?.registry ?? workloads, householdId: configService.getDefaultHouseholdId(),
       enforced: rollout.required, scopedAuth: scopedAuthRuntime, identify: pairAhead?.identify }),
     hardwareChecks: createHardwareChecks({ eventBus, logDispatcher: getDispatcher(), dataService, logger: rootLogger.child?.({ module: 'hardware-checks' }) ?? rootLogger }) });

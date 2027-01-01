@@ -1,6 +1,6 @@
 /**
- * Seats the two ends of a call at one game. Whoever is at the screen hosts and the caller joins: only a guest who joins
- * from a device is metered, so nobody's game time is used (see `__docs/reference/gaming/live-chess.md`).
+ * Seats the two ends of a call at one game. Whoever is at the screen hosts and the caller joins. Nobody's game time is
+ * used, as in every game with a friend (see `__docs/reference/gaming/live-chess.md`).
  *
  * @returns {Promise<{ game?: object, joined?: boolean, problem?: string }>} `joined`: this call made the game or took its seat
  */

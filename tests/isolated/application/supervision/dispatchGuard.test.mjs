@@ -53,8 +53,29 @@ it('DoNow approved dispatch still requires the mandatory supervision decision',a
  await expect(donow.dispatchApproved({id:'old-phone-approval',surface:'portal',action:{},learnerId:'user_5'})).rejects.toMatchObject({code:'SUPERVISION_BLOCKED'});expect(dispatched).toBe(0);
 });
 
-it('a supervised launch cannot manufacture a trusted context from its target fields',async()=>{
- const h=await fixture();let launched=0;
- const service=new LaunchService({contentCatalog:{resolve:id=>id,getItem:async()=>({launchIntent:{target:'retroarch'}})},deviceLauncher:{canLaunch:async()=>true,launch:async()=>{launched++;}},supervision:h.guard,logger:{info(){},debug(){}}});
- await expect(service.launch({contentId:'arcade:test',targetDeviceId:'portal'})).rejects.toMatchObject({status:403});expect(launched).toBe(0);
+describe('a launch without a supervised context of its own',()=>{
+ // The real guard decides; the launcher only says which screen and which game it is about.
+ async function launcher(){
+  const h=await fixture(),started=[],asked=[];
+  const guard={authorize:context=>{asked.push(context);return h.guard.authorize(context);},runAuthorized:(context,effect)=>h.guard.runAuthorized(context,effect)};
+  const service=new LaunchService({contentCatalog:{resolve:id=>id,getItem:async()=>({launchIntent:{target:'retroarch'}})},deviceLauncher:{canLaunch:async()=>true,launch:async id=>{started.push(id);}},supervision:guard,logger:{info(){},debug(){}}});
+  const stop=id=>h.repository.transaction(state=>{state.devices[id].active=true;});
+  return {service,started,asked,stop};
+ }
+ const target={contentId:'arcade:test',targetDeviceId:'portal'};
+ it('is decided for exactly the target device and activity',async()=>{
+  const {service,started,asked}=await launcher();
+  await service.launch(target);
+  expect(asked).toEqual([{deviceId:'portal',activityId:'arcade:test'}]);expect(started).toEqual(['portal']);
+ });
+ it('is refused while the target device is stopped, and nothing starts',async()=>{
+  const {service,started,stop}=await launcher();await stop('portal');
+  await expect(service.launch(target)).rejects.toMatchObject({code:'SUPERVISION_BLOCKED',status:403});expect(started).toEqual([]);
+ });
+ it('takes nothing from a context for another device',async()=>{
+  const {service,started,asked,stop}=await launcher();await stop('portal');
+  const accessContext={deviceId:'garage',learnerId:'user_5',activityId:'arcade:test',requestId:'approved-there',sessionId:'there'};
+  await expect(service.launch({...target,accessContext})).rejects.toMatchObject({code:'SUPERVISION_BLOCKED',status:403});
+  expect(asked).toEqual([{deviceId:'portal',activityId:'arcade:test'}]);expect(started).toEqual([]);
+ });
 });

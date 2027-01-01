@@ -55,7 +55,7 @@ describe('PianoGameBudgetService', () => {
     const r = await svc.open({ learnerId: 'kid_a', deviceId: 'kiosk' });
     expect(r).toMatchObject({
       enabled: true, sessionId: 'sess_1', cumulativeSeconds: 0,
-      secondsLeft: 45 * 60, warnAtSeconds: 300, idleAfterSeconds: 90, settleIntervalSec: 60,
+      secondsLeft: 45 * 60, warnAtSeconds: 300, idleAfterSeconds: 90, settleIntervalSec: 60, adopted: false,
     });
     expect(store.saveDay).toHaveBeenCalled();
   });
@@ -66,6 +66,7 @@ describe('PianoGameBudgetService', () => {
     now = new Date('2026-08-27T20:02:00.000Z');
     const r = await svc.open({ learnerId: 'kid_a', deviceId: 'kiosk' });
     expect(r.sessionId).toBe('sess_1');
+    expect(r.adopted).toBe(true);
     expect(r.cumulativeSeconds).toBe(120);     // client seeds here, not at zero
   });
 

@@ -30,6 +30,8 @@ const media = {
     'GET /text/item/:source{/*splat}', 'GET /provenance/:ratingKey', 'GET /provenance/logo/:provider',
     'GET /art/featured', 'GET /art/preset/:key', 'GET /art/ambiance/:profile/featured', 'GET /art/ambiance/:profile/tracks',
     'GET /canvas/current', 'GET /canvas/image/*splat', 'GET /config/player', 'GET /playback-settings', 'GET /livestream/:channel', 'GET /livestream/:channel/listen',
+    // A TV shows a live chess game. Playing it stays with `piano`.
+    'GET /piano-games/chess/live',
   ],
   act: [
     // Asks whether a video that stopped is back.
@@ -348,8 +350,9 @@ const rows = Object.entries({ ...areas, own }).flatMap(([area, kinds]) => ['view
 
 /** Every reviewed operation, for the inventory, warning mode and tests. */
 export const sharedScreenOperations = () => rows;
-// Some operations serve two areas. The first area listed names it.
-const areaByOperation = new Map([...rows].reverse().map(row => [row.operation, row.area ?? 'any']));
+// Some operations serve two areas. The first area listed names it, but a chess game that a TV only shows belongs to `piano`.
+const areaByOperation = new Map([...rows].reverse().map(row => [row.operation, row.area ?? 'any']))
+  .set('GET /api/v1/piano-games/chess/live', 'piano');
 /** The area that would open this operation to an enrolled screen, `any` for every screen, or null. */
 export const sharedScreenArea = operation => areaByOperation.get(operation) ?? null;
 export const SHARED_SCREEN_AREAS = Object.freeze(Object.keys(areas));

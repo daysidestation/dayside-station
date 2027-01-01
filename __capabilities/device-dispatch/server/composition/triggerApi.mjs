@@ -52,7 +52,7 @@ import { createVoiceTriggerService } from "./voiceTrigger.mjs";
  * @param {string|Function} [config.timezone] - the household timezone a sticker's `when.time`/`when.days` are read in
  * @param {Object} [config.livenessService] - DeviceLivenessService, for a sticker's `when.target_state` (null: never holds)
  * @param {Object} [config.logger] - Logger instance
- * @returns {{ triggerDispatchService: TriggerDispatchService, router: import('express').Router, triggerConfig: object, contentTags: () => Array<{uid: string, contentId: string, note: string|null}> }}
+ * @returns {{ triggerDispatchService: TriggerDispatchService, router: import('express').Router, triggerConfig: object, triggerConfigKnown: boolean, contentTags: () => Array<{uid: string, contentId: string, note: string|null}> }}
  */
 export function createTriggerApiRouter(config) {
   const {
@@ -86,6 +86,7 @@ export function createTriggerApiRouter(config) {
   observedStore.load();
   const triggerConfigRepository = new YamlTriggerConfigRepository({ saveFile, observedStore, loadForUpdate });
   let triggerConfig;
+  let triggerConfigKnown = true;
   try {
     // One bad source or tag disables only itself; ERROR so it shows in a
     // `level:error` sweep, since that reader or card now does nothing.
@@ -107,6 +108,7 @@ export function createTriggerApiRouter(config) {
     // the house unregistered, so a book card, an identity card and a reading
     // session all fail with "trigger-not-registered" and nothing on the surface
     // says why. It has to show up in a `level:error` sweep.
+    triggerConfigKnown = false;
     logger.error?.('trigger.config.parse.failed', { error: err.message, impact: 'all-tags-unregistered' });
     triggerConfig = { nfc: { locations: {}, tags: {} }, state: { locations: {} }, barcode: { locations: {} }, voice: { locations: {} }, phone: { locations: {}, codes: {} }, responses: {}, endpoints: {} };
   }
@@ -119,7 +121,7 @@ export function createTriggerApiRouter(config) {
     screenBroadcast,
   });
 
-  const nfcUsage = new NfcUsage({ store: new YamlNfcUsageStore({ loadFile, saveFile }), tags: triggerConfigRepository, logger });
+  const nfcUsage = new NfcUsage({ store: new YamlNfcUsageStore({ loadFile, loadForUpdate, saveFile }), tags: triggerConfigRepository, logger });
   const triggerDispatchService = new TriggerDispatchService({
     nfcUsage,
     config: triggerConfig,
@@ -173,8 +175,11 @@ export function createTriggerApiRouter(config) {
   // when a tag is renamed, not a copy — a consumer holding it sees a card
   // enrolled at runtime without a reload.
   //
+  // `triggerConfigKnown` is false when the files could not be read: the registry
+  // is then empty, which does not mean that the house has no readers.
+  //
   // `contentTags()` is the owner's query over that live registry: every tag
   // that plays one piece of content, with the id a tap would dispatch.
   const contentTags = () => NfcResolver.contentTags({ registry: triggerConfig.nfc, contentIdResolver });
-  return { nfcUsage, triggerDispatchService, router, triggerConfig, contentTags, tagRegistry: triggerConfigRepository };
+  return { nfcUsage, triggerDispatchService, router, triggerConfig, triggerConfigKnown, contentTags, tagRegistry: triggerConfigRepository };
 }

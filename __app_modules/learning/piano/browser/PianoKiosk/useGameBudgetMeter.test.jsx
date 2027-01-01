@@ -194,6 +194,59 @@ describe('useGameBudgetMeter', () => {
     expect(api.calls.close[0]).toMatchObject({ learnerId: 'kid_a', sessionId: 's1', cumulativeSeconds: 17 });
   });
 
+  describe('a child who leaves before the session has opened', () => {
+    const OPENED = { enabled: true, sessionId: 's1', cumulativeSeconds: 40, secondsLeft: 600 };
+    const slowApi = () => {
+      const api = fakeApi();
+      const answers = [];
+      api.open = vi.fn(() => new Promise((resolve) => { answers.push(resolve); }));
+      return { api, answer: (i, body) => act(async () => { answers[i](body); await vi.advanceTimersByTimeAsync(0); }) };
+    };
+    const mount = (api) => renderHook(() => useGameBudgetMeter({ learnerId: 'kid_a', deviceId: 'kiosk', active: true, api }));
+
+    it('closes the session that comes back, and charges nothing', async () => {
+      const { api, answer } = slowApi();
+      mount(api).unmount();
+      await answer(0, OPENED);
+      expect(api.calls.close).toEqual([{ learnerId: 'kid_a', sessionId: 's1', cumulativeSeconds: 40 }]);
+      expect(api.calls.settle).toEqual([]);
+    });
+
+    it('leaves alone a session that was already open, which may be another piano\'s', async () => {
+      const { api, answer } = slowApi();
+      mount(api).unmount();
+      await answer(0, { ...OPENED, sessionId: 's-elsewhere', adopted: true });
+      expect(api.calls.close).toEqual([]);
+    });
+
+    it('closes its own session also when a second quick visit was given it again', async () => {
+      const { api, answer } = slowApi();
+      mount(api).unmount();
+      mount(api).unmount();
+      await answer(0, { ...OPENED, adopted: false });
+      await answer(1, { ...OPENED, adopted: true });
+      expect(api.calls.close).toHaveLength(1);
+    });
+
+    it('has nothing to close when time is not counted', async () => {
+      const { api, answer } = slowApi();
+      mount(api).unmount();
+      await answer(0, { enabled: false });
+      expect(api.calls.close).toEqual([]);
+    });
+
+    it('leaves it to the game opened since, which the server gives the same session', async () => {
+      const { api, answer } = slowApi();
+      mount(api).unmount();
+      const next = mount(api);
+      await answer(0, OPENED);
+      await answer(1, OPENED);
+      expect(api.calls.close).toEqual([]);
+      next.unmount();
+      expect(api.calls.close).toHaveLength(1);
+    });
+  });
+
   it('inactive never opens a session', async () => {
     const api = fakeApi({ open: { enabled: true, sessionId: 's1', cumulativeSeconds: 0, secondsLeft: 600 } });
     const { result } = renderHook(() => useGameBudgetMeter({ learnerId: 'kid_a', deviceId: 'kiosk', active: false, api }));

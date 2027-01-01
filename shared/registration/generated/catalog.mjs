@@ -92,6 +92,12 @@ export const launchDefinitions = {
     "param": {
       "name": "game"
     }
+  },
+  "chess-watch": {
+    "label": "Watch chess",
+    "param": {
+      "name": "gameId"
+    }
   }
 };
 
@@ -726,6 +732,18 @@ export const capabilities = {
         "standalone",
         "agenda",
         "layout",
+        "remote"
+      ]
+    }
+  },
+  "chess-watch": {
+    "feature": "piano",
+    "launch": {
+      "key": "chess-watch",
+      "requires": [],
+      "optional": [],
+      "modes": [
+        "standalone",
         "remote"
       ]
     }

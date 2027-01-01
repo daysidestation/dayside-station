@@ -1,4 +1,5 @@
 export const PLAYBACK_STATE_TOPIC = 'playback_state';
+export const SCHOOL_PLAYBACK_TOPIC = 'school-playback';
 export const ARCADE_SESSIONS_TOPIC = 'arcade-game-sessions';
 
 /**

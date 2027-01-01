@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createChessLadderService } from "./ChessLadderService.mjs";
-import { DEFAULT_ROSTER, TOP_LEVEL } from "../../portable/ladder.mjs";
+import { DEFAULT_ROSTER, LADDER_SIZE, TOP_LEVEL } from "../../portable/ladder.mjs";
 
 /** A service over an in-memory store, so the writes are observable. */
 function makeService({ config = {}, progress = {}, writable = true, now = undefined } = {}) {
@@ -8,6 +8,7 @@ function makeService({ config = {}, progress = {}, writable = true, now = undefi
   const service = createChessLadderService({
     readConfig: async () => config,
     readProgress: async (userId) => store[userId] ?? null,
+    readProgressForUpdate: async (userId) => ({ found: userId in store, value: store[userId] ?? null }),
     writeProgress: async (userId, value) => {
       if (!writable) return false;
       store[userId] = value;
@@ -88,11 +89,27 @@ describe('recording a game', () => {
     expect(store['test-user'].results).toEqual(Array(3).fill({ level: 0, result: 'win', counted: true, at: '2026-11-04T18:00:00.000Z' }));
   });
 
+  it('keeps what it does not know on the file and on each result, through a promotion and the trim', async () => {
+    const results = Array.from({ length: LADDER_SIZE }, (_, n) => ({ level: 0, result: 'loss', counted: true, at: null, game_id: `g${n}`, tag: `t${n}` }));
+    const ids = results.map((entry) => entry.game_id);
+    const { service, store } = makeService({
+      config: { ladder: { promotion: { window: 1, wins_required: 1 } } },
+      progress: { 'test-user': { unlocked_through: 0, applied_game_ids: ids, results } },
+    });
+    expect(await service.recordGame('test-user', { ...win(0), game_id: 'new' })).toMatchObject({ persisted: true, promoted: true });
+    const kept = store['test-user'];
+    expect(kept).toMatchObject({ unlocked_through: 1, applied_game_ids: ids });
+    expect(kept.results).toHaveLength(LADDER_SIZE);
+    expect(kept.results.slice(0, -1)).toEqual(results.slice(1));
+    expect(kept.results.at(-1)).toMatchObject({ game_id: 'new', result: 'win' });
+  });
+
   it('results that arrive together are all kept', async () => {
     let stored = null;
     const slow = () => new Promise((resolve) => { setTimeout(resolve, 2); });
     const service = createChessLadderService({
-      readConfig: async () => ({}), readProgress: async () => { const got = stored; await slow(); return got; },
+      readConfig: async () => ({}), readProgress: async () => stored,
+      readProgressForUpdate: async () => { const got = stored; await slow(); return { found: got !== null, value: got }; },
       writeProgress: async (_user, next) => { await slow(); stored = next; return true; },
     });
     await Promise.all(['g1', 'g2', 'g1'].map((id) => service.recordGame('test-user', { ...win(0), game_id: id })));
@@ -103,7 +120,8 @@ describe('recording a game', () => {
     let up = false;
     let stored = null;
     const service = createChessLadderService({
-      readConfig: async () => ({}), readProgress: async () => stored, writeProgress: async (_user, next) => { if (up) stored = next; return up; },
+      readConfig: async () => ({}), readProgress: async () => stored, readProgressForUpdate: async () => ({ found: stored !== null, value: stored }),
+      writeProgress: async (_user, next) => { if (up) stored = next; return up; },
     });
     expect((await service.recordGame('test-user', { ...win(0), game_id: 'g1' })).persisted).toBe(false);
     up = true;

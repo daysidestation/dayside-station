@@ -14,9 +14,10 @@ const load11 = () => import("../../../../__app_modules/personal/notes/browser/No
 const load12 = () => import("../../../../__app_modules/household/showrunner/browser/ShowrunnerApp.jsx");
 const load13 = () => import("../../../../__app_modules/learning/study/browser/StudyApp.jsx");
 const load14 = () => import("../instruct.jsx");
-const load15 = () => import("../fitnessStation.jsx");
-const load16 = () => import("../screens/index.js").then(m => ({ default: m["ScreenRenderer"] }));
-const load17 = () => import("../../Apps/LauncherApp.jsx");
+const load15 = () => import("../../../../__app_modules/games/chess/browser/friends.mjs");
+const load16 = () => import("../fitnessStation.jsx");
+const load17 = () => import("../screens/index.js").then(m => ({ default: m["ScreenRenderer"] }));
+const load18 = () => import("../../Apps/LauncherApp.jsx");
 const routes = [
   { path: "/home", load: load1 },
   { path: "/admin/*", load: load2 },
@@ -46,13 +47,15 @@ const routes = [
   { path: "/school/teacher/*", load: load14 },
   { path: "/school/teacher-next", load: load14 },
   { path: "/school/teacher-next/*", load: load14 },
+  { path: "/chess/friends", load: load15 },
+  { path: "/chess/friends/:gameId", load: load15 },
   { path: "/school", load: undefined },
   { path: "/school/*", load: undefined },
-  { path: "/fitness/*", load: load15 },
-  { path: "/screen/:screenId/*", load: load16 },
-  { path: "/screens/:screenId/*", load: load16 },
-  { path: "/screen", load: load16 },
-  { path: "/screens", load: load16 },
-  { path: "/", load: load17 },
+  { path: "/fitness/*", load: load16 },
+  { path: "/screen/:screenId/*", load: load17 },
+  { path: "/screens/:screenId/*", load: load17 },
+  { path: "/screen", load: load17 },
+  { path: "/screens", load: load17 },
+  { path: "/", load: load18 },
 ];
 export const loadForPath = path => matchRoutes(routes, path)?.[0].route.load;

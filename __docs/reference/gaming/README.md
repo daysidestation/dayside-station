@@ -39,5 +39,5 @@ a Bluetooth controller connected in the garage, see [controller pairing](control
 Shield RetroArch game resumes its last savestate (off by default, opted in per
 game), see [RetroArch per-game overrides](retroarch-game-overrides.md).
 
-For chess between two children, one at the piano and one on the kids' tablet, see
-[live chess](live-chess.md).
+For chess between two people, one at the piano and one on the kids' tablet or in any browser, with a TV
+showing the board, see [live chess](live-chess.md).

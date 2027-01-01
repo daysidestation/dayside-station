@@ -231,6 +231,7 @@ git rev-parse HEAD > {env.ops_docs}/docs-last-updated.txt
 | Screen loudness leveling (`audio.leveling: true` per screen config, on for office and living room: Web Audio makeup gain from Plex `loudness` or a short-term meter, gentle compressor + limiter, same-origin only, one AudioContext per page) | `__docs/reference/player/audio-leveling.md` |
 | Subtitles (text subtitles as a sidecar WebVTT drawn by the Player with no re-mint; image subtitles burned; `/api/v1/proxy/plex/subtitles/:ratingKey/:streamId.vtt`, SRT/ASS→VTT, explicit stream-id pinning) | `__docs/reference/player/subtitles.md` |
 | Home Line video calling (state, signaling, recovery, observability) | `__docs/reference/call/README.md` |
+| Gatherings (people, screens, seats and activities in one event; how it relates to calls; adding an activity) | `__docs/reference/gathering/README.md` |
 | Real-time game kit (step runner, frame driver, effect dispatcher, tick lerp, run roles, simulated piano clock, gem-ceremony ordering) | `__docs/reference/gaming/realtime-kit.md` |
 | Piano home progress strip (per-child piece or course card, Silver/Gold passage map, kiosk-only curfew, `activity/desk`) | `__docs/reference/piano/home-desk.md` |
 | Sheet music admin (library, upload, Learn segments, proposals, Jev calibration, posters) | `__docs/reference/piano/sheet-music-player.md` (Admin: sheet music) |

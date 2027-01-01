@@ -60,6 +60,10 @@ export function evaluateAmbientSchedule({ windows, now, state, idleByDevice, sce
         // Ticks were missed and the window is already over. Starting it now
         // would wake the screen only to turn it off.
         actions.push({ type: 'skip', reason: 'window-ended', key: w.key, device: w.device });
+      } else if (owned[w.device]?.key === w.key && showsOwnSession(sceneByDevice[w.device], owned[w.device])) {
+        // A restored ownership record can outlive its handled-day entry.
+        // The intended scene is still running. Only record the start edge.
+        actions.push({ type: 'skip', reason: 'already-showing', key: w.key, device: w.device });
       } else if (idleByDevice[w.device]) {
         const display = `art:${w.preset}`;
         actions.push({ type: 'load', key: w.key, device: w.device, display, preset: w.preset });

@@ -26,6 +26,8 @@ const special = {
   '/scan': 'Camera capture',
   '/share': 'Incoming share target',
   '/share/screen': 'Screen destination picker',
+  '/chess/friends': 'AppChrome, compact list',
+  '/chess/friends/:gameId': 'AppChrome, fluid so the board has the page',
   '/': 'Station directory and enrollment handoff',
   '/finance': 'Finance redirect',
 };

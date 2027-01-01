@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { expect, it, vi } from 'vitest';
 import { LIVE_SENDS, LIVE_SOURCES, LIVE_TOPICS, liveSendRefusal, liveTopic, liveTopicRefusal } from '#apps/auth/liveTopics.mjs';
-import { SHARED_SCREEN_AREAS, sharedScreenGrants } from '#apps/auth/sharedScreen.mjs';
+import { SHARED_SCREEN_AREAS, sharedScreenArea, sharedScreenGrants, sharedScreenMatches } from '#apps/auth/sharedScreen.mjs';
 import { BACKGROUND_SERVICES } from '#apps/auth/backgroundService.mjs';
 import { readService } from '#api/middleware/serviceAccess.mjs';
 import { socketJudge } from '#composition/access/accessWarningMode.mjs';
@@ -18,6 +18,20 @@ it('lets each paired screen hear only about its own screens and never send them'
   expect(liveTopicRefusal('device-screens:monitor', tv)).toBe('not_open_to_this_screen');
   expect(liveTopicRefusal('device-screens:tv')).toBe('sign_in_or_enrolled_device_required');
   expect(liveSendRefusal({ topic: 'device-screens:tv' }, tv)).toBe('no_permission_for_topic');
+});
+
+it('lets a TV follow a live chess game, and only follow it', () => {
+  const tv = screen('tv', 'media');
+  expect(liveTopicRefusal('chess-live', tv)).toBeNull();
+  expect(liveTopicRefusal('chess-live', screen('gym', 'fitness'))).toBe('not_open_to_this_screen');
+  expect(liveSendRefusal({ topic: 'chess-live' }, tv)).toBe('no_permission_for_topic');
+  // It reads the games as well: hearing alone would not tell a quiet game from one the station has lost.
+  const opens = (method, path) => sharedScreenMatches({ method, path: '/piano-games/chess/live' + path, screenId: 'tv',
+    grants: sharedScreenGrants('tv', [{ id: 'media', act: true }]) }).length > 0;
+  expect(opens('GET', '')).toBe(true);
+  expect(['join', 'move', 'presence', 'resign', 'leave', 'end'].filter(action => opens('POST', '/live-1/' + action))).toEqual([]);
+  // A piano that may not read them is short of its own area, not of the TV's.
+  expect(sharedScreenArea('GET /api/v1/piano-games/chess/live')).toBe('piano');
 });
 
 it('gives a paired screen its areas, itself and what every screen hears', () => {

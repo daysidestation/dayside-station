@@ -257,7 +257,7 @@ describe('a finished game never comes back from an older server copy', () => {
   function onServer() {
     const server = { slot: null, archived: [], up: true, answers: true, ladder: { unlocked_through: 5, results: [] } };
     const ladderService = createChessLadderService({
-      readConfig: async () => ({}), readProgress: () => server.ladder, writeProgress: (_user, next) => { server.ladder = JSON.parse(JSON.stringify(next)); return true; },
+      readConfig: async () => ({}), readProgress: () => server.ladder, readProgressForUpdate: () => ({ found: true, value: server.ladder }), writeProgress: (_user, next) => { server.ladder = JSON.parse(JSON.stringify(next)); return true; },
     });
     saveGameRecord.mockImplementation(async (user, record) => {
       if (server.ladderDown) return null;

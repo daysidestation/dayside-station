@@ -86,7 +86,7 @@ describe("a child's page on the tablet", () => {
     expect(screen.queryByRole('button', { name: 'Join' })).toBeNull();
   });
 
-  it("joins anyway in the operator's test mode, with no device to count game time for", async () => {
+  it("joins anyway in the operator's test mode, and names no device", async () => {
     globalThis.__daysideTestMode = { until: Date.now() + 60_000 };
     try {
       const { fetchImpl, calls } = server({ games: [offer] });

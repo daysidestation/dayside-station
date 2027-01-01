@@ -97,6 +97,12 @@ export function createDefaultGameBudgetApi() {
 
 const defaultApi = createDefaultGameBudgetApi();
 
+// learnerId → the latest `open` this page sent for them. A learner has one open
+// session, so a later open is given the same one and is then its owner.
+const latestOpen = new Map();
+// The sessions that an `open` of this page began. Any other was there before and may be running on another piano.
+const begunHere = new Set();
+
 /**
  * Race a promise against a timeout, WITHOUT cancelling the underlying work
  * (the injected `api` gives no abort hook). If `promise` wins, the timer is
@@ -382,8 +388,21 @@ export default function useGameBudgetMeter({ learnerId, deviceId, active, api = 
     async function openSession() {
       setState('opening');
       try {
+        const thisOpen = Symbol(learnerId);
+        latestOpen.set(learnerId, thisOpen);
         const res = await api.open({ learnerId, deviceId });
-        if (cancelled) return;
+        if (res?.sessionId && !res.adopted) begunHere.add(res.sessionId);
+        if (cancelled) {
+          // The child left before the answer. Nothing was played here, so a
+          // session begun here ends at the seconds it holds, which charges none.
+          if (res?.enabled && begunHere.has(res.sessionId) && latestOpen.get(learnerId) === thisOpen) {
+            sessionId.current = res.sessionId;
+            totalSeconds.current = Number.isFinite(res.cumulativeSeconds) ? res.cumulativeSeconds : 0;
+            closed.current = false;
+            await closeSession();
+          }
+          return;
+        }
 
         if (!res?.enabled) {
           // The ordinary "feature is off" state — NOT a failure. Distinct

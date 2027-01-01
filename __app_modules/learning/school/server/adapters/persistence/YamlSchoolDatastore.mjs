@@ -20,7 +20,7 @@ import { takeTurns } from '#system/utils/takeTurns.mjs';
 import yaml from 'js-yaml';
 import {
   copyFileExclusive, deleteFileStrict, getLinkStatsIfPresent, loadYamlForUpdate, loadYamlSafe, saveYamlToPathAtomic, listYamlFiles,
-  readDirectory, readTextFromPathAsync, resolveYamlPath,
+  readDirectory, readTextFromPathAsync, resolveYamlPath, resolveYamlPathStrict,
 } from '#system/utils/FileIO.mjs';
 import { SUBJECT_IDS } from "../../domain/curriculum/unitValidation.mjs";
 import { InfrastructureError } from '#system/utils/errors/index.mjs';
@@ -80,11 +80,12 @@ export class YamlSchoolDatastore {
    */
   #readAttemptShard(base, forUpdate = false) {
     try {
-      const { file, value } = loadYamlForUpdate(base, Array.isArray);
+      // A display can show the preferred .yml when both spellings exist.
+      // An append must check both spellings before selecting a destination.
+      const pathToRead = forUpdate ? base : resolveYamlPathStrict(base);
+      if (!pathToRead) return { state: 'missing', rows: [], file: withYamlExt(base) };
+      const { file, value } = loadYamlForUpdate(pathToRead, Array.isArray, { rejectLinks: forUpdate });
       if (!file) return { state: 'missing', rows: [], file: withYamlExt(base) };
-      if (forUpdate && file.endsWith('.yml') && getLinkStatsIfPresent(base + '.yaml')) {
-        return { state: 'corrupt', rows: [], file };
-      }
       return { state: 'ok', rows: value, file };
     } catch (error) {
       return { state: 'corrupt', rows: [], file: error.file ?? error.path ?? withYamlExt(base) };

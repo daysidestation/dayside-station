@@ -3,13 +3,14 @@ import { LIVE_CHESS_TOPIC } from '../../../../shared/contracts/games/liveChess.m
 import { staysHere } from '../../../../shared/contracts/device-activity/moving.mjs';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import ChessBoard from "./ChessBoard.jsx";
-import { pieceSource } from "./pieceAssets.js";
+import { pieceSource, showPieceFallback } from "./pieceAssets.js";
 import ProfileAvatar from '../../../../frontend/src/lib/identity/ProfileAvatar.jsx';
 import {
-  boardStatusOf, currentGameFor, destinationsFrom, headlineFor, isMyTurn, lastMoveOf, mayEnd, offersFor,
+  boardStatusOf, currentGameFor, destinationsFrom, headlineFor, isMyTurn, lastMoveOf, mayEnd, moveInWords, offersFor,
   partnerOf, seatOf, takenBy, tapSquare,
 } from "./liveChessView.js";
 import { liveChessLogger, useLivePresence } from "./useLiveChess.js";
+import { useJoinGame } from "./useJoinGame.js";
 import { PartnerPlace } from "./call/CallerSeat.jsx";
 import "./ChessPartner.scss";
 
@@ -22,13 +23,6 @@ const COLOR_NAMES = { w: 'White', b: 'Black' };
  * the partner at the piano can end the game, and the window may close.
  */
 export const PARTNER_IDLE_MS = 120_000;
-
-/** What a refused Join says, by the server's refusal code. */
-const JOIN_REFUSALS = {
-  out_of_time: 'No game time left today.',
-  not_open: 'That game has already started.',
-};
-const JOIN_FAILED = "Couldn't join. Try again.";
 
 /** The game this player's screen shows: being played, or ended and not yet put away. */
 export function shownGameFor(games, playerId, dismissed = new Set()) {
@@ -61,15 +55,21 @@ function stepSquare(square, key, color) {
  * - This player's game: the board, by touch (tap a piece, tap where it goes),
  *   and by a game pad or keys (arrows move a cursor, Enter or A taps).
  *
+ * `visitor` says the player is from outside the household; their id then starts with `visitor-`.
+ * `where` and `movesInWords` are PartnerGame's.
+ *
  * The server holds the game (`live`, from useLiveChessGames). A move is sent and
  * the board waits for the server's answer; a refused move just leaves the board
  * as the server says it is.
  */
 export default function ChessPartner({
-  playerId, playerName = null, live, canJoin = true, lockedReason = null, deviceId = null, onBeat = null,
+  playerId, playerName = null, visitor = false, live, canJoin = true, lockedReason = null, deviceId = null, onBeat = null,
   // A host that lays its page out around the game keeps which finished games
   // were put away; otherwise this component keeps it.
   dismissed: dismissedProp = null, onDismiss = null,
+  // A host with its own way to join as well shares its useJoinGame, so a refusal shows here too.
+  joins = null,
+  where, movesInWords,
 }) {
   const [ownDismissed, setOwnDismissed] = useState(() => new Set());
   const dismissed = dismissedProp ?? ownDismissed;
@@ -114,7 +114,8 @@ export default function ChessPartner({
     gameId: game?.id, by: playerId, active: game?.state === 'playing', act: live?.act, onBeat, present,
   });
 
-  const [joinRefusal, setJoinRefusal] = useState(null);
+  const ownJoins = useJoinGame(live?.act, live?.byId);
+  const { join, refusalFor } = joins ?? ownJoins;
 
   if (game) {
     return (
@@ -124,37 +125,32 @@ export default function ChessPartner({
         act={live.act}
         onDone={() => dismiss(game.id)}
         Place={PartnerPlace}
+        where={where}
+        movesInWords={movesInWords}
       />
     );
   }
   if (!offers.length) return null;
   const offer = offers[0];
-  const refusal = joinRefusal?.gameId === offer.id ? joinRefusal.text : null;
+  const refusal = refusalFor(offer.id);
   return (
     <section className="chess-partner chess-partner--offer" aria-label="Chess">
       <ProfileAvatar id={offer.host.id} name={offer.host.name} size={96} />
       <div className="chess-partner__offer-text">
         <p className="chess-partner__headline" role="status">{`${offer.host.name} wants to play chess`}</p>
         <p className="chess-partner__note">
-          {refusal || (canJoin ? 'At the piano, against you.' : (lockedReason || 'Not right now.'))}
+          {refusal?.text || (canJoin ? 'At the piano, against you.' : (lockedReason || 'Not right now.'))}
         </p>
       </div>
-      {canJoin && refusal !== JOIN_REFUSALS.out_of_time && (
+      {canJoin && (!refusal || refusal.retry) && (
         <button
           type="button"
           className="chess-partner__join"
           // A game pad's A (or Enter) presses the focused button.
           autoFocus
-          onClick={async () => {
-            liveChessLogger().info('chess.live.join', { gameId: offer.id, player: playerId });
-            setJoinRefusal(null);
-            const answer = await live.act('join', offer.id, { player: { id: playerId, name: playerName || playerId }, deviceId });
-            if (answer?.error) {
-              setJoinRefusal({ gameId: offer.id, text: JOIN_REFUSALS[answer.error] ?? JOIN_FAILED });
-            }
-          }}
+          onClick={() => join(offer, { id: playerId, name: playerName || playerId, ...(visitor && { visitor }) }, deviceId)}
         >
-          {refusal === JOIN_FAILED ? 'Try again' : 'Join'}
+          {refusal ? 'Try again' : 'Join'}
         </button>
       )}
     </section>
@@ -167,11 +163,12 @@ const JustThePartner = ({ children }) => children;
  * The board of a live game, for one of its two players.
  *
  * @param {boolean} [keys] the arrows move a cursor over the board
- * @param {string} [where] where the partner is
+ * @param {string|null} [where] where the partner is, or null when that is not known
+ * @param {boolean} [movesInWords] the last move reads "Moved a knight to f6" and not "Played Nf6"
  * @param {Function} [onDone] puts a finished game away
  * @param {Function} [Place] what surrounds the partner's card
  */
-export function PartnerGame({ game, playerId, act, onDone, keys = true, where = 'At the piano', Place = JustThePartner }) {
+export function PartnerGame({ game, playerId, act, onDone, keys = true, where = 'At the piano', movesInWords = false, Place = JustThePartner }) {
   const seat = seatOf(game, playerId);
   const partner = partnerOf(game, playerId);
   const color = seat?.color ?? 'w';
@@ -217,7 +214,10 @@ export function PartnerGame({ game, playerId, act, onDone, keys = true, where = 
   const destinations = useMemo(() => destinationsFrom(game.fen, selected), [game.fen, selected]);
   const ended = game.state === 'ended';
   const endable = mayEnd(game, playerId);
-  const played = (id) => game.moves.filter((move) => move.by === id).at(-1)?.san;
+  const played = (id) => {
+    const move = game.moves.filter((each) => each.by === id).at(-1);
+    return move && (movesInWords ? moveInWords(move).replace(/^./, (first) => first.toUpperCase()) : `Played ${move.san}`);
+  };
 
   return (
     <section className="chess-partner chess-partner--game" aria-label="Chess">
@@ -227,7 +227,7 @@ export function PartnerGame({ game, playerId, act, onDone, keys = true, where = 
             <Player player={partner} fen={game.fen} played={played(partner.id)}>
               <p className="chess-partner__headline">{partner.name}</p>
               <p className="chess-partner__note">
-                {partner.away && !ended ? 'Stepped away' : `${where}, ${COLOR_NAMES[partner.color] ?? ''}`}
+                {partner.away && !ended ? 'Stepped away' : [where, COLOR_NAMES[partner.color]].filter(Boolean).join(', ')}
               </p>
             </Player>
           )}</Place>
@@ -286,15 +286,16 @@ function Player({ player, fen, played, children }) {
   const taken = player.color ? takenBy(fen, player.color) : [];
   return (
     <div className="chess-partner__player">
-      <ProfileAvatar id={player.id} name={player.name ?? player.id} size={256} />
+      {/* A visitor has no picture of their own to ask for. */}
+      <ProfileAvatar id={player.visitor ? null : player.id} name={player.name ?? player.id} size={256} />
       <div className="chess-partner__words">
         {children}
         {(played || taken.length > 0) && (
           <div className="chess-partner__so-far">
-            {played && <span className="chess-partner__last">{`Played ${played}`}</span>}
+            {played && <span className="chess-partner__last">{played}</span>}
             {taken.length > 0 && (
               <span className="chess-partner__taken" role="img" aria-label={`Took ${taken.length}`}>
-                {taken.map((piece, at) => <img key={`${piece}${at}`} src={pieceSource(piece)} alt="" />)}
+                {taken.map((piece, at) => <img key={`${piece}${at}`} src={pieceSource(piece)} onError={({ currentTarget }) => showPieceFallback(currentTarget, piece)} alt="" />)}
               </span>
             )}
           </div>

@@ -5,7 +5,7 @@ import { LIVE_CHESS_RESULT_REASONS } from "../../portable/liveChess.mjs";
 
 /**
  * Live chess between two people: one at the piano (the host, who offers the
- * game) and one on the kids' tablet (the guest, who joins it).
+ * game) and one in any browser (the guest, who joins it).
  *
  * THE SERVER HOLDS THE GAME. Each screen sends what its player did (a move, a
  * presence beat, a resignation); this service checks it against the rules and
@@ -19,11 +19,13 @@ import { LIVE_CHESS_RESULT_REASONS } from "../../portable/liveChess.mjs";
  * end the game, and the sweep ends a game nobody comes back to. Either side may
  * resign or leave at any time.
  *
- * What a live game counts toward (owner, 2026-12-15): game time and the match
- * gate, never the chess ladder. A game that reaches a result is recorded on the
- * board-game day for BOTH players (`boardGameDay.record`); the guest's time is
- * metered here, server side (`guestBudget`), because the tablet has no game
- * meter of its own. The host's time is metered by the piano's own Games host.
+ * What a live game counts toward: the match gate, never the chess ladder (owner,
+ * 2026-12-15), and never game time (owner, 2026-12-31). A game that reaches a
+ * result is recorded on the board-game day of each player who belongs to the
+ * household (`boardGameDay.record`).
+ *
+ * The host is always one of the household. The guest may be a VISITOR from
+ * outside it, whose id starts `visitor-`, and who has no day to record.
  *
  * In memory. The deploy gate holds while a piano game is on screen; should the
  * process restart anyway, the piano re-hosts the game from its own move list
@@ -43,8 +45,6 @@ export const LIVE_CHESS_TIMING = Object.freeze({
   forgetEndedAfterMs: 600_000,
   /** Two players' next game swaps colours when it starts this soon after their last one. */
   rematchWindowMs: 3_600_000,
-  /** One beat can add at most this much to the guest's metered time. */
-  maxBeatCreditMs: 20_000,
 });
 
 /** Endings that are a result of the game, and so a completed board game. */
@@ -60,11 +60,20 @@ export class LiveChessError extends Error {
 }
 
 const other = (color) => (color === 'w' ? 'b' : 'w');
+
+/** A visitor's ids are their own, so a visitor can never play as one of the household. */
+const VISITOR_PREFIX = 'visitor-';
+
+const invalidVisitor = (message) => new LiveChessError('invalid_visitor', message, { status: 400 });
+
 const cleanPlayer = (player) => {
   const id = typeof player?.id === 'string' ? player.id.trim() : '';
   if (!id || id.length > 64 || /[\s/\\]/.test(id)) return null;
   const name = typeof player?.name === 'string' && player.name.trim() ? player.name.trim().slice(0, 40) : id;
-  return { id, name };
+  const visitor = id.startsWith(VISITOR_PREFIX);
+  if (player.visitor !== undefined && typeof player.visitor !== 'boolean') throw invalidVisitor('visitor is true or false');
+  if (player.visitor && !visitor) throw invalidVisitor(`A visitor's id starts with ${VISITOR_PREFIX}`);
+  return { id, name, visitor };
 };
 const isSquare = (value) => typeof value === 'string' && /^[a-h][1-8]$/.test(value);
 
@@ -72,16 +81,15 @@ export class LiveChessService {
   #games = new Map();
   /** `${a}|${b}` (sorted ids) → { white, endedAt }: who had White last time. */
   #pairs = new Map();
-  #announcer; #boardGameDay; #guestBudget; #clock; #idFactory; #logger; #timing;
+  #announcer; #boardGameDay; #clock; #idFactory; #logger; #timing;
 
   constructor({
-    announcer = null, boardGameDay = null, guestBudget = null,
+    announcer = null, boardGameDay = null,
     clock = () => Date.now(), idFactory, logger = null, timing = {},
   } = {}) {
     if (typeof idFactory !== 'function') throw new Error('LiveChessService requires idFactory');
     this.#announcer = announcer;
     this.#boardGameDay = boardGameDay;
-    this.#guestBudget = guestBudget;
     this.#clock = clock;
     this.#idFactory = idFactory;
     this.#logger = logger;
@@ -109,6 +117,7 @@ export class LiveChessService {
   async offer({ host, deviceId = null, restore = null } = {}) {
     const who = cleanPlayer(host);
     if (!who) throw new LiveChessError('player_required', 'A host is required', { status: 400 });
+    if (who.visitor) throw invalidVisitor('A visitor cannot host a game');
     if (restore) return this.#restore(who, deviceId, restore);
     const current = this.#activeFor(who.id);
     if (current) return this.#snapshot(current);
@@ -128,7 +137,6 @@ export class LiveChessService {
       startedAt: null,
       endedAt: null,
       revision: 1,
-      budget: null,
     };
     this.#games.set(game.id, game);
     this.#log('info', 'chess.live.offered', { gameId: game.id, host: who.id, deviceId });
@@ -145,10 +153,6 @@ export class LiveChessService {
     }
     if (game.state !== 'open') throw this.#refuse(game, 'not_open', 'This game is not waiting for a player', { by: who.id });
     if (who.id === game.host.id) throw this.#refuse(game, 'own_game', 'You cannot join your own game', { by: who.id });
-    // Game time belongs to a device a child plays on. A guest without one, such as an instructor on a call, has none to use.
-    if (deviceId && await this.#outOfTime(who.id)) throw this.#refuse(game, 'out_of_time', 'No game time left today', { by: who.id });
-    // Asked again after the wait: another player may have taken the seat meanwhile.
-    if (game.state !== 'open') throw this.#refuse(game, 'not_open', 'This game is not waiting for a player', { by: who.id });
     const hostColor = this.#hostColorFor(game.host.id, who.id);
     const now = this.#clock();
     game.host.color = hostColor;
@@ -157,7 +161,6 @@ export class LiveChessService {
     game.startedAt = now;
     // The host's last beat stands: a stale offer's host shows as away at once.
     game.seen[who.id] = now;
-    game.budget = await this.#openBudget(game);
     this.#log('info', 'chess.live.joined', {
       gameId: game.id, host: game.host.id, guest: who.id, hostColor, deviceId,
     });
@@ -202,15 +205,12 @@ export class LiveChessService {
     return this.#changed('moved', game);
   }
 
-  /** A screen says its player is still there. Meters the guest's time. */
+  /** A screen says its player is still there. */
   async presence(id, { by } = {}) {
     const game = this.#find(id);
     this.#seat(game, by);
     if (game.state === 'ended') return this.#snapshot(game);
-    const back = this.#beat(game, by);
-    const depleted = await this.#meter(game, by);
-    if (depleted) return this.#end(game, 'out_of_time', { winner: null, by });
-    if (back) return this.#changed('back', game);
+    if (this.#beat(game, by)) return this.#changed('back', game);
     return this.#snapshot(game);
   }
 
@@ -365,10 +365,8 @@ export class LiveChessService {
       startedAt: now,
       endedAt: null,
       revision: 1,
-      budget: null,
     };
     this.#games.set(id, game);
-    game.budget = await this.#openBudget(game);
     this.#log('info', 'chess.live.restored', { gameId: id, host: who.id, guest: guest.id, plies: moves.length });
     const status = describeGame(record);
     if (status.game_over) return this.#end(game, status.outcome, { winner: status.winner ?? null, event: 'restored' });
@@ -376,15 +374,13 @@ export class LiveChessService {
   }
 
   async #end(game, reason, { winner = null, by = null, event = 'ended' } = {}) {
-    // Ended once: a result that landed while this caller awaited (a budget
-    // settle, say) is never overwritten.
+    // Ended once: a result is never overwritten.
     if (game.state === 'ended') return this.#snapshot(game);
     const now = this.#clock();
     game.state = 'ended';
     game.endedAt = now;
     game.result = { reason, winner, by };
     if (game.guest) {
-      await this.#meter(game, game.guest.id, { final: true });
       this.#pairs.set([game.host.id, game.guest.id].sort().join('|'), {
         white: game.host.color === 'w' ? game.host.id : game.guest.id, endedAt: now,
       });
@@ -402,6 +398,7 @@ export class LiveChessService {
   #recordDay(game, winner) {
     if (!this.#boardGameDay?.record) return;
     for (const seat of [game.host, game.guest]) {
+      if (seat.visitor) continue;
       const result = winner === null ? 'draw' : (winner === seat.color ? 'win' : 'loss');
       try {
         game.boardGameDay[seat.id] = this.#boardGameDay.record({
@@ -415,57 +412,6 @@ export class LiveChessService {
       } catch (error) {
         this.#log('warn', 'chess.live.board-game-day-failed', { gameId: game.id, player: seat.id, error: error.message });
       }
-    }
-  }
-
-  async #outOfTime(learnerId) {
-    if (!this.#guestBudget?.balance) return false;
-    try {
-      const balance = await this.#guestBudget.balance({ learnerId });
-      return balance?.enabled === true && balance.limited === true && Number(balance.secondsLeft) <= 0;
-    } catch (error) {
-      // Fails open, as the piano's own meter does.
-      this.#log('warn', 'chess.live.budget-failed', { learnerId, step: 'balance', error: error.message });
-      return false;
-    }
-  }
-
-  async #openBudget(game) {
-    if (!this.#guestBudget?.open || !game.guest.deviceId) return null;
-    try {
-      const opened = await this.#guestBudget.open({ learnerId: game.guest.id, deviceId: game.guest.deviceId ?? null });
-      if (!opened?.enabled || !opened.sessionId) return null;
-      return {
-        sessionId: opened.sessionId,
-        base: Number(opened.cumulativeSeconds) || 0,
-        meteredMs: 0,
-        lastBeatAt: this.#clock(),
-      };
-    } catch (error) {
-      this.#log('warn', 'chess.live.budget-failed', { gameId: game.id, step: 'open', error: error.message });
-      return null;
-    }
-  }
-
-  /** Charges the guest's time since the last beat; true when their time ran out. */
-  async #meter(game, playerId, { final = false } = {}) {
-    const budget = game.budget;
-    if (!budget || playerId !== game.guest?.id) return false;
-    const now = this.#clock();
-    budget.meteredMs += Math.max(0, Math.min(now - budget.lastBeatAt, this.#timing.maxBeatCreditMs));
-    budget.lastBeatAt = now;
-    const cumulativeSeconds = budget.base + Math.floor(budget.meteredMs / 1000);
-    try {
-      if (final) {
-        await this.#guestBudget.close({ sessionId: budget.sessionId, learnerId: game.guest.id, cumulativeSeconds });
-        game.budget = null;
-        return false;
-      }
-      const settled = await this.#guestBudget.settle({ sessionId: budget.sessionId, learnerId: game.guest.id, cumulativeSeconds });
-      return settled?.depleted === true;
-    } catch (error) {
-      this.#log('warn', 'chess.live.budget-failed', { gameId: game.id, step: final ? 'close' : 'settle', error: error.message });
-      return false;
     }
   }
 
@@ -484,9 +430,8 @@ export class LiveChessService {
     const status = describeGame(game.record);
     const now = this.#clock();
     const seat = (s) => (s ? {
-      id: s.id, name: s.name, color: s.color,
-      // Which screen the seat is on: a restore after a server restart reopens
-      // the guest's game time against it.
+      id: s.id, name: s.name, color: s.color, visitor: s.visitor,
+      // Which screen the seat is on.
       deviceId: s.deviceId ?? null,
       away: Boolean(game.away[s.id]),
       awayMs: game.away[s.id] ? Math.max(0, now - (game.seen[s.id] ?? now)) : 0,

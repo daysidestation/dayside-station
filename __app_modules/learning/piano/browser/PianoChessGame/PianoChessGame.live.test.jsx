@@ -3,8 +3,8 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 
 /**
  * Chess with a friend: the same screen, playing a live game held by the server
- * against a player on the tablet (owner, 2026-12-15). It counts toward game time
- * but never the ladder, so nothing here is filed, archived or resumed.
+ * against a player on the tablet (owner, 2026-12-15). It never counts
+ * toward the ladder, so nothing here is filed, archived or resumed.
  */
 
 const { mockUsePianoMidi, mockUsePianoMidiNotes } = vi.hoisted(() => ({
@@ -101,13 +101,19 @@ describe('chess with a friend on the tablet', () => {
     expect(Object.keys(localStorage).filter((k) => k.startsWith('gaming:piano-chess:active'))).toEqual([]);
   });
 
-  it('keeps the lifted piece in the hand when the same position is read from the server again', async () => {
+  it('leaves the piece in the hand when the same board is read again', async () => {
     let live = liveWith(snapshot());
-    const { play } = harness(() => <PianoChessGame live={live} currentUser="kid-a" gameConfig={{ addressing: { shuffle: 'never' } }} />);
+    const { play, rerender } = harness(() => <PianoChessGame live={live} currentUser="kid-a" gameConfig={{ addressing: { shuffle: 'never' } }} />);
     await act(async () => {});
     await play(notesFor('e2'));
     await play(notesFor('e2'));
-    live = { ...live, game: snapshot({ revision: 3 }) };
+    // Every few seconds the games are read again, and a partner who steps away changes the game but not its board.
+    for (const again of [snapshot(), snapshot({ revision: 3, guest: { id: 'kid-b', name: 'Kid B', color: 'b', away: true } })]) {
+      live = { ...live, game: again };
+      rerender(<PianoChessGame live={live} currentUser="kid-a" gameConfig={{ addressing: { shuffle: 'never' } }} />);
+      await act(async () => {});
+      expect(screen.getByText('from e2')).toBeTruthy();
+    }
     await play(notesFor('e4'));
     expect(live.sendMove).toHaveBeenCalledWith(expect.objectContaining({ ply: 0, from: 'e2', to: 'e4' }));
   });
@@ -116,7 +122,7 @@ describe('chess with a friend on the tablet', () => {
     const live = liveWith(snapshot());
     render(<PianoChessGame live={live} currentUser="kid-a" gameConfig={{ addressing: { shuffle: 'never' } }} />);
     await act(async () => {});
-    expect(screen.getByText('Playing on the tablet')).toBeTruthy();
+    expect(screen.getByText('Playing with you')).toBeTruthy();
     expect(screen.getAllByText('Kid B').length).toBeGreaterThan(0);
     expect(screen.getByText('Waiting for you')).toBeTruthy();
     expect(screen.queryByText('Best move')).toBeNull();
@@ -130,6 +136,7 @@ describe('chess with a friend on the tablet', () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
     fireEvent.click(screen.getByRole('button', { name: 'Resign' }));
     expect(screen.getByText('Resign this game?')).toBeTruthy();
+    expect(screen.getByText('Your friend wins this game.')).toBeTruthy();
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Yes, resign' })); });
     expect(live.resign).toHaveBeenCalledTimes(1);
     expect(archiveGame).not.toHaveBeenCalled();

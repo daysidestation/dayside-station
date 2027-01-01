@@ -1,6 +1,69 @@
 {
   "tests": [
     {
+      "id": "fleet.package",
+      "dimensions": [
+        [
+          "put"
+        ]
+      ],
+      "file": "tests/isolated/composition/backendContract.hardware.test.mjs",
+      "fullName": "shows fleet and shutdown state only to an installation owner",
+      "assembly": "Fleet router with the installation access policy and a synthetic package store",
+      "cases": {
+        "positive": [
+          200
+        ],
+        "denied": [
+          403
+        ],
+        "invalid-context": [
+          401
+        ],
+        "unavailable": [
+          503
+        ]
+      },
+      "descriptions": {
+        "positive": "Installation owner sends the first part of a package with the fleet write grant.",
+        "denied": "A member cannot send a package. Nothing is kept.",
+        "invalid-context": "No session. Nothing is kept.",
+        "unavailable": "Packages are unavailable to an authorized owner."
+      }
+    },
+    {
+      "id": "device.station.package",
+      "file": "__backend/api.contract.test.mjs",
+      "fullName": "serves an update only to the station that owns it under the mounted package contract",
+      "assembly": "Mounted station ingress and router with synthetic station sessions, temporary DevicePackages storage and observed operation IDs",
+      "verifySelector": true,
+      "cases": {
+        "positive": [
+          200
+        ],
+        "denied": [
+          404
+        ],
+        "invalid-context": [
+          401
+        ],
+        "unavailable": [
+          503
+        ],
+        "conditional": [
+          401,
+          200
+        ]
+      },
+      "descriptions": {
+        "positive": "The enrolled screen receives the exact package bytes addressed to it.",
+        "denied": "A different enrolled screen cannot use the request body to claim the package.",
+        "invalid-context": "The station session is invalid in a different household. Storage is untouched.",
+        "unavailable": "An authenticated station cannot fetch an update when the store is unavailable.",
+        "conditional": "The station session cookie is refused. The same session as a bearer succeeds."
+      }
+    },
+    {
       "id": "fleet.screen-checks",
       "dimensions": [
         [
@@ -56,7 +119,8 @@
           "measure",
           "load",
           "watch",
-          "checks"
+          "checks",
+          "update"
         ]
       ],
       "file": "tests/isolated/api/access/scopedCli.test.mjs",
@@ -1011,6 +1075,126 @@
       },
       "descriptions": {
         "unavailable": "The AI is out, HTTP 503"
+      }
+    },
+    {
+      "id": "health",
+      "dimensions": [
+        [
+          "context.get",
+          "dashboard-layout.put"
+        ]
+      ],
+      "file": "__app_modules/wellness/health/api.contract.test.mjs",
+      "fullName": "reconciles Health mounts and enforces personal and administrator access before health effects",
+      "assembly": "Mounted Health routers with person and administrator checks, synthetic household records and selected handler IDs",
+      "verifySelector": true,
+      "cases": {
+        "positive": [
+          200,
+          200
+        ]
+      },
+      "descriptions": {
+        "positive": "Read default and customized settings, save the layout and then reset it."
+      }
+    },
+    {
+      "id": "health",
+      "dimensions": [
+        [
+          "status.get",
+          "medical.post",
+          "medical.get",
+          "nutrition.day-status.post",
+          "goals.put",
+          "goals.get",
+          "daily.get",
+          "nutrition.observations.id.pair.post",
+          "nutrition.observations.id.dismiss.post",
+          "nutrition.restore.post"
+        ]
+      ],
+      "file": "__app_modules/wellness/health/api.contract.test.mjs",
+      "fullName": "reconciles Health mounts and enforces personal and administrator access before health effects",
+      "assembly": "Mounted Health routers with person and administrator checks, synthetic household records and selected handler IDs",
+      "verifySelector": true,
+      "cases": {
+        "positive": [
+          200
+        ]
+      },
+      "descriptions": {
+        "positive": "The member reads or updates personal data with the required grant. Validate the response against the selected operation."
+      }
+    },
+    {
+      "id": "health.nutrition.pending.id.review.post",
+      "file": "__app_modules/wellness/health/api.contract.test.mjs",
+      "fullName": "reconciles Health mounts and enforces personal and administrator access before health effects",
+      "assembly": "Mounted Health routers with person and administrator checks, synthetic household records and selected handler IDs",
+      "verifySelector": true,
+      "cases": {
+        "positive": [
+          200,
+          200,
+          200
+        ]
+      },
+      "descriptions": {
+        "positive": "Review a pending item, replay the same decision and submit it again after processing."
+      }
+    },
+    {
+      "id": "health.nutrition.receipts.reconcile.post",
+      "file": "__app_modules/wellness/health/api.contract.test.mjs",
+      "fullName": "reconciles Health mounts and enforces personal and administrator access before health effects",
+      "assembly": "Mounted Health routers with person and administrator checks, synthetic household records and selected handler IDs",
+      "verifySelector": true,
+      "cases": {
+        "positive": [
+          200,
+          200
+        ]
+      },
+      "descriptions": {
+        "positive": "Preview receipt reconciliation and apply it against the current revision."
+      }
+    },
+    {
+      "id": "admin.health-coach.members.username.config.document",
+      "dimensions": [
+        [
+          "put",
+          "get"
+        ]
+      ],
+      "file": "__app_modules/wellness/health/api.contract.test.mjs",
+      "fullName": "reconciles Health mounts and enforces personal and administrator access before health effects",
+      "assembly": "Mounted Health routers with person and administrator checks, synthetic household records and selected handler IDs",
+      "verifySelector": true,
+      "cases": {
+        "positive": [
+          200
+        ]
+      },
+      "descriptions": {
+        "positive": "The administrator saves and reads a coaching document for the selected member."
+      }
+    },
+    {
+      "id": "health.dashboard-layout.put",
+      "file": "__app_modules/wellness/health/api.contract.test.mjs",
+      "fullName": "reconciles Health mounts and enforces personal and administrator access before health effects",
+      "assembly": "Mounted Health routers with person and administrator checks, synthetic household records and selected handler IDs",
+      "verifySelector": true,
+      "cases": {
+        "unavailable": [
+          503
+        ]
+      },
+      "descriptions": {
+        "unavailable": "An unavailable layout store prevents an authorized save."
       }
     },
     {
@@ -2476,5 +2660,8 @@
     "starter-library.admin.review.refresh.post/member",
     "trigger.fire.get/screen-credential",
     "trigger.fire.get/screen-missing-credential-grant"
+  ],
+  "testFiles": [
+    "account-selectors.json"
   ]
 }

@@ -142,7 +142,7 @@ export class PianoGameBudgetService {
       cumulativeSeconds: r.cumulativeSeconds, studyDate: r.day.studyDate, limited: bal.limited,
     });
     return {
-      enabled: true, sessionId: r.sessionId, cumulativeSeconds: r.cumulativeSeconds,
+      enabled: true, sessionId: r.sessionId, adopted: r.adopted, cumulativeSeconds: r.cumulativeSeconds,
       ...this.#wire(bal), warnAtSeconds: this.#warnAtSeconds(cfg),
       settleIntervalSec: 60, idleAfterSeconds: cfg.idleAfterSeconds ?? 90,
     };

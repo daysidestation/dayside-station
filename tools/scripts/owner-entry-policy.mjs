@@ -42,6 +42,9 @@ export const OWNER_ENTRY_POLICY = Object.freeze({
   '__app_modules/household/homeline/browser/stage.mjs': null,
   '__app_modules/wellness/fitness/browser/stage.mjs': null,
   '__app_modules/games/chess/browser/stage.mjs': null,
+  '__app_modules/games/chess/browser/friends.mjs': null,
+  '__app_modules/games/chess/browser/watch.mjs': null,
+  '__app_modules/games/chess/browser/friends/ChessWatchShape.jsx': null,
   // For the window that holds one title (frontend/src/composition/screens/widgets/TitleWindow.jsx).
   '__app_modules/wellness/fitness/browser/ways.mjs': null,
   '__app_modules/media/media-library/browser/ways.mjs': null,
@@ -910,7 +913,6 @@ export const OWNER_ENTRY_POLICY = Object.freeze({
   '__app_modules/learning/piano/browser/tokens-style.mjs': null,
   '__app_modules/learning/piano/browser/skeleton-style.mjs': null,
   '__app_modules/learning/piano/browser/learning.mjs': null,
-  '__app_modules/learning/piano/browser/gameAccess.mjs': null,
   '__capabilities/playback/browser/public.mjs': null,
   '__capabilities/playback/browser/sessions.mjs': null,
   '__capabilities/playback/browser/play-context.mjs': null,
@@ -984,6 +986,7 @@ export const OWNER_ENTRY_POLICY = Object.freeze({
   '__app_modules/wellness/fitness/server/adapters/FitnessConfigProjection.mjs': 'adapters',
   '__app_modules/learning/piano/server/adapters/PianoConfigProjection.mjs': 'adapters',
   '__app_modules/learning/piano/server/application/screenHoldPolicy.mjs': 'application',
+  '__app_modules/learning/piano/server/application/mayStartPianoGame.mjs': 'application',
   '__app_modules/learning/piano/server/composition/screen-power-sync.mjs': 'composition',
   '__app_modules/learning/piano/server/composition/jamcorder-harvester.mjs': 'composition',
 });

@@ -82,7 +82,7 @@ export const LIVE_TOPICS = Object.freeze({
   gaming: family(['media', 'fitness', 'party-games']),
   midi: family(['piano', 'media']),
   'piano.speaker': family('piano'),
-  'chess-live': family('piano'),
+  'chess-live': family(['piano', 'media']),
   'kiosk.launch': family('piano'),
   'kiosk.launch.result': family('piano'),
   'state-gates': family(['school', 'piano', 'fitness', 'media']),

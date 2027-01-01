@@ -10,6 +10,7 @@ function approve(render, component, gate, shell = false) {
 approve('ConnectApp', 'ConnectApp');
 approve('PhoneServiceAuth', null, 'phone');
 approve('FeedApp', 'FeedApp');
+approve('ChessFriends', 'ChessFriends');
 approve('Navigate', 'Navigate');
 approve('AuthGate:instruct:scopedOnly=true:legacy=default:InstructApp', 'InstructApp', 'instruct', true);
 approve('AuthGate:auto:scopedOnly=false:legacy=React.Fragment:AutoApp', 'AutoApp', 'auto');

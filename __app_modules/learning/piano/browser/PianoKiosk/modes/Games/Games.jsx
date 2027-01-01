@@ -251,6 +251,7 @@ function AuthorizedGameHost({ earlyPass = null }) {
   const logger = useMemo(() => getLogger().child({ component: 'piano-games' }), []);
   const { gameId, subRoute } = useParams();
   const navigate = useNavigate();
+  const { pathname, state: arrival } = useLocation();
   const { pressNote, releaseNote } = usePianoMidi();
   const { activeNotes, noteHistory } = usePianoMidiNotes();
   const { config } = usePianoKioskConfig();
@@ -311,7 +312,17 @@ function AuthorizedGameHost({ earlyPass = null }) {
     && gateAppliesTo(config.gameGate, { learnerId, gameId: entry?.gateAs ?? gameId });
   const learnerGateConfig = gateConfigForLearner(config.gameGate, learnerId);
   const dayProgressRequired = learnerGateConfig?.dailyEscalation?.enabled === true;
-  const [gateArmed, setGatePending] = useState(gateEnabled);
+  // The exception: a game with a friend that became one against the computer.
+  // This match's exercise has been played already, and the navigation says so
+  // (see onSocialChange), because a supervised screen takes this host away while
+  // it checks the new game. It is for that player's one match: read here, then
+  // removed from the address's history, which a reload would keep.
+  const paid = arrival?.paidMatch;
+  const arrivedPaid = paid?.gameId === gameId && paid?.learnerId === learnerId;
+  useEffect(() => {
+    if (paid) navigate(pathname, { replace: true, state: null });
+  }, [navigate, paid, pathname]);
+  const [gateArmed, setGatePending] = useState(gateEnabled && !arrivedPaid);
   const gatePending = gateArmed && !testing;
   // Bumped on every match boundary and used as the game's `key`, so a rematch
   // is a genuine REMOUNT — a game that kept its board across "play again"
@@ -363,7 +374,7 @@ function AuthorizedGameHost({ earlyPass = null }) {
   const [gatedGameId, setGatedGameId] = useState(gameId);
   if (gatedGameId !== gameId) {
     setGatedGameId(gameId);
-    setGatePending(gateEnabled);
+    setGatePending(gateEnabled && !arrivedPaid);
     setMatchId((value) => value + 1);
   }
 
@@ -379,8 +390,9 @@ function AuthorizedGameHost({ earlyPass = null }) {
   const meter = useGameBudgetMeter({
     // Every match is counted, limit or not: "time today" must be right with no
     // limit configured (gameLimit.enabled now only decides whether a limit is
-    // ENFORCED — the server answers `limited`). Never while the challenge stands.
-    learnerId, deviceId, active: Boolean(learnerId) && !gatePending && !testing,
+    // ENFORCED — the server answers `limited`). Never while the challenge stands,
+    // and never with a friend (`social`; see onSocialChange).
+    learnerId, deviceId, active: Boolean(learnerId) && !gatePending && !entry?.social && !testing,
   });
   // The day's clocks for the game, once the meter has an answer — never a
   // made-up "0:00 left" while it is still opening, off, or failed open.
@@ -477,6 +489,19 @@ function AuthorizedGameHost({ earlyPass = null }) {
     navigate(gameSubRouteTarget(subRoute, next), { relative: 'path', replace: true });
   };
 
+  // A game with a friend goes on against the computer. It moves to the ordinary
+  // game's own address, so everything that asks which game this is (the clock, a
+  // supervised screen's server, a reload) is told the truth. Null when this
+  // player is not offered the ordinary game, and then the game offers no switch.
+  const ordinary = entry?.gateAs;
+  const onSocialChange = ordinary && gameOfferedTo(testing ? undefined : config.gameAccess, learnerId, ordinary) ? (social) => {
+    if (social) return;
+    logger.info('piano.game-unsocial', { game: gameId, to: ordinary });
+    navigate(subRoute ? `../../${ordinary}` : `../${ordinary}`, {
+      relative: 'path', replace: true, state: { paidMatch: { gameId: ordinary, learnerId } },
+    });
+  } : null;
+
   // A game id nothing answers to is not a gate at all — asking a child to play
   // a scale before telling them the game does not exist would be a toll on
   // nothing, so this is settled before either gate below.
@@ -561,6 +586,7 @@ function AuthorizedGameHost({ earlyPass = null }) {
                 onSubRoute={goSubRoute}
                 currentUser={currentUser}
                 playerName={playerName}
+                onSocialChange={onSocialChange}
                 onDeactivate={exit}
                 onNoteOn={pressNote}
                 onNoteOff={releaseNote}

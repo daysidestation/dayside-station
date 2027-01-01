@@ -1,0 +1,77 @@
+.chess-friends {
+  display: grid;
+  gap: var(--ds-space-lg);
+  justify-items: start;
+  width: min(100%, 40rem);
+  margin-inline: auto;
+  padding-block: var(--ds-space-xl);
+  font-size: 1.25rem;
+
+  h2, p, ul { margin: 0; padding: 0; }
+  h2 { font-size: 2rem; line-height: 1.15; }
+  ul { width: 100%; display: grid; gap: var(--ds-space-md); list-style: none; }
+
+  li {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--ds-space-md);
+    padding: var(--ds-space-md);
+    border: 1px solid var(--ds-border);
+    border-radius: 1rem;
+    background: var(--ds-surface);
+    overflow-wrap: anywhere;
+  }
+
+  &__faces { display: flex; > :nth-child(2) { margin-inline-start: -.75rem; } }
+  li.is-gone { grid-template-columns: 1fr; box-sizing: border-box; }
+  li p { font-size: 1.05rem; font-weight: 700; color: var(--ds-danger); }
+  li p.chess-friends__lock { color: var(--ds-text-mid); }
+  li .ds-touch { min-width: 5.5rem; font-size: 1.15rem; text-decoration: none; }
+  .mantine-TextInput-root { width: min(100%, 22rem); }
+  .mantine-TextInput-input { background: var(--ds-surface); border-color: var(--ds-border); }
+}
+
+// A game to watch, under the reason it could not be joined.
+.chess-friends-watch {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  > p { margin: 0 0 var(--ds-space-md); font-size: 1.25rem; font-weight: 700; }
+  > .watched-chess { flex: 1; min-height: 0; }
+}
+
+.chess-friends-table {
+  container: chess-friends-table / inline-size;
+  height: 100%;
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+
+  .chess-partner { line-height: 1.25; }
+  .chess-partner--offer { place-self: center; }
+  .chess-board__axis-label { color: var(--ds-text-mid); }
+}
+
+@container chess-friends-table (max-width: 40rem) {
+  .chess-friends-table .chess-partner--offer { grid-template-columns: auto 1fr; }
+  .chess-friends-table .chess-partner__join { grid-column: 1 / -1; justify-self: center; }
+}
+
+// Only upright: on its side a phone keeps the board beside the players, as any wide room does.
+@container chess-room (max-width: 40rem) and (max-aspect-ratio: 0.999) {
+  // On a phone the one who plays needs more of the height than the partner: their words, and a question with two answers.
+  .chess-friends-table .chess-partner__table {
+    --chess-partner-board: min(100cqw - 3.25rem, 100cqh - 20.5rem);
+    grid-template-rows: 7.25rem auto minmax(0, 1fr);
+  }
+  .chess-friends-table .chess-partner__half { gap: .5rem; padding: .25rem .75rem; }
+  .chess-friends-table .chess-partner__player { flex-basis: 100%; gap: .75rem; }
+  .chess-friends-table .chess-partner__words { gap: .1rem; }
+  .chess-friends-table .chess-partner__headline { font-size: 1.4rem; }
+  .chess-friends-table :is(.chess-partner__note, .chess-partner__last, .chess-partner__ask) { font-size: 1rem; }
+  .chess-friends-table .chess-partner__taken img { width: 1.4rem; height: 1.4rem; }
+  .chess-friends-table .chess-partner__taken img + img { margin-inline-start: -.6rem; }
+  .chess-friends-table .chess-partner__actions { gap: .25rem .5rem; }
+  .chess-friends-table .chess-partner__ask { flex-basis: 100%; }
+  .chess-friends-table :is(.chess-partner__go, .chess-partner__quiet) { min-height: 2.75rem; padding-inline: 1rem; font-size: 1.05rem; }
+}

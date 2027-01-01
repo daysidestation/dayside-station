@@ -1,3 +1,4 @@
+import { SOCIAL_GAMES } from '../../../../shared/contracts/games/socialGames.mjs';
 import { describe, expect, it } from 'vitest';
 
 import { gameOwnsEdgeHold, getGameEntry, getGameIds } from './gameRegistry.js';
@@ -39,6 +40,12 @@ describe('chess with a friend', () => {
       exerciseGate: true, gateAs: 'chess', officeHidden: true, layout: 'replace',
     });
     expect(getGameEntry('chess-live').menuHidden).toBeUndefined();
+  });
+});
+
+describe('games that use no game time', () => {
+  it('are the ones played with a friend, by the same list as the server', () => {
+    expect(getGameIds().filter((id) => getGameEntry(id).social)).toEqual([...SOCIAL_GAMES]);
   });
 });
 

@@ -2,12 +2,12 @@ import { useEffect, useMemo, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import ProfileAvatar from '../../lib/identity/ProfileAvatar.jsx';
 import { reportActivity } from '../../lib/kioskBridge.js';
+import { usePianoGamesAccess } from '../../lib/pianoGamesAccess.js';
 import { TodaySections, useTodaySections } from '../../../../__app_modules/learning/school/browser/today.mjs';
 import {
   ChessPartner, offersFor, shownGameFor, useLiveChessGames,
 } from '../../../../__app_modules/games/chess/browser/live.mjs';
 import { useTestMode } from '../../lib/testMode.js';
-import { activePianoGamesDecision } from '../../../../__app_modules/learning/piano/browser/gameAccess.mjs';
 import { PageCalls } from '../../../../__app_modules/learning/instruct/browser/page-calls.mjs';
 import { stageProviders } from '../stageProviders.js';
 import './KidPage.scss';
@@ -26,34 +26,6 @@ function useRosterEntry(userId, fetchImpl) {
     return () => { alive = false; };
   }, [userId, fetchImpl]);
   return person;
-}
-
-/**
- * Whether this child may play a game now: the same `piano.games` entitlement the
- * piano's Games mode asks (school first). Read when there is something to join,
- * and closed until it answers granted: a failed or undecided read stays closed.
- */
-function useGameAccess(userId, fetchImpl, wanted) {
-  // read: answered at all; known: answered with a decision that can be believed.
-  const [access, setAccess] = useState({ allowed: false, read: false, known: false });
-  useEffect(() => {
-    if (!wanted) return undefined;
-    let alive = true;
-    const query = new URLSearchParams({
-      capabilityId: 'piano.games', subjectKind: 'learner', subjectId: userId, periodKind: 'interval',
-    });
-    fetchImpl(`/api/v1/entitlements?${query}`)
-      .then((r) => (r.ok ? r.json() : null))
-      .then((body) => {
-        const decision = activePianoGamesDecision(body);
-        const known = Boolean(decision) && decision.degraded !== true && decision.basisState !== 'indeterminate';
-        const allowed = known && decision.decision === 'granted';
-        if (alive) setAccess({ allowed, read: true, known });
-      })
-      .catch(() => { if (alive) setAccess({ allowed: false, read: true, known: false }); });
-    return () => { alive = false; };
-  }, [userId, fetchImpl, wanted]);
-  return access;
 }
 
 function SchoolToday({ userId }) {
@@ -96,8 +68,8 @@ function writePutAway(set) {
 /**
  * Which device this page runs on: its address's `?device=` when it has one,
  * else the tablet, whose composition this page is (the native home opens
- * `/tablet/kid/<id>` with no query). The server meters a guest's game time
- * against it.
+ * `/tablet/kid/<id>` with no query). A live game names it as the screen of the
+ * guest's seat.
  */
 const TABLET_DEVICE = 'tablet';
 const deviceFromAddress = () => {
@@ -135,7 +107,7 @@ function Page({ deviceId, inCall, fetchImpl = defaultFetch }) {
     const timer = setInterval(keepWindowOpen, 30_000);
     return () => clearInterval(timer);
   }, [inCall]);
-  const access = useGameAccess(userId, fetchImpl, hasOffer);
+  const access = usePianoGamesAccess(hasOffer ? userId : null, { fetchImpl });
   const onDismiss = useMemo(() => (id) => setDismissed((s) => {
     const next = new Set(s).add(id);
     writePutAway(next);
@@ -149,9 +121,7 @@ function Page({ deviceId, inCall, fetchImpl = defaultFetch }) {
       playerName={name || userId}
       live={live}
       canJoin={testing || access.allowed}
-      lockedReason={!access.read ? 'Checking...'
-        : (access.known ? "Finish today's school work first." : "Can't check right now. Try again soon.")}
-      // Without a device the server counts no game time.
+      lockedReason={access.reason}
       deviceId={testing ? null : deviceId}
       onBeat={keepWindowOpen}
       dismissed={dismissed}

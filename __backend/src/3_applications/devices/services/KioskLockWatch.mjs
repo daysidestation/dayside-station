@@ -16,6 +16,7 @@ const RECHECK_WAIT_MS = 5_000;
 export class KioskLockWatch {
   #readDevices; #isKiosk; #gateway; #sendPush; #store; #scheduler; #clock; #logger;
   #records = null;
+  #dirty = false;
   #busy = new Set();
   #cancel = null;
 
@@ -74,7 +75,7 @@ export class KioskLockWatch {
     const iso = at => (at ? new Date(at).toISOString() : null);
     const nothing = { text: null, fix: null, since: null, checkedAt: null };
     if (!device.expected_lock || !this.#cancel) return { state: 'not-watched', ...nothing };
-    const record = this.#all()[deviceId];
+    const record = this.#all()?.[deviceId];
     if (!record) return { state: 'unknown', ...nothing, text: 'Not checked yet.' };
     const { state, text, fix, since, checkedAt } = record;
     return { state, text: text ?? null, fix: fix ?? null, since: iso(since), checkedAt: iso(checkedAt) };
@@ -85,16 +86,19 @@ export class KioskLockWatch {
     if (this.#busy.has(deviceId)) return;
     this.#busy.add(deviceId);
     try {
+      if (!this.#all()) return;
       const read = await this.#read(deviceId);
       const now = this.#clock();
       const before = this.#all()[deviceId];
       const { record, due } = advanceLock(before, judgeLock({ ...read, expected: device.expected_lock, now }), now);
       // Kept before the push, so Admin is right even while the push is on its way.
-      this.#keep(deviceId, before, record);
+      // A due push needs a fresh comparison with the persisted receipts,
+      // even when this observation only updates the check time.
+      const saved = this.#keep(deviceId, before, record, Boolean(due));
       if (before?.state !== record.state || before?.reason !== record.reason) {
         this.#logger.info?.('kiosk.lock.changed', { deviceId, from: before?.state ?? null, state: record.state, reason: record.reason });
       }
-      if (due) await this.#tell(deviceId, device.name || deviceId, due, record);
+      if (due && saved) await this.#tell(deviceId, device.name || deviceId, due, record);
     } catch (error) {
       this.#logger.error?.('kiosk.lock.check_failed', { deviceId, error: error?.message });
     } finally {
@@ -124,14 +128,20 @@ export class KioskLockWatch {
     if (sent) this.#keep(deviceId, record, lockPushSent(record, due, this.#clock()));
   }
 
-  #keep(deviceId, before, record) {
+  #keep(deviceId, before, record, due = false) {
     this.#all()[deviceId] = record;
     // Only the time of the check moved: not worth a write every five minutes.
     const { checkedAt: _a, ...was } = before ?? {};
     const { checkedAt: _b, ...is } = record;
-    if (before && JSON.stringify(was) === JSON.stringify(is)) return;
-    try { this.#store.save(this.#all()); } catch (error) {
+    if (!due && !this.#dirty && before && JSON.stringify(was) === JSON.stringify(is)) return true;
+    try {
+      this.#store.save(this.#all());
+      this.#dirty = false;
+      return true;
+    } catch (error) {
+      this.#dirty = true;
       this.#logger.warn?.('kiosk.lock.save_failed', { deviceId, error: error?.message });
+      return false;
     }
   }
 
@@ -140,6 +150,7 @@ export class KioskLockWatch {
     let saved = null;
     try { saved = this.#store.load(); } catch (error) {
       this.#logger.warn?.('kiosk.lock.load_failed', { error: error?.message });
+      return null;
     }
     this.#records = { ...saved };
     return this.#records;

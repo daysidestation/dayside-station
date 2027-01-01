@@ -56,6 +56,17 @@ describe('useChessSessionResources', () => {
     expect(result.current.opponent).toBe(null);
   });
 
+  it('logs a setting as sent, not as saved: the answer is not in yet', () => {
+    const writeConfig = vi.fn(() => new Promise(() => {}));
+    const unanswered = () => new Promise(() => {});
+    const { result } = renderHook(() => useChessSessionResources({
+      sessionId: 'game-1', userId: 'learner4', historyLength: 0, readConfig: unanswered, readLadder: unanswered, writeConfig, logger,
+    }));
+    act(() => result.current.updateSetting({ default_rung: 'sharp' }));
+    expect(writeConfig).toHaveBeenCalledWith('learner4', { default_rung: 'sharp' });
+    expect(logger.info).toHaveBeenCalledWith('setting-applied', { sessionId: 'game-1', patch: { default_rung: 'sharp' }, sent: true });
+  });
+
   it('never lets a late old-player response overwrite the active session', async () => {
     const oldConfig = deferred();
     const oldLadder = deferred();

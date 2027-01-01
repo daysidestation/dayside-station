@@ -281,6 +281,12 @@ export class WakeAndLoadService {
     return promise;
   }
 
+  /** Whether something is being loaded on the device now, also while it is still waking up. */
+  isLoading(deviceId) {
+    if (this.#deviceScreens && !this.#deviceScreens.isInside(deviceId)) deviceId = this.#deviceScreens.deviceOf(deviceId);
+    return this.#inflight.has(deviceId);
+  }
+
   /**
    * Alias for `execute` — spec uses "run" terminology (§4.7). Both entry points
    * share the same dedup cache and option surface.

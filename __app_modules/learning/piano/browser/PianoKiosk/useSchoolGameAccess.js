@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useWebSocketSubscription } from '../../../../../frontend/src/hooks/useWebSocket.js';
 import { DaysideAPI } from '../../../../../frontend/src/lib/api.mjs';
 import getLogger from '../../../../../frontend/src/lib/logging/Logger.js';
+import { activePianoGamesDecision } from '../../../../../frontend/src/lib/pianoGamesAccess.js';
 import { readBank, passFromBank, offersFromBank } from './earlyPass.js';
 
 const REFRESH_MS = 15000;
@@ -16,18 +17,6 @@ const UNLOCKED_STATES = new Set(['complete', 'no_work_today']);
 
 export function completionAllowsGames(state) {
   return UNLOCKED_STATES.has(state);
-}
-
-export function activePianoGamesDecision(payload, at = Date.now()) {
-  return (payload?.items ?? [])
-    .filter((item) => item?.capabilityId === 'piano.games'
-      && item?.subject?.kind === 'learner'
-      && item?.period?.kind === 'interval'
-      && /^school-day:\d{4}-\d{2}-\d{2}$/.test(item.period.id ?? '')
-      && Number.isFinite(item.period.startsAt)
-      && Number.isFinite(item.period.endsAt)
-      && at >= item.period.startsAt && at < item.period.endsAt)
-    .sort((left, right) => right.period.startsAt - left.period.startsAt)[0] ?? null;
 }
 
 function completionStateForDecision(decision) {

@@ -91,6 +91,16 @@ export function boardStatusOf(game) {
 
 const DRAWS = new Set(['stalemate', 'insufficient_material', 'fifty_move_rule', 'threefold_repetition']);
 
+/** How a game ended, where it reads the same to a player and to somebody watching. */
+function endingFor(reason) {
+  switch (reason) {
+    case 'abandoned': return 'Game over. Nobody won.';
+    case 'withdrawn': return 'The game was called off.';
+    case 'expired': return 'Nobody joined in time.';
+    default: return DRAWS.has(reason) ? 'A draw. Good game!' : 'Game over.';
+  }
+}
+
 /** One line for the child: whose move, or how it ended. */
 export function headlineFor(game, playerId) {
   if (!game) return '';
@@ -108,12 +118,34 @@ export function headlineFor(game, playerId) {
     case 'checkmate': return won ? 'Checkmate. You won!' : 'Checkmate. Good game!';
     case 'resigned': return result.by === playerId ? 'You resigned. Good game!' : `${them} resigned. You won!`;
     case 'left': return result.by === playerId ? 'You left the game.' : `${them} left the game.`;
-    case 'abandoned': return 'Game over. Nobody won.';
-    case 'out_of_time': return 'Game time is up for today.';
-    case 'withdrawn': return 'The game was called off.';
-    case 'expired': return 'Nobody joined in time.';
-    default: return DRAWS.has(result.reason) ? 'A draw. Good game!' : 'Game over.';
+    default: return endingFor(result.reason);
   }
+}
+
+const seatPlaying = (game, color) => [game.host, game.guest].find((seat) => seat?.color === color) ?? null;
+
+/** The same line for somebody who is only watching. */
+export function headlineForWatcher(game) {
+  if (game.state === 'open') return 'Waiting for a player';
+  if (game.state === 'playing') return `${game.check ? 'Check! ' : ''}${seatPlaying(game, game.turn).name}'s turn`;
+  const { reason, winner, by } = game.result || {};
+  const won = `${seatPlaying(game, winner)?.name} won!`;
+  switch (reason) {
+    case 'checkmate': return `Checkmate. ${won}`;
+    case 'resigned': return `${seatOf(game, by)?.name} resigned. ${won}`;
+    case 'left': return `${seatOf(game, by)?.name} left the game.`;
+    default: return endingFor(reason);
+  }
+}
+
+const PIECE_NAMES = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' };
+
+/** A move as a child would say it: "moved a knight to f6". */
+export function moveInWords({ san, to, captured, promotion }) {
+  if (san.startsWith('O-O')) return 'castled';
+  const piece = PIECE_NAMES[/^[NBRQK]/.test(san) ? san[0].toLowerCase() : 'p'];
+  const said = captured ? `took a ${PIECE_NAMES[captured]} on ${to} with a ${piece}` : `moved a ${piece} to ${to}`;
+  return promotion ? `${said}, which became a ${PIECE_NAMES[promotion]}` : said;
 }
 
 /** True once the partner has been away long enough that the one here may end the game. */

@@ -39,7 +39,7 @@ const STORAGE_KEY = 'ds_device_id';
 let inMemoryId = null;
 
 /** Random, URL/header-safe, no dependency on crypto.randomUUID being present. */
-function mintToken() {
+export function mintToken() {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
     return crypto.randomUUID().replace(/-/g, '').slice(0, 16);
   }

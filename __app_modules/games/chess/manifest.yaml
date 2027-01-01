@@ -1,0 +1,43 @@
+owner: chess
+experiences:
+  - id: chess-friends
+    label: Chess
+    feature: piano
+    kind: web
+    order: 13
+    home: /chess/friends
+    description: Play chess with someone at the piano, or watch.
+    icon:
+      file: "@tabler/icons-react"
+      exported: IconChessKnight
+    entry:
+      file: ./browser/friends.mjs
+      exported: default
+    routes:
+      - path: /chess/friends
+        activityId: chess
+      - path: /chess/friends/:gameId
+        activityId: chess
+  - id: chess-watch
+    label: Watch chess
+    feature: piano
+    launch:
+      data: self
+      placeholder:
+        file: ./browser/friends/ChessWatchShape.jsx
+        exported: ChessWatchShape
+      key: chess-watch
+      order: 16
+      browserOrder: 17
+      appContainer: true
+      param:
+        name: gameId
+      entry:
+        file: ./browser/watch.mjs
+        exported: default
+      modes:
+        - standalone
+        - remote
+      requires: []
+      optional: []
+features: []

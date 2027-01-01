@@ -158,3 +158,26 @@
   .chess-partner__half { padding: 1rem; }
   .chess-partner__player { flex-basis: 100%; }
 }
+
+// A phone on its side: both players and every answer have to fit beside a board about 15rem tall.
+@container chess-room (min-aspect-ratio: 1 / 1) and (max-height: 24rem) {
+  .chess-partner__table {
+    --chess-partner-board: min(calc(100cqh - 2.75rem), calc(100cqw - 20rem));
+    grid-template: 'board partner' auto 'board me' minmax(0, 1fr) / auto minmax(0, 1fr);
+  }
+  .chess-partner__half { gap: 0.5rem; padding: 0.35rem 0.75rem; }
+  .chess-partner__player { gap: 0.75rem; }
+  .chess-partner__player .piano-avatar { width: 2.75rem; height: 2.75rem; }
+  .chess-partner__words { gap: 0.1rem; }
+  .chess-partner__so-far { gap: 0 0.75rem; }
+  .chess-partner__headline { font-size: 1.2rem; }
+  .chess-partner__note,
+  .chess-partner__last,
+  .chess-partner__ask { font-size: 1rem; line-height: 1.15; }
+  .chess-partner__taken img { width: 1.2rem; height: 1.2rem; }
+  .chess-partner__taken img + img { margin-inline-start: -0.5rem; }
+  .chess-partner__actions { gap: 0.35rem 0.5rem; }
+  .chess-partner__ask { flex-basis: 100%; }
+  .chess-partner__go,
+  .chess-partner__quiet { min-height: 2.75rem; padding-inline: 1rem; font-size: 1.05rem; }
+}

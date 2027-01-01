@@ -1,0 +1,21 @@
+version: 1
+id: chess.server-resume
+compatibility: >-
+  Keep each player's pin, retained games and extra fields on the slot, game
+  entry and record. Accept algebraic moves and moves with from and to squares.
+  The existing game rules govern supersession, terminal states and pruning.
+  Preserve the mode of an existing file.
+migration: >-
+  Accept an older games mapping without a version. Save version 1 to the
+  canonical users/<id>/apps/chess/resume.yml on the next applied change.
+  Create a slot only when neither spelling exists.
+recovery: >-
+  Refuse unreadable, malformed, linked or conflicting paths. Restore one
+  verified resume.yml for this player and retry. A failed directory flush
+  can leave the new slot visible, so inspect it before retrying. An archive
+  receipt does not confirm resume bookkeeping. Pause server saves before
+  pinning externally because the player queue is local to the running service.
+test: __app_modules/games/chess/server/adapters/persistence/ChessResumeStore.test.mjs
+cases:
+  compatibility: updates a legacy slot without losing the pin, unrelated games, extensions or mode
+  recovery: refuses unsupported slots without overwriting their bytes and resumes after restoration

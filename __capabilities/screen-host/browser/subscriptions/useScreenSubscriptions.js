@@ -69,8 +69,9 @@ export function useScreenSubscriptions(subscriptions, showOverlay, dismissOverla
     }));
   }, [subscriptions]);
 
-  // Collect all unique topics for a single WS subscription
-  const topics = useMemo(() => entries.map((e) => e.topic), [entries]);
+  // The socket treats null as a wildcard. An idle screen needs an empty list.
+  const listening = !paused || catchUp;
+  const topics = useMemo(() => listening ? entries.map((e) => e.topic) : [], [entries, listening]);
 
   // Ref to hold current entries so the callback doesn't go stale
   const entriesRef = useRef(entries);
@@ -254,10 +255,5 @@ export function useScreenSubscriptions(subscriptions, showOverlay, dismissOverla
     if (last && Date.now() - last.at < MISSED_MS) handleMessage(last.data);
   }, [paused, handleMessage, catchUp, canOpenPiano]);
 
-  // Subscribe to all relevant topics (single subscription)
-  useWebSocketSubscription(
-    topics.length > 0 && (!paused || catchUp) ? topics : null,
-    hear,
-    [hear]
-  );
+  useWebSocketSubscription(topics, hear, [hear]);
 }

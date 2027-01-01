@@ -83,15 +83,8 @@
  * @module api/v1/routers/mediaLesson
  */
 import express from 'express';
+import { SCHOOL_PLAYBACK_TOPIC } from '#shared/contracts/media/topics.mjs';
 import { asyncHandler, errorHandlerMiddleware } from '#system/http/middleware/index.mjs';
-
-/**
- * The playback port's own topic. A literal rather than an import because
- * `api-no-adapters` forbids reaching into `1_adapters` from here — it is the
- * default in `ScreenPlaybackAdapter` and `VirtualPlaybackAdapter`, and it is
- * overridable below so a composition that moved it moves this too.
- */
-const DEFAULT_TOPIC = 'school-playback';
 
 const trimmed = (value) => (typeof value === 'string' && value.trim() ? value.trim() : null);
 
@@ -172,7 +165,7 @@ function statusFor(table, status, { route, logger }) {
  */
 export function createMediaLessonRouter({
   readLessonSnapshot, recordCheckpointAnswer, recordMediaCompletion,
-  positionReporter = null, topic = DEFAULT_TOPIC, resolveLearner = null, logger = console,
+  positionReporter = null, topic = SCHOOL_PLAYBACK_TOPIC, resolveLearner = null, logger = console,
 } = {}) {
   if (!readLessonSnapshot) throw new Error('createMediaLessonRouter requires readLessonSnapshot');
   if (!recordCheckpointAnswer) throw new Error('createMediaLessonRouter requires recordCheckpointAnswer');

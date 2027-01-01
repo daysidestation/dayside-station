@@ -38,4 +38,16 @@ describe('live chess routes', () => {
     expect((await request(a).get('/live/live-nope')).status).toBe(404);
     expect((await request(a).post('/live').send({})).status).toBe(400);
   });
+
+  it('takes a visitor in the guest seat, and refuses one posing as a household id', async () => {
+    const a = app();
+    const id = (await request(a).post('/live').send({ host: { id: 'kid-a' } })).body.game.id;
+    const refused = await request(a).post(`/live/${id}/join`).send({ player: { id: 'kid-b', visitor: true } });
+    expect(refused.status).toBe(400);
+    expect(refused.body.error).toBe('invalid_visitor');
+    const joined = await request(a).post(`/live/${id}/join`).send({ player: { id: 'visitor-1', name: 'Teacher', visitor: true } });
+    expect(joined.status).toBe(200);
+    expect(joined.body.game.guest.visitor).toBe(true);
+    expect(joined.body.game.host.visitor).toBe(false);
+  });
 });

@@ -29,14 +29,15 @@ identical for both; only the rim labels change.
 
 ### Chess with a friend
 
-A second Games tile, **Chess with a friend** (`chess-live`), plays a child on the kids' tablet
-instead of the computer: the piano offers a game, the child taps their picture on the tablet and
-Joins, and the server holds the board. It is this same screen (`PianoChessGame` with `live`, mounted
+A second Games tile, **Chess with a friend** (`chess-live`), plays somebody on the kids' tablet
+or in any browser instead of the computer: the piano offers a game, the other player joins it, and the
+server holds the board. It is this same screen (`PianoChessGame` with `live`, mounted
 by `PianoLiveChess.jsx`): the same board, chords and rails, with the partner in the opponent slot,
 **Resign** in place of New game, and no best move or takeback. While nobody has joined, a waiting
-card offers **Play the computer instead** in place (no second gate). It is gated like Chess
-(`gateAs: 'chess'`) and counts toward game time and the board-game day (the server's receipt goes to
-the match gate), never the ladder, the archive or the resume slot. Not on the office launcher
+card offers **Play the computer instead**, which opens ordinary Chess with no second exercise, for a
+player who is offered it. It is gated like Chess (`gateAs: 'chess'`) and counts toward the board-game
+day (the server's receipt goes to the match gate), never game time, the ladder, the archive or the
+resume slot. Not on the office launcher
 (`officeHidden`). The rules, routes and counting are in
 [live chess](../gaming/live-chess.md).
 
@@ -442,6 +443,20 @@ exchange (`PROGRESS_DEBOUNCE_MS`), plus a beacon on page-hide. The record is the
 archive shape (`chessGameArchive.js`) with `ended_by: 'in_progress'` and the
 game's `seed`. It lives in `users/<id>/apps/chess/resume.yml`, keyed by
 `game_id` (idempotent; a late, older save is ignored). Guests are not saved.
+
+**When the file cannot be used.** A save starts from a strict read. If
+`resume.yml` is there but cannot be read, parsed or recognised, is a link, has a
+`resume.yaml` beside it, or the write fails, nothing is replaced: `POST /progress` answers 202 `{ saved: false }` and
+logs `chess.resume.record-failed`. The child plays on with no message, the
+tablet keeps its checkpoint, and the next move or hint sends the game again; the
+same request is not repeated. Leaving or finishing a game still archives it and
+still counts it. Until the file is repaired or removed the player is offered no
+game from the server, and an ending is not noted there, so after the repair
+another screen can offer a game that has ended. A repaired file is used at the
+next request, without a restart. A missing file is a player with no
+unfinished games. A write that lands but cannot be confirmed on disk is
+also answered as not saved. Fields the server does not know are kept.
+
 The archive writer (`POST /history`) files into the same slot:
 
 | Archived as | Slot state | Resumes? |
@@ -471,7 +486,12 @@ requests: the archive, which closes the game on the server, and the result
 server answers that it has it, and sends it again at the next launch
 (`chess.archive.sent-again`, `chess.result.sent-again`). The launch waits at most
 1 s for the archives, then asks for a game to resume, which has its own 3 s; it
-does not wait for the results. Until the archive is received a server copy of that
+does not wait for the results. Those go oldest first, one at a time, and stop at the
+first that fails. The twelve newest games are kept whole. An older one is kept,
+without its archive, while its result is still waiting. At most 100 results wait,
+fewer than the 147 the ladder remembers by default; past that the oldest is dropped
+and logged (`chess.closed.results-dropped`). When the browser's storage is full the
+archives are let go and the results kept (`chess.closed.archives-dropped`). Until the archive is received a server copy of that
 game is not offered (`chess.resume.server-copy-closed-here`).
 
 The server files a finished game once per `game_id`, and the ladder counts it
@@ -523,7 +543,8 @@ config, so a staff or no-shuffle player sees no difference).
 `npm run chess:resume-pin -- --user <id> --game <game_id> [--write]` (inside the
 container, dry run without `--write`) finds the game in the archive and pins it
 in the slot. Games that began after it and were left unfinished are filed as
-superseded, not deleted. A finished game is refused.
+superseded, not deleted. A finished game is refused, and so is a slot that cannot
+be used: it is left as it is. The slot is replaced in one step.
 
 ## Reviewing a game afterwards
 
@@ -757,6 +778,16 @@ The server owns the writes. If the kiosk decided its own promotions, a reloaded 
 mid-write would lose a rung a child had earned — the one piece of state here they would
 mind losing. A guest climbs nothing and always faces the bottom of the roster, and the screen says
 so rather than showing a progress bar that resets on reload.
+
+A result is added to a strict read of `ladder.yml`. A missing file is a new climber. A file that is
+there but cannot be read, parsed or recognised, or is a link, is left as it is and the result is refused:
+`POST /games` answers 500 `save_failed`, logged `chess.ladder.unusable` (`chess.ladder.write-failed` for a link that works). The result card still says
+who won, without the lines about the climb and with no message that the result was not kept, and the
+game does not count toward the day. The tablet keeps the result, among up to 100 waiting, and sends
+them in order at each launch of chess until one fails or all are on file (see
+[Resuming a game](#resuming-a-game-the-server-holds-it)). Until the
+file is repaired the player is shown at, and plays, the first level. A repaired file is used at the
+next request, without a restart. Fields the server does not know are kept.
 
 The roster is data. Each character is a name, a face, a colour, and a dialogue profile. The face defaults to an
 identicon generated from the name — the same generator the card game uses, so a name wears one face

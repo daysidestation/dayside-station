@@ -76,6 +76,7 @@ describe('createChessConfigService', () => {
     const service = createChessConfigService({
       readHouseholdConfig: () => HOUSE,
       readUserConfig: () => ({}),
+      readUserConfigForUpdate: () => ({ found: false, value: null }),
       writeUserConfig: (userId, data) => { writes.push({ userId, data }); },
       logger: silent,
     });
@@ -90,6 +91,7 @@ describe('createChessConfigService', () => {
     const service = createChessConfigService({
       readHouseholdConfig: () => HOUSE,
       readUserConfig: () => stored,
+      readUserConfigForUpdate: () => ({ found: true, value: stored }),
       writeUserConfig: (_userId, data) => { stored = data; },
       logger: silent,
     });
