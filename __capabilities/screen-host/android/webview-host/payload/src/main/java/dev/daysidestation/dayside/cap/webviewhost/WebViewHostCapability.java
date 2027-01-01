@@ -46,10 +46,11 @@ public final class WebViewHostCapability implements Capability {
     /** When this payload began watching for input (start()); 0 before. */
     private volatile long startedAt;
     private final dev.daysidestation.dayside.core.spi.NoteListener noteClock = new dev.daysidestation.dayside.core.spi.NoteListener() {
-        @Override public void noteOn(int note, int velocity, long epochMs) { lastNoteAt = System.currentTimeMillis(); }
+        @Override public void noteOn(int note, int velocity, long epochMs) { lastNoteAt = System.currentTimeMillis(); session.rehearsed.input(); }
     };
 
     private final EventBus.Listener toPage = (topic, detail) -> {
+        if ("key".equals(topic)) session.rehearsed.input();
         // "key" is for a capability whose accessibility key filter sees keys before the Activity does.
         if ("key".equals(topic) && "portal".equals(core.deviceId())
                 && ("VolumeUp".equals(detail.optString("code")) || "VolumeDown".equals(detail.optString("code")))) {
@@ -183,6 +184,21 @@ public final class WebViewHostCapability implements Capability {
             if ((Integer) seconds > 0 && screen != null) screen.setOn(true, 3_000);
             return Router.Response.json(200, Replies.ok().put("heldSec", seconds));
         });
+        // A page opened only to be looked at: it changes nothing, and is over when somebody uses the device (Rehearsal).
+        // Below /debug/, so it takes the recovery key as /debug/eval does: it runs the script it is given.
+        router.route("POST", "/debug/rehearse", req -> {
+            JSONObject body = Requests.body(req);
+            if (!(body.opt("url") instanceof String) || !(body.opt("script") instanceof String)) throw new IllegalArgumentException("body needs 'url' and 'script', two strings");
+            if (body.has("answers") && body.optJSONObject("answers") == null) throw new IllegalArgumentException("'answers' must be an object");
+            String url = session.moved(body.getString("url"));
+            session.requireHttp(url);
+            try {
+                LoadTracker.Result r = session.rehearsed.open(url, body.getString("script"), body.has("answers") ? body.getJSONObject("answers") : new JSONObject());
+                return Router.Response.json(failureStatus(r), withLoad(r.ok ? Replies.ok() : Replies.err(r.error), r));
+            } catch (RehearsedWindow.Refused why) { return Router.Response.json(409, Replies.err(why.getMessage())); }
+        });
+        router.route("GET", "/debug/rehearse", req -> Router.Response.json(200, session.rehearsed.rules.told().put("ok", true)));
+        router.route("POST", "/debug/rehearse/end", req -> Router.Response.json(200, Replies.ok().put("was", session.rehearsed.end("asked to"))));
         router.route("POST", "/kiosk/renderer/reset", req -> {
             LoadTracker.Result r;
             try {

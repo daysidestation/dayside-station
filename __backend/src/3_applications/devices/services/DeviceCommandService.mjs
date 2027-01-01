@@ -78,7 +78,7 @@ export const DEVICE_COMMANDS = Object.freeze({
   move: { interrupts: true, hands: true, timeoutMs: 30_000, script: true, remote: 'move' },
   measure: { timeoutMs: 45_000, script: true, remote: 'measure' },
   eval: { interrupts: true, hands: true, timeoutMs: 45_000, remote: 'eval' },
-  home: { timeoutMs: 45_000 },
+  home: { timeoutMs: 45_000, remote: 'home' },
   'screen-on': { timeoutMs: 20_000, remote: 'screen-on' },
   'screen-off': { interrupts: true, hands: true, timeoutMs: 20_000, remote: 'screen-off' },
   reboot: { interrupts: true, timeoutMs: 20_000, remote: 'reboot' },
@@ -209,9 +209,8 @@ export class DeviceCommandService {
         const { buffer, contentType } = await this.#remote.getScreenshot(deviceId);
         return { state: 'done', result: { type: contentType || 'image/png', data: Buffer.from(buffer).toString('base64') } };
       }
-      if (given.rehearse) return { state: 'failed', error: 'This device cannot rehearse a page yet' };
       if (action === 'page') return { state: 'done', result: await this.#remote.readPage(deviceId, given) };
-      if (Object.hasOwn(HANDS, action)) return { state: 'done', result: await this.#remote.useHands(deviceId, action, given) };
+      if (action === 'home' || Object.hasOwn(HANDS, action)) return { state: 'done', result: await this.#remote.useHands(deviceId, action, given) };
       return { state: 'done', result: (await this.#remote.performAction(deviceId, action, {}, by)).result ?? null };
     } catch (error) {
       return { state: 'failed', error: error.message };

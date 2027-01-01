@@ -186,9 +186,11 @@ it('works the page of a terminal that runs code for the station, and refuses a r
   lastUse.mockResolvedValue('a workout');
   for (const [action, params, state] of [['state', {}, 'done'], ['measure', { seconds: 5 }, 'done'], ['page', {}, 'done'], ['move', { machine: 'a', move: 'b' }, 'in_use'], ['eval', { js: '1' }, 'in_use']]) expect([action, (await run(action, { params, by: 'other' })).state]).toEqual([action, state]);
   lastUse.mockResolvedValue(null);
-  remote.useHands = vi.fn();
-  expect(await service.run({ deviceId: 'tablet', action: 'open', params: { path: '/x', rehearse: true } })).toMatchObject({ state: 'failed', error: expect.stringContaining('rehearse') });
-  expect(remote.useHands).not.toHaveBeenCalled();
+  remote.useHands = vi.fn(async () => ({}));
+  for (const [action, params] of [['open', { path: '/x', rehearse: true }], ['home', {}]]) {
+    expect((await service.run({ deviceId: 'tablet', action, params })).state).toBe('done');
+    expect(remote.useHands).toHaveBeenLastCalledWith('tablet', action, params);
+  }
 });
 
 it('does not take the music of an empty menu for somebody using the screen', async () => {

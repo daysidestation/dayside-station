@@ -233,8 +233,9 @@ contract route a listed capability does not serve, or a WebSocket message type t
 would reach the debug tools or the settings fails the build instead of the first
 start on the device. The Node tests
 for the CLI and the verifier's helpers run with
-`node --test __platforms/android/cli/ __platforms/android/tools/`
-from the repo root.
+`node --test '__platforms/android/cli/**/*.test.mjs' '__platforms/android/tools/**/*.test.mjs'`
+from the repo root. One of them, `tools/private-from-infisical.test.mjs`, is a Vitest
+file and fails there; run it with the repository's Vitest config.
 
 ## Game cores in the APK
 

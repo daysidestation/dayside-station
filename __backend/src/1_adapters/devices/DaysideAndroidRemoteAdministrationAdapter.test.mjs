@@ -488,6 +488,33 @@ describe('DaysideAndroidRemoteAdministrationAdapter', () => {
       expect(lastCall(calls).body.js).toBe('1 + 1');
     });
 
+    describe('a page that is only looked at', () => {
+      const routes = { 'GET /kiosk/status': json({ startUrl: 'https://dayside.test/screen' }), 'POST /debug/rehearse': json({ url: 'x' }), 'POST /debug/rehearse/end': json({ was: true }),
+        'POST /debug/eval': json({ result: { settled: true, stopped: ['LIVE lights'] } }), 'GET /debug/rehearse': json({ rehearsing: true, stopped: ['POST /api/v1/a'], answered: ['/api/v1/b'] }) };
+      const answers = { '/api/v1/b': { n: 1 } };
+
+      it('says what it tried to change', async () => {
+        const { adapter, calls } = build(routes);
+        expect(await adapter.useHands('tablet', 'open', { path: '/piano', rehearse: true, answers })).toEqual({ opened: '/piano', settled: true, rehearsal: true, liveStopped: true,
+          stopped: ['POST /api/v1/a', 'LIVE lights'], answered: ['/api/v1/b'] });
+        expect(calls.find(call => call.route === '/debug/rehearse' && call.body).body).toMatchObject({ url: 'https://dayside.test/piano', answers, script: expect.stringContaining('__daysideStopped') });
+        expect(calls.some(call => call.route === '/kiosk/load')).toBe(false);
+        expect(await adapter.useHands('tablet', 'home', {})).toEqual({ rehearsal: false, was: true });
+      });
+
+      it.each([['its live messages were not stopped', { 'POST /debug/eval': json({ result: { settled: true, stopped: null } }) }, /could not be stopped/],
+        ['somebody took the screen', { 'GET /debug/rehearse': json({ rehearsing: false, stopped: [], answered: [] }) }, /Somebody is using/]])('is not left up when %s', async (_why, changed, words) => {
+        const { adapter, calls } = build({ ...routes, ...changed });
+        await expect(adapter.useHands('tablet', 'open', { path: '/piano', rehearse: true })).rejects.toThrow(words);
+        expect(lastCall(calls).route).toBe('/debug/rehearse/end');
+      });
+    });
+
+    it('says that a dark screen draws nothing', async () => {
+      const { adapter } = build({ 'POST /debug/eval': { status: 408, data: { ok: false, error: 'timeout' } } });
+      await expect(adapter.useHands('tablet', 'measure', { seconds: 2 })).rejects.toThrow(/screen is off/);
+    });
+
     it('says why the page has no such thing to move', async () => {
       const { adapter } = build({ 'POST /debug/eval': json({ result: { error: 'The page has no "game"' } }) });
       await expect(adapter.useHands('tablet', 'move', { machine: 'game', move: 'stop' })).rejects.toThrow('The page has no "game"');

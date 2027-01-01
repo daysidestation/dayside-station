@@ -269,6 +269,11 @@ public final class UiTelemetry {
     /** The full class name of this app's Activity in front, or "" when none is. */
     public static String frontActivity() { return front; }
 
+    private static volatile long personAt;
+
+    /** When a finger last touched one of this app's native screens, or 0. The operator's touches come from no device. */
+    public static long personAt() { return personAt; }
+
     /** This app's resumed Activity, or null when none of its screens is in front. Read its window on the main thread. */
     public static Activity frontWindow() {
         Activity a = frontWindow.get();
@@ -389,6 +394,7 @@ public final class UiTelemetry {
     }
 
     private void touch(Window w, String screen, TouchTrail trail, MotionEvent e) {
+        if (e.getActionMasked() == MotionEvent.ACTION_DOWN && e.getDeviceId() != 0) personAt = System.currentTimeMillis();
         switch (e.getActionMasked()) {
             case MotionEvent.ACTION_DOWN: {
                 int x = (int) e.getRawX(), y = (int) e.getRawY();

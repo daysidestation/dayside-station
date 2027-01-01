@@ -54,7 +54,8 @@ public class WebViewHostCapabilityTest {
     @Test public void registersEveryKioskRouteInTheContract() {
         for (String route : new String[] { "GET /kiosk/status", "POST /kiosk/load", "POST /kiosk/load-start",
                 "POST /kiosk/reload", "POST /kiosk/foreground", "POST /kiosk/renderer/reset",
-                "POST /kiosk/restart", "POST /kiosk/overlay", "POST /kiosk/drill/loss" }) {
+                "POST /kiosk/restart", "POST /kiosk/overlay", "POST /kiosk/drill/loss",
+                "POST /debug/rehearse", "GET /debug/rehearse", "POST /debug/rehearse/end" }) {
             assertTrue("missing " + route, core.router().routes().contains(route));
         }
     }

@@ -3,6 +3,7 @@ import { IDeviceRemoteAdministrationGateway } from '#apps/admin/ports/IDeviceRem
 import { DaysideAndroidRestClient } from './DaysideAndroidRestClient.mjs';
 import { DeviceRemoteGatewayError } from './DeviceRemoteGatewayError.mjs';
 import { lookScript, machinesScript, measureScript, testModeScript, whyNotTouched } from './pageHands.mjs';
+import { rehearsalScript, settleScript } from './pageRehearsal.mjs';
 
 export const DAYSIDE_ANDROID_PROVIDER = 'dayside-android';
 
@@ -90,6 +91,8 @@ const CONFLICT_WORDS = Object.freeze({
   child_active: 'someone touched the screen or played a note in the last 5 minutes',
   just_started: 'the app started less than 5 minutes ago, so it cannot yet tell whether anyone is there',
   no_kiosk_task: 'the kiosk window has no task to remove',
+  screen_off: 'its screen is off, and looking at a page wakes nothing',
+  cannot_rehearse: 'its browser cannot stop a page before the page\'s own code runs',
 });
 
 /** What an operator is told when a build has no session routes. */
@@ -238,18 +241,40 @@ export class DaysideAndroidRemoteAdministrationAdapter extends IDeviceRemoteAdmi
       const home = new URL(this.#data(await target.client.get('/kiosk/status')).startUrl);
       const url = new URL(params.path, home);
       if (url.origin !== home.origin) fail('Only a page of this station can be opened', 'INVALID_ACTION');
+      if (params.rehearse) return this.#rehearse(target, url, params);
       this.#data(await target.client.post('/kiosk/load', { url: url.href }, { timeout: LOAD_TIMEOUT_MS }));
       // Only here, in the page just opened: it goes when that page does.
       if (params.test) await this.#inPage(target, testModeScript(), 10_000);
       return { opened: url.pathname + url.search, ...(params.test && { test: true }) };
     }
+    if (what === 'home') return { rehearsal: false, was: this.#data(await target.client.post('/debug/rehearse/end')).was };
     if (what === 'eval') return { value: await this.#inPage(target, params.js, 30_000) ?? null };
     if (what === 'state' || what === 'move' || what === 'measure') {
-      const answer = what === 'measure' ? await this.#inPage(target, measureScript(params), params.seconds * 1000 + 10_000)
+      const answer = what === 'measure' ? await this.#inPage(target, measureScript(params), params.seconds * 1000 + 10_000).catch((error) => {
+        // A page draws nothing on a dark screen, so its frames never come.
+        throw /timeout/.test(error.message) ? new DeviceRemoteGatewayError('The page drew nothing. Its screen is off, or something lies over it', error.code) : error;
+      })
         : await this.#inPage(target, machinesScript(params), 15_000);
       return answer && !answer.error ? answer : fail(answer?.error ?? 'The page could not be read', 'NOT_TOUCHED');
     }
     return fail('Remote action is not supported', 'INVALID_ACTION');
+  }
+
+  /** A page opened only to be looked at. The app keeps it harmless, and it is never left up when that failed. */
+  async #rehearse(target, url, { answers = {}, test }) {
+    this.#data(await target.client.post('/debug/rehearse', { url: url.href, script: rehearsalScript(answers), answers }, { timeout: 45_000 }));
+    try {
+      if (test) await this.#inPage(target, testModeScript(), 10_000);
+      const page = await this.#inPage(target, settleScript(), 12_000);
+      if (!Array.isArray(page?.stopped)) fail('The live messages of this page could not be stopped', 'NOT_TOUCHED');
+      const app = this.#data(await target.client.get('/debug/rehearse'));
+      if (!app.rehearsing) fail('Somebody is using this screen', 'DAYSIDE_ANDROID_CONFLICT');
+      return { opened: url.pathname + url.search, settled: page.settled, rehearsal: true, liveStopped: true,
+        stopped: [...new Set([...app.stopped, ...page.stopped])], answered: app.answered, ...(test && { test: true }) };
+    } catch (error) {
+      await target.client.post('/debug/rehearse/end');
+      throw error;
+    }
   }
 
   /**

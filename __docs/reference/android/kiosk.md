@@ -195,6 +195,36 @@ the page it was on. After the kiosk closed its own window, it opens fresh instea
 A `recovered` that arrives while a relaunch is still waiting to see its Activity is
 logged after that `relaunched`, so the chain always reads lost → relaunched → recovered.
 
+### A rehearsal
+
+`POST /debug/rehearse` opens a page only to be looked at. `dscli device see` and `load` use it
+([remote control](../cli/remote-control.md#look-at-a-page-on-the-real-screen)). Like every `/debug/` route it takes the
+recovery key.
+
+| Route | Body | Answer |
+|---|---|---|
+| `POST /debug/rehearse` | `{url, script, answers?}`. `script` runs in every frame before the frame's own code. `answers` holds made-up answers by path, each below `/api/` | As `POST /kiosk/load` |
+| `GET /debug/rehearse` | | `{ok, rehearsing, stopped, answered}` |
+| `POST /debug/rehearse/end` | | `{ok, was}` |
+
+The app stops each request but GET, HEAD and OPTIONS with a 403, and each `window.dayside` call that does more than read.
+Muting and WebSocket messages are the script's part; the station sends it.
+
+The page that was there leaves first, so what it saves on its way out arrives. At the end the start page is loaded, or a
+window that was opened over the native home is closed. It ends when it is asked to, when somebody touches the screen,
+presses a key or plays a note, and after three minutes without a command. Input sent through `/debug/` is the operator's
+and does not end it.
+
+It is refused with `409` and one of these words:
+
+| Word | Meaning |
+|---|---|
+| `child_active` | Somebody used the device in the last 5 min |
+| `screen_off` | The screen is dark. It is not woken |
+| `not_in_foreground` | A game or another app is in front |
+| `cannot_rehearse` | The WebView cannot run a script before the page's own |
+| `no_kiosk_activity` | The window could not be opened |
+
 **The kiosk-loss drill.** `POST /kiosk/drill/loss` (console action
 `drill-kiosk-loss`) proves all of the above with no USB debugging: the app removes
 its own kiosk task (`ActivityManager.AppTask.finishAndRemoveTask`, from the control

@@ -13,14 +13,14 @@ with the `device-operator` key. See [the key](../devices/commands.md#the-key) an
 |---|---|---|---|
 | `page`, `touch`, `key`, `type`, `open`, `screenshot` | yes | yes | in a test file |
 | `state`, `move`, `eval`, `measure` | yes | yes | no |
-| `see`, `home`, `load` | yes | not yet | no |
+| `see`, `home`, `load` | yes | yes, with an app that has it | no |
 | `notes`, `screen`, `reboot` | no | yes | no |
 | `watch`, `status` | yes | yes | no |
 | `logs` | its services | its events at the station | no |
 
 `dscli device status ID` lists what one device takes, under `commands`. `page`, `state`, `move` and `measure` are scripts
-the station runs through a terminal's `eval`, so they change without a new package on it. A terminal with an older
-package answers `unsupported`.
+the station runs through a device's `eval`, so they change without a new package on it. A device with an older package or
+app answers `unsupported`.
 
 ## Look at a page on the real screen
 
@@ -33,7 +33,7 @@ dscli device see gym /fitness/home/session-example --answers joined.json --out j
 `see` opens the page, waits until it is ready and still, takes a picture of the whole display, and puts the screen back.
 The answer also holds the page's words, and what it tried to save.
 
-This is a **rehearsal**, which the terminal itself keeps:
+This is a **rehearsal**, which the device itself keeps:
 
 - It is muted.
 - HTTP requests that could change something (all but GET, HEAD and OPTIONS) are stopped and listed under `stopped`. A
@@ -45,6 +45,16 @@ This is a **rehearsal**, which the terminal itself keeps:
 - It is refused with `in_use` while somebody is using the screen.
 
 `--keep` leaves it up for more commands. `dscli device home ID --allow-write` ends it.
+
+On an Android screen:
+
+- What the page asks of the app is stopped too, unless it only reads. Those are listed as `APP` with their name.
+- It is refused for five minutes after a touch, a key or a played note.
+- It wakes nothing: a dark screen refuses, and so does one with a game or another app in front.
+- Over the app's own home screen the page opens, and closes again at the end.
+- It needs a browser engine that can run a script before the page's own. Without one it refuses and leaves the page alone.
+
+The [routes](../android/kiosk.md#a-rehearsal) have the exact words.
 
 ### Any state, without making it happen
 
@@ -123,7 +133,8 @@ dscli device load gym fitness:home,fitness:workout --times 20 --for 3 --allow-wr
 ```
 
 `measure` counts frames on the page in front: frames a second, slow frames (over 50 ms), the longest one, the number of
-elements and the memory in use. It disturbs nobody, so it also works during a workout.
+elements and the memory in use. It disturbs nobody, so it also works during a workout. A dark screen draws nothing, so it
+fails there and says so.
 
 `load` opens the pages in turn, as rehearsals, up to 200 times over. It prints each opening, and answers with the slowest
 one, the lowest frame rate, and how much memory each page gained from its first opening to its last. It exits 1 at the

@@ -6,7 +6,6 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
-import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.PixelFormat;
 import android.os.Handler;
@@ -52,7 +51,6 @@ import org.json.JSONArray;
 import dev.daysidestation.dayside.core.spi.PianoKioskTools;
 import org.json.JSONObject;
 
-import java.io.ByteArrayOutputStream;
 import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.List;
@@ -205,25 +203,8 @@ final class KioskSession implements KioskController, KioskSurface, dev.daysidest
 
     /** What is known of the device at a lifecycle event. Each read on its own: one failing leaves the rest. */
     private KioskLifecycleLog.Facts lifecycleFacts() {
-        KioskLifecycleLog.Facts f = new KioskLifecycleLog.Facts();
-        Context c = app;
+        KioskLifecycleLog.Facts f = DeviceFacts.lifecycle(app);
         try { f.frontPackage = frontPackage(); } catch (Throwable ignored) { }
-        if (c != null) {
-            try { f.screenOn = DeviceFacts.screenOn(c); } catch (Throwable ignored) { }
-            try {
-                android.app.KeyguardManager km = (android.app.KeyguardManager) c.getSystemService(Context.KEYGUARD_SERVICE);
-                if (km != null) f.keyguardLocked = km.isKeyguardLocked();
-            } catch (Throwable ignored) { }
-            try {
-                android.app.ActivityManager am = (android.app.ActivityManager) c.getSystemService(Context.ACTIVITY_SERVICE);
-                if (am != null) {
-                    android.app.ActivityManager.MemoryInfo mem = new android.app.ActivityManager.MemoryInfo();
-                    am.getMemoryInfo(mem);
-                    f.ramFreeMb = mem.availMem / (1024 * 1024);
-                }
-            } catch (Throwable ignored) { }
-        }
-        try { f.uptimeSec = android.os.SystemClock.elapsedRealtime() / 1000; } catch (Throwable ignored) { }
         return f;
     }
 
@@ -310,7 +291,7 @@ final class KioskSession implements KioskController, KioskSurface, dev.daysidest
     private String startUrl() { return str("webview.startUrl").trim(); }
 
     /** The page to open for a URL: the same one, at this screen's new address if it moved. */
-    private String moved(String url) { return AddressMove.now(url, str("webview.previousUrl"), startUrl()); }
+    String moved(String url) { return AddressMove.now(url, str("webview.previousUrl"), startUrl()); }
 
     /** A setting another capability declares, or "" when that capability is not in this build. */
     private String foreign(String key) {
@@ -473,6 +454,21 @@ final class KioskSession implements KioskController, KioskSurface, dev.daysidest
 
     void hold(int seconds) { hold.set(seconds); }
 
+    final RehearsedWindow rehearsed = new RehearsedWindow(ui, new RehearsedWindow.Window() {
+        @Override public WebView page() { return web; }
+        @Override public boolean inFront() { return resumed; }
+        @Override public boolean oursInFront() { return dev.daysidestation.dayside.shellkit.UiTelemetry.frontWindow() != null; }
+        @Override public long touchedElsewhereAt() { return dev.daysidestation.dayside.shellkit.UiTelemetry.personAt(); }
+        @Override public boolean screenOn() { return Boolean.TRUE.equals(displayOn()); }
+        @Override public boolean stays() { return bool("webview.launchOnBoot"); }
+        @Override public boolean bringUp() { return bringToFront() && MainThread.waitFor(() -> resumed && attached(), 5000); }
+        @Override public LoadTracker.Result load(String url) throws Exception { return loadAndWait(url); }
+        @Override public void loadStart() { if (web != null) KioskSession.this.load(startUrl()); }
+        @Override public void close() { closeWindow("rehearsed"); }
+        @Override public void changed() { applyWindowFlags(); }
+        @Override public void note(String message) { KioskSession.this.note(message); }
+    });
+
     /** When something last happened in the window: a touch, a key, a page load, a page's own activity. Main thread. */
     private long lastActivityAt;
     /** When the page said a move began (-1: none in progress). Main thread. */
@@ -564,6 +560,7 @@ final class KioskSession implements KioskController, KioskSurface, dev.daysidest
         resumed = false;
         ui.removeCallbacks(idleCheck);
         hold.left();
+        rehearsed.end("it left the front");
         clearPortalFrames();
         pausedAt = System.currentTimeMillis();
         String to = pausedAt - lastLaunchAt < 3000 ? lastLaunched : null;
@@ -588,6 +585,7 @@ final class KioskSession implements KioskController, KioskSurface, dev.daysidest
             return true;
         }
         touched();
+        rehearsed.input();
         lastInputAt = System.currentTimeMillis();
         KeyRouter.Decision d = KeyRouter.route(ev.getKeyCode(), down, ev.getRepeatCount(), backMode,
                 KeyRouter.parseIntercept(str("webview.interceptKeys")),
@@ -779,7 +777,7 @@ final class KioskSession implements KioskController, KioskSurface, dev.daysidest
         BridgeAvailability availability = BridgeAvailability.decide(!origins.rules().isEmpty(), supported, refused);
         bridge = availability;
         if (availability.available) {
-            dispatcher = new BridgeDispatcher(tokens, origins, () -> mainUrl, new PageActions(), pinGate);
+            dispatcher = new BridgeDispatcher(tokens, origins, () -> mainUrl, new PageActions(), pinGate, rehearsed.rules::refuses);
             // Visible to every frame of every page. It answers only to a token, and a
             // token is issued only for the key the document-start shim carries.
             web.addJavascriptInterface(new NativeBridge(dispatcher), BridgeScript.NATIVE_NAME);
@@ -1029,6 +1027,7 @@ final class KioskSession implements KioskController, KioskSurface, dev.daysidest
         if (web == null) return;
         WebView old = web;
         web = null;
+        rehearsed.gone();
         dispatcher = null;
         rendererAlive = false;
         if (root != null) root.removeView(old);
@@ -1057,6 +1056,7 @@ final class KioskSession implements KioskController, KioskSurface, dev.daysidest
     }
 
     private String reloadTarget() {
+        if (rehearsed.rules.active()) return startUrl();
         if (!errorPage && OriginPolicy.originOf(mainUrl) != null) return mainUrl;
         return intendedUrl.isEmpty() ? startUrl() : intendedUrl;
     }
@@ -1076,6 +1076,7 @@ final class KioskSession implements KioskController, KioskSurface, dev.daysidest
         if (!navigation.allows(url)) return CompletableFuture.completedFuture(
                 loads.refused(url, loadId, "origin_not_allowed", System.currentTimeMillis()));
         cancelRetry();
+        rehearsed.loading(url);
         intendedUrl = url;
         loadedUrl = url;
         errorPage = false;
@@ -1174,6 +1175,8 @@ final class KioskSession implements KioskController, KioskSurface, dev.daysidest
     }
 
     private final class PageClient extends WebViewClient {
+        @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) { return rehearsed.instead(request); }
+
         @Override public void onPageStarted(WebView view, String url, Bitmap favicon) {
             touched();
             if (view != web) return;
@@ -1466,7 +1469,7 @@ final class KioskSession implements KioskController, KioskSurface, dev.daysidest
         TouchRoot(Context c) { super(c); }
 
         @Override public boolean dispatchTouchEvent(MotionEvent ev) {
-            if (ev.getActionMasked() == MotionEvent.ACTION_DOWN) { touched(); lastInputAt = System.currentTimeMillis(); }
+            if (ev.getActionMasked() == MotionEvent.ACTION_DOWN) { touched(); rehearsed.input(); lastInputAt = System.currentTimeMillis(); }
             return super.dispatchTouchEvent(ev);
         }
     }
@@ -1474,7 +1477,7 @@ final class KioskSession implements KioskController, KioskSurface, dev.daysidest
     @SuppressWarnings("deprecation")
     private void applyWindowFlags() {
         if (activity == null) return;
-        if (keepScreenOn || hold.on()) activity.getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        if (keepScreenOn || hold.on() || rehearsed.rules.active()) activity.getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         else activity.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         boolean full = immersive || Boolean.TRUE.equals(core.settings().get("webview.immersive"));
         activity.getWindow().getDecorView().setSystemUiVisibility(full ? IMMERSIVE : View.SYSTEM_UI_FLAG_VISIBLE);
@@ -1816,7 +1819,7 @@ final class KioskSession implements KioskController, KioskSurface, dev.daysidest
      * start origin or an origin this device adds. The same rule the page's own
      * navigations are held to, asked before anything is started.
      */
-    private void requireHttp(String url) {
+    void requireHttp(String url) {
         if (url == null || OriginPolicy.originOf(url) == null) throw new IllegalArgumentException("url must be an http or https URL");
         String station = core.shell() == null ? "" : core.shell().stationOrigin();
         NavigationPolicy allowed = station.isEmpty() ? NavigationPolicy.of(startUrl(), str("webview.allowedOrigins"), foreign("links.origins"))
@@ -1963,6 +1966,7 @@ final class KioskSession implements KioskController, KioskSurface, dev.daysidest
                 .put("foregroundActivity", frontActivity == null ? JSONObject.NULL : frontActivity)
                 .put("kioskInForeground", resumed)
                 .put("heldSec", hold.secondsLeft())
+                .put("rehearsing", rehearsed.rules.active())
                 // Whether a kiosk Activity exists at all, apart from the page in it.
                 .put("kioskActivity", host != null)
                 .put("locked", lc != null && lc.locked())
@@ -2025,6 +2029,7 @@ final class KioskSession implements KioskController, KioskSurface, dev.daysidest
     }
 
     @Override public String evaluate(final String js, long timeoutMs) throws Exception {
+        rehearsed.rules.used(System.currentTimeMillis());
         final CompletableFuture<String> result = new CompletableFuture<>();
         ui.post(() -> {
             if (web == null) result.completeExceptionally(new IllegalStateException("no page"));
@@ -2034,16 +2039,8 @@ final class KioskSession implements KioskController, KioskSurface, dev.daysidest
     }
 
     @Override public byte[] capturePng() throws Exception {
-        return MainThread.call(() -> {
-            if (web == null || web.getWidth() == 0 || web.getHeight() == 0) throw new IllegalStateException("no page to capture");
-            Bitmap bitmap = Bitmap.createBitmap(web.getWidth(), web.getHeight(), Bitmap.Config.ARGB_8888);
-            // The WebView's own drawing. A video surface or another app's window is not in it.
-            web.draw(new Canvas(bitmap));
-            ByteArrayOutputStream out = new ByteArrayOutputStream();
-            bitmap.compress(Bitmap.CompressFormat.PNG, 100, out);
-            bitmap.recycle();
-            return out.toByteArray();
-        }, 10_000);
+        rehearsed.rules.used(System.currentTimeMillis());
+        return MainThread.call(() -> PagePicture.png(web), 10_000);
     }
 
     @Override public boolean held() { return hold.on(); }

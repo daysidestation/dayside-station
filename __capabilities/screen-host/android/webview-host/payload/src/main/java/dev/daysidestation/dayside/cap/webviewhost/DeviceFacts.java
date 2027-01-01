@@ -75,4 +75,26 @@ final class DeviceFacts {
             o.put(key, JSONObject.NULL);
         }
     }
+
+    /** What is known of the device at a lifecycle event, but for what is in front. One read failing leaves the rest. */
+    static KioskLifecycleLog.Facts lifecycle(Context c) {
+        KioskLifecycleLog.Facts f = new KioskLifecycleLog.Facts();
+        if (c != null) {
+            try { f.screenOn = screenOn(c); } catch (Throwable ignored) { }
+            try {
+                android.app.KeyguardManager km = (android.app.KeyguardManager) c.getSystemService(Context.KEYGUARD_SERVICE);
+                if (km != null) f.keyguardLocked = km.isKeyguardLocked();
+            } catch (Throwable ignored) { }
+            try {
+                android.app.ActivityManager am = (android.app.ActivityManager) c.getSystemService(Context.ACTIVITY_SERVICE);
+                if (am != null) {
+                    android.app.ActivityManager.MemoryInfo mem = new android.app.ActivityManager.MemoryInfo();
+                    am.getMemoryInfo(mem);
+                    f.ramFreeMb = mem.availMem / (1024 * 1024);
+                }
+            } catch (Throwable ignored) { }
+        }
+        try { f.uptimeSec = android.os.SystemClock.elapsedRealtime() / 1000; } catch (Throwable ignored) { }
+        return f;
+    }
 }
