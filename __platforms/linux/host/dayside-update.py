@@ -284,6 +284,11 @@ def serve(updates, path, user):
                     try:
                         with call.makefile('rb') as stream:
                             call.sendall(json.dumps(updates.answer(stream)).encode() + b'\n')
+                            # Closing while a refused package still arrives would cut the line, and lose the reason.
+                            call.shutdown(socket.SHUT_WR)
+                            call.settimeout(10)
+                            while stream.read1(1 << 20):
+                                pass
                     except OSError:
                         pass
             threading.Thread(target=talk, daemon=True).start()

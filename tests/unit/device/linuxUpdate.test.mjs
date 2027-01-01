@@ -50,7 +50,7 @@ async function machine(ctx, { wait = 1, station = true } = {}) {
   const call = (said, body) => new Promise((done, fail) => {
     let text = ''
     const link = createConnection(socket, () => { link.write(JSON.stringify(said) + '\n'); if (body) link.write(body); if (said.half) link.end() })
-    link.on('data', part => { text += part }).on('end', () => { try { done(JSON.parse(text)) } catch (error) { fail(error) } }).on('error', error => text || fail(error))
+    link.on('data', part => { text += part }).on('end', () => { try { done(JSON.parse(text)) } catch (error) { fail(error) } }).on('error', fail)
   })
   const settled = async () => {
     for (let i = 0; i < 400; i++) { const { last } = await call({ action: 'check' }); if (last && !['installing', 'trying'].includes(last.state)) return last; await sleep(25) }
