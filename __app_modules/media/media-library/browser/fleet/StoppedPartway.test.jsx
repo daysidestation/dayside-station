@@ -16,7 +16,16 @@ const shelf = (carryOn, room = 2) => (
 );
 const cards = () => screen.getByTestId('fleet-partway').querySelectorAll('.fleet-cards > li');
 
-afterEach(() => localStorage.removeItem(preference));
+function setTablet(matches) {
+  vi.spyOn(window, 'matchMedia').mockImplementation(media => ({
+    media, matches, addEventListener() {}, removeEventListener() {},
+  }));
+}
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  localStorage.removeItem(preference);
+});
 
 it('reserves one card after an empty visit and keeps both late arrivals through a failed refresh', () => {
   localStorage.setItem(preference, '0');
@@ -33,6 +42,7 @@ it('reserves one card after an empty visit and keeps both late arrivals through 
 });
 
 it('caps the remembered count by room through failure, retries, and releases confirmed empty content', () => {
+  setTablet(false);
   localStorage.setItem(preference, '3');
   const reload = vi.fn();
   const { rerender } = render(shelf({ loading: true }), { wrapper: MantineProvider });
@@ -51,4 +61,16 @@ it('claims no room when the playing cards fill the page', () => {
   expect(screen.queryByTestId('fleet-partway')).toBeNull();
   rerender(shelf({ data }, 0));
   expect(screen.queryByTestId('fleet-partway')).toBeNull();
+});
+
+it('keeps the tablet row after a delayed empty answer but skips it for a known empty shelf', () => {
+  setTablet(true);
+  const empty = { data: { items: [] } };
+  const { rerender, unmount } = render(shelf({ loading: true }, 3), { wrapper: MantineProvider });
+  rerender(shelf(empty, 3));
+  expect(cards()[0].closest('.ds-slot__held[aria-hidden="true"]')).toBeTruthy();
+  expect(screen.queryByRole('heading', { name: 'Stopped partway' })).toBeNull();
+  unmount();
+  render(shelf(empty, 3), { wrapper: MantineProvider });
+  expect(cards()).toHaveLength(0);
 });

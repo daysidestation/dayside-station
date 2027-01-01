@@ -3,6 +3,8 @@
 import { findDevice } from './findDevice.js';
 import React, { useEffect, useMemo, useState } from 'react';
 import { IconPlayerPlayFilled } from '@tabler/icons-react';
+import { useMediaQuery } from '@mantine/hooks';
+import { DS_TOKENS } from '@/lib/theme/tokens.mjs';
 import { dataOutcome } from '@/lib/ui/dataOutcome.js';
 import { useApiResource } from '../../../../../frontend/src/lib/hooks/useApiResource.js';
 import { browserPreference } from '../../../../../frontend/src/lib/browserPreference.js';
@@ -25,6 +27,7 @@ import { thisPage } from './thisPage.js';
 import { ReadSlot } from '../shared/ReadSlot.jsx';
 
 export const PARTWAY_LIMIT = 3;
+const tablet = `(min-width: ${DS_TOKENS.breakpoints.md}px) and (max-width: ${DS_TOKENS.breakpoints.lg - 1}px)`;
 // How many there were on the last visit: the room held for them while they are read.
 const lastCount = browserPreference('media.devices.stopped-partway', 1, Number);
 
@@ -100,9 +103,19 @@ export function StoppedPartway({ carryOn, deviceFor, now, screens, room, playing
   useEffect(() => { if (carryOn.data) lastCount.write(String(found.length)); }, [carryOn.data, found.length]);
   const shown = found.slice(0, Math.max(0, room));
   const { outcome, retry } = useEnded(dataOutcome({ ...carryOn, isEmpty: () => shown.length === 0 }), carryOn.reload);
+  // On tablets the device list follows this row. Keep its position if the row
+  // was already on screen before an empty response arrived.
+  const stacked = useMediaQuery(tablet, false, { getInitialValueInEffect: false });
+  const [held, setHeld] = useState(false);
+  useEffect(() => {
+    if (!stacked || room < 1) setHeld(false);
+    else if (outcome !== 'empty') setHeld(true);
+  }, [stacked, room, outcome]);
   if (room < 1) return null;
   return (
     <ReadSlot componentId="StoppedPartway" regionId="Partway" name="what was stopped partway" error={carryOn.error} className="fleet-partway" data-testid="fleet-partway" outcome={outcome}
+      style={{ '--fleet-partway-columns': Math.min(room, PARTWAY_LIMIT) }}
+      empty={held && stacked ? 'reserve' : null}
       placeholder={PartwayShape} count={Math.max(1, Math.min(room, expected || 1))} onRetry={retry}>
       <PartwayCards found={shown} playing={playing} />
     </ReadSlot>
