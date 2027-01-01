@@ -55,7 +55,10 @@
 @container chess-friends-table (max-width: 40rem) {
   .chess-friends-table .chess-partner--offer { grid-template-columns: auto 1fr; }
   .chess-friends-table .chess-partner__join { grid-column: 1 / -1; justify-self: center; }
+}
 
+// Only upright: on its side a phone keeps the board beside the players, as any wide room does.
+@container chess-room (max-width: 40rem) and (max-aspect-ratio: 0.999) {
   // On a phone the one who plays needs more of the height than the partner: their words, and a question with two answers.
   .chess-friends-table .chess-partner__table {
     --chess-partner-board: min(100cqw - 3.25rem, 100cqh - 20.5rem);
