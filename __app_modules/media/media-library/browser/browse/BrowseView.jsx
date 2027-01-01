@@ -87,7 +87,7 @@ import { useUnwatchedCount, unwatchedLine } from "./unwatchedCounts.js";
 import { TopMoreList } from '@/lib/ui/TopMore.jsx';
 import { FEATURED_SOURCE, OTHER_SOURCES_PATH, countLabel, groupLibraries, groupSources, isEmptyShelf, isLibraryIndex, isPagesOnly, isShelfRow, orderSources, recentPathOf, sampleLine, sourceOf, wholeShelf } from "./shelfModel.js";
 import { readingOf } from "../lib/reading.js";
-import { itemLabels, sendVerbOf } from "../shared/itemVerbs.js";
+import { itemLabels, playHint, sendVerbOf } from "../shared/itemVerbs.js";
 import { titleProps } from '../household/titleAt.js';
 import { knownShelf, openedShelf, useShelfRows, useShelfSummaries, useShelvesReader } from "./shelfSummaries.js";
 import { browseListUrl, sectionOfPath } from "./browsePath.js";
@@ -349,6 +349,7 @@ function BrowsePage({
       playElsewhere: elsewhere,
       play: short,
       playIconOnly: true,
+      playHint: playHint(named, where),
       playTitle: row.title ? itemLabels(named, where, { title: row.title }).sentence : sentence,
       wrapPlay: (button) => (
         <PlayChoice item={row} asks={where.source === 'ask'} enabled={!shared?.playBusy}

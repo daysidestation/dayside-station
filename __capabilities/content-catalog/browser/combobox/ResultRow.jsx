@@ -28,7 +28,7 @@
 // that onto its own dispatch/queue/nav plumbing (see
 // Media/search/resultRowVerbs.js).
 import React from 'react';
-import { ActionIcon, Button, Menu } from '@mantine/core';
+import { ActionIcon, Button, Menu, Tooltip } from '@mantine/core';
 import { IconPlayerPlay, IconPlayerPause, IconCast, IconDeviceRemote, IconDotsVertical } from '@tabler/icons-react';
 import { itemName } from "../../../../shared/contracts/media/itemName.mjs";
 import { untitled } from "../lib/kindLabel.js";
@@ -55,7 +55,7 @@ function CatalogMoreMenu({ trigger, dropdownProps, children, ...menuProps }) {
  */
 export function ResultRowActions({
   item, isContainerItem, onPlayAll: onPlay, read = false, onDetails, detailsTestId, onMore, onAction, testId, extraActions = null,
-  playLabel = null, playTitle = null, playElsewhere = false, playIconOnly = false, wrapPlay = null, playOnLabel = null, playNowLabel = null, playHereLabel = null,
+  playLabel = null, playTitle = null, playHint = null, playElsewhere = false, playIconOnly = false, wrapPlay = null, playOnLabel = null, playNowLabel = null, playHereLabel = null,
   queueWhere = null, playBusy = false, playingOn = null, menuEntries = null, onMenuMore = null,
   MoreMenu = CatalogMoreMenu, moreTriggerRef: suppliedMoreTriggerRef,
   onMoreMenuPointerDown, onMoreMenuChange, onMoreMenuAction, onMoreMenuTriggerFocus, onMoreBoundaryBlur,
@@ -102,7 +102,6 @@ export function ResultRowActions({
       onMouseDown={(e) => e.preventDefault()}
       onClick={(e) => { e.preventDefault(); e.stopPropagation(); onPlayAll(); }}
       data-plays-elsewhere={playElsewhere ? 'true' : undefined}
-      title={playTitle ?? undefined}
       aria-label={playTitle ?? playLabel ?? undefined}
       loading={playBusy}
       data-busy={playBusy || undefined}
@@ -122,7 +121,6 @@ export function ResultRowActions({
       // icon-only ▶ (phones) says "to a screen" vs "here".
       leftSection={playMark}
       data-plays-elsewhere={playElsewhere ? 'true' : undefined}
-      title={playTitle ?? undefined}
       aria-label={playTitle ?? undefined}
       // Media addendum item 6: only the pressed ▶ spins while its start is in flight.
       loading={playBusy}
@@ -136,7 +134,10 @@ export function ResultRowActions({
     if (onScreen) return onScreen;
     if (!playLabel) return null;
     const button = playButton(extra);
-    return typeof wrapPlay === 'function' ? wrapPlay(button) : button;
+    const play = typeof wrapPlay === 'function' ? wrapPlay(button) : button;
+    const hint = playHint ?? playTitle;
+    // Around the wrapper, not inside it: the wrapper adds its own handlers to the button itself.
+    return hint ? <Tooltip label={hint} withinPortal openDelay={300}><span className="result-play-hint">{play}</span></Tooltip> : play;
   };
 
   if (container && !onAction) {
@@ -365,7 +366,7 @@ export function ResultRow({ item, title, subtitle, art = null, leading = null, o
         <ResultRowActions
           item={item} isContainerItem={container} onPlayAll={onPlayAll} read={!!rowLabels?.read} onDetails={onDetails} detailsTestId={detailsTestId}
           onMore={onMore} onAction={onAction} testId={idPart} extraActions={extraActions}
-          playLabel={rowLabels?.play ?? null} playTitle={rowLabels?.playTitle ?? null} playElsewhere={!!rowLabels?.playElsewhere} playOnLabel={rowLabels?.playOn ?? null}
+          playLabel={rowLabels?.play ?? null} playTitle={rowLabels?.playTitle ?? null} playHint={rowLabels?.playHint ?? null} playElsewhere={!!rowLabels?.playElsewhere} playOnLabel={rowLabels?.playOn ?? null}
           playIconOnly={!!rowLabels?.playIconOnly} wrapPlay={rowLabels?.wrapPlay ?? null}
           playNowLabel={rowLabels?.playNow ?? null} playHereLabel={rowLabels?.playHere ?? null} queueWhere={rowLabels?.queueWhere ?? null}
           playBusy={!!rowLabels?.playBusy} playingOn={rowLabels?.playingOn ?? null} menuEntries={rowLabels?.menu ?? null} onMenuMore={rowLabels?.onMenuMore ?? null}

@@ -17,7 +17,7 @@ import { useCollectionContinue } from "../household/collectionContinue.js";
 import { itemAccess } from "../lib/itemAccess.js";
 
 import { offersShuffle } from "../../../../../__capabilities/content-catalog/browser/kind-labels.mjs";
-import { itemLabels, sendVerbOf, verbsOf } from "../shared/itemVerbs.js";
+import { itemLabels, playHint, sendVerbOf, verbsOf } from "../shared/itemVerbs.js";
 import { useStartingOn } from "../cast/useStartingOn.js";
 import { usePickFor } from "./pickFor.js";
 import { usePlayDestination } from "../habits/usePlayDestination.js";
@@ -110,6 +110,7 @@ export function useRowLabels() {
     const title = item.title ? itemLabels(item, where, { title: item.title }).sentence : sentence;
     const named = {
       playTitle: title,
+      playHint: playHint(item, where),
       // Asking ("Play on…") already has its own menu item: Play Now keeps its name.
       playNow: where.source === 'ask' ? null : sentence,
       playHere: elsewhere ? `${verbsOf(item).verb} here` : null,
@@ -133,7 +134,7 @@ export function useRowLabels() {
       // "Continue S2E7 on Office Screen", "Play Bluey here".
       const cont = continueFor(item)?.label ?? null;
       const where = elsewhere ? ` on ${short}` : ' here';
-      return { ...named, play: cont ?? (pick ? sentence : short), playIconOnly: !cont && !pick, playTitle: cont ? `${cont}${where}` : title };
+      return { ...named, play: cont ?? (pick ? sentence : short), playIconOnly: !cont && !pick, playTitle: cont ? `${cont}${where}` : title, ...(cont ? { playHint: `${cont}${where}` } : {}) };
     }
     return { ...named, play: pick ? sentence : short };
   }, [continueFor, startingOnFor, rowExtrasFor, destinationFor, pick]);

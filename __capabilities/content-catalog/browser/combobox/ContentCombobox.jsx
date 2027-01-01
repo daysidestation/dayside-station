@@ -941,6 +941,7 @@ export function ContentCombobox({
               playElsewhere={!!resultRowLabels?.(item)?.playElsewhere}
               playIconOnly={!!resultRowLabels?.(item)?.playIconOnly}
               wrapPlay={resultRowLabels?.(item)?.wrapPlay ?? null}
+              playHint={resultRowLabels?.(item)?.playHint ?? null}
               playOnLabel={resultRowLabels?.(item)?.playOn ?? null}
               playNowLabel={resultRowLabels?.(item)?.playNow ?? null}
               playHereLabel={resultRowLabels?.(item)?.playHere ?? null}
