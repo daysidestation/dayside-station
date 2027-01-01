@@ -119,7 +119,7 @@ export function createTriggerApiRouter(config) {
     screenBroadcast,
   });
 
-  const nfcUsage = new NfcUsage({ store: new YamlNfcUsageStore({ loadFile, saveFile }), tags: triggerConfigRepository, logger });
+  const nfcUsage = new NfcUsage({ store: new YamlNfcUsageStore({ loadFile, loadForUpdate, saveFile }), tags: triggerConfigRepository, logger });
   const triggerDispatchService = new TriggerDispatchService({
     nfcUsage,
     config: triggerConfig,

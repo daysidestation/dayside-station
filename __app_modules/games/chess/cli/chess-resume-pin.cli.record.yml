@@ -1,0 +1,19 @@
+version: 1
+id: chess.resume-pin
+compatibility: >-
+  The synchronous pin CLI defaults to a dry run. Preserve other games, extension
+  fields and existing owner, group and mode. Keep the shared pin rules for
+  superseding newer unfinished games. Never reopen a known finished game.
+migration: >-
+  The server reads users/<id>/apps/chess/resume.yml. Accept an older slot
+  with a games map and no version. Write version 1 only on explicit request.
+  Start a new slot only if neither spelling exists. Leave archives untouched.
+recovery: >-
+  Pause server saves for this player before pinning. The CLI checks for changes
+  before atomic replacement but has no shared server lock. On failure, keep the
+  original files, reconcile the archive and latest slot, and resolve any links or
+  competing suffixes. Verify the dry run before retrying with --write.
+test: __app_modules/games/chess/cli/chess-resume-pin.cli.test.mjs
+cases:
+  compatibility: pins a legacy slot while retaining other games, extensions and file access
+  recovery: refuses a damaged or unsupported slot without changing the original bytes

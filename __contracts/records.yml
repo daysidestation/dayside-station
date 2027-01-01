@@ -3,6 +3,7 @@ records:
   - __app_modules/games/arcade/server/adapters/persistence/YamlArcadeGameGrantLedger.record.yml
   - __app_modules/games/arcade/server/adapters/persistence/YamlArcadeGameSessionDatastore.record.yml
   - __app_modules/games/arcade/server/adapters/persistence/YamlArcadeGameSessionIntentDatastore.record.yml
+  - __app_modules/games/chess/cli/chess-resume-pin.cli.record.yml
   - __app_modules/household/agenda/server/adapters/yaml/YamlOccurrenceRepository.record.yml
   - __app_modules/household/agenda/server/adapters/yaml/YamlSeriesRepository.record.yml
   - __app_modules/household/donow/server/adapters/persistence/YamlDoNowDatastore.record.yml
@@ -72,12 +73,14 @@ records:
   - __backend/src/1_adapters/persistence/yaml/YamlUserProfileDatastore.record.yml
   - __backend/src/1_adapters/persistence/yaml/YamlWeatherDatastore.record.yml
   - __backend/src/1_adapters/scheduling/YamlStateDatastore.record.yml
+  - __backend/src/1_adapters/secrets/EncryptedYamlSecretsProvider.record.yml
   - __backend/src/1_adapters/secrets/YamlSecretsProvider.record.yml
   - __capabilities/agent-runtime/server/adapters/AgentTranscriptFileStore.record.yml
   - __capabilities/agent-runtime/server/adapters/YamlConversationStore.record.yml
   - __capabilities/approvals/server/adapters/YamlApprovalAuditLog.record.yml
   - __capabilities/connectivity/services/relay/container/fileStore.record.yml
   - __capabilities/content-catalog/server/adapters/persistence/YamlListDatastore.record.yml
+  - __capabilities/device-dispatch/server/adapters/YamlNfcUsageStore.record.yml
   - __capabilities/device-dispatch/server/adapters/YamlTriggerConfigRepository.record.yml
   - __capabilities/playback/server/adapters/persistence/YamlMediaProgressMemory.record.yml
   - __capabilities/speech/server/adapters/YamlSpeechSpendLedger.record.yml
