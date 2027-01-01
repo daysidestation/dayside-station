@@ -7,6 +7,7 @@ function logger() {
   return _logger;
 }
 
+export const ScreenReadContext = createContext({});
 export const ScreenDataContext = createContext({});
 /** The keys whose last fetch failed. A key with neither data nor a failure is still on its way. */
 export const ScreenDataFailuresContext = createContext({});
@@ -82,28 +83,43 @@ export function ScreenDataProvider({ sources = {}, persistKey, persist, cacheVer
     }
     return initial;
   });
-  const [failures, setFailures] = useState({});
+  const [reads, setReads] = useState({});
+  const latest = useRef(new Map());
+  // A newly selected URL must never inherit the last source's data or failure.
+  const [urls, setUrls] = useState(() => Object.fromEntries(Object.entries(sources).map(([key, entry]) => [key, entry.source])));
+  const currentStore = useMemo(() => Object.fromEntries(Object.entries(store)
+    .filter(([key]) => sources[key]?.source === urls[key])), [store, sources, urls]);
+  const currentReads = useMemo(() => Object.fromEntries(Object.entries(sources).map(([key, entry]) =>
+    [key, reads[key]?.url === entry.source ? reads[key] : { loading: true }])), [reads, sources]);
+  const failures = useMemo(() => Object.fromEntries(Object.entries(currentReads)
+    .filter(([, read]) => read.failed).map(([key]) => [key, true])), [currentReads]);
   const intervalsRef = useRef([]);
   const sourcesRef = useRef(sources);
   sourcesRef.current = sources;
 
   const fetchSource = useCallback(async (key, url) => {
     const startedAt = performance.now();
-    const settle = failed => setFailures(prev => (Boolean(prev[key]) === failed ? prev : { ...prev, [key]: failed }));
+    const request = {};
+    latest.current.set(key, request);
+    const update = (loading, failed) => setReads(prev => ({ ...prev, [key]: { url, loading, failed } }));
+    update(true, false);
     try {
       const res = await fetch(url);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
+      if (latest.current.get(key) !== request) return;
+      setUrls(prev => prev[key] === url ? prev : { ...prev, [key]: url });
       setStore(prev => ({ ...prev, [key]: data }));
-      settle(false);
+      update(false, false);
       // Routine: a failed fetch is the line that matters (warn, below).
       logger().debug('screendataprovider.fetched', {
         key, ms: Math.round(performance.now() - startedAt),
       });
       if (persistSet.has(key)) writeCache(persistKey, key, url, cacheVersion, data);
     } catch (err) {
-      settle(true);
-      logger().warn('screendataprovider.fetch-failed', { key, url, error: err.message });
+      if (latest.current.get(key) !== request) return;
+      update(false, true);
+      logger().warn('screendataprovider.fetch-failed', { key });
     }
   }, [persistKey, persistSet, cacheVersion]);
 
@@ -117,7 +133,10 @@ export function ScreenDataProvider({ sources = {}, persistKey, persist, cacheVer
         setInterval(() => fetchSource(key, source), refresh * 1000)
       );
     intervalsRef.current = ids;
-    return () => ids.forEach(clearInterval);
+    return () => {
+      latest.current.clear();
+      ids.forEach(clearInterval);
+    };
   }, [sources, fetchSource]);
 
   const refetch = useCallback(async (key) => {
@@ -137,10 +156,10 @@ export function ScreenDataProvider({ sources = {}, persistKey, persist, cacheVer
   }, [actionsRef, actions]);
 
   return (
-    <ScreenDataContext.Provider value={store}>
+    <ScreenDataContext.Provider value={currentStore}>
       <ScreenDataFailuresContext.Provider value={failures}>
         <ScreenDataActionsContext.Provider value={actions}>
-          {children}
+          <ScreenReadContext.Provider value={currentReads}>{children}</ScreenReadContext.Provider>
         </ScreenDataActionsContext.Provider>
       </ScreenDataFailuresContext.Provider>
     </ScreenDataContext.Provider>
