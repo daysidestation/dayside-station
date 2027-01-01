@@ -1,0 +1,16 @@
+version: 1
+id: school.gratitude
+compatibility: >-
+  Keep the learner, study day, ordered events and extra document fields.
+  Validate the existing evidence chain and each proposed addition before writing.
+migration: >-
+  No rewrite is required. Older refusals without cooldownMs retain a 30-minute cooldown.
+  Continue appending to school/records/gratitude/<learnerId>/<studyDay>.yml.
+recovery: >-
+  Append refuses unreadable days. With the default refusal policy, blank or malformed YAML,
+  mismatched identities and invalid event chains are copied to a .corrupt-<stamp> sibling
+  and the original is left in place. Restore verified evidence for the same learner and day before retrying.
+test: __app_modules/learning/school/server/adapters/persistence/YamlGratitudeStore.test.mjs
+cases:
+  compatibility: retains older refusal events without a cooldown length and extra day fields on retry
+  recovery: refuses to replace an unreadable day or create a recovery copy without its bytes

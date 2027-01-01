@@ -1,0 +1,18 @@
+version: 1
+id: school.report-cards
+compatibility: >-
+  In each learner's apps/school/report-cards directory, keep the frozen period
+  separate from superseded versions. Copy the entire original file, including
+  comments and unknown fields, to the first free <periodId>.v<n>.yml.
+migration: >-
+  Both .yml and .yaml count as occupied for current and versioned files.
+  New freezes and archives use .yml. An absent period has no version to archive.
+recovery: >-
+  Refuse conflicting current files and leave the source in place on a failed copy.
+  A malformed original still has its bytes in the numbered archive even when
+  omitted from the version list. Retain that file and inspect a copy to recover
+  the evidence before attempting repairs.
+test: tests/isolated/adapter/school/yamlSchoolDatastore.test.mjs
+cases:
+  compatibility: archives legacy report card bytes with comments and unknown fields intact
+  recovery: archives malformed report cards byte for byte before freezing a replacement

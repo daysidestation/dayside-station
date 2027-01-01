@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -7,6 +7,7 @@ import { YamlMarketStore } from './YamlMarketStore.mjs';
 
 let dir; let store;
 beforeEach(() => { dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mkt-')); store = new YamlMarketStore({ baseDir: dir }); });
+afterEach(() => { vi.restoreAllMocks(); fs.rmSync(dir, { recursive: true, force: true }); });
 
 describe('YamlMarketStore', () => {
   it('appends to date shards and reads back in order', async () => {
@@ -28,5 +29,53 @@ describe('YamlMarketStore', () => {
     expect(Object.keys(store.readState('n'))).toHaveLength(20);
     const r = await store.withLock(() => store.updateState('n', (s) => ({ ...s, inner: true })));
     expect(r.inner).toBe(true);
+  });
+  it('keeps older savings terms, unknown fields and neighboring accounts on an in-place update', async () => {
+    const older = { first: { rate: 3, extra: { origin: 'prior' } }, second: { rate: 4 } };
+    await store.writeState('accounts', older);
+    await store.updateState('accounts', accounts => { accounts.first.rollover = true; });
+    expect(store.readState('accounts')).toEqual({ ...older, first: { ...older.first, rollover: true } });
+  });
+  it('refuses damaged state before calling the updater even after a display read', async () => {
+    fs.mkdirSync(path.join(dir, 'state'));
+    const file = path.join(dir, 'state', 'approvals.yml');
+    const update = vi.fn(() => ({ new: { state: 'pending' } }));
+    for (const source of ['older: [unclosed', '- old', '', 'null', 'false', '2026-01-01']) {
+      fs.writeFileSync(file, source);
+      expect(store.readState('approvals')).toEqual({});
+      await expect(store.updateState('approvals', update)).rejects.toThrow();
+      expect(update).not.toHaveBeenCalled();
+      expect(fs.readFileSync(file, 'utf8')).toBe(source);
+    }
+  });
+  it('leaves unreadable state untouched and accepts a retry once the file can be read', async () => {
+    const file = path.join(dir, 'state', 'accounts.yml');
+    await store.writeState('accounts', { old: { rate: 3 } });
+    const read = fs.readFileSync;
+    const original = read(file, 'utf8');
+    const denied = vi.spyOn(fs, 'readFileSync').mockImplementation((target, ...args) => {
+      if (target === file) throw Object.assign(new Error('read failed'), { code: 'EIO' });
+      return read(target, ...args);
+    });
+    const update = vi.fn(current => ({ ...current, new: {} }));
+    expect(store.readState('accounts')).toEqual({});
+    await expect(store.updateState('accounts', update)).rejects.toMatchObject({ code: 'EIO' });
+    expect(update).not.toHaveBeenCalled();
+    denied.mockRestore();
+    expect(read(file, 'utf8')).toBe(original);
+    await store.updateState('accounts', update);
+    expect(store.readState('accounts')).toEqual({ old: { rate: 3 }, new: {} });
+  });
+  it('rejects non-mapping replacements without changing the collection', async () => {
+    await store.updateState('accounts', () => ({ old: {} }));
+    await expect(store.updateState('accounts', () => [])).rejects.toThrow();
+    expect(store.readState('accounts')).toEqual({ old: {} });
+  });
+  it('prevents a direct replacement from overwriting damaged state', async () => {
+    fs.mkdirSync(path.join(dir, 'state'));
+    const file = path.join(dir, 'state', 'migration.yml');
+    fs.writeFileSync(file, 'report: [unclosed');
+    await expect(store.writeState('migration', { completed: true })).rejects.toThrow();
+    expect(fs.readFileSync(file, 'utf8')).toBe('report: [unclosed');
   });
 });

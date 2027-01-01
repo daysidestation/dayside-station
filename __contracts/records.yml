@@ -1,4 +1,20 @@
 version: 1
 records:
+  - __app_modules/learning/piano/server/adapters/persistence/YamlPianoMedallionLogStore.record.yml
+  - __app_modules/learning/school/server/adapters/persistence/YamlBookLogStore.record.yml
+  - __app_modules/learning/school/server/adapters/persistence/YamlGratitudeStore.record.yml
+  - __app_modules/learning/school/server/adapters/persistence/YamlPrintedActivityStore.record.yml
+  - __app_modules/learning/school/server/adapters/persistence/YamlReadingLogStore.record.yml
+  - __app_modules/learning/school/server/adapters/persistence/YamlReviewQueue.record.yml
+  - __app_modules/learning/school/server/adapters/persistence/YamlSchoolDatastore.record.yml
+  - __app_modules/money/economy/server/adapters/persistence/YamlEconomyDatastore.record.yml
+  - __app_modules/money/economy/server/adapters/persistence/YamlMarketStore.record.yml
   - __app_modules/money/finance/server/adapters/persistence/YamlFinanceDatastore.record.yml
+  - __app_modules/personal/gratitude/server/adapters/persistence/YamlGratitudeDatastore.record.yml
+  - __app_modules/personal/journalist/server/adapters/persistence/YamlJournalEntryRepository.record.yml
+  - __app_modules/wellness/health/server/adapters/persistence/yaml/YamlFoodCatalogDatastore.record.yml
+  - __app_modules/wellness/health/server/adapters/persistence/yaml/YamlFoodLogDatastore.record.yml
+  - __app_modules/wellness/health/server/adapters/persistence/yaml/YamlNutriListDatastore.record.yml
+  - __app_modules/wellness/health/server/adapters/persistence/yaml/YamlObservationStore.record.yml
+  - __backend/src/1_adapters/persistence/yaml/YamlUserProfileDatastore.record.yml
   - __capabilities/playback/server/adapters/persistence/YamlMediaProgressMemory.record.yml

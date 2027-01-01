@@ -1016,6 +1016,13 @@
       "render": "SetupCheck>ScreenRoute"
     },
     {
+      "operation": "/content/*",
+      "operationId": "browser.content.splat",
+      "surfaceId": "shared",
+      "action": "browser.shared.view",
+      "render": "SetupCheck>ScreenRoute"
+    },
+    {
       "operation": "/screens",
       "operationId": "browser.screens",
       "surfaceId": "shared",

@@ -26,6 +26,8 @@ test('report includes coverage and limits, exposes failures and can be serialize
   const good=audit(valid,valid,{example:checker});
   assert.equal(good.blocked,false);
   assert.match(format(good),/example.conformance.*1.*1/);
+  assert.equal(good.results[0].guide, '__docs/reference/core/governance.md#example');
+  assert.ok(format(good).includes(good.results[0].guide));
   assert.deepEqual(JSON.parse(JSON.stringify(good)).baseline,[]);
   const bad=audit(valid,valid,{example:()=>[{...checker()[0],registered:[]}]});
   assert.equal(bad.blocked,true);
@@ -39,4 +41,19 @@ test('omitting a checker, its file or registry cannot silently shrink coverage',
     (next.files as Set<string>).delete(path);
     assert.equal(audit(valid,next,{example:checker}).blocked,true);
   }
+});
+
+test('a blocking policy distinguishes advisory reviews from violations in both reports', () => {
+  const finding = {subject:'reader',path:'reader.yml',code:'candidate',message:'Review',remedy:'Inspect'};
+  const inspect = (advisory:boolean) => audit(valid,valid,{
+    example:()=>[{...checker()[0],findings:[{...finding,advisory}]}],
+  });
+  const warn = inspect(true);
+  assert.equal(warn.blocked, false);
+  assert.deepEqual(warn.results[0].counts, {violations:0, advisories:1});
+  assert.match(format(warn), /0 violations, 1 advisory/);
+  const block = inspect(false);
+  assert.equal(block.blocked, true);
+  assert.deepEqual(block.results[0].counts, {violations:1, advisories:0});
+  assert.match(format(block), /1 violation, 0 advisories/);
 });

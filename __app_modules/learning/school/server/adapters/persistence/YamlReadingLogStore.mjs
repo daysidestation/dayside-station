@@ -117,7 +117,7 @@ export class YamlReadingLogStore extends IReadingLogStore {
    * entry we cannot delete.
    *
    * @returns {{status: 'missing'|'empty'|'ok'|'corrupt'|'unreadable',
-   *            rows: object[], entries: unknown[], unrecognised: number,
+   *            rows: object[], entries: unknown[], unrecognised: number, document?: object,
    *            text: string|null, file: string, reason: string|null}}
    */
   #load(learnerId, studyDay) {
@@ -150,6 +150,7 @@ export class YamlReadingLogStore extends IReadingLogStore {
     const unrecognised = entries.length - rows.length;
     return answer('ok', {
       text,
+      document: raw,
       entries,
       rows,
       unrecognised,
@@ -257,7 +258,7 @@ export class YamlReadingLogStore extends IReadingLogStore {
         : loaded.entries;
       saveYamlToPathAtomic(
         loaded.file,
-        { learnerId, studyDay, reads: [...existing, stored] },
+        { ...loaded.document, learnerId, studyDay, reads: [...existing, stored] },
         DUMP_OPTIONS,
       );
       return stored;

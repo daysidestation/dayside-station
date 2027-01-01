@@ -14,8 +14,8 @@ __backend/node_modules
 !/__contracts/api.manifest.yml
 !/__contracts/governance.yml
 !/__contracts/records.yml
-!/__app_modules/*/*/server/adapters/persistence/*.record.yml
-!/__capabilities/*/server/adapters/persistence/*.record.yml
+!/__app_modules/*/*/server/**/*.record.yml
+!/__capabilities/*/server/**/*.record.yml
 !/__backend/src/1_adapters/persistence/**/*.record.yml
 !/__capabilities/**/api.contract.yml
 !/__capabilities/playback/ux.contract.yml

@@ -25,16 +25,32 @@ export function audit(base:Context, ctx:Context, checkers:Record<string,Checker>
   const {results,blocked}=evaluate(ctx,catalog,checkers);
   return {
     blocked:blocked || problems.length>0,
-    problems, results, baseline:catalog.baseline, waivers:catalog.waivers,
+    problems, results: results.map(result => ({
+      ...result,
+      guide: '__docs/reference/core/governance.md#' + result.kind,
+      counts: {
+        violations: result.findings.filter(f => ['new','expired','obsolete'].includes(f.disposition)).length,
+        advisories: result.findings.filter(f => f.disposition === 'advisory').length,
+      },
+    })), baseline:catalog.baseline, waivers:catalog.waivers,
     full:ctx.full, elapsedMs:Math.round(performance.now()-start),
   };
 }
 
+function describe({violations, advisories}: {violations:number; advisories:number}) {
+  return violations + (violations === 1 ? ' violation, ' : ' violations, ') +
+    advisories + (advisories === 1 ? ' advisory' : ' advisories');
+}
+
 export function format(report:ReturnType<typeof audit>):string {
   const lines=['Architecture governance ('+(report.full?'full':'focused')+'). Counts show discovered / registered.'];
+  const total = {violations:0, advisories:0};
   for (const result of report.results) {
+    total.violations += result.counts.violations;
+    total.advisories += result.counts.advisories;
     const {status,id,owner,discovered,registered,findings,limits}=result;
-    lines.push(`[${status}] ${id}  ${discovered} / ${registered}  ${owner}  (${findings.length} findings)`);
+    lines.push(`[${status}] ${id}  ${discovered} / ${registered}  ${owner}  (mode ${result.mode}, ${describe(result.counts)})`);
+    lines.push('  '+result.reason+' See '+result.guide);
     for (const limit of limits) lines.push('  '+limit);
     const visible = status==='block' || status==='incomplete' ? findings : findings.slice(0,3);
     for (const issue of visible) lines.push(
@@ -42,6 +58,7 @@ export function format(report:ReturnType<typeof audit>):string {
       '    '+issue.message+' '+issue.remedy);
     if (visible.length<findings.length) lines.push(`  ${findings.length-visible.length} more in --json`);
   }
+  lines.push('Findings across policies: ' + describe(total) + '.');
   lines.push(`Baseline ${report.baseline.length}, waivers ${report.waivers.length}`);
   for (const item of [...report.baseline,...report.waivers])
     lines.push(`  ${item.policy} ${item.subject} · ${item.path} · ${item.owner} · ${item.reason} · expires ${item.expires} · ${item.repair}`);

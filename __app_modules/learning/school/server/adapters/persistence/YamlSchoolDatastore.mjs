@@ -19,7 +19,7 @@ import { shortId } from '#system/utils/id.mjs';
 import { takeTurns } from '#system/utils/takeTurns.mjs';
 import yaml from 'js-yaml';
 import {
-  deleteFileStrict, fileExists, loadYaml, loadYamlForUpdate, loadYamlSafe, saveYamlToPathAtomic, ensureDir, listYamlFiles,
+  copyFileExclusive, deleteFileStrict, fileExists, loadYaml, loadYamlForUpdate, loadYamlSafe, saveYamlToPathAtomic, ensureDir, listYamlFiles,
   readDirectory, readTextFromPathAsync, resolveYamlPath,
 } from '#system/utils/FileIO.mjs';
 import { SUBJECT_IDS } from "../../domain/curriculum/unitValidation.mjs";
@@ -534,7 +534,7 @@ export class YamlSchoolDatastore {
       });
     }
     const file = path.join(dir, `${periodId}.yml`);
-    if (fileExists(file)) {
+    if (resolveYamlPath(path.join(dir, periodId))) {
       throw new DomainInvariantError(`Report card for period '${periodId}' is already closed`, {
         code: 'REPORT_CARD_ALREADY_CLOSED', details: { userId, periodId },
       });
@@ -543,13 +543,6 @@ export class YamlSchoolDatastore {
     return payload;
   }
 
-  /**
-   * Archive the CURRENT frozen file (if any) to the next free
-   * `{periodId}.v<n>.yml`, then remove the unversioned file — clearing the way
-   * for `writeReportCard` to freeze anew. The archived copy is never
-   * destroyed, only renamed aside. Returns the version number used, or `0`
-   * when there was nothing to archive (no prior freeze).
-   */
   /**
    * Superseded freeze versions, readable at last (admin advocacy #5): the
    * archived `{periodId}.v<n>.yml` copies were deliberately hidden from
@@ -561,23 +554,28 @@ export class YamlSchoolDatastore {
     if (!dir || !isSafePeriodId(periodId)) return [];
     const out = [];
     let n = 1;
-    while (fileExists(path.join(dir, `${periodId}.v${n}.yml`))) {
-      const record = loadYamlSafe(path.join(dir, `${periodId}.v${n}.yml`));
+    while (resolveYamlPath(path.join(dir, `${periodId}.v${n}`))) {
+      const record = loadYamlSafe(path.join(dir, `${periodId}.v${n}`));
       if (record) out.push({ version: n, record });
       n += 1;
     }
     return out;
   }
 
+  // Archive bytes even when YAML is damaged. A failed copy must leave the
+  // original in place, and an occupied version must never be overwritten.
   archiveReportCard(userId, periodId) {
     const dir = this.#reportCardsDir(userId);
     if (!dir || !isSafePeriodId(periodId)) return 0;
-    const file = path.join(dir, `${periodId}.yml`);
-    if (!fileExists(file)) return 0;
-    const current = loadYamlSafe(file);
+    const base = path.join(dir, periodId);
+    const file = resolveYamlPath(base);
+    if (!file) return 0;
+    if (file.endsWith('.yml') && resolveYamlPath(base + '.yaml')) {
+      throw new Error('Multiple current report cards for this period');
+    }
     let n = 1;
-    while (fileExists(path.join(dir, `${periodId}.v${n}.yml`))) n += 1;
-    saveYamlToPathAtomic(withYamlExt(path.join(dir, `${periodId}.v${n}`)), current, { noRefs: true });
+    while (resolveYamlPath(`${base}.v${n}`)) n += 1;
+    copyFileExclusive(file, `${base}.v${n}.yml`);
     deleteFileStrict(file);
     return n;
   }

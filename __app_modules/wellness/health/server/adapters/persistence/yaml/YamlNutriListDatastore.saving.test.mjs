@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import yaml from 'js-yaml';
 import { loadYaml, saveYamlToPathAtomic } from '#system/utils/FileIO.mjs';
 import { YamlNutriListDatastore } from './YamlNutriListDatastore.mjs';
 
@@ -137,4 +138,33 @@ describe('saving the food log', () => {
     expect((await store.findByUuid('u', 'food-b')).calories).toBe(77);
     expect(loadYaml(file('nutriday'))['2020-01-01'].calories).toBe(82);
   });
+});
+
+describe('what a save of the food log keeps', () => {
+  const replaceList = value => fs.writeFileSync(file('nutrilist'), typeof value === 'string' ? value : yaml.dump(value));
+
+  it('keeps fields it does not know, on the row it changes and on the others', async () => {
+    replaceList(loadYaml(file('nutrilist')).map(item => ({ ...item, laterField: { of: item.uuid } })));
+    await store.mutateEntries('u', edit('food-a', { calories: 5 }));
+    const rows = Object.fromEntries(loadYaml(file('nutrilist')).map(item => [item.uuid, item]));
+    expect(rows['food-a']).toMatchObject({ calories: 5, laterField: { of: 'food-a' } });
+    expect(rows['food-b']).toMatchObject({ calories: 200, laterField: { of: 'food-b' } });
+  });
+
+  it('reads the older list keyed by ID, and keeps every row when it is saved as a list', async () => {
+    const rows = loadYaml(file('nutrilist'));
+    replaceList(Object.fromEntries(rows.map(item => [item.uuid, item])));
+    await store.mutateEntries('u', edit('food-a', { calories: 5 }));
+    expect(loadYaml(file('nutrilist')).map(item => [item.uuid, item.calories]).sort()).toEqual([['food-a', 5], ['food-b', 200]]);
+  });
+
+  it.each([['malformed YAML', '- uuid: "food-a\n'], ['a date', '2020-01-01\n'], ['binary', '!!binary aGk=\n'], ['nothing', '']])(
+    'refuses to save over %s, and changes no file', async (_name, body) => {
+      replaceList(body);
+      const before = everything();
+      await expect(store.saveMany([row({ uuid: 'food-d' })])).rejects.toThrow();
+      await expect(store.mutateEntries('u', edit('food-a', { calories: 5 }))).rejects.toThrow();
+      expect(everything()).toEqual(before);
+    },
+  );
 });

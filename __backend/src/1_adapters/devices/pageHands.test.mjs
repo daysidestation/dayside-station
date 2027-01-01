@@ -1,6 +1,15 @@
 // @vitest-environment jsdom
 import { beforeEach, expect, it } from 'vitest';
-import { lookScript } from './pageHands.mjs';
+import { lookScript, measureScript } from './pageHands.mjs';
+
+it('samples animation frames on the page window after serialization', async () => {
+  const times = [10, 30, 100];
+  const page = { requestAnimationFrame: callback => callback(times.shift()) };
+  const measure = new Function('window', 'performance', 'document', 'requestAnimationFrame',
+    'return ' + measureScript({ seconds: 0.1 }));
+  const result = await measure(page, { now: () => 0 }, document, undefined);
+  expect(result).toMatchObject({ seconds: 0.1, fps: 20, slowFrames: 1, longestFrameMs: 70 });
+});
 
 const look = what => (0, eval)(lookScript(what));
 /** jsdom lays nothing out, so each thing says where it is. */

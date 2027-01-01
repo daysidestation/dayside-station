@@ -7,9 +7,10 @@
  * @module adapters/persistence/yaml
  */
 
-import path from 'path';
 import {createHash} from 'node:crypto';
 import { nowTs24 } from '#system/utils/index.mjs';
+import { getLinkStatsIfPresent } from '#system/utils/FileIO.mjs';
+import { isRecord } from '#system/utils/canonicalJson.mjs';
 import { InfrastructureError } from '#system/utils/errors/index.mjs';
 
 import { IJournalEntryRepository } from "../../application/ports/IJournalEntryRepository.mjs";
@@ -112,15 +113,34 @@ export class YamlJournalEntryRepository extends IJournalEntryRepository {
   #loadData(conversationId) {
     const { username, relativePath } = this.#getStorageInfo(conversationId);
     const data = this.#dataService.user.read(relativePath, username);
-    return data || { messages: [] };
+    return { messages: Array.isArray(data?.messages) ? data.messages.filter(isRecord) : [] };
+  }
+
+  // A display fallback must never authorize a whole-journal replacement.
+  #loadForWrite({ username, relativePath }) {
+    const user = this.#dataService.user;
+    try {
+      const { found, value } = user.readStrictEntry(relativePath, username);
+      if (found === false && value == null) {
+        // A dangling link also produces ENOENT, but already owns the name.
+        if (!user.resolvePath || !getLinkStatsIfPresent(user.resolvePath(relativePath, username))) {
+          return { messages: [] };
+        }
+      }
+      if (found === true && isRecord(value) && Array.isArray(value.messages) && value.messages.every(isRecord)) {
+        return value;
+      }
+    } catch {
+      // Parser diagnostics can contain the user's journal text.
+    }
+    throw new InfrastructureError('Cannot update an unreadable or invalid journal', {code:'JOURNAL_READ_FAILED'});
   }
 
   /**
    * Save data to YAML file
    * @private
    */
-  #saveData(conversationId, data) {
-    const { username, relativePath } = this.#getStorageInfo(conversationId);
+  #saveData({ username, relativePath }, data) {
     const result = this.#dataService.user.write(relativePath, data, username);
     if (!result) {
       this.#logger.error?.('journal.save.failed', { username, relativePath });
@@ -159,22 +179,15 @@ export class YamlJournalEntryRepository extends IJournalEntryRepository {
       });
     }
 
-    const { username, relativePath } = this.#getStorageInfo(chatId);
+    const location = this.#getStorageInfo(chatId);
 
     this.#logger.debug?.('journal.save', {
-      username,
-      relativePath,
+      ...location,
       role: entry.role,
       contentLength: entry.content?.length || entry.text?.length
     });
 
-    // Load existing data
-    const data = this.#loadData(chatId);
-
-    // Ensure messages array exists
-    if (!Array.isArray(data.messages)) {
-      data.messages = [];
-    }
+    const data = this.#loadForWrite(location);
 
     // Prepare message for storage
     const message = {
@@ -219,7 +232,13 @@ export class YamlJournalEntryRepository extends IJournalEntryRepository {
     }
 
     // Add message
-    if(edited&&previousIndex>=0)data.messages[previousIndex]=message;else data.messages.push(message);
+    if (edited && previousIndex >= 0) {
+      message.senderName ??= previous.senderName;
+      if (message.source && previous.source) message.source = { ...previous.source, ...message.source };
+      data.messages[previousIndex] = { ...previous, ...message };
+    } else {
+      data.messages.push(message);
+    }
 
     // Sort messages by timestamp descending (newest first)
     data.messages.sort((a, b) => {
@@ -229,7 +248,7 @@ export class YamlJournalEntryRepository extends IJournalEntryRepository {
     });
 
     // Save back
-    this.#saveData(chatId, data);
+    this.#saveData(location, data);
 
     return message;
   }
@@ -274,7 +293,8 @@ export class YamlJournalEntryRepository extends IJournalEntryRepository {
    */
   async update(entry, conversationId) {
     const chatId = conversationId || entry.chatId || entry.conversationId;
-    const data = this.#loadData(chatId);
+    const location = this.#getStorageInfo(chatId);
+    const data = this.#loadForWrite(location);
 
     const id = entry.id || entry.messageId;
     const index = (data.messages || []).findIndex(m =>
@@ -289,7 +309,7 @@ export class YamlJournalEntryRepository extends IJournalEntryRepository {
     }
 
     data.messages[index] = { ...data.messages[index], ...entry };
-    this.#saveData(chatId, data);
+    this.#saveData(location, data);
 
     return data.messages[index];
   }
@@ -303,7 +323,8 @@ export class YamlJournalEntryRepository extends IJournalEntryRepository {
   async delete(uuid, conversationId) {
     if (!conversationId) return;
 
-    const data = this.#loadData(conversationId);
+    const location = this.#getStorageInfo(conversationId);
+    const data = this.#loadForWrite(location);
 
     if (!data.messages || data.messages.length === 0) return;
 
@@ -314,7 +335,7 @@ export class YamlJournalEntryRepository extends IJournalEntryRepository {
     });
 
     if (data.messages.length !== initialLength) {
-      this.#saveData(conversationId, data);
+      this.#saveData(location, data);
       this.#logger.debug?.('journal.delete', { conversationId, uuid });
     }
   }

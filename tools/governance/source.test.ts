@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { source } from './source.ts';
+import { source, changedFiles } from './source.ts';
 
 test('working, staged and committed manifests are independent, with no traversal', t => {
   const dir=mkdtempSync(join(tmpdir(),'gov-'));
@@ -20,6 +20,12 @@ test('working, staged and committed manifests are independent, with no traversal
   writeFileSync(join(dir,'new.md'),'new');
   symlinkSync('../somewhere',join(dir,'link'));
   const disk=source(dir,false);
+  assert.deepEqual([...changedFiles(disk,ref)].sort(), ['link','manifest.yaml','new.md']);
+  assert.deepEqual([...changedFiles(disk,ref,'index')], ['manifest.yaml']);
+  const current = git('write-tree');
+  assert.deepEqual([...changedFiles(disk,ref,current)], ['manifest.yaml']);
+  assert.deepEqual([...changedFiles(disk,ref,ref)], []);
+  assert.throws(()=>changedFiles(disk,'--bad'));
   const index=source(dir,false,'index');
   assert.equal(disk.read('manifest.yaml'),'candidate');
   assert.equal(index.read('manifest.yaml'),'staged');

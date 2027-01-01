@@ -96,13 +96,13 @@ function measurePage({ seconds }) {
     const frame = (now) => {
       frames.push(now - last);
       last = now;
-      if (now - start < seconds * 1000) return requestAnimationFrame(frame);
+      if (now - start < seconds * 1000) return window.requestAnimationFrame(frame);
       const sorted = frames.slice(1).sort((a, b) => a - b), { memory } = performance;
       return done({ seconds, fps: Math.round(sorted.length / ((now - start) / 1000)), slowFrames: sorted.filter(ms => ms > 50).length,
         typicalFrameMs: Math.round(sorted[Math.floor(sorted.length / 2)] || 0), longestFrameMs: Math.round(sorted[sorted.length - 1] || 0),
         elements: document.getElementsByTagName('*').length, ...(memory && { heapMb: Number((memory.usedJSHeapSize / 1048576).toFixed(1)) }) });
     };
-    requestAnimationFrame(frame);
+    window.requestAnimationFrame(frame);
   });
 }
 

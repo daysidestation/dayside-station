@@ -1,5 +1,7 @@
 import { posix } from 'node:path';
 import { load } from 'js-yaml';
+import { parseExpression } from '@babel/parser';
+import { isNodesEquivalent, traverseFast, type Node } from '@babel/types';
 import { compileRegistrations } from '../../scripts/registration/cli.mjs';
 import { backend, browser, fitnessOutput, portable, warning } from '../../scripts/registration/emit.mjs';
 import { discoverFiles } from '../../scripts/registration/read.mjs';
@@ -15,23 +17,105 @@ const contract = 'frontend/api.contract.yml';
 const switches = backend + '/features.mjs';
 const repair = 'Correct the owner manifest, run npm run registration:generate and review the generated files.';
 
+// Check the selected snapshot, including the host side of each manual binding.
+// A matching owner name or an import in a comment cannot establish a mount.
+function evidence(ctx: Context, file: string) {
+  const imports = new Set<string>();
+  const nodes: Node[] = [];
+  const bindings = new Map<string, Node>();
+  const displayed = new Set<string>();
+  if (ctx.files.has(file)) for (const statement of statements(ctx, file)) traverseFast(statement, node => {
+    nodes.push(node);
+    if (node.type === 'VariableDeclarator' && node.id.type === 'Identifier' && node.init) bindings.set(node.id.name, node.init);
+    if (node.type === 'JSXOpeningElement' && node.name.type === 'JSXIdentifier') displayed.add(node.name.name);
+    const source = node.type === 'ImportDeclaration' || node.type === 'ExportNamedDeclaration' || node.type === 'ExportAllDeclaration'
+      ? node.source : node.type === 'CallExpression' && node.callee.type === 'Import' ? node.arguments[0] : null;
+    if (source?.type === 'StringLiteral' && source.value.startsWith('.')) imports.add(posix.join(posix.dirname(file), source.value));
+  });
+  return {
+    imports, displayed,
+    importsFrom(target: string, name: string) {
+      return nodes.some(node => node.type === 'ImportDeclaration' && posix.join(posix.dirname(file), node.source.value) === target
+        && node.specifiers.some(spec => spec.local.name === name && (spec.type === 'ImportDefaultSpecifier'
+          || (spec.type === 'ImportSpecifier' && spec.imported.type === 'Identifier' && spec.imported.name === name))));
+    },
+    contains(expression: string, binding?: string) {
+      const expected = parseExpression(expression, {plugins: ['jsx']});
+      const value = binding && bindings.get(binding);
+      return binding ? !!value && isNodesEquivalent(value, expected) : nodes.some(node => isNodesEquivalent(node, expected));
+    },
+    calls(name: string, argument?: string, binding?: string) {
+      const expected = argument && parseExpression('({' + argument + '})');
+      return nodes.some(node => node.type === 'CallExpression'
+        && (!binding || bindings.get(binding) === node) && node.callee.type === 'Identifier' && node.callee.name === name
+        && (!expected || (expected.type === 'ObjectExpression' && node.arguments[0]?.type === 'ObjectExpression'
+          && node.arguments[0].properties.some(prop => isNodesEquivalent(prop, expected.properties[0])))));
+    },
+  };
+}
+
+const chess = '__app_modules/games/chess';
+const recording = '__app_modules/wellness/recording';
+const channels = '__app_modules/media/livestream/browser/kiosk.mjs';
+
+function embeddedFiles(ctx: Context, subject: string, files: Set<string>) {
+  const covered = new Set<string>();
+  const root = subject + '/browser/';
+  if (subject === chess) {
+    const stage = evidence(ctx, 'frontend/src/composition/stageProviders.js');
+    const tablet = evidence(ctx, 'frontend/src/composition/tablet/KidPage.jsx');
+    const piano = evidence(ctx, '__app_modules/learning/piano/browser/PianoChessGame/PianoChessGame.jsx');
+    if (!stage.importsFrom(root + 'stage.mjs', 'playChess') || !stage.contains("['games.chess', playChess]")
+        || !tablet.importsFrom(root + 'live.mjs', 'ChessPartner') || !tablet.displayed.has('ChessPartner')
+        || !piano.importsFrom(root + 'ChessBoard.jsx', 'ChessBoard') || !piano.displayed.has('ChessBoard')) return covered;
+    for (const entry of ['stage.mjs', 'live.mjs', 'ChessBoard.jsx']) {
+      if (!files.has(root + entry)) return new Set<string>();
+      covered.add(root + entry);
+    }
+    // Follow only private implementation dependencies within this browser folder.
+    for (const source of covered) for (const file of evidence(ctx, source).imports) {
+      if (files.has(file) && !entryCandidate.test(file)) covered.add(file);
+    }
+  }
+  if (subject === recording) {
+    const assets = root + 'recording-display.mjs';
+    const http = subject + '/server/composition-http.mjs';
+    const display = evidence(ctx, http);
+    const station = evidence(ctx, subject + '/server/composition-station.mjs');
+    if (['recordingDisplayPage', 'recordingDisplayScript', 'recordingDisplayStyle'].every(name => display.importsFrom(assets, name))
+        && station.importsFrom(http, 'createRecordingHttp') && station.calls('createRecordingHttp', undefined, 'http')
+        && display.calls('createRecordingDisplayRouter', 'assets: {page: recordingDisplayPage, script: recordingDisplayScript, style: recordingDisplayStyle}')
+        && station.calls('listenForRecordingDisplay', 'router: http.display')) covered.add(assets);
+  }
+  return covered;
+}
+
+const entryCandidate = /^(__app_modules\/[^/]+\/[^/]+)\/browser\/(?:[^/]*widget|kiosk|launch)\.[cm]?[jt]sx?$/i;
+
 // A browser directory is evidence for review, not proof that a launch is missing.
 function checkOwners(ctx: Context, out: Outcome) {
-  const owners = new Map<string, string>();
+  const owners = new Map<string, Set<string>>();
   for (const file of ctx.files) {
     const owner = /^(__app_modules\/[^/]+\/[^/]+)\/browser\/.+\.[cm]?[jt]sx?$/.exec(file)?.[1];
-    if (!owner || owners.has(owner) || /\.(test|spec|stories)\./.test(file)) continue;
-    owners.set(owner, file);
+    if (!owner || ctx.files.has(owner + '/manifest.yaml') || /\.(test|spec|stories)\./.test(file)) continue;
+    if (!owners.has(owner)) owners.set(owner, new Set());
+    owners.get(owner)!.add(file);
   }
   const embedded = new Map([
     ['__app_modules/household/agenda', 'embedded Admin views'],
     ['__app_modules/household/supervision', 'screen activity hooks'],
     ['__app_modules/media/art', 'embedded Admin library and shell-owned widget'],
   ]);
-  for (const [subject, path] of owners) {
-    if (ctx.files.has(subject + '/manifest.yaml')) continue;
+  for (const [subject, files] of owners) {
     if (embedded.has(subject)) {
       out.limits!.push(`${subject} has no standalone manifest (${embedded.get(subject)}).`);
+      continue;
+    }
+    const covered = embeddedFiles(ctx, subject, files);
+    const path = [...files].find(file => !covered.has(file));
+    if (!path) {
+      out.limits!.push(subject === chess ? 'Chess is embedded in the tablet, piano and call stage.'
+        : 'Recording display assets are served by their separate listener.');
       continue;
     }
     out.findings.push({subject, path, code: 'browser-candidate', advisory: true,
@@ -66,7 +150,7 @@ function checkBindings(ctx: Context, widgets: Set<string>, launches: Set<string>
 
 function checkEntryFiles(ctx: Context, mounted: Set<string>, out: Outcome) {
   for (const path of ctx.files) {
-    const match = /^(__app_modules\/[^/]+\/[^/]+)\/browser\/(?:[^/]*widget|kiosk|launch)\.[cm]?[jt]sx?$/i.exec(path);
+    const match = entryCandidate.exec(path);
     if (!match || mounted.has(path) || !ctx.files.has(match[1] + '/manifest.yaml')) continue;
     out.findings.push({subject: path, path, code: 'entry-candidate', advisory: true,
       message: 'Possible browser entry outside the owner manifest.',
@@ -94,14 +178,32 @@ function emitted(ctx: Context, path: string, name: string, out: Outcome) {
   }
 }
 
-function checkArtifacts(ctx: Context, records: ReturnType<typeof discoverFiles>, experiences: Outcome, features: Outcome) {
+type Page = {channel?: string; operation?: string; browserEntry?: {render?: string}};
+
+function channelsMounted(ctx: Context, records: ReturnType<typeof discoverFiles>, operations: Page[]) {
+  const owner = records.find(record => record.path === '__app_modules/media/livestream/manifest.yaml');
+  if (!owner?.manifest.features.some((feature: {id: string; pages?: string[]}) =>
+    feature.id === 'livestream' && feature.pages?.includes('/media/channels'))) return false;
+  if (!operations.some(op => op.channel === 'spa' && op.operation === '/media/channels/*'
+      && op.browserEntry?.render === 'SetupCheck>LiveStreamApp')) return false;
+  const host = evidence(ctx, shell);
+  return host.contains('() => import("../../__app_modules/media/livestream/browser/kiosk.mjs")', 'loadLiveStreamApp')
+    && host.contains('React.lazy(loadLiveStreamApp)', 'LiveStreamApp')
+    && host.contains('<Route path="/media/channels/*" element={<RouteActivity appId="channels"><LiveStreamApp /></RouteActivity>} />');
+}
+
+function checkArtifacts(ctx: Context, records: ReturnType<typeof discoverFiles>, experiences: Outcome, features: Outcome, mounted: Set<string>) {
   const publicEntries = readOwnerEntries(ctx);
   let path = contract;
   try {
-    const operations = ctx.files.has(contract) ? (load(ctx.read(contract)) as {operations?: unknown[]}).operations ?? [] : undefined;
+    const operations = ctx.files.has(contract) ? (load(ctx.read(contract)) as {operations?: Page[]}).operations ?? [] : undefined;
     if (ctx.files.has(shell) && !operations) throw new Error(`Missing ${contract}`);
     path = shell;
     const main = ctx.files.has(shell) ? ctx.read(shell) : undefined;
+    if (main && operations && ctx.files.has(channels) && channelsMounted(ctx, records, operations)) {
+      mounted.add(channels);
+      experiences.limits!.push('Channels uses a manual shell route backed by a feature page and SPA contract.');
+    }
     const files = compileRegistrations(records, (target: string) => {
       path = target;
       if (!ctx.files.has(target)) throw new Error(`Missing registration entry ${target}`);
@@ -196,8 +298,8 @@ export function check(ctx: Context): Outcome[] {
       }
     }
   }
-  checkEntryFiles(ctx, mounted, experiences);
   checkBindings(ctx, widgets, launches, experiences, features);
-  checkArtifacts(ctx, records, experiences, features);
+  checkArtifacts(ctx, records, experiences, features, mounted);
+  checkEntryFiles(ctx, mounted, experiences);
   return [experiences, features];
 }

@@ -172,6 +172,24 @@ describe('YamlPrintedActivityStore', () => {
     expect((await subject.listOpenAll()).map((r) => r.issuanceId)).toEqual(['pa_k3j9x2qd']);
   });
 
+  it('carries entries and fields it does not know through a write', async () => {
+    const older = { ...issuance({ issuanceId: 'pa_old', corpusId: 'beeloo:other', externalId: 'Old' }), laterField: 'kept' };
+    write('learner_a', yaml.dump({ issuances: ['a line from a hand edit', older] }));
+    const subject = store();
+    await subject.append(issuance());
+    await subject.complete('learner_a', 'pa_old', done);
+    const [line, completed, added] = read('learner_a').issuances;
+    expect(line).toBe('a line from a hand edit');
+    expect(completed).toMatchObject({ issuanceId: 'pa_old', laterField: 'kept', completedAt: done.at });
+    expect(added).toMatchObject({ issuanceId: 'pa_k3j9x2qd' });
+  });
+
+  it('refuses a write while the log is there but cannot be read', async () => {
+    fs.mkdirSync(fileFor('learner_a'), { recursive: true });
+    await expect(store().append(issuance())).rejects.toThrow(/refusing to overwrite/);
+    expect(fs.readdirSync(dir())).toEqual(['learner_a.yml']);
+  });
+
   it('refuses an unsafe learner id on write and answers [] on read', async () => {
     const subject = store();
     await expect(subject.append(issuance({ learnerId: '../x' }))).rejects.toThrow(/unsafe learnerId/);

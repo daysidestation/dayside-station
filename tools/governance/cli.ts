@@ -1,7 +1,7 @@
 import { parseArgs } from 'node:util';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { source } from './source.ts';
+import { changedFiles, source } from './source.ts';
 import type { Context, Checker } from './types.ts';
 
 const names=['registration','capabilities','operations','configuration','records','devices','topics'];
@@ -20,8 +20,9 @@ function verifyCode(snapshot:Context) {
   const inputs=[
     '__backend/src/0_system/config/apiRegistry.mjs',
     '__backend/src/5_composition/access/browserEntryContract.mjs',
-    ...(snapshot.full ? ['__backend/src/5_composition/access/apiContract.schema.json',
-      '__backend/src/5_composition/access/contractManifest.mjs','scripts/access/docs/model.mjs'] : []),
+    '__backend/src/5_composition/access/apiContract.schema.json',
+    '__backend/src/5_composition/access/contractManifest.mjs',
+    'scripts/access/docs/model.mjs',
     ...[...snapshot.files].filter(path=>/^tools\/(?:governance\/(?:checkers\/)?[^/]+\.ts|scripts\/registration\/[^/]+\.mjs)$/.test(path)
       && !path.endsWith('.test.ts')),
   ];
@@ -53,6 +54,8 @@ try {
     console.log(values.json ? JSON.stringify({blocked:false,problems}) : 'Governance history verified.');
   } else {
     if (values.ref || values.staged) verifyCode(candidate);
+    candidate.previous = base;
+    candidate.changed = changedFiles(candidate, baseId, values.staged ? 'index' : values.ref);
     const report=audit(base,candidate,await loadCheckers());
     report.elapsedMs=Math.round(performance.now()-started);
     console.log(values.json ? JSON.stringify(report) : format(report));

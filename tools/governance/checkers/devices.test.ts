@@ -107,10 +107,53 @@ test('profile identity is compared separately from its module entry', () => {
   assert.ok(device.registered.includes(entry));
 });
 
-test('an unreadable profile does not produce a spurious orphan entry', () => {
+test('an unreadable profile fails without producing a spurious orphan entry', () => {
   const [device] = fixture({ [profile]: 'id: [broken' });
   assert.deepEqual(device.discovered, device.registered);
-  assert.ok(device.findings.some(f => f.advisory && f.path === profile));
+  assert.ok(device.findings.some(f => !f.advisory && f.path === profile && f.code === 'profile-yaml'));
+});
+
+test('required device inputs cannot silently disappear in either scan', () => {
+  const invalid = [
+    [registry, null], [discovery, null], [adapter, 'export const ='],
+    [registry, "export const registry = new Map([['macos', {status:'supported'}]]);"],
+    [registry, "export const registry = new Map([['macos', {status:'supported', adapter:null}]]);"],
+    [registry, "export const registry = new Map([['macos', {status:'supported', adapter:macos}]]);"],
+    [adapter, 'export const macos = null;'], [profile, '[]'],
+    [adapter, 'export { unrelated } from "./other.mjs";'],
+    [profile.replace('a.yml', 'bad.name.yml'), 'schema: 1\nid: bad\nmodule: Desktop'],
+  ] as const;
+  for (const full of [false, true]) for (const [path, value] of invalid) {
+    const [device] = fixture({ [path]: value }, full);
+    assert.ok(device.findings.some(f => !f.advisory && f.path === path && f.remedy), path + ' ' + value);
+  }
+});
+
+test('missing screen inputs fail even when the remaining inventory still matches', () => {
+  const invalid = [
+    [launches, null], [launches, 'export const launches = {'],
+    [launches, 'export const launches = null;'],
+    [launches, 'export const launches = undefined;'],
+    [catalog, 'export const launchDefinitions = {panel:{}, old:{}};'],
+    [catalog, 'export const stationTypes = {panel:{}};'],
+    [manifest, 'experiences: ['], [manifest, 'experiences: [{id: panel, launch: {appContainer: true}}]'],
+  ] as const;
+  for (const full of [false, true]) for (const [path, value] of invalid) {
+    const [, screen] = fixture({ [path]: value }, full);
+    assert.ok(screen.findings.some(f => !f.advisory && f.path === path && f.remedy), path + ' ' + value);
+  }
+});
+
+test('an indirect adapter or computed screen roster stays advisory', () => {
+  const [device, screen] = fixture({
+    [registry]: "export const registry = new Map([['macos', {status:'supported', adapter: resolve()}]]);",
+    [adapter]: "export { macos } from './impl.mjs';",
+    [catalog]: 'export const stationTypes = loadStations(); export const launchDefinitions = {panel:{}, old:{}};',
+  });
+  for (const result of [device, screen]) {
+    assert.ok(result.findings.length);
+    assert.ok(result.findings.every(f => f.advisory));
+  }
 });
 
 test('station roster and portable launches compare independently of browser launch coverage', () => {

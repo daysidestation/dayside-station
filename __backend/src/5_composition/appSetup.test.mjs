@@ -65,6 +65,31 @@ describe('app setup', () => {
     expect(await get('school')).toMatchObject({ state: 'off', restartRequired: false });
   });
 
+  it('saves OMR settings through setup and accepts input only after separate consent', async () => {
+    const id = 'omr-readers';
+    const file = 'household/hardware/omr/readers.yml';
+    const enabled = { OMR_READERS_ENABLED: true };
+    expect(await get(id)).toMatchObject({ state: 'off', answers: { OMR_READERS_ENABLED: false, OMR_READERS_ACCEPT_INPUT: false } });
+    expect((await save(id, { OMR_READERS_ACCEPT_INPUT: true })).status).toBe(400);
+    expect(existsSync(at(file))).toBe(false);
+
+    expect((await save(id, enabled)).status).toBe(200);
+    expect(read(file)).toEqual({ relay_input: false });
+    expect((await save(id, { ...enabled, OMR_READERS_ACCEPT_INPUT: 'true' })).status).toBe(400);
+    expect(read(file)).toEqual({ relay_input: false });
+
+    const consent = { ...enabled, OMR_READERS_ACCEPT_INPUT: true };
+    const saved = await save(id, consent);
+    expect(saved.status).toBe(200);
+    expect(saved.body).toEqual({ restartRequired: true });
+    expect(read(file)).toEqual({ relay_input: true });
+    expect(reload).toHaveBeenCalledWith('default', id);
+    app = serve(start());
+    expect(await get(id)).toMatchObject({ state: 'on', answers: consent });
+    expect((await save(id, { ...enabled, OMR_READERS_ACCEPT_INPUT: false })).status).toBe(200);
+    expect(read(file)).toEqual({ relay_input: false });
+  });
+
   it('refuses people who may not teach, unknown people and unknown questions', async () => {
     for (const teacher of ['learner', 'unknown-age', 'visitor', 'nobody']) {
       const refused = await save('school', { ...school, SCHOOL_TEACHERS: [teacher] });
@@ -82,8 +107,22 @@ describe('app setup', () => {
     write(path, 'learners: [someone]\n# a note\n');
     const refused = await save('school', school);
     expect([refused.status, refused.body.code]).toEqual([409, 'edited_by_hand']);
+    expect(refused.body.error).toContain('Change them in Config.');
     expect(await get('school')).toMatchObject({ state: 'by-hand' });
     expect(readFileSync(at(path), 'utf8')).toBe('learners: [someone]\n# a note\n');
+  });
+
+  it.each(['yml', 'yaml'])('directs hand-edited OMR settings to the operator (.%s)', async ext => {
+    const path = 'household/hardware/omr/readers.' + ext;
+    const source = 'relay_input: false\n# manual\n';
+    write(path, source);
+    const refused = await save('omr-readers', { OMR_READERS_ENABLED: true, OMR_READERS_ACCEPT_INPUT: true });
+    expect([refused.status, refused.body.code]).toEqual([409, 'edited_by_hand']);
+    expect(refused.body.error).toContain('station operator');
+    expect(refused.body.error).not.toContain('Config');
+    expect(await get('omr-readers')).toMatchObject({ state: 'by-hand' });
+    expect(readFileSync(at(path), 'utf8')).toBe(source);
+    expect(reload).not.toHaveBeenCalled();
   });
 
   it('leaves a file alone once somebody edits it', async () => {

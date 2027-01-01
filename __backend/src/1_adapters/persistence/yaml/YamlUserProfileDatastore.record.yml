@@ -1,0 +1,9 @@
+version: 1
+id: identity.user-profile
+compatibility: Keep roles, personal fields and other identities when changing fingerprints.
+migration: Continue reading the existing users/<username>/profile.yml mapping. Only an absent file starts a new profile.
+recovery: Refuse updates to unreadable or invalid profiles. Restore the original mapping and verify the identities and roles before retrying.
+test: __backend/src/1_adapters/persistence/yaml/YamlUserProfileDatastore.test.mjs
+cases:
+  compatibility: retains roles and owner extensions when adding an identity
+  recovery: refuses to overwrite malformed or non-mapping profile documents

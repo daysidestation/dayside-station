@@ -279,6 +279,20 @@ describe('YamlBookLogStore', () => {
     });
   });
 
+  it('keeps fields it does not know on a v2 reading and its entries', async () => {
+    const subject = store();
+    const reading = await subject.openReading(opened());
+    await subject.appendEntry({ learnerId: 'learner_a', readingId: reading.id, on: '2026-08-05', page: 10, idempotencyKey: 'p1' });
+    const shelf = read('learner_a');
+    shelf.readings[0].laterField = 'kept';
+    shelf.readings[0].entries[0].laterField = 'kept too';
+    write('learner_a', yaml.dump(shelf));
+    await store().appendEntry({ learnerId: 'learner_a', readingId: reading.id, on: '2026-08-06', page: 20, idempotencyKey: 'p2' });
+    const [after] = read('learner_a').readings;
+    expect(after.laterField).toBe('kept');
+    expect(after.entries.map((entry) => [entry.page, entry.laterField])).toEqual([[10, 'kept too'], [20, undefined]]);
+  });
+
   describe('damaged is loud', () => {
     it('names a corrupt shelf instead of pretending the learner has no books', async () => {
       write('learner_a', 'this: [is: not: valid');

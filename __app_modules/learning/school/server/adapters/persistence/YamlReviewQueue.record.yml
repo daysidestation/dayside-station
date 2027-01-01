@@ -1,0 +1,19 @@
+version: 1
+id: school.review-queue
+compatibility: >-
+  Store one list per session under school/runtime/review. Keep each itemId unique
+  within that session. Preserve existing answers, verdicts, notes and extra fields
+  when a settled session reopens. A missing verdict still means pending.
+migration: >-
+  No bulk rewrite. New files use .yml. Existing .yaml files keep their extension.
+  Move between <sessionId> and <sessionId>.settled as the last pending item is graded
+  or a new item is added.
+recovery: >-
+  Display reads can skip damage. Enqueue and resolve reread the files and refuse
+  unreadable YAML, invalid rows or multiple copies. If a transition left two files,
+  retain both for comparison and reconcile answers and verdicts into one verified
+  list for that session before retrying.
+test: tests/isolated/adapter/school/reviewQueue.test.mjs
+cases:
+  compatibility: retains legacy answers and unknown fields through settlement and reopening
+  recovery: refuses to replace an unreadable queue even after a successful display read

@@ -709,3 +709,31 @@ describe('YamlObservationStore archiving', { timeout: ARCHIVE_SEED_TIMEOUT_MS },
     expect(store.findByPairedEntry('u1', 'e1')).toHaveLength(600);
   });
 });
+
+describe('YamlObservationStore keeps what it does not know', () => {
+  const base = { kind: 'weight', value: 100, unit: 'g', scaleId: 'kitchen-1', at: '2026-09-02 08:00:00', date: '2026-09-02', status: 'open', pairedEntryUuid: null };
+  const seed = (body) => {
+    fs.mkdirSync(path.dirname(filePath('u1')), { recursive: true });
+    fs.writeFileSync(filePath('u1'), typeof body === 'string' ? body : yaml.dump(body));
+  };
+  const onDisk = () => yaml.load(fs.readFileSync(filePath('u1'), 'utf8'));
+
+  it('carries extra fields and rows it cannot use through an append and an update', () => {
+    const known = { ...base, id: 'known', laterField: { kept: true } };
+    const odd = { id: 'odd', kind: 'retired-kind', note: 'from an older store' };
+    seed([known, odd]);
+    const added = store.append('u1', { kind: 'weight', value: 5, unit: 'g', scaleId: 'kitchen-1', at: '2026-09-02 09:00:00' });
+    store.update('u1', 'known', { status: 'dismissed' });
+    expect(onDisk()).toEqual([{ ...known, status: 'dismissed' }, odd, added]);
+  });
+
+  it.each([['malformed YAML', '- id: "known\n'], ['a mapping', 'id: known\n'], ['a date', '2026-09-02\n'], ['binary', '!!binary aGk=\n']])(
+    'refuses to append to or update a file that holds %s, and leaves it as it was', (_name, body) => {
+      seed(body);
+      const corrupt = expect.objectContaining({ code: 'CORRUPT_OBSERVATIONS_FILE' });
+      expect(() => store.append('u1', { kind: 'weight', value: 5, unit: 'g', scaleId: 'kitchen-1', at: '2026-09-02 09:00:00' })).toThrow(corrupt);
+      expect(() => store.update('u1', 'known', { status: 'dismissed' })).toThrow(corrupt);
+      expect(fs.readFileSync(filePath('u1'), 'utf8')).toBe(body);
+    },
+  );
+});

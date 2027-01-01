@@ -474,6 +474,28 @@
       }
     },
     {
+      "id": "browser.content.splat",
+      "file": "frontend/api.contract.test.mjs",
+      "fullName": "checks the shared screen grant for the standalone content window",
+      "assembly": "Built browser routes and the compiled shared page permission with a synthetic household",
+      "cases": {
+        "positive": [
+          "allow"
+        ],
+        "denied": [
+          "deny"
+        ],
+        "invalid-context": [
+          "deny"
+        ]
+      },
+      "descriptions": {
+        "positive": "A member with the household shared screen grant may open the content window.",
+        "denied": "A signed-in member without that grant is forbidden from opening the content window.",
+        "invalid-context": "An anonymous visitor cannot open the content window without proof."
+      }
+    },
+    {
       "id": "browser.notes.note",
       "file": "frontend/api.contract.test.mjs",
       "fullName": "opens the page of one note only for the person whose notes they are",
