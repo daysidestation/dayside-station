@@ -429,6 +429,8 @@ named, in every heartbeat. Nothing alerts on it.
 | 2026-12-11 | **Stale GATT service cache on the tablet** (§4b), after two JamCorder network drops | `pm clear com.android.bluetooth` (USB), `/midi/gatt refresh=1`, L3 re-pair |
 | 2026-12-12 | **The page's connect burst wedging Android's MIDI writer** (§4c), after the §4b cache refresh | `WriteHold` in the payload |
 | 2026-12-12 | **A silent piano**: after the JamCorder was power-cycled the piano listed on USB and took writes but sent nothing (`usb.in` 0) | Piano plug off 12 s, then on (§7e) |
+| 2026-12-31 | **A hung MIDI box**: answers ping, web page and Bluetooth dead for 18 hours; why it hung is not known | Box unplugged for 10 s (§7e) |
+| 2027-01-01 | **A frozen tablet**, hidden behind the hung box: the link's thread stuck in Android's MIDI service since 20:30 the evening before | Tablet restart (§7e) |
 
 **2026-08-26 timeline.** Last `VERIFIED` beat `2026-08-25T17:49:28Z` (RTT 38ms);
 `ZOMBIE` from `17:51:30` **on the same unbroken GATT connection** (`bleUptimeS` kept
@@ -757,7 +759,8 @@ fresh `POST /loopback`, so a stale `outVerified` on `/status` cannot open or clo
 |---|---|---|---|
 | 1 | `linkCycle` | tablet `POST /bluetooth/power` off, 4 s, on, 8 s, `POST /connect` | 45 s |
 | 2 | `adapterReset` | whatever resets the MIDI adapter (see below) | 90 s |
-| 3 | `instrumentPower` | the piano plug off 10 s, then on (HA). This also re-enumerates the piano on the adapter's USB port | 90 s |
+| 3 | `adapterPower` | the MIDI adapter's own smart plug off 10 s, then on. Only for an adapter that has stopped answering, and only when it has a plug | 90 s |
+| 4 | `instrumentPower` | the piano plug off 10 s, then on (HA). This also re-enumerates the piano on the adapter's USB port | 90 s |
 
 - **Adapter-agnostic reset.** The supervisor asks the adapter to reset and does not know
   how. `createMidiAdapterControl` reads the adapter's entry in `hardware/devices.yml`
@@ -765,9 +768,9 @@ fresh `POST /loopback`, so a stale `outVerified` on `/status` cannot open or clo
   A Jamcorder reboots over `POST /api/system/reboot`, then waits until its API answers.
   An adapter with no reset is skipped (`rung-skipped`, reason `adapter-cannot-reset`).
   To add a type, implement `IMidiAdapterControl` and add a case to the factory.
-- **Why rung 3 follows rung 2.** After a Jamcorder reboot the piano stayed silent on
+- **Why rung 4 follows rung 2.** After a Jamcorder reboot the piano stayed silent on
   USB (`usb.in` 0) until the piano itself was power-cycled.
-- **Disruptive rungs wait for an idle piano.** Rungs 2 and 3 wait while keys are
+- **Disruptive rungs wait for an idle piano.** Rungs 2 to 4 wait while keys are
   arriving (the doctor's `bytesInSinceLast`) or a Studio take is playing, for as long as
   that lasts. The count leaves out the doctor's own echo probe (note 1, which no key
   plays) and the piano's echo of the control and program changes the tablet wrote (the
@@ -808,7 +811,7 @@ fresh `POST /loopback`, so a stale `outVerified` on `/status` cannot open or clo
   `piano.link.lease` (`taken`, `extended`, `refused`, `preempted`, `released`, `expired`,
   `forced`). A person pre-empts any owner, which tells an automatic owner to back off. With
   no lease held every route works as before.
-- **The supervisor under the lease.** Before each rung (`linkCycle`, `adapterReset`, `instrumentPower`) the
+- **The supervisor under the lease.** Before each rung (`linkCycle`, `adapterReset`, `adapterPower`, `instrumentPower`) the
   supervisor takes `backend-link` with a time-to-live of the rung's duration plus its check
   window and `rung=<action>`. On the guarded tablet calls it makes (`/bluetooth/power`,
   `/connect`) it passes `lease=backend-link`, and it releases the lease when the check
@@ -858,13 +861,58 @@ fresh `POST /loopback`, so a stale `outVerified` on `/status` cannot open or clo
   it is back on. At boot the supervisor turns back on any plug left in that file
   (`piano.plug.resumed`). On 2026-12-09 a deploy landed inside the 10 s off window and
   left the piano unpowered.
-- **Limits.** At most 2 adapter resets and 2 power cycles per rolling hour. Our own power
+- **Limits.** At most 2 adapter resets, 2 adapter power cycles and 2 piano power cycles per rolling hour. Our own power
   cycle reads as "piano off" and does not end the episode. A piano switched off by a
   person does end it, quietly. After a give-up the ladder starts again 20 minutes later.
 - **Who is told.** Nobody, if a rung fixes it. When the ladder runs out, one `one-way`
   push says the automatic repairs did not bring it back. A recovery after that push
-  sends the "back" card. Without `link_recovery`, the old rule holds: a push after
+  sends the "back" card. A server restart during an outage does not repeat the card: the
+  supervisor first looks in the log store for one already sent. Without `link_recovery`, the old rule holds: a push after
   `one_way_alert_after_ms`.
+
+### The hung MIDI box (2026-12-31)
+
+**Tells.** The Jamcorder answers ping, its web page does not load, and a Bluetooth scan does
+not find it. The doctor's verdict is `jamcorder-unreachable` and `/doctor` shows
+`jamcorder.box: "hung"` (`off-network` when ping fails too). It once stayed like this for 18
+hours. Its reboot request goes to the web server that has stopped, and the box has its own
+power supply, so neither a reset nor the piano's plug reaches it.
+
+**Cure.** Unplug the box's power, wait 10 seconds, plug it back in.
+
+**What the repair does.**
+
+- The backend runs one `linkCycle`, waits 3 minutes in case the box is only restarting, and then
+  cuts the box's own plug (`adapterPower`) when `adapter_plug_entity` is set. Without a plug it
+  sends one card that says to unplug the box. It never cuts the piano's power for this.
+- When the box answers again the ladder starts over at once.
+- Fix on the panel still tries the tablet's Bluetooth (L1 to L2) once per incident, since a dead
+  web page does not prove a dead Bluetooth link. After that the panel shows the manual step and
+  no Fix button. "Wait a minute" shows only for the first 3 minutes.
+
+### The frozen tablet (2027-01-01)
+
+**Tells.** `ble.state` stays `IDLE` with no `lastError` and no `reconnects`; `POST /connect`
+answers `ok` and nothing follows. `ble.stuckMs` on `/status` keeps rising. The verdict is
+`tablet-stuck`.
+
+**Cause.** The thread that runs the link never returns from its first call into Android's own
+MIDI service. That is inferred: jobs queued on the thread did not run, the adapter had been read
+and the first connect had not begun, and the registration with that service is the call between
+the two. Why the service hangs is not known. The link was last seen working while the box was hung and the tablet had retried about
+500 times. Reconnecting, the Bluetooth radio, and six app installs did not clear it, because
+the service belongs to Android and not to the app.
+
+**Cure.** Restart the tablet (`POST /device/reboot`). On 2027-01-01 the link was back 7 s after
+the app started. Allow 6 minutes: that restart, and one the evening before, each ran as three
+boots about 2 minutes apart before the tablet stayed up. The cause of the extra boots is not
+known (§8).
+
+**What the repair does.** The doctor restarts the tablet by itself when the piano page is hidden and
+the tablet has been up for at least 30 minutes, so it cannot loop. Otherwise the panel offers Fix,
+which restarts it. The step (`tablet-restart`) is never logged as fixed; the check after the restart
+says whether it worked. The backend runs no rung for it, and after 10 minutes sends one card that
+says to restart the tablet.
 
 ### The silent piano (2026-12-12)
 
@@ -910,6 +958,7 @@ link_recovery:
   enabled: true
   adapter_device: midi-recorder      # hardware/devices.yml key; manufacturer picks the reset
   # plug_entity: switch.<piano plug> # defaults to speaker_recovery.plug_entity
+  # adapter_plug_entity: switch.<box plug> # the MIDI box's own plug; never the piano's
   max_adapter_resets_per_hour: 2
   max_power_cycles_per_hour: 2
   # max_busy_wait_ms: unset = disruptive rungs never run while someone plays
@@ -923,9 +972,11 @@ curl -s {env.log_store_url}/select/logsql/query \
 ```
 
 Events: `recovery-configured` (at boot, with the adapter's kind and whether it can
-reset), `one-way` (warn, the episode opened), `attempt`, `attempt-result`, `rung-skipped`,
+reset), `one-way` (warn, the episode opened), `attempt`, `attempt-ran` (`accepted`: the command was
+taken), `attempt-result` (`ok`: the piano answered afterwards), `waiting` (debug), `rung-skipped`,
 `deferred` (`reason`: `busy` for an idle piano, `lease` with the `holder`, or `person`), `recovered` (with the rung that did it), `ended`
-(the piano was switched off), `gave-up` (error), and `instrument-unpowered` (error).
+(the piano was switched off), `gave-up` (error), `instrument-unpowered` (error) and
+`adapter-unpowered` (error).
 
 ---
 
@@ -1033,6 +1084,11 @@ window when it is gone (200 with `attached:true`; `screenOn:false` when the disp
 could not be woken). `restart-app` is no longer needed for this.
 
 ## 8. Still open
+
+- **One restart request, three boots** (seen 2026-12-31 and 2027-01-01, not on 2026-12-28). The
+  second and third boot each begin 20 to 30 s after the app starts, before Android reports that it has
+  finished booting, and the app did not ask for them. The system log does not survive the boot: to find
+  the cause, read `/debug/logcat` in the first 20 s after the app starts.
 
 - ~~**Nothing alerts.**~~ Closed 2026-09-30 by the backend bridge supervisor (§7a). It
   pushes when the piano is on and the echo has been missing for 10 minutes.

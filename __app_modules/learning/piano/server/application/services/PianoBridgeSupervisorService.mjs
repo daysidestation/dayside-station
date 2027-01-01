@@ -61,6 +61,8 @@ const LEASE_OWNER = Object.freeze({ link: 'backend-link', speaker: 'backend-spea
 const PERSON_BACKOFF_MS = 2 * 60_000;
 /** The tablet doctor's verdict for a piano that takes writes on USB and sends nothing back. */
 const PIANO_SILENT = 'piano-silent';
+/** The doctor's verdict for a tablet whose Bluetooth thread hangs: only a tablet restart helps. */
+const TABLET_STUCK = 'tablet-stuck';
 /**
  * The tablet doctor's verdict while a failure is unconfirmed: the piano has just come back and
  * is still booting, or one probe failed and a second check will confirm it. Not a reading to act on.
@@ -109,6 +111,7 @@ export class PianoBridgeSupervisorService {
   // link recovery (one-way ladder)
   #link = null;
   #linkEpisode = initialLinkEpisode();
+  #linkRan = null; // the rung that ran and has not been judged: { rung, action, accepted, error, at }
   // The speaker and link ladders share the tablet's Bluetooth radio and the piano's
   // plug: one ladder's action breaks what the other is judging (2026-12-09: a speaker
   // radio cycle undid a link repair 12 s after it worked). While one holds, the
@@ -393,6 +396,8 @@ export class PianoBridgeSupervisorService {
     const pianoPower = outVerified === false ? await this.#pianoPower() : 'unknown';
     let busy = false;
     let silent = false;
+    let adapterDown = null;
+    let tabletStuck = false;
     if (outVerified === false && pianoPower === 'on') {
       const activity = seen ?? await this.#link.actions.activity();
       if (activity.doctorFixing) {
@@ -407,14 +412,18 @@ export class PianoBridgeSupervisorService {
       }
       busy = !!activity.busy;
       silent = activity.verdict === PIANO_SILENT;
+      tabletStuck = activity.verdict === TABLET_STUCK;
+      adapterDown = activity.adapterDown ?? null;
     }
     const adapter = this.#link.adapter.describe();
-    const { episode, action } = decideLink(ep, { outVerified, pianoPower, bridgeUp: true, busy, silent }, now, {
+    const { episode, action } = decideLink(ep, { outVerified, pianoPower, bridgeUp: true, busy, silent, adapterDown, tabletStuck }, now, {
       ...(this.#link.policy ?? {}),
       adapterResetAvailable: !!adapter.canReset,
       powerCycleAvailable: !!this.#link.plugCycle,
+      adapterPowerAvailable: !!this.#link.adapterPlugCycle,
     });
     this.#linkEpisode = episode;
+    this.#judgeLinkRung(action, now);
     await this.#onLinkAction(action, now, adapter, ep);
     if (['recovered', 'ended', 'gave-up'].includes(action.type)) await this.#releaseLease('link', now);
   }
@@ -445,13 +454,35 @@ export class PianoBridgeSupervisorService {
       ...initialLinkEpisode(), phase: 'recovering', rung: 0,
       droppedAt: ep.droppedAt ?? now, checkAt: now + CONFIG_RESTORE_CHECK_MS, lastAction: 'configRestore',
       alerted: ep.alerted, adapterResets: ep.adapterResets, powerCycles: ep.powerCycles,
+      adapterPowerCycles: ep.adapterPowerCycles,
     };
     return true;
+  }
+
+  /**
+   * A rung worked only if the piano answers afterwards: a command that was accepted says nothing
+   * (on 2026-12-31 `linkCycle` read "ok" 22 times over a dead link). Logged once, when the
+   * ladder moves on from the rung.
+   */
+  #judgeLinkRung(action, now) {
+    const ran = this.#linkRan;
+    if (!ran || action.type === 'none') return;
+    this.#linkRan = null;
+    if (action.type === 'ended') return; // the piano was switched off: never judged
+    const ok = action.type === 'recovered';
+    this.#logger[ok ? 'info' : 'warn']?.('piano.link.attempt-result', {
+      deviceId: this.#deviceId, rung: ran.rung, action: ran.action, ok, accepted: ran.accepted, error: ran.error, ms: now - ran.at,
+    });
   }
 
   async #onLinkAction(action, now, adapter, prevEpisode) {
     const deviceId = this.#deviceId;
     if (action.type === 'none') return;
+    if (action.type === 'waiting') {
+      if (action.opened) { this.#oneWaySince = now; this.#logger.warn?.('piano.link.one-way', { deviceId, adapter: adapter.kind }); }
+      this.#logger.debug?.('piano.link.waiting', { deviceId, reason: action.reason });
+      return;
+    }
     if (action.type === 'deferred') {
       this.#logger.info?.('piano.link.deferred', { deviceId, rung: action.step.rung, action: action.step.action, reason: action.reason, waitedMs: action.waitedMs });
       return;
@@ -477,6 +508,7 @@ export class PianoBridgeSupervisorService {
       try {
         if (step.action === 'linkCycle') result = await this.#link.actions.linkCycle(step.settleMs, { lease: gate.owner });
         else if (step.action === 'adapterReset') result = await this.#link.adapter.reset();
+        else if (step.action === 'adapterPower') result = await this.#link.adapterPlugCycle(step.offMs);
         else {
           try { await this.#link.holdScreen?.(step.offMs + step.checkAfterMs); } catch (err) {
             this.#logger.warn?.('piano.link.screen-hold-failed', { deviceId, error: String(err?.message ?? err) });
@@ -496,10 +528,15 @@ export class PianoBridgeSupervisorService {
         return;
       }
       const level = result?.ok ? 'info' : 'warn';
-      this.#logger[level]?.('piano.link.attempt-result', {
-        deviceId, rung: step.rung, action: step.action, ok: !!result?.ok, error: result?.error ?? null, ms: result?.ms ?? null,
+      // Whether it worked is #judgeLinkRung's to say, once the piano has had time to answer.
+      this.#linkRan = { rung: step.rung, action: step.action, accepted: !!result?.ok, error: result?.error ?? null, at: now };
+      this.#logger[level]?.('piano.link.attempt-ran', {
+        deviceId, rung: step.rung, action: step.action, accepted: !!result?.ok, error: result?.error ?? null, ms: result?.ms ?? null,
       });
-      if (result?.unpowered) {
+      if (result?.unpowered && step.action === 'adapterPower') {
+        this.#logger.error?.('piano.link.adapter-unpowered', { deviceId, error: result.error ?? null });
+        this.#alertedOneWay = await this.#push('one-way', { since: new Date(this.#oneWaySince ?? now).toISOString(), reason: 'adapter-unpowered' });
+      } else if (result?.unpowered) {
         this.#logger.error?.('piano.link.instrument-unpowered', { deviceId, error: result.error ?? null });
         this.#alertedOneWay = await this.#push('one-way', { since: new Date(this.#oneWaySince ?? now).toISOString(), reason: 'instrument-unpowered' });
       }
@@ -520,8 +557,28 @@ export class PianoBridgeSupervisorService {
     if (action.type === 'gave-up') {
       this.#logger.error?.('piano.link.gave-up', { deviceId, reason: action.reason, skipped: action.skipped, adapter: adapter.kind });
       if (action.notify && !this.#alertedOneWay) {
+        if (await this.#linkOutageAlreadyTold()) { this.#alertedOneWay = true; return; }
         this.#alertedOneWay = await this.#push('one-way', { since: new Date(this.#oneWaySince ?? now).toISOString(), reason: action.reason });
       }
+    }
+  }
+
+  /**
+   * Was a person already told about this outage before the server restarted? Without this, each
+   * deploy during an outage sent the same card again (eight on 2026-12-31). Anything that shows
+   * the link well since then makes it a new outage.
+   */
+  async #linkOutageAlreadyTold() {
+    const query = this.#link?.queryLogs;
+    if (typeof query !== 'function') return false;
+    try {
+      const rows = await query(`(("piano-bridge.supervisor.alert-sent" AND data.kind:"one-way") OR "piano.link.recovered" OR "piano-bridge.supervisor.healthy") AND _time:24h AND ${this.#logScope()}`);
+      const newest = rows.reduce((a, b) => (!a || Date.parse(b._time) > Date.parse(a._time) ? b : a), null);
+      const told = newest?._msg === 'piano-bridge.supervisor.alert-sent';
+      if (told) this.#logger.info?.('piano.link.already-told', { deviceId: this.#deviceId, at: newest._time });
+      return told;
+    } catch {
+      return false; // can't tell: one extra card beats none
     }
   }
 

@@ -2,6 +2,8 @@ const DEFAULT_TIMEOUT_MS = 10_000;
 /** After the radio comes back, Android needs a moment before a MIDI connect can work. */
 const RADIO_ON_SETTLE_MS = 8_000;
 /** The loopback probe waits 1.5 s for the echo on the tablet. */
+/** The tablet doctor's verdict when it cannot reach the MIDI adapter. */
+const ADAPTER_UNREACHABLE = 'jamcorder-unreachable';
 const LOOPBACK_TIMEOUT_MS = 20_000;
 
 const realSleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -69,7 +71,7 @@ export class PianoBridgeLinkActionsAdapter {
    * Is the piano in use? Keys reached the bridge since the doctor's last check, or the
    * app is playing a take. Unknown reads as busy: a disruptive rung must not guess.
    * The tablet leaves its doctor's own probe echoes out of the byte count, so an empty room reads 0.
-   * @returns {Promise<{busy:boolean, known:boolean, doctorFixing:boolean, verdict:string|null}>}
+   * @returns {Promise<{busy:boolean, known:boolean, doctorFixing:boolean, verdict:string|null, adapterDown:boolean|null}>}
    */
   async activity() {
     try {
@@ -82,10 +84,12 @@ export class PianoBridgeLinkActionsAdapter {
       const doctorFixing = doctor?.fixing != null;
       // The doctor's latest verdict, e.g. `piano-silent`: the piano takes the probe and sends nothing back.
       const verdict = typeof doctor?.check?.verdict === 'string' ? doctor.check.verdict : null;
-      if (typeof bytes !== 'number') return { busy: true, known: false, doctorFixing, verdict };
-      return { busy: bytes > 0 || playing !== false, known: true, doctorFixing, verdict };
+      // The MIDI adapter itself does not answer: hung, unpowered or off the network.
+      const adapterDown = verdict === null ? null : verdict === ADAPTER_UNREACHABLE;
+      if (typeof bytes !== 'number') return { busy: true, known: false, doctorFixing, verdict, adapterDown };
+      return { busy: bytes > 0 || playing !== false, known: true, doctorFixing, verdict, adapterDown };
     } catch {
-      return { busy: true, known: false, doctorFixing: false, verdict: null };
+      return { busy: true, known: false, doctorFixing: false, verdict: null, adapterDown: null };
     }
   }
 

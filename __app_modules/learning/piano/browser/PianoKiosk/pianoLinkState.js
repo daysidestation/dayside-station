@@ -24,12 +24,14 @@ export const WORDS = Object.freeze({
   speakerUnavailable: 'This tablet can’t report the speaker yet',
   gaveUp: 'The automatic fixes didn’t work. A grown-up has been told.',
   fixDidNotWork: 'That didn’t fix it.',
+  boxStep: 'If it isn’t back in 3 minutes, unplug the MIDI box’s power, wait 10 seconds, then plug it back in.',
   deepFixAsk: 'This will reconnect the speaker too. Continue?',
 });
 
 const VERDICT_WORDS = Object.freeze({
-  'jamcorder-unreachable': 'The piano’s Bluetooth box isn’t on the network',
+  'jamcorder-unreachable': 'The piano’s MIDI box isn’t answering',
   'piano-off-usb': 'The piano isn’t plugged into its Bluetooth box',
+  'tablet-stuck': 'The tablet’s Bluetooth has frozen. Tap Fix to restart the tablet',
   'ble-down': 'The tablet isn’t connected to the piano’s Bluetooth box',
   'ble-zombie': 'Connected, but the piano can’t hear it',
   'ble-stale-cache': 'Connected, but the piano can’t hear it',
@@ -51,6 +53,7 @@ const STEP_WORDS = Object.freeze({
   L2: 'Restarting the tablet’s Bluetooth…',
   L3: 'Pairing the tablet with the piano again…',
   L4: 'Resetting the tablet’s Bluetooth…',
+  'tablet-restart': 'Restarting the tablet…',
 });
 
 const SPEAKER_STEP_WORDS = Object.freeze({
@@ -116,6 +119,25 @@ export function pianoIsOff(doctor) {
   return doctor?.pianoOnUsb === false || doctor?.check?.pianoOnUsb === false || doctor?.verdict === 'piano-off-usb';
 }
 
+/** The MIDI box does not answer: hung, unpowered or off the network. */
+const boxAway = (doctor) => doctor?.verdict === 'jamcorder-unreachable';
+
+/**
+ * Would a Fix do nothing? With the box away, a tablet that reports `jamcorder.box` tries its
+ * Bluetooth once per incident; after that, and on an older tablet (which tries nothing), only a
+ * person at the box can help.
+ */
+function fixIsSpent(doctor) {
+  if (!boxAway(doctor)) return false;
+  if (typeof doctor.jamcorder?.box !== 'string') return true;
+  const last = doctor.lastFix;
+  return last?.reason === 'box-unreachable' && Boolean(last.incidentId) && last.incidentId === doctor.incidentId;
+}
+
+/** What to do about a box that is away. An older tablet's advice says "wait a minute" for ever, so it is not used. */
+const boxDetail = (doctor) => (typeof doctor.jamcorder?.box === 'string' && doctor.advice
+  ? doctor.advice : `${VERDICT_WORDS['jamcorder-unreachable']}. ${WORDS.boxStep}`);
+
 /**
  * The piano link card.
  * @param {object} input
@@ -140,7 +162,7 @@ export function pianoCard({ doctor = null, loopback = null, probing = false, pro
   const failed = (verdict && verdict !== 'ok' && verdict !== 'checking') || probeMisses >= PROBES_TO_FAIL || loopback?.outVerified === false;
   if (probing || !failed) return { state: 'checking', title: WORDS.pianoChecking, detail: null, showFix: false, lease };
   // A silent piano is restarted by the backend (the tablet cannot cut the piano's power): no Fix button.
-  return { state: 'not-working', title: WORDS.pianoNotWorking, detail: verdictWords(verdict, doctor?.advice), showFix: verdict !== 'piano-silent', lease };
+  return { state: 'not-working', title: WORDS.pianoNotWorking, detail: boxAway(doctor) ? boxDetail(doctor) : verdictWords(verdict, doctor?.advice), showFix: verdict !== 'piano-silent' && !fixIsSpent(doctor), lease };
 }
 
 /** The speaker is unpaired: the tablet's bond is gone, or the last deep fix said it needs pairing. */
@@ -170,9 +192,9 @@ export function speakerCard({ speaker = null, repair = null, repairStarting = fa
   return { ...base, state: 'not-working', title: WORDS.speakerNotWorking, showFix: true, pair, gaveUp: repair?.phase === 'gave-up', detail: pair ? 'The speaker isn’t paired with the tablet.' : null };
 }
 
-/** The "Try the deep fix" button shows only after a person-run Fix ended unfixed. */
+/** The "Try the deep fix" button shows only after a person-run Fix ended unfixed. It resets the tablet, so never for a box that is away. */
 export function showDeepFix({ outcome, doctor }) {
-  return outcome === 'unfixed' && doctor?.lease !== undefined && !doctor?.fixing;
+  return outcome === 'unfixed' && !boxAway(doctor) && doctor?.verdict !== 'tablet-stuck' && doctor?.lease !== undefined && !doctor?.fixing;
 }
 
 /** Raw readings for Advanced: [label, value] rows; a reading that is missing shows a dash. */
@@ -185,6 +207,7 @@ export function rawReadings({ doctor = null, loopback = null, speaker = null } =
     ['Bluetooth link (ble.state)', pick(doctor?.bleState ?? check.bleState ?? (check.bleConnected === undefined ? undefined : check.bleConnected ? 'connected' : 'down'))],
     ['GATT connected', pick(doctor?.gattConnected ?? check.gattConnected ?? check.bleConnected)],
     ['Piano box up', pick(jam.up)],
+    ['Piano box', pick(jam.box)],
     ['Piano box clients', pick(jam.clients)],
     ['Subscribed clients', pick(jam.subscribed)],
     ['MTU', pick(jam.mtu)],

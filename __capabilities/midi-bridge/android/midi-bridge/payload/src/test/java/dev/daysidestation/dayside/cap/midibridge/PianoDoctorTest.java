@@ -48,7 +48,12 @@ public class PianoDoctorTest {
             routerReads++;
             return routerUp ? new Jamcorder.State(true, pianoOnUsb, clients, clientsTotal < 0 ? clients : clientsTotal, mtu, routerUptimeS, usbIn, usbOut, null) : Jamcorder.State.unreachable("timeout");
         }
+        Boolean pings = true;
+        @Override public Boolean jamcorderPings(String url) { return pings; }
         @Override public boolean bleConnected() { return linked; }
+        boolean stuck, mayRestart = true;
+        @Override public boolean connectorStuck() { return stuck; }
+        @Override public boolean restartTablet() { rungs.add("tablet-restart"); return mayRestart; }
         @Override public int bleReconnects() { return 0; }
         @Override public long bleUptimeS() { return 100; }
         /** When set, bytesIn() reads this instead of {@link #bytes}: a real link's count. */
@@ -766,5 +771,100 @@ public class PianoDoctorTest {
         env.now += doctor.tick();
         assertEquals("not a confirmation of the old suspicion: a fresh start with grace", "checking", doctor.latest().verdict);
         assertEquals(0, lines.count("piano.doctor.incident.opened"));
+    }
+
+    /** The router hangs: its API and its Bluetooth stop, and it still answers ping (2026-12-31). */
+    private void hang() { env.routerUp = false; env.linked = false; env.now += doctor.tick(); }
+
+    @Test public void aPersonsFixOnAHungRouterTriesBluetoothAndThenSaysWhatToDo() throws Exception {
+        hang();
+        env.now += DoctorCheck.BOX_RESTART_MS;
+        JSONObject r = doctor.fix(null, "page");
+        assertEquals("[L1, L1b, L2]", env.rungs.toString());
+        assertFalse(r.getBoolean("fixed"));
+        assertEquals("box-unreachable", r.getString("reason"));
+        assertEquals(3, r.getJSONArray("steps").length());
+        assertTrue(r.getString("advice"), r.getString("advice").contains("frozen"));
+        JSONObject summary = doctor.summary();
+        assertEquals("the page matches the fix to the incident", summary.getString("incidentId"), summary.getJSONObject("lastFix").getString("incidentId"));
+        assertEquals("hung", summary.getJSONObject("jamcorder").getString("box"));
+        assertTrue(summary.getString("advice").contains("Unplug"));
+    }
+
+    @Test public void aFixHealsALinkWhoseRouterApiIsDead() throws Exception {
+        hang();
+        env.healsAt = "L1";
+        JSONObject r = doctor.fix(null, "page");
+        assertTrue(r.getBoolean("fixed"));
+        assertEquals("ok", r.getString("after"));
+        assertNull("working notes end the incident", doctor.incident());
+    }
+
+    @Test public void pairingIsNeverForgottenWhileTheRouterIsAway() throws Exception {
+        hang();
+        assertEquals("needs-a-person", doctor.fix("L3", "route").getString("reason"));
+        assertEquals("needs-a-person", doctor.fix("L4", "page", null, true).getString("reason"));
+        assertTrue(env.rungs.toString(), env.rungs.isEmpty());
+    }
+
+    @Test public void nothingAutomaticRunsForAHungRouterAndItsAdviceAges() throws Exception {
+        hang();
+        assertTrue(doctor.summary().getString("advice").contains("Wait a minute"));
+        for (int i = 0; i < 60; i++) env.now += doctor.tick();
+        assertTrue(env.rungs.toString(), env.rungs.isEmpty());
+        assertTrue(doctor.summary().getString("advice").contains("Unplug"));
+        env.routerUp = true; env.linked = true;
+        env.now += PianoDoctor.INTERVAL_MS;
+        doctor.tick();
+        hang();
+        assertTrue("a new outage starts over", doctor.summary().getString("advice").contains("Wait a minute"));
+    }
+
+    /** Android's MIDI service hangs: the link's thread never returns, with the router healthy (2027-01-01). */
+    private void freeze() { env.linked = false; env.stuck = true; }
+
+    @Test public void aFrozenTabletIsRestartedByAPersonsFixAndNotCalledFixed() throws Exception {
+        freeze();
+        JSONObject r = doctor.fix(null, "page");
+        assertEquals("tablet-stuck", r.getString("verdict"));
+        assertEquals("[tablet-restart]", env.rungs.toString());
+        assertEquals("restarting", r.getString("reason"));
+        assertFalse(r.getBoolean("fixed"));
+        assertFalse(lines.last("piano.doctor.fix.result").getBoolean("fixed"));
+    }
+
+    @Test public void aFrozenTabletThatMayNotRestartItselfSaysWhatToDo() throws Exception {
+        freeze();
+        env.mayRestart = false;
+        JSONObject r = doctor.fix(null, "page");
+        assertEquals("needs-a-person", r.getString("reason"));
+        assertTrue(r.getString("advice").contains("power button"));
+    }
+
+    @Test public void unattendedItRestartsOnlyWithThePageHiddenAndNeverInALoop() {
+        freeze();
+        for (int i = 0; i < 20; i++) env.now += doctor.tick();
+        assertTrue("someone is looking at the page: " + env.rungs, env.rungs.isEmpty());
+        env.pageVisible = false;
+        env.now += doctor.tick();
+        assertEquals("[tablet-restart]", env.rungs.toString());
+
+        FakeEnv fresh = new FakeEnv();   // it has only just started, and it is frozen again
+        fresh.uptime = 60_000;
+        fresh.linked = false; fresh.stuck = true; fresh.pageVisible = false;
+        PianoDoctor again = new PianoDoctor(fresh, lines);
+        while (fresh.uptimeMs() < PianoDoctor.RESTART_MIN_UPTIME_MS) { assertTrue("no loop: " + fresh.rungs, fresh.rungs.isEmpty()); fresh.now += again.tick(); }
+        for (int i = 0; i < 3; i++) fresh.now += again.tick();
+        assertEquals("[tablet-restart]", fresh.rungs.toString());
+    }
+
+    @Test public void aHungRouterIsNamedBeforeAFrozenTablet() {
+        freeze();
+        env.routerUp = false;
+        env.now += doctor.tick();
+        assertEquals("jamcorder-unreachable", doctor.latest().verdict);
+        env.routerUp = true;
+        env.now += PianoDoctor.INTERVAL_MS;
+        assertEquals("tablet-stuck", doctor.check("route").verdict);
     }
 }
