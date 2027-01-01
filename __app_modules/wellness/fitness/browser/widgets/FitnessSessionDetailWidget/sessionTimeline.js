@@ -33,6 +33,7 @@ export function buildSessionAxis(sessionData) {
     effectiveTicks: computeEffectiveTicks(sessionData, getSeries, roster),
     intervalMs,
     sessionStartMs: resolveSessionStartMs(sessionData),
+    segments: src?.segments,
     getSeries,
     roster,
   };
@@ -46,6 +47,7 @@ export function axisOpts(axis, width, primaryMediaKey) {
     plotWidth: Math.max(1, width - CHART_MARGIN.left - CHART_MARGIN.right),
     marginLeft: CHART_MARGIN.left,
     sessionStartMs: axis.sessionStartMs,
+    segments: axis.segments,
     primaryMediaKey,
   };
 }

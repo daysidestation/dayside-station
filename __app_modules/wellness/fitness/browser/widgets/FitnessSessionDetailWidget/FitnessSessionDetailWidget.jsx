@@ -15,6 +15,7 @@ import { elapsedMsFromX, xFromElapsedMs, videoTimeFromElapsedMs, elapsedMsFromVi
 import { positionAtElapsedMs } from "./routeTrack.js";
 import { CHART_MARGIN } from "../../lib/chartConstants.js";
 import GroupSummaryPanel from "./GroupSummaryPanel.jsx";
+import FittedDescription from "./FittedDescription.jsx";
 import DetailActions from "./DetailActions.jsx";
 import SessionDetailSkeleton, { ChartSkeleton, LanesSkeleton } from "./SessionDetailSkeleton.jsx";
 import SportIcon from "../_shared/SportIcon.jsx";
@@ -643,9 +644,7 @@ export default function FitnessSessionDetailWidget({ sessionId }) {
             )}
             {actions}
             {header?.description && (
-              <div className="session-detail__thumb-desc">
-                <span>{header.description}</span>
-              </div>
+              <FittedDescription text={header.description} />
             )}
           </div>
         ) : header?.pendingStrava && pending ? (
