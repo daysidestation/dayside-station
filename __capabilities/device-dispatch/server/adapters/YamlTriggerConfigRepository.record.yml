@@ -1,0 +1,18 @@
+version: 1
+id: triggers.nfc-bindings
+compatibility: >-
+  Keep single and grouped NFC bindings, their existing .yaml or .yml extension,
+  original tag spellings, unrecognized rows and reader overrides. A note edit
+  changes only the chosen tag's note. Observations have separate storage.
+migration: >-
+  No bulk rewrite. New tags use canonical IDs. In grouped layouts an assignment
+  moves the selected tag between groups. Inbox cleanup removes curated stubs.
+recovery: >-
+  Reload the registry and review newer edits before retrying a stale write.
+  Restore one readable mapping for each affected group and repair skipped tags
+  before editing them. If an assignment move cannot be rolled back, reconcile
+  the affected groups to keep one authoritative assignment and reload.
+test: tests/isolated/adapter/trigger/YamlTriggerConfigRepository.preservation.test.mjs
+cases:
+  compatibility: keeps legacy tag spellings and skipped rows when naming a tag in an existing yaml file
+  recovery: rejects a stale note without erasing hand edits or publishing the rejected note

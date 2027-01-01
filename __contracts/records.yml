@@ -33,6 +33,9 @@ records:
   - __app_modules/learning/school/server/adapters/persistence/YamlSyllabusStore.record.yml
   - __app_modules/learning/school/server/adapters/persistence/YamlTeacherNotes.record.yml
   - __app_modules/learning/school/server/adapters/persistence/YamlTokenRegistry.record.yml
+  - __app_modules/learning/school/server/adapters/schoolcalc/persistence/YamlSchoolCalcProgressRepository.record.yml
+  - __app_modules/learning/school/server/adapters/schoolcalc/persistence/YamlSchoolCalcResultLedger.record.yml
+  - __app_modules/learning/school/server/adapters/schoolcalc/persistence/YamlSchoolCalcStudySessionRepository.record.yml
   - __app_modules/money/economy/server/adapters/persistence/YamlEconomyDatastore.record.yml
   - __app_modules/money/economy/server/adapters/persistence/YamlMarketStore.record.yml
   - __app_modules/money/finance/server/adapters/persistence/YamlFinanceDatastore.record.yml
@@ -61,4 +64,5 @@ records:
   - __capabilities/agent-runtime/server/adapters/AgentTranscriptFileStore.record.yml
   - __capabilities/connectivity/services/relay/container/fileStore.record.yml
   - __capabilities/content-catalog/server/adapters/persistence/YamlListDatastore.record.yml
+  - __capabilities/device-dispatch/server/adapters/YamlTriggerConfigRepository.record.yml
   - __capabilities/playback/server/adapters/persistence/YamlMediaProgressMemory.record.yml

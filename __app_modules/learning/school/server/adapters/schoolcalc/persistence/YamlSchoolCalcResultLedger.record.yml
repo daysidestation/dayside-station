@@ -1,0 +1,17 @@
+version: 1
+id: school.calculator-results
+compatibility: >-
+  Keep each result under its sequence with the original digest, import state
+  and arrival history. A completed claim can be acknowledged repeatedly.
+  A conflicting digest must not replace the original claim.
+migration: >-
+  Retain results/<device>.yml in school.calc.result-ledger/v1 format.
+  Only a missing device file starts an empty collection.
+recovery: >-
+  Refuse an unreadable ledger or a mismatched sequence, device or claim.
+  Recover the verified ledger including completed imports and receipts
+  before retrying the same result. Do not reset the sequence.
+test: __app_modules/learning/school/server/adapters/schoolcalc/persistence/SchoolCalcRecordPreservation.test.mjs
+cases:
+  compatibility: keeps acknowledged sequences and transport receipts when a later result is claimed
+  recovery: refuses to issue a fresh claim over unreadable or inconsistent result history
