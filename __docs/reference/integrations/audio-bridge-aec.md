@@ -103,6 +103,7 @@ The server does this, in `__capabilities/calling/server/application/CallVolumeHo
 - When a call goes active the server reads the TV's level, keeps it, and sets the TV to 5.
 - It puts that level back when the call ends, or when the TV page has sent no heartbeat for 60 s, and confirms it with a read. It uses 50 only when the first read failed.
 - The held level is also saved to disk, so a backend restart during a call restores it at the next start.
+- A held level is put back only within 10 minutes of the call last being alive. An older one is dropped and the TV is left as it is.
 
 ### Echo suppression gate parameters
 

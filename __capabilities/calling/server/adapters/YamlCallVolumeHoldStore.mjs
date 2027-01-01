@@ -5,8 +5,8 @@ import { loadYamlSafe, saveYamlToPathAtomic } from '#system/utils/FileIO.mjs';
  * mid-call can still put the pre-call level back (CallVolumeHold). One small
  * YAML file per household: `homeline/volume-holds.yml`, keyed by device.
  *
- * Synchronous on purpose: it is a few lines, written once per call start and
- * once per confirmed restore, and the boot read must finish before any call
+ * Synchronous on purpose: it is a few lines, written at call start, at most
+ * once a minute during the call (lastAliveAt) and at the confirmed restore, and the boot read must finish before any call
  * can start.
  */
 export class YamlCallVolumeHoldStore {
@@ -25,15 +25,17 @@ export class YamlCallVolumeHoldStore {
     saveYamlToPathAtomic(`${this.#basePath}.yml`, { schema_version: 1, holds }, { durable: true });
   }
 
-  /** @returns {Array<{deviceId:string, preCallVolume:number|null, callId:string, heldAt:number}>} */
+  /** @returns {Array<{deviceId:string, preCallVolume:number|null, callId:string, heldAt:number, lastAliveAt?:number}>} */
   list() {
     return Object.entries(this.#read()).map(([deviceId, entry]) => ({ deviceId,
-      preCallVolume: entry?.preCallVolume ?? null, callId: entry?.callId ?? null, heldAt: entry?.heldAt ?? null }));
+      preCallVolume: entry?.preCallVolume ?? null, callId: entry?.callId ?? null, heldAt: entry?.heldAt ?? null,
+      ...(entry?.lastAliveAt !== undefined && { lastAliveAt: entry.lastAliveAt }) }));
   }
 
-  put({ deviceId, preCallVolume, callId, heldAt }) {
+  put({ deviceId, preCallVolume, callId, heldAt, lastAliveAt }) {
     const holds = this.#read();
-    holds[deviceId] = { preCallVolume: preCallVolume ?? null, callId, heldAt };
+    holds[deviceId] = { preCallVolume: preCallVolume ?? null, callId, heldAt,
+      ...(lastAliveAt !== undefined && { lastAliveAt }) };
     this.#write(holds);
   }
 
