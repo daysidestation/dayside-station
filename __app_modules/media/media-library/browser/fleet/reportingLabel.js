@@ -1,5 +1,5 @@
 import { findPlace } from './findDevice.js';
-import { notReporting } from './fleetStatus.js';
+import { entryIn, notReporting } from './fleetStatus.js';
 import { deviceStateLabel } from '../shell/stateCopy.js';
 
 // Said before the press, where a play would go (fleetStatus.js notReporting). Waiting for the first fleet answer
@@ -9,7 +9,10 @@ export function reportingNote(fleet, ids) {
   if (!fleet?.statesKnown || !ids?.length) return null;
   const missing = ids.filter(id => {
     const device = findPlace(fleet.devices, id);
-    return !!device && notReporting(fleet, device, fleet.store?.getEntry?.(device.sourceId ?? device.id) ?? null);
+    if (!device) return false;
+    // The report Devices reads for it, by the device or the source it is worked through.
+    const entry = entryIn(fleet.entries, fleet.store?.getAll?.(), device) ?? fleet.store?.getEntry?.(device.sourceId ?? device.id) ?? null;
+    return notReporting(fleet, device, entry);
   });
   if (!missing.length) return null;
   return ids.length === 1 ? deviceStateLabel('unknown') : `${missing.length} not reporting`;

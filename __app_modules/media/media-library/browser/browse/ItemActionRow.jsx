@@ -277,6 +277,8 @@ function PlayActionRow({
           <Button
             data-testid={ids.play}
             className="detail-play-primary"
+            // The note is its own line, drawn without a separator: it is read out after the words.
+            aria-label={note ? `${playLabel}${playTime ? ` · ${playTime}` : ''} · ${note}` : undefined}
             ref={playRef}
             onKeyDown={(e) => { if (e.key === 'Enter' && e.repeat) e.preventDefault(); }}
             leftSection={starting ? <Loader size={18} /> : on ? <IconRotate size={18} /> : elsewhere ? <IconCast size={18} /> : <IconPlayerPlayFilled size={18} />}
@@ -296,7 +298,7 @@ function PlayActionRow({
               {playTime ? (
                 <TimedLabel words={playLabel} time={playTime} />
               ) : <span className="detail-play-words">{playLabel}</span>}
-              {note && <span className="detail-play-note" data-testid={`${ids.play}-note`}><span className="detail-play-note-sep"> · </span>{note}</span>}
+              {note && <span className="detail-play-note" data-testid={`${ids.play}-note`}>{note}</span>}
               {spareLabel && spareLabel !== playLabel && (
                 <span className="detail-play-label-spare" aria-hidden="true" data-testid={`${ids.play}-spare`}>{spareLabel}</span>
               )}

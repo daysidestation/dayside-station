@@ -450,7 +450,7 @@ describe('DetailView Play Now', () => {
     habitsStore().recordScreen('video', ['office-tv']);
     const fleet = { statesKnown: true, devices: [{ id: 'office-tv', name: 'Office Screen', type: 'linux-pc', content_control: { type: 'websocket' } }], identity: { deviceId: 'browser:me' } };
     render(<MantineProvider><FleetContext.Provider value={fleet}><DetailView contentId="plex:685088" /></FleetContext.Provider></MantineProvider>);
-    expect(screen.getByTestId('detail-play-now')).toHaveTextContent('Play on Office Screen · Not reporting');
+    expect(screen.getByTestId('detail-play-now')).toHaveAccessibleName('Play on Office Screen · Not reporting');
     // Said on a line of its own, so the words do not change when the device's answer comes.
     expect(screen.getByTestId('detail-play-now-note')).toHaveTextContent('Not reporting');
     expect(screen.getByTestId('detail-play-now').querySelector('.detail-play-words')).toHaveTextContent(/^Play on Office Screen$/);
