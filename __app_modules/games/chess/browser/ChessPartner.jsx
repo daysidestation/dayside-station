@@ -68,6 +68,8 @@ export default function ChessPartner({
   // A host that lays its page out around the game keeps which finished games
   // were put away; otherwise this component keeps it.
   dismissed: dismissedProp = null, onDismiss = null,
+  // A host that can open the next game itself.
+  onAgain = null,
   // A host with its own way to join as well shares its useJoinGame, so a refusal shows here too.
   joins = null,
   where, movesInWords,
@@ -137,6 +139,7 @@ export default function ChessPartner({
         playerId={playerId}
         act={live.act}
         onDone={() => dismiss(game.id)}
+        onAgain={onAgain}
         Place={PartnerPlace}
         where={where}
         movesInWords={movesInWords}
@@ -179,9 +182,10 @@ const JustThePartner = ({ children }) => children;
  * @param {string|null} [where] where the partner is, or null when that is not known
  * @param {boolean} [movesInWords] the last move reads "Moved a knight to f6" and not "Played Nf6"
  * @param {Function} [onDone] puts a finished game away
+ * @param {Function} [onAgain] starts another game after a finished one
  * @param {Function} [Place] what surrounds the partner's card
  */
-export function PartnerGame({ game, playerId, act, onDone, keys = true, where = 'At the piano', movesInWords = false, Place = JustThePartner }) {
+export function PartnerGame({ game, playerId, act, onDone, onAgain = null, keys = true, where = 'At the piano', movesInWords = false, Place = JustThePartner }) {
   const seat = seatOf(game, playerId);
   const partner = partnerOf(game, playerId);
   const color = seat?.color ?? 'w';
@@ -287,8 +291,11 @@ export function PartnerGame({ game, playerId, act, onDone, keys = true, where = 
                 End game
               </button>
             )}
+            {ended && onAgain && (
+              <button type="button" className="chess-partner__go" autoFocus onClick={onAgain}>Play again</button>
+            )}
             {ended && onDone && (
-              <button type="button" className="chess-partner__go" autoFocus onClick={onDone}>Done</button>
+              <button type="button" className={onAgain ? 'chess-partner__quiet' : 'chess-partner__go'} autoFocus={!onAgain} onClick={onDone}>Done</button>
             )}
           </div>
         </div>

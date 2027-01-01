@@ -64,6 +64,7 @@ import { SkeletonStage } from '../../Skeleton.jsx';
 import { usePianoKioskConfigOptional } from '../../PianoConfig.jsx';
 import { readKioskDeviceId } from '../../kioskDeviceIdentity.js';
 import { clientStudyDate } from '../../clientStudyDate.js';
+import { useMatchOfGathering } from '../../gatheringGame.js';
 import { usePianoMidiNotes } from '../../PianoMidiContext.jsx';
 import { usePianoExitGesture } from '../../../game-platform/input/usePianoExitGesture.js';
 import AskSession from '../../../ask/AskSession.jsx';
@@ -647,6 +648,18 @@ export default function GameGate({
     setPhase('opened');
     latest.current.onPassed?.();
   }
+
+  // A page loaded again in the middle of a gathering's game: its exercise was played before.
+  useMatchOfGathering({
+    gameId, learnerId,
+    onPassed: () => {
+      if (openedRef.current || ceremony) return;
+      openedRef.current = true;
+      logger.info('gate.match-of-gathering', { game: gameId, learnerId });
+      setPhase('opened');
+      onPassed?.();
+    },
+  });
 
   /**
    * The session settled on something runnable. This is where an attempt

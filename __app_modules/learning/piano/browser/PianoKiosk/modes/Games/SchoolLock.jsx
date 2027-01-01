@@ -9,6 +9,7 @@ import {
   affordableOffers, buyPass, errorBody, nextSheetCard, nextSheetLabel, passCapUsed, printNextSheet,
   readCompletion, readNextSheet, schoolSections,
 } from '../../earlyPass.js';
+import { useDoorIs } from '../../gatheringGame.js';
 import AskParent from './AskParent.jsx';
 import './SchoolLock.scss';
 
@@ -289,6 +290,8 @@ function EarlyPassOffer({ access, learnerId, deviceId }) {
  * regions, so a 15s refresh does not re-announce the panel.
  */
 export default function SchoolLock({ access, learnerId, learnerName = null, deviceId = null }) {
+  // Not while it only waits for the answer, which is no lock yet.
+  useDoorIs(access.status === 'loading' ? null : 'locked');
   const headingId = useId();
   const offerable = access.status === 'ready' && access.state === 'incomplete' && Boolean(learnerId) && learnerId !== 'guest';
   return (
@@ -311,6 +314,7 @@ export default function SchoolLock({ access, learnerId, learnerName = null, devi
  * school is done, and the next sheet is one tap away.
  */
 export function RelockScreen({ learnerId, learnerName = null, deviceId = null, outcome = null, played = true }) {
+  useDoorIs('locked');
   const headingId = useId();
   // "Good game!" only after a game. A pass left at the challenge or the
   // loading screen reads neutrally.

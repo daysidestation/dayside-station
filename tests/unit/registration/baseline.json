@@ -1072,6 +1072,13 @@
       "render": "SetupCheck>ChessFriends"
     },
     {
+      "operation": "/gathering/:id",
+      "operationId": "browser.gathering.id",
+      "surfaceId": "shared",
+      "action": "browser.shared.view",
+      "render": "SetupCheck>GatheringPage"
+    },
+    {
       "operation": "/tv",
       "operationId": "browser.tv",
       "surfaceId": "shared",
@@ -1273,6 +1280,7 @@
     "/finances": "finance",
     "/media/channels/*": "channels",
     "/games/play/:system/:game": "games",
+    "/gathering/:id": "gathering",
     "/tablet/kid/:userId": "tablet",
     "/learning/host/:roomId": "lesson",
     "/party-games/host/:sessionId": "party-games",

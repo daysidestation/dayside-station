@@ -7,6 +7,7 @@ import { usePianoGamesAccess } from '../../../../../frontend/src/lib/pianoGamesA
 import { AppChrome, AppThemeProvider, Button } from '../../../../../frontend/src/lib/ui/index.js';
 import { isUnderWay } from '../../portable/liveChess.mjs';
 import ChessPartner from '../ChessPartner.jsx';
+import { useStayTogether } from '../gathering/useStayTogether.js';
 import { offersFor, seatOf } from '../liveChessView.js';
 import { useJoinGame } from '../useJoinGame.js';
 import { liveChessLogger, useLiveChessGames } from '../useLiveChess.js';
@@ -47,7 +48,8 @@ const PACK = Object.freeze({
  * Live chess from any browser. `/chess/friends` lists the games, and `/chess/friends/<game id>` plays or watches that
  * one. Nobody has to sign in: whoever is not signed in gives a name and plays as a visitor.
  *
- * Pressing Play is the only thing that joins a game. Opening or reloading its address never does.
+ * Pressing Play is the only thing that joins a game here. Opening or reloading its address never does. Somebody who waits at
+ * the piano can also be asked to stay together: then the two go on from a game to something else on a page of a gathering.
  */
 export default function FriendsPage() {
   useDocumentTitle('Chess');
@@ -78,6 +80,7 @@ function Games({ live: { games, ready }, player: { signedIn, visitor }, joins })
     return () => { open.current = false; };
   }, []);
   const me = signedIn ?? visitor;
+  const together = useStayTogether();
   const access = usePianoGamesAccess(offersFor(games, signedIn?.id).length ? signedIn?.id : null, SCHOOL_FIRST);
   const locked = Boolean(signedIn) && !access.allowed;
   // The offer last pressed, and its place and height in the list. When it turns out to be gone, its row stays there to say so,
@@ -107,7 +110,8 @@ function Games({ live: { games, ready }, player: { signedIn, visitor }, joins })
       {ready && !rows.length && <p role="status">Nobody is waiting. Open Chess with a friend at the piano.</p>}
       {rows.length > 0 && <ul>{rows.map(({ game, plays, gone: isGone }, place) => {
         const { id, host, guest } = game;
-        const refusal = seated(game) ? null : refusalOver(game, joins.refusalFor(id));
+        const problem = game.state === 'open' && together.problemFor(id);
+        const refusal = seated(game) ? null : problem ? { text: problem, retry: true } : refusalOver(game, joins.refusalFor(id));
         // Somebody the page knows joins from here. Anybody else says their name first, on the game's own page.
         const joinsHere = game.state === 'open' && plays && me;
         const reason = joinsHere && locked && !access.checking && access.reason;
@@ -119,12 +123,17 @@ function Games({ live: { games, ready }, player: { signedIn, visitor }, joins })
             {refusal ? <p role="alert">{refusal.text}</p> : reason && <p className="chess-friends__lock">{reason}</p>}
           </div>
           {joinsHere
-            ? !reason && (!refusal || refusal.retry) && <Button density="compact" aria-describedby={`game-${id}`}
-              disabled={!me.name || joins.joining || locked} onClick={event => play(game, place, event.currentTarget.closest('li').offsetHeight)}>Play</Button>
+            ? !reason && (!refusal || refusal.retry) && <div className="chess-friends__ways">
+              <Button density="compact" aria-describedby={`game-${id}`} disabled={!me.name || joins.joining || together.starting || locked}
+                onClick={event => play(game, place, event.currentTarget.closest('li').offsetHeight)}>Play</Button>
+              <Button variant="secondary" density="compact" aria-describedby={`game-${id} stay-together`}
+                disabled={!me.name || joins.joining || together.starting || locked} onClick={() => together.stay(game, me)}>Stay together</Button>
+            </div>
             : <Link className={`ds-touch ds-touch--${plays ? 'primary' : 'secondary'}`} data-density="compact"
               aria-describedby={`game-${id}`} to={addressOf(id)}>{plays ? 'Play' : 'Watch'}</Link>}
         </li>;
       })}</ul>}
+      {me && !locked && rows.some(({ game, plays }) => plays && game.state === 'open') && <StayHelp />}
     </div>
   );
 }
@@ -132,6 +141,7 @@ function Games({ live: { games, ready }, player: { signedIn, visitor }, joins })
 function OneGame({ gameId, live, player: { signedIn, visitor, visitAs }, joins }) {
   const { game, lost } = useGameInAddress(gameId, live);
   const navigate = useNavigate();
+  const together = useStayTogether();
   // The name question stays up until the station has answered the join it started.
   const [naming, setNaming] = useState(false);
   // Whoever has a seat keeps it, also a visitor when somebody signs in halfway.
@@ -152,7 +162,8 @@ function OneGame({ gameId, live, player: { signedIn, visitor, visitAs }, joins }
   if (refusal?.gone && game?.state !== 'ended') {
     return <div className="chess-friends"><p role="status">{refusal.text}</p></div>;
   }
-  if (offered && (!me || naming)) return <NameQuestion host={game.host.name} waiting={naming} onPlay={playAs} />;
+  if (offered && (!me || naming)) return <NameQuestion host={game.host.name} waiting={naming || together.starting}
+    problem={together.problemFor(gameId)} onPlay={playAs} onStay={name => together.stay(game, { name, visitor: true })} />;
   if (offered || (seated && game.state !== 'open')) {
     return (
       <div className="chess-friends-table">
@@ -180,7 +191,9 @@ function OneGame({ gameId, live, player: { signedIn, visitor, visitAs }, joins }
   );
 }
 
-function NameQuestion({ host, waiting, onPlay }) {
+const StayHelp = () => <p id="stay-together" className="chess-friends__help">Stay together: you play, and then you can do something else with them.</p>;
+
+function NameQuestion({ host, waiting, problem, onPlay, onStay }) {
   const [name, setName] = useState('');
   const said = name.trim();
   return (
@@ -193,7 +206,12 @@ function NameQuestion({ host, waiting, onPlay }) {
       <h2>{`${host} wants to play chess`}</h2>
       <TextInput label="What is your name?" value={name} onChange={event => setName(event.currentTarget.value)}
         size="lg" maxLength={40} autoComplete="given-name" autoFocus data-autofocus />
-      <Button type="submit" density="compact" disabled={!said || waiting}>Play</Button>
+      {problem && <p role="alert">{problem}</p>}
+      <div className="chess-friends__ways">
+        <Button type="submit" density="compact" disabled={!said || waiting}>Play</Button>
+        <Button variant="secondary" density="compact" aria-describedby="stay-together" disabled={!said || waiting} onClick={() => onStay(said)}>Stay together</Button>
+      </div>
+      <StayHelp />
     </form>
   );
 }

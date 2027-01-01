@@ -194,7 +194,7 @@ describe('an offer that is gone when Play is pressed on the list', () => {
     await act(async () => { fireEvent.click(screen.getAllByRole('button', { name: 'Play' })[0]); });
     await pass(0);
     const rows = screen.getAllByRole('listitem').map(row => row.textContent);
-    expect(rows).toEqual([GONE, 'Sam is waiting for a playerPlay']);
+    expect(rows).toEqual([GONE, 'Sam is waiting for a playerPlayStay together']);
   });
 
   it('takes the words away when the piano hands the game back', async () => {

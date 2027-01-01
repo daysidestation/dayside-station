@@ -24,12 +24,22 @@
   }
 
   &__faces { display: flex; > :nth-child(2) { margin-inline-start: -.75rem; } }
+  &__ways { display: flex; flex-wrap: wrap; justify-content: end; gap: var(--ds-space-sm); }
+  &__ways .ds-touch { min-height: 2.75rem; font-size: 1.15rem; }
+  form &__ways { justify-content: start; }
+  &__help { font-size: 1.05rem; color: var(--ds-text-mid); }
   li.is-gone { grid-template-columns: 1fr; box-sizing: border-box; }
   li p { font-size: 1.05rem; font-weight: 700; color: var(--ds-danger); }
   li p.chess-friends__lock { color: var(--ds-text-mid); }
   li .ds-touch { min-width: 5.5rem; font-size: 1.15rem; text-decoration: none; }
   .mantine-TextInput-root { width: min(100%, 22rem); }
   .mantine-TextInput-input { background: var(--ds-surface); border-color: var(--ds-border); }
+}
+
+// On a phone the two ways to play go under the name.
+@media (max-width: 32rem) {
+  .chess-friends li:has(.chess-friends__ways) { grid-template-columns: auto minmax(0, 1fr); }
+  .chess-friends li .chess-friends__ways { grid-column: 1 / -1; }
 }
 
 // A game to watch, under the reason it could not be joined.

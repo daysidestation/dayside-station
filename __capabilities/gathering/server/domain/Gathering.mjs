@@ -192,7 +192,7 @@ export class Gathering {
   /** Throws when a part has no room for one more. `capacity` null is any number. */
   checkRoom(activity, { id, capacity }) {
     if (capacity !== null && activity.holders.filter(row => row.part === id).length >= capacity) {
-      throw new GatheringError('part_taken', 'Somebody has that part');
+      throw new GatheringError('part_taken', 'Somebody has that seat');
     }
   }
 

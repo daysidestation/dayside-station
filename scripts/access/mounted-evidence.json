@@ -599,13 +599,14 @@
       "id": "browser",
       "dimensions": [
         [
+          "gathering.id",
           "chess.friends",
           "chess.friends.gameId",
           "screen.app.chess.watch"
         ]
       ],
       "file": "frontend/api.contract.test.mjs",
-      "fullName": "checks the shared screen grant for each live chess page",
+      "fullName": "checks the shared screen grant for the gathering page and each live chess page",
       "assembly": "Built browser routes and the compiled shared page permission with a synthetic household",
       "cases": {
         "positive": [

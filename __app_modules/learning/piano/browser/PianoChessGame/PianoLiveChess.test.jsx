@@ -85,6 +85,15 @@ describe('chess with a friend, at the piano', () => {
     expect(srv.calls.some(([m, url, body]) => m === 'POST' && url.endsWith('/live-1/leave') && body.by === 'kid-a')).toBe(true);
   });
 
+  it('outside a gathering, leaving chess still leaves', async () => {
+    const srv = server(playing());
+    const left = () => srv.calls.filter(([m, url]) => m === 'POST' && url.endsWith('/live-1/leave'));
+    const view = render(<PianoLiveChess currentUser="kid-a" playerName="Kid A" />);
+    await waitFor(() => expect(screen.queryByText('Waiting for a friend')).toBeNull());
+    view.unmount();
+    expect(left()).toMatchObject([['POST', expect.any(String), { by: 'kid-a' }]]);
+  });
+
   it('says nobody joined, and can ask again, when the offer ran out', async () => {
     const srv = server(open({ state: 'ended', result: { reason: 'expired', winner: null, by: null } }));
     render(<PianoLiveChess currentUser="kid-a" playerName="Kid A" />);

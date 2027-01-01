@@ -28,6 +28,7 @@ const special = {
   '/share/screen': 'Screen destination picker',
   '/chess/friends': 'AppChrome, compact list',
   '/chess/friends/:gameId': 'AppChrome, fluid so the board has the page',
+  '/gathering/:id': 'AppChrome, fluid so what is open has the page',
   '/': 'Station directory and enrollment handoff',
   '/finance': 'Finance redirect',
 };

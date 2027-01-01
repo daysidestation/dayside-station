@@ -15,7 +15,8 @@ function schoolDay(people, query) {
 
 /**
  * A station for the page tests: the real referee behind the live chess routes. `restart()` loses every game, as a
- * restart does, `restore()` is the piano handing its game back, and `down` makes every request fail.
+ * restart does, `restore()` is the piano handing its game back, `down` makes every request fail, and while it is
+ * `deaf` no page hears of a change.
  * `slowScreens` holds back the answers to reads of the screens, each with what was true when it was asked.
  * `people` are the household: `{ id, name, adult, school }`. An adult has no school day. A child's is done unless `school`
  * says `'left'` or `'unknown'`.
@@ -27,10 +28,12 @@ export function chessStation({ people = [] } = {}) {
   let tell = () => {};
   const referee = () => new LiveChessService({
     idFactory: () => `g${next += 1}`,
-    announcer: { changed: (event, game) => tell({ topic: 'chess-live', event, game: JSON.parse(JSON.stringify(game)) }) },
+    announcer: { changed: (event, game) => { station.heard(event, game); if (!station.deaf) tell({ topic: 'chess-live', event, game: JSON.parse(JSON.stringify(game)) }); } },
   });
   const station = {
-    requests, people, down: false, slowScreens: null, tvs: [], chess: referee(),
+    requests, people, down: false, deaf: false, slowScreens: null, tvs: [], chess: referee(),
+    /** What else on the station hears of every change. */
+    heard() {},
     /** Answers whoever was listening before. */
     onMessage(listener) { const before = tell; tell = listener; return before; },
     writes: () => requests.filter(({ method }) => method !== 'GET'),

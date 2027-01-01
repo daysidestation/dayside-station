@@ -1,0 +1,48 @@
+.gathering {
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-sm);
+  font-size: 1.25rem;
+
+  :where(h2, p, ul) { margin: 0; padding: 0; }
+  h2 { font-size: 2rem; line-height: 1.15; }
+  .ds-touch { min-height: 2.75rem; font-size: 1.1rem; }
+
+  &--words { align-items: flex-start; gap: var(--ds-space-lg); width: min(100%, 40rem); margin-inline: auto; padding-block: var(--ds-space-xl); height: auto; }
+  .mantine-TextInput-root { width: min(100%, 22rem); }
+  .mantine-TextInput-input { background: var(--ds-surface); border-color: var(--ds-border); }
+
+  &__bar { display: flex; align-items: center; gap: var(--ds-space-md); }
+  // More people than fit are a sweep away.
+  &__people { flex: 1; min-width: 0; display: flex; gap: var(--ds-space-md); overflow-x: auto; list-style: none; scrollbar-width: none; }
+  &__people li { display: flex; flex: none; align-items: center; gap: var(--ds-space-sm); font-size: 1.1rem; font-weight: 700; }
+  &__people img { width: 2.5rem; height: 2.5rem; }
+
+  &__close { min-width: 2.75rem; min-height: 2.75rem; }
+  &__notice { padding: var(--ds-space-sm) var(--ds-space-md); border-radius: .75rem; background: var(--ds-text-high); color: var(--ds-surface); font-size: 1.1rem; font-weight: 700; }
+  &__stage { flex: 1; min-height: 0; }
+  &__idle, &__words { display: grid; gap: var(--ds-space-lg); justify-items: start; width: min(100%, 40rem); margin-inline: auto; padding-block: var(--ds-space-xl); }
+  &__choices { display: flex; flex-wrap: wrap; gap: var(--ds-space-sm); }
+  &__address { overflow-wrap: anywhere; font-weight: 700; user-select: all; }
+  &__finish { display: grid; gap: var(--ds-space-sm); justify-items: start; p { margin: 0 0 var(--ds-space-md); } }
+}
+
+// A phone on its side: who is here moves beside the stage, which then has the whole height.
+@media (max-height: 30rem) {
+  .gathering:not(.gathering--words) {
+    display: grid;
+    grid-template: repeat(3, auto) minmax(0, 1fr) / minmax(0, 1fr) auto;
+    column-gap: var(--ds-space-md);
+    row-gap: 0;
+  }
+  .gathering > * { grid-column: 1; }
+  .gathering > .gathering__bar { grid-area: 1 / 2 / -1 / 2; min-height: 0; flex-direction: column-reverse; }
+  .gathering > .gathering__stage { grid-row: -2; }
+  .gathering__people { min-height: 0; flex-direction: column; overflow: hidden auto; }
+  .gathering__people span { position: absolute; clip-path: inset(50%); }
+  .gathering__notice { padding-block: .25rem; }
+  .gathering__notice, .gathering__choices { margin-bottom: .25rem; }
+  .gathering__idle, .gathering__words { gap: var(--ds-space-md); padding-block: 0; }
+}

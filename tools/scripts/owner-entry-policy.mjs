@@ -43,6 +43,7 @@ export const OWNER_ENTRY_POLICY = Object.freeze({
   '__app_modules/wellness/fitness/browser/stage.mjs': null,
   '__app_modules/games/chess/browser/stage.mjs': null,
   '__app_modules/games/chess/browser/friends.mjs': null,
+  '__app_modules/games/chess/browser/gathering.mjs': null,
   '__app_modules/games/chess/browser/watch.mjs': null,
   '__app_modules/games/chess/browser/friends/ChessWatchShape.jsx': null,
   // For the window that holds one title (frontend/src/composition/screens/widgets/TitleWindow.jsx).
@@ -278,6 +279,7 @@ export const OWNER_ENTRY_POLICY = Object.freeze({
   '__app_modules/media/media-library/server/application/share/ports/ISharedMediaSource.mjs': 'application',
   '__app_modules/media/media-library/server/application/share/ports/IShareFileIndex.mjs': 'application',
   '__capabilities/state-gates/server/composition.mjs': 'composition',
+  '__capabilities/gathering/browser/public.mjs': null,
   '__capabilities/gathering/server/composition.mjs': 'composition',
   '__capabilities/gathering/server/public.mjs': 'application',
   '__app_modules/money/economy/server/composition/earnings.mjs': 'composition',

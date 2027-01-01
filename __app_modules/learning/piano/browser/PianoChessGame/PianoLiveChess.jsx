@@ -3,6 +3,7 @@ import ProfileAvatar from '../../../../../frontend/src/lib/identity/ProfileAvata
 import getLogger from '../../../../../frontend/src/lib/logging/Logger.js';
 import { mayEnd, partnerOf, seatOf, useLiveChessGames, useLivePresence } from '../../../../games/chess/browser/live.mjs';
 import { GameButton } from '../game-platform/chrome/index.js';
+import { isHeld, useBoardIs, useDoorIs, useGatheringGame } from '../PianoKiosk/gatheringGame.js';
 import { readKioskDeviceId } from '../PianoKiosk/kioskDeviceIdentity.js';
 import MatchGateContext from '../PianoKiosk/modes/Games/MatchGateContext.js';
 import { LiveMatch, PianoGameContext } from '../PianoActivity.jsx';
@@ -36,6 +37,9 @@ export function playerIdOf(currentUser) {
  * ordinary Chess for this player, and the card does not offer it. Once a game
  * is on, it is the ordinary chess screen (PianoChessGame with `live`): the same
  * board, chords and rails.
+ *
+ * In a gathering the game belongs to the people in it: leaving this screen leaves it as it is, and the next game they start
+ * comes up here when this one is over.
  *
  * It counts toward the match gate, not the ladder, and uses no game time. The
  * server records the day for both players; this screen hands the piano player's
@@ -140,11 +144,11 @@ export function PianoLiveChess(props) {
   useLivePresence({ gameId: game?.id, by: hostId, active, act, present });
 
   // Leaving this screen leaves the game: an offer is withdrawn, a game in play
-  // ends for both (the tablet is told).
+  // ends for both (the tablet is told). A gathering keeps its own.
   const leaveRef = useRef(null);
   leaveRef.current = () => {
     const current = gameRef.current;
-    if (current && (current.state === 'open' || current.state === 'playing')) {
+    if (current && !isHeld(current.id) && (current.state === 'open' || current.state === 'playing')) {
       api.leave(current.id, { by: hostId });
     }
   };
@@ -159,6 +163,17 @@ export function PianoLiveChess(props) {
     countedRef.current = game.id;
     matchGate?.registerCompletion?.(Promise.resolve({ boardGameDay: receipt }));
   }, [game, hostId, matchGate]);
+
+  // The gathering went on to another game. Like any next match it may need its exercise first, unless nobody ever joined
+  // the one that is over.
+  const nextGameId = useGatheringGame()?.gameId;
+  const nextRef = useRef(null);
+  useEffect(() => {
+    if (!nextGameId || game?.state !== 'ended' || game.id === nextGameId || nextRef.current === nextGameId) return;
+    nextRef.current = nextGameId;
+    if (game.guest && matchGate) matchGate.requestRematch();
+    else { setGameId(null); offer(); }
+  }, [game, matchGate, nextGameId, offer]);
 
   const playComputer = useCallback(() => {
     logger().info('chess.live.play-computer', { gameId: gameRef.current?.id ?? null });
@@ -181,6 +196,9 @@ export function PianoLiveChess(props) {
       newGame: () => { setGameId(null); offer(); },
     };
   }, [act, game, hostId, offer]);
+
+  useDoorIs('open');
+  useBoardIs(liveProps && game.id);
 
   if (liveProps) {
     return (

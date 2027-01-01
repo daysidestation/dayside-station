@@ -1,0 +1,17 @@
+.gathering-chess {
+  height: 100%;
+
+  &__seats {
+    section { display: grid; gap: var(--ds-space-md); }
+    section > div { display: flex; flex-wrap: wrap; gap: var(--ds-space-sm); }
+    .ds-touch__label { display: flex; align-items: center; gap: var(--ds-space-sm); }
+    .ds-touch { background: var(--ds-surface); }
+    img { width: 2.5rem; height: 2.5rem; }
+  }
+}
+
+// A phone on its side. The captured piece is in the words already, and its picture would take a line of its own.
+@media (max-height: 30rem) {
+  .gathering-chess .chess-partner__taken { display: none; }
+  .gathering-chess__seats { gap: var(--ds-space-md); padding-block: 0; }
+}

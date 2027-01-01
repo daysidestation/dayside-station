@@ -145,13 +145,16 @@ The test for the design: a made-up activity plugs in, and no line of the gatheri
 ## Where it lives
 
 The station holds a gathering: its people, screens, seats, and the activities that are open or wait. Chess is its first
-activity. No page uses it yet: `/chess/friends`, lessons and calls keep their own people and screens.
+activity. The page is `/gathering/:id`. Lessons and calls keep their own people and screens.
 
 | Piece | Entry point |
 |---|---|
 | The gathering, its routes and its saved file | [`__capabilities/gathering/`](../../../__capabilities/gathering/) |
+| What a page needs: follow one, start one, show one | [`browser/public.mjs`](../../../__capabilities/gathering/browser/public.mjs) |
 | What an activity must supply | [`ports/GatheringActivity.mjs`](../../../__capabilities/gathering/server/application/ports/GatheringActivity.mjs) |
-| Chess as an activity | [`ChessActivity.mjs`](../../../__app_modules/games/chess/server/application/ChessActivity.mjs) |
+| Chess as an activity | [`ChessActivity.mjs`](../../../__app_modules/games/chess/server/application/ChessActivity.mjs), and [its view](../../../__app_modules/games/chess/browser/gathering/GatheringChess.jsx) |
+| What the page can show and start | [`gatheringActivities.js`](../../../frontend/src/composition/gatheringActivities.js) |
+| The piano in a gathering | [`GatheringScreenListener.jsx`](../../../__app_modules/learning/piano/browser/PianoKiosk/GatheringScreenListener.jsx) |
 | Calls, and what is open during one | [`__capabilities/calling/`](../../../__capabilities/calling/) |
 | Chess: play, watch, show on a screen | [`__app_modules/games/chess/`](../../../__app_modules/games/chess/), page `/chess/friends`, [Live chess](../gaming/live-chess.md) |
 | Lessons and visits | [`__app_modules/learning/instruct/`](../../../__app_modules/learning/instruct/), [Instruct](../learning/instruct.md) |
@@ -169,9 +172,45 @@ activity. No page uses it yet: `/chess/friends`, lessons and calls keep their ow
 - A refusal is a 400, 404 or 409. The routes are in
   [`api.contract.yml`](../../../__capabilities/gathering/api.contract.yml).
 
+### The page
+
+`/chess/friends` starts one. Somebody who waits for a player at the piano can be asked to play, or to **Stay together**:
+then both come into a gathering, with that game open. A game that is already being played stays outside, because its
+players cannot change.
+
+`/gathering/:id` shows who is here, what is open and what can be started. Whoever is signed in comes in as themselves, and
+anybody else gives a name. It never asks for a sign-in. The page remembers its place for as long as the browser tab is open.
+
+- The app that is open draws itself in the page's stage. Chess shows its seats until both are taken, and then the same board
+  as `/chess/friends`, to play on or to watch.
+- It says when a player who has a seat is not ready, and when the connection is lost. What was on the screen stays there.
+- **Finish** puts away what is open, or ends the gathering for everybody.
+
+To add an activity to the page, write its view in the app that owns it and add a line to `gatheringActivities.js`.
+
+### The piano
+
+The piano finds its gathering by itself. The list of open gatherings has no names, so it comes in to each one as a screen
+without a person, and stays in the one that has its player in it. It does this with its own device id, so only the piano
+itself follows a gathering, and never a browser that shows the piano's page.
+
+- It opens what `screen` names, silencing whatever was playing. A child who goes somewhere else afterwards is left alone.
+- The school lock and the exercise before a match stay in front of the game. The piano says that its player is not ready while
+  the lock is up. When the exercise has been played it says so, and the gathering remembers it, so the same game never asks
+  for a second one. The next game does.
+- While its player is at the lock or the exercise, the piano keeps their place, so the game does not end for a player who
+  stays away.
+- Leaving the game's screen does not leave the game. Outside a gathering it does.
+- An early pass is for one game on the screen. It ends when its game is left for a lesson.
+
+### How long it lasts
+
 A gathering ends four hours after the last input or move. An open page alone does not keep it. Each one is saved in
-`household/state/gatherings/<id>.yml`, and the file is deleted at the end, also when that end comes while the station is off. A damaged file is left as it is, and the other
-gatherings still come back. Chess keeps no copy of a finished game, so a game cannot be counted twice.
+`household/state/gatherings/<id>.yml`. The file is deleted at the end, also when that end comes while the station is off. A
+damaged file is left as it is, and the other gatherings still come back. Chess keeps no copy of a finished game, so a game
+cannot be counted twice.
+
+### Who may do what
 
 A request may see and do what the way it came in allows, each time anew. `mayChange` is the one place that says who may
 change what: everybody at home, and nobody outside yet. Somebody outside can join by name and watch. They cannot be a

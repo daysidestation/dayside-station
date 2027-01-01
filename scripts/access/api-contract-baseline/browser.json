@@ -54,6 +54,7 @@
       {"surfaceId":"shared","channel":"spa","operation":"/tablet/kid/:userId","variant":"","operationId":"browser.tablet.kid.userId"},
       {"surfaceId":"shared","channel":"spa","operation":"/chess/friends","variant":"","operationId":"browser.chess.friends"},
       {"surfaceId":"shared","channel":"spa","operation":"/chess/friends/:gameId","variant":"","operationId":"browser.chess.friends.gameId"},
+      {"surfaceId":"shared","channel":"spa","operation":"/gathering/:id","variant":"","operationId":"browser.gathering.id"},
       {"surfaceId":"shared","channel":"spa","operation":"/tv","variant":"","operationId":"browser.tv"},
       {"surfaceId":"shared","channel":"spa","operation":"/tv/*","variant":"","operationId":"browser.tv.splat"},
       {"surfaceId":"shared","channel":"spa","operation":"screen-app:bank","variant":"","operationId":"browser.screen.app.bank"},

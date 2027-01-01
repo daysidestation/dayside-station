@@ -49,6 +49,7 @@ export function browserRenderPolicy(render, { nestedAdmin = false, screenApp = f
     case 'FitnessApp':
     case 'PianoApp':
     case 'ChessFriends':
+    case 'GatheringPage':
     case 'WebSocketProvider':
     case 'ScreenRoute':
     case 'TabletKidPage':

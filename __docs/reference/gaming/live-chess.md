@@ -65,6 +65,8 @@ done and who is not signed in can give a name and play as a visitor. Nothing at 
 
 - **The list** shows the offers first, then the games under way. **Play** joins an offer, and **Watch** opens a game
   without joining it.
+- **Stay together**, beside Play, starts a [gathering](../gathering/README.md) with the one who waits, and the game in it.
+  When it is over, both can go on with something else.
 - **`/chess/friends/<game id>`** is one game: to play for its two players, to watch for everybody else. Opening or
   reloading the address never joins a game; only a press does.
 - **Who plays** is the person signed in. Somebody who is not signed in gives a name and plays as a visitor, and that
@@ -196,5 +198,6 @@ Screens: `chess.live.join`, `chess.live.move-sent`, `chess.live.move-refused`, `
 | The friends page and the watching view | `browser/friends/` (`FriendsPage.jsx`, `ChessWatch.jsx`) |
 | The other player's board | `browser/ChessPartner.jsx` |
 | The piano's side | `__app_modules/learning/piano/browser/PianoChessGame/PianoLiveChess.jsx` |
+| Chess in a gathering | `browser/gathering/` (`GatheringChess.jsx`), `server/application/ChessActivity.mjs` |
 | The school lock on both pages | `frontend/src/lib/pianoGamesAccess.js` |
 | All three screens together, in real browsers | `tests/isolated/e2e/browser-platform/chess-friends.runtime.test.mjs` |

@@ -52,6 +52,8 @@ const loadGamePage = () => import("../../__app_modules/games/emulator/browser/st
 const GamePage = React.lazy(loadGamePage);
 const loadTabletKidPage = () => import('./composition/tablet/KidPage.jsx');
 const TabletKidPage = React.lazy(loadTabletKidPage);
+const loadGatheringPage = () => import('./composition/gathering/GatheringPage.jsx');
+const GatheringPage = React.lazy(loadGatheringPage);
 const loadLauncherApp = () => import('./Apps/LauncherApp.jsx');
 const LauncherApp = React.lazy(loadLauncherApp);
 const loadShare = () => import('./composition/share.jsx');
@@ -83,7 +85,7 @@ const ROUTE_CHUNKS = [
   [/^\/media\/channels\//, loadLiveStreamApp],
   [/^\/app\//, loadAppContainer], [/^\/games\/play\//, loadGamePage],
   [/^\/scan$/, loadScanPage], [/^\/share$/, loadShare],
-  [/^\/share\/screen$/, loadScreenShare],
+  [/^\/share\/screen$/, loadScreenShare], [/^\/gathering\//, loadGatheringPage],
 ];
 const preload = loadForPath(window.location.pathname) ?? ROUTE_CHUNKS.find(([pattern]) => pattern.test(window.location.pathname))?.[1];
 preload?.().catch(() => { /* the route's own lazy import surfaces the failure (chunkReload.js) */ });
@@ -235,6 +237,8 @@ const mount = () => ReactDOM.createRoot(document.getElementById('root')).render(
           <Route path="/scan" element={<PhoneServiceAuth><RouteActivity appId="scan"><PhoneScanPage /></RouteActivity></PhoneServiceAuth>} />
           <Route path="/share" element={<PhoneServiceAuth><SharePage takeEntry={takeShareEntry} /></PhoneServiceAuth>} />
           <Route path="/share/screen" element={<PhoneServiceAuth><RouteActivity appId="share-screen"><ScreenShare /></RouteActivity></PhoneServiceAuth>} />
+          {/* People together on their own screens, whatever app they have open. */}
+          <Route path="/gathering/:id" element={<RouteActivity appId="gathering"><GatheringPage /></RouteActivity>} />
         </Route>
         {registeredStationRoutes({ SchoolDeepLinkRedirect, ScreenRoute })}
         <Route path="/content/*" element={<ScreenRoute screenId="window" />} />

@@ -74,7 +74,7 @@ it('declares every built SPA entry once, including the three existing IAM pages'
   const report = inspectBuiltBrowserSurfaces(builtManifest(), catalog);
   expect(report.opaque).toEqual([]);
   const operations = manifests.flatMap(manifest => manifest.operations.filter(row => row.channel === 'spa'));
-  expect(operations).toHaveLength(178);
+  expect(operations).toHaveLength(179);
   expect(operations.find(row => row.operation === '/instruct')).toMatchObject({
     operationId: 'browser.instruct', action: 'instruct.enter', access: 'protected', surfaceId: 'instruct',
     browserEntry: { render: 'SetupCheck>AuthGate:instruct:scopedOnly=true:legacy=default:InstructApp', proof: ['session'] },
@@ -90,7 +90,7 @@ it('declares every built SPA entry once, including the three existing IAM pages'
   expect(operations.map(row => row.operation).sort()).toEqual(report.mounted.map(row => row.operation).sort());
   expect(report.mounted.every(row => row.surfaceId !== 'unattributed-spa')).toBe(true);
   const rows = inventory({ mounted: report.mounted, registrations: catalog.inventory() }).rows;
-  expect(rows.filter(row => row.channel === 'spa' && row.observed)).toHaveLength(178);
+  expect(rows.filter(row => row.channel === 'spa' && row.observed)).toHaveLength(179);
 });
 
 function compileBrowser(manifest = builtManifest(), edit = () => {}, beforeInstall = () => {}, absent = 'report') {
@@ -206,7 +206,7 @@ it('mounts Showtime and Actions once with their own entry checks and session pro
 it('compiles browser entry declarations and retains only the real admin and finance registrations', () => {
   const { catalog, result } = compileBrowser();
   expect(result.issues).toEqual([]);
-  expect(result.operations.filter(row => row.channel === 'spa')).toHaveLength(178);
+  expect(result.operations.filter(row => row.channel === 'spa')).toHaveLength(179);
   expect(result.permissions.filter(row => row.id === 'access.sessions.self')).toEqual([
     expect.objectContaining({ owner: '__backend', browserEntryOwners: ['frontend'], scope: 'person' }),
   ]);
@@ -311,12 +311,13 @@ it('checks the shared screen grant for the standalone content window', async () 
   }
 });
 
-it('checks the shared screen grant for each live chess page', async () => {
+it('checks the shared screen grant for the gathering page and each live chess page', async () => {
   const { catalog, result, mounts } = compileBrowser();
   expect(result.issues).toEqual([]);
   const householdId = 'fixture';
   const member = person => ({ active: true, householdId, personId: person, accountId: person, ageClass: 'adult', roles: ['member'], revision: 1 });
   for (const [id, operation, render] of [
+    ['browser.gathering.id', '/gathering/:id', 'SetupCheck>GatheringPage'],
     ['browser.chess.friends', '/chess/friends', 'SetupCheck>ChessFriends'],
     ['browser.chess.friends.gameId', '/chess/friends/:gameId', 'SetupCheck>ChessFriends'],
     ['browser.screen.app.chess.watch', 'screen-app:chess-watch', 'ScreenAppRegistry'],

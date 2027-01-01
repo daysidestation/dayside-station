@@ -146,7 +146,7 @@ export class GatheringService {
       const held = gathering.holding(activity, attendee?.id);
       const { provider, ref } = this.#running.get(activityId);
       if (!held || provider.parts.find(row => row.id === held.part).watches) {
-        throw new GatheringError('only_watching', 'Take a part first');
+        throw new GatheringError('only_watching', 'Take a seat first');
       }
       await provider.act({ ref, part: held.part, attendee: asPerson(attendee), action });
       return this.viewFor(id, visit, { from });

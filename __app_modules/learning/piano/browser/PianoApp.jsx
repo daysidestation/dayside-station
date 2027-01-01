@@ -77,6 +77,7 @@ import KeepAliveVideo from './PianoKiosk/KeepAliveVideo.jsx';
 import PianoDesignScale from './PianoKiosk/PianoDesignScale.jsx';
 import { useAudioChannel } from '../../../../__capabilities/audio-mix/browser/public.js';
 import { PianoMixProvider } from './PianoKiosk/PianoMixContext.jsx';
+import GatheringScreenListener from './PianoKiosk/GatheringScreenListener.jsx';
 import { PianoConnectionProvider } from './PianoKiosk/PianoConnectionContext.jsx';
 import { usePianoUser } from './PianoKiosk/PianoUserContext.jsx';
 import { useIdleGap } from '../../../../frontend/src/lib/identity/useIdleGap.js';
@@ -434,6 +435,7 @@ function ActivePiano({ pianoId: pianoIdProp, basePath: basePathProp }) {
               <StageProvider>
               <ScreensaverDriver />
               <KioskLaunchListener />
+              <GatheringScreenListener deviceId={pianoDevice(config)} />
               {/* Key-mash watch: shell level, every screen (config `mashing:`; off when absent). */}
               <MashWatch />
               <PianoStationMix>
