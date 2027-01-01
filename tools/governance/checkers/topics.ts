@@ -279,12 +279,41 @@ function commandTopics(call: Call, scope: Map<string, Node>, receiver: string | 
   return fields.get('topics') ?? fields.get('topic');
 }
 
+// Recognize the two-statement ESP32 idiom only. A request in source says
+// nothing about the installed build, identity, granted access or delivery.
+function firmwareRequests(source: string, observe: (family?: string) => void) {
+  if (!source.includes('bus_command')) return;
+  // Tokenize just the literals and comments. Quoted log text is never code.
+  const strings: string[] = [];
+  const code = source.replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\/|"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'/g,
+    token => token.startsWith('"') ? '@' + (strings.push(token) - 1) + '@' : ' ');
+  const request = /\bString\s+(\w+)\s*=\s*String\s*\(\s*@(\d+)@\s*\)(?:\s*\+\s*\w+\s*\+\s*@(\d+)@)?\s*;\s*ws\s*\.\s*sendTXT\s*\(\s*\1\s*\)\s*;/g;
+  for (const [, , start, end] of code.matchAll(request)) {
+    let frame;
+    try {
+      const head = JSON.parse(strings[Number(start)]);
+      const tail = end ? JSON.parse(strings[Number(end)]) : '';
+      frame = JSON.parse(head + (end ? '<device>' : '') + tail);
+    } catch { continue; } // Only the JSON subset of C++ string escapes is supported.
+    if (frame?.type !== 'bus_command' || frame.action !== 'subscribe') continue;
+    const family = typeof frame.topic === 'string' && frame.topic.split(':')[0];
+    observe(family && /^[\w.-]+$/.test(family) ? family : undefined);
+  }
+}
+
 function discover(ctx: Context, event: Outcome, topic: Outcome, rules: Rules) {
   const publications = new Map<string, Set<string>>(), subscribers = new Map<string, string>();
   const broadcasts = new Map<string, string>(), families = new Map<string, string>();
   const prefixes = new Map<string, string>();
-  let unknownEvent = 0, unknownLive = 0;
+  let unknownEvent = 0, unknownLive = 0, requests = 0, dynamicRequests = 0;
   for (const path of ctx.files) {
+    if (ctx.full && /^(?:__app_modules\/[^/]+\/[^/]+|__capabilities\/[^/]+)\/esp32\/.+\.(?:h|cpp|ino)$/.test(path) && !omit.test(path)) {
+      firmwareRequests(ctx.read(path), family => {
+        if (family) { requests++; families.set(family, path); }
+        else dynamicRequests++;
+      });
+      continue;
+    }
     if (!production.test(path) || omit.test(path) || (!ctx.full && !focused.test(path))) continue;
     const source = ctx.read(path);
     const shared = path.startsWith('shared/contracts/') && source.includes('_TOPIC');
@@ -390,6 +419,9 @@ function discover(ctx: Context, event: Outcome, topic: Outcome, rules: Rules) {
   topic.discovered = [...new Set([...families.keys(), ...rules.subscriptions])].sort();
   for (const [subject, path] of families) if (!rules.hears.has(subject))
     topic.findings.push({subject, path, code: 'missing', message: 'No receive rule covers this live family.', remedy: permissionRepair});
+  topic.limits!.push(ctx.full
+    ? `${requests} firmware subscription requests with a named family, ${dynamicRequests} unresolved firmware requests. Only adjacent ESP32 String and ws.sendTXT statements are recognized.`
+    : 'Run full mode for direct ESP32 subscription requests.');
   topic.limits!.push(`${unknownLive} dynamic broadcasts, subscription filters or client messages unresolved. Indirect wrappers and relay firmware require native checks.`);
   event.limits!.push(`${unknownEvent} dynamic server calls unresolved. Delivery, ownership and payload compatibility require review.`);
   return {publications, subscribers, broadcasts};

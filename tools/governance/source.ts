@@ -71,6 +71,7 @@ export function source(location:string, full:boolean, ref?:string, historyOnly=f
     /\.record\.yml$/.test(path) ||
     /\/[^/]*EventBus[^/]*\.[cm]?[jt]sx?$/.test(path) ||
     /^(?:frontend\/src|__capabilities\/[^/]+\/(?:server|portable))\/.+\.[cm]?[jt]sx?$/.test(path) ||
+    (full && /\/esp32\/.+\.(?:h|cpp|ino)$/.test(path)) ||
     (full && /^(?:__app_modules|__capabilities|__backend\/src)\/.+\.[cm]?[jt]sx?$/.test(path))));
   for(let n=0;n<batch.length;n+=512) load(batch.slice(n,n+512));
   const read=(path:string)=>{
