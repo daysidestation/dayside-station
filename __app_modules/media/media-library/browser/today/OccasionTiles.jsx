@@ -19,8 +19,8 @@ import { IconPlayerPlayFilled, IconChevronRight } from '@tabler/icons-react';
 import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
 import mediaLog from "../logging/mediaLog.js";
 import { inTime } from "../shared/waits.jsx";
-import { ArtCollection } from "../shared/ArtCollection.jsx";
-import { ArtFrame, ArtShape } from "../shared/ArtFrame.jsx";
+import { CoverArtSet } from "../shared/CoverArtSet.jsx";
+import { CoverArt, CoverArtShape } from "../shared/CoverArt.jsx";
 import { ArtMosaic } from "../shared/ArtMosaic.jsx";
 import { artUrlOf } from "../browse/artShape.js";
 import { posterSrc } from "../surround/modules/posterImage.js";
@@ -180,7 +180,7 @@ function OccasionTile({ offer, cover, position, nameFor, run }) {
   const line = occasionLine(occasion, preview);
   return (
     <li className="occasion-tile" data-testid={`home-occasion-${occasion.id}`}>
-      {isStart ? <ArtFrame item={cover} /> : <ArtMosaic item={cover} urls={cover.urls} />}
+      {isStart ? <CoverArt item={cover} /> : <ArtMosaic item={cover} urls={cover.urls} />}
       <div className="occasion-tile-words">
         <Title order={3} className="occasion-tile-name">{name}</Title>
         <span className="occasion-tile-line"><Facts line={isStart || !device ? line : `${device} · ${line}`} /></span>
@@ -201,17 +201,17 @@ function OccasionTile({ offer, cover, position, nameFor, run }) {
 /** The occasions before they are known. */
 export function OccasionsShape() {
   return (
-    <ArtCollection as="ul" className="occasion-line" items={[]} aria-hidden="true">
+    <CoverArtSet as="ul" className="occasion-line" items={[]} aria-hidden="true">
       {[0, 1, 2].map((i) => (
         <li key={i} className="occasion-tile">
-          <ArtShape />
+          <CoverArtShape />
           <div className="occasion-tile-words">
             <span className="occasion-tile-name"><SkeletonText width="9em" /></span>
             <span className="occasion-tile-line"><SkeletonText width="14em" /></span>
           </div>
         </li>
       ))}
-    </ArtCollection>
+    </CoverArtSet>
   );
 }
 
@@ -223,11 +223,11 @@ export function OccasionTiles({ offers, nameFor = null, run }) {
   return (
     <section className="home-row home-row--occasions" data-testid="home-row-occasions" aria-labelledby="home-occasions-title">
       <div className="home-row-head"><Title order={2} className="home-row-title" id="home-occasions-title">Usual for today</Title></div>
-      <ArtCollection as="ul" className="occasion-line" items={covers}>
+      <CoverArtSet as="ul" className="occasion-line" items={covers}>
         {offers.map((offer, position) => (
           <OccasionTile key={offer.occasion.id} offer={offer} cover={covers[position]} position={position} nameFor={nameFor} run={run} />
         ))}
-      </ArtCollection>
+      </CoverArtSet>
     </section>
   );
 }

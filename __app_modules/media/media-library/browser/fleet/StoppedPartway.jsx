@@ -14,8 +14,8 @@ import { lastPlayedBy, stoppedPartway } from '../household/stoppedPartway.js';
 import { householdResourceLogger } from '../household/useHousehold.js';
 import { useItemVerbs } from '../household/useItemVerbs.jsx';
 import { useRetryDegradedResource } from '../household/useRetryDegradedResource.js';
-import { ArtCollection } from '../shared/ArtCollection.jsx';
-import { ArtFrame } from '../shared/ArtFrame.jsx';
+import { CoverArtSet } from '../shared/CoverArtSet.jsx';
+import { CoverArt } from '../shared/CoverArt.jsx';
 import { PlainButton } from '../shared/PlainButton.jsx';
 import { verbsOf } from '../shared/itemVerbs.js';
 import { useEnded } from '../shared/waits.jsx';
@@ -59,12 +59,12 @@ function PartwayCards({ found, playing }) {
   return (
     <>
       <h2 className="fleet-heading">Stopped partway</h2>
-      <ArtCollection as="ul" className="fleet-cards" frame="square" items={found.map(({ entry }) => entry)}>
+      <CoverArtSet as="ul" className="fleet-cards" frame="square" items={found.map(({ entry }) => entry)}>
         {found.map(({ entry, resume, device, title, line }, position) => {
           const lead = position === 0 && !playing;
           return (
             <li key={`${entry.contentId}:${device.id}`} className="fleet-card fleet-card--stopped" data-lead={lead || undefined} data-testid={`fleet-partway-${entry.contentId}`}>
-              <ArtFrame item={entry} iconSize={28} className="fleet-cover" />
+              <CoverArt item={entry} iconSize={28} className="fleet-cover" />
               <div className="fleet-card-head">
                 <span className="fleet-titles">
                   <span className="fleet-item-title" title={title}>{title}</span>
@@ -84,7 +84,7 @@ function PartwayCards({ found, playing }) {
             </li>
           );
         })}
-      </ArtCollection>
+      </CoverArtSet>
       {overlays}
     </>
   );

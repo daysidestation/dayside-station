@@ -9,7 +9,7 @@ import { dataOutcome } from '@/lib/ui/dataOutcome.js';
 import { useApiResource } from "../../../../../frontend/src/lib/hooks/useApiResource.js";
 import { getDeviceId } from "../../../../../frontend/src/lib/deviceIdentity.js";
 import { useNav } from "../shell/NavProvider.jsx";
-import { ArtCollection } from "../shared/ArtCollection.jsx";
+import { CoverArtSet } from "../shared/CoverArtSet.jsx";
 import { TileGrid } from "../browse/TileLine.jsx";
 import { PICKS_PATH } from "../today/TodayView.jsx";
 import { rowItems, useHomeTiles } from "../browse/useHomeTiles.jsx";
@@ -68,9 +68,9 @@ export function FavouritesView() {
         {offers.map(group => (
           <section key={group.id} className={`home-empty-offer home-empty-offer--${group.id}`} data-testid={`home-favourites-offer-${group.id}`} aria-labelledby={`home-empty-offer-${group.id}`}>
             <h2 className="home-group-label" id={`home-empty-offer-${group.id}`}>{group.title}</h2>
-            <ArtCollection className="home-grid-rows" items={group.rows.map(({ raw }) => toItem(raw))}>
+            <CoverArtSet className="home-grid-rows" items={group.rows.map(({ raw }) => toItem(raw))}>
               {group.rows.map(({ rowId, raw, position }) => tileFor(rowId, raw, null, position, { quick: add }))}
-            </ArtCollection>
+            </CoverArtSet>
           </section>
         ))}
       </div>

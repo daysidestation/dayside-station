@@ -351,7 +351,7 @@
 .home-tile {
   position: relative;
   display: grid;
-  // The rows of a list share one frame (shared/ArtCollection.jsx), so this
+  // The rows of a list share one frame (shared/CoverArtSet.jsx), so this
   // column has one width in all of them and every title starts on one edge.
   grid-template-columns: auto minmax(0, 1fr);
   align-items: center;

@@ -64,7 +64,6 @@
   align-items: center;
   gap: var(--mantine-spacing-md);
   --art-size: min(76px, 18vw);
-  .art-frame__picture { object-fit: contain; }
 }
 
 .cast-picker__said { padding: 4px 8px; }

@@ -178,7 +178,7 @@ control a screen can't offer is shown unavailable with a short reason (inside
 its menu), never hidden. Targets are 40 px on a pointer device, 44 px on touch.
 
 **When the next item starts, the page stands still.** The cover stays until the next one has loaded and then gives way
-to it (`ArtFrame steady`); a picture that fails is never stood in for by the last. The artist line and "Started by"
+to it (`CoverArt steady`); a picture that fails is never stood in for by the last. The artist line and "Started by"
 keep their height while they are read, and "Started by" stays through the tracks of one start (`house/playOf.js`).
 
 ### Intent versus actual (a screen's Remote)
@@ -1609,7 +1609,7 @@ a look reach outside this device):
      a window of its own.
    - A destination that does not report has **Not reporting** beside the
      first entry.
-   - One listener serves the whole Library. A cover drawn by `ArtFrame` has
+   - One listener serves the whole Library. A cover drawn by `CoverArt` has
      the menu by itself; a row that is pressable beyond its picture spreads
      `titleProps(item)` (`household/titleAt.js`). An element that holds
      several titles answers only on one of them.
@@ -2150,10 +2150,10 @@ together (`browse/artMix.js`): `artMix(items)` gives `{ mix, shape, shapes,
 missing }`. `mix` is `none`, `uniform` or `mixed`; `shape` is the commonest,
 and between two that are equally common the one that comes first in the list;
 an item with no art is counted in `missing` and changes nothing else. The
-list's container is an `ArtCollection` (`shared/ArtCollection.jsx`), which
+list's container is an `CoverArtSet` (`shared/CoverArtSet.jsx`), which
 says the state on the page (`data-art-mix`, `data-art-shape`,
-`data-art-frame`), and every cover in it is an `ArtFrame`
-(`shared/ArtFrame.jsx`), the only component that draws a library item's
+`data-art-frame`), and every cover in it is an `CoverArt`
+(`shared/CoverArt.jsx`), the only component that draws a library item's
 cover.
 
 The **layout in use at that width** picks the frame, never the section:
@@ -2168,7 +2168,11 @@ The **layout in use at that width** picks the frame, never the section:
 In every frame:
 
 - The picture is centred and fills the frame: no bands, and nothing drawn
-  behind it.
+  behind it. The exception is a picture the server marks `art.fit: 'whole'` (a
+  game's box, which carries its title to the edges): it stands whole inside the
+  same frame as its neighbours. The server says which (`mediaArt.mjs`) and
+  the set decides (`CoverArtSet`): with one such picture in it, every cover in
+  the set stands whole. No list decides for itself.
 - The box has its final size and a neutral fill from the first paint, with the
   sign of the item's kind in it until the picture has loaded. No art, or art
   that fails to load, leaves the sign there.
@@ -2283,7 +2287,7 @@ name does not already say it, by whole words ("Office TV" in Office is just
 Paths are under `B/` unless they start elsewhere.
 
 **Today · Up next** (`today/TodayView.jsx`, `browse/useHomeTiles.jsx`, `browse/HomeTile.jsx`, `browse/TileLine.jsx`)
-- Art shape: the lead stands alone in its own shape; the rows are an `ArtCollection` and share one frame (`browse/TileLine.jsx`).
+- Art shape: the lead stands alone in its own shape; the rows are an `CoverArtSet` and share one frame (`browse/TileLine.jsx`).
 - Presence: ok. The server leaves out what it cannot name, and a skeleton keeps the place of what it is still asking for. Missing art shows the kind's icon (`HomeTile.jsx:152`); no progress, no bar (`tilePresentation.js:143-148`).
 - Length: two-line clamp with `title` (`Today.scss:638-647`, `HomeTile.jsx:170`).
 - Count: none, no section (`today/placement.js`); at most five, nine alone, then "See all (k)" (`SECTION_LIMIT`, `TileLine.jsx:39-59`).
@@ -2294,7 +2298,7 @@ Paths are under `B/` unless they start elsewhere.
 - Viewer, E4: none.
 
 **Today · Usual for today** (`today/OccasionTiles.jsx`)
-- Art shape: an `ArtCollection`, each cover the first its list has.
+- Art shape: an `CoverArtSet`, each cover the first its list has.
 - Presence: the name falls back to the list's title, then "Occasion"; the device is left out when none is usual; a row exists only when its list resolves to at least one item (`useOccasionOffers`).
 - Length: the line wraps between facts, and a line never begins or ends with a separator (`shared/Facts.jsx`).
 - Count, C2: none, no section; every occasion the server sends is drawn, with no cap or See all.
@@ -2333,7 +2337,7 @@ Paths are under `B/` unless they start elsewhere.
 - Viewer: a person with content limits gets no count, and no name of a shelf with nothing they may see (library.md).
 
 **Catalog · library listing** (`browse/BrowseView.jsx`)
-- Art shape: each grid or list is an `ArtCollection`, one frame for all its rows; a page that loads more keeps the frame it began with (`hold`).
+- Art shape: each grid or list is an `CoverArtSet`, one frame for all its rows; a page that loads more keeps the frame it began with (`hold`).
 - Presence: a missing or failed picture shows the kind's icon; a numbered list shows the number.
 - Length: a list's line ends in an ellipsis; a name under a cover has two lines at most.
 - Count: empty; more rows load as the end nears; over 150 rows, those far from view are drawn as a name only (`LongRows`); a letter index for long lists; a handful that is no grid is laid out as few rows.
@@ -2358,7 +2362,7 @@ Paths are under `B/` unless they start elsewhere.
 - Viewer: it shows a row the listing already holds.
 
 **Item page** (`browse/DetailView.jsx`, `browse/ItemActionRow.jsx`, `browse/DetailAside.jsx`)
-- Art shape: the page's own picture stands alone in its own proportions (`OwnCover.jsx`); the contents list is an `ArtCollection` with one frame.
+- Art shape: the page's own picture stands alone in its own proportions (`OwnCover.jsx`); the contents list is an `CoverArtSet` with one frame.
 - Presence: a page with no title reads as its show or album, else "Untitled" and its kind (`readableTitle`), never its id. A contents row with no picture shows its kind's icon (`DetailAside.jsx:82-84`); facts, progress and summary are each conditional.
 - Length: contents rows are cut with an ellipsis (`Browse.scss:830-831`); the title wraps.
 - Count: no contents, no section (`DetailAside.jsx:62`); the first rows, then "See all N" (`DetailAside.jsx:68-73`).
@@ -2369,7 +2373,7 @@ Paths are under `B/` unless they start elsewhere.
 - Viewer: signed out, not permitted and failed are drawn apart (`ReadSlot`).
 
 **Search results (desktop)** (`search/MediaContentSearch.jsx`) and **search sheet (phone)** (`search/SearchMode.jsx`); both draw `__capabilities/content-catalog/browser/combobox/ResultRow.jsx`
-- Art shape: all results shown are one `ArtCollection`, 44 px frames (36 px in the desktop list).
+- Art shape: all results shown are one `CoverArtSet`, 44 px frames (36 px in the desktop list).
 - Presence: a result with no title reads "Untitled", never its id. No artwork shows the sign of its kind.
 - Length: one line with an ellipsis (`shell/MediaShell.scss:772-796`).
 - Count: nothing found has its words, naming the scope when one is chosen (`SearchMode.jsx:475-479`); the first results, then "Show all N" (`lib/ui/TopMore.jsx`).
@@ -2379,7 +2383,7 @@ Paths are under `B/` unless they start elsewhere.
 - Target ability: none. Viewer: signed out, not permitted and failed are said apart (`LoadErrorLine`).
 
 **History** (`browse/HistoryView.jsx`)
-- Art shape: the page's sittings are one `ArtCollection`, an opened sitting's items another; the pane's picture stands alone.
+- Art shape: the page's sittings are one `CoverArtSet`, an opened sitting's items another; the pane's picture stands alone.
 - Presence: a missing or failed picture shows the kind's icon, and the image waits unseen until it has decoded (`:77-90,125`).
 - Length: two-line clamp; one line on a phone (`History.scss:202,318,510`).
 - Count, C2: none has its words, also for one device; every sitting the server sends is drawn, with no cap or paging.
@@ -2390,7 +2394,7 @@ Paths are under `B/` unless they start elsewhere.
 - Viewer, E4: the household's history, whoever looks.
 
 **Devices list** (`shell/FleetView.jsx`)
-- Art shape: what is on across the devices is one `ArtCollection` (`activityPicture`, `fleet/ActivityView.jsx`), each picture whole.
+- Art shape: what is on across the devices is one `CoverArtSet` (`activityPicture`, `fleet/ActivityView.jsx`), each picture whole.
 - Presence: every device writes its state under its name, and its room only when the name does not say it (`fleet/deviceStatus.js`).
 - Length: names and titles clamp at two lines; a last-played title is shortened on its line and its time is not (`fleet/Fleet.scss`).
 - Count: none has "No devices set up yet"; the rest are listed whole, in groups (`fleet/deviceGroups.js`).
@@ -2433,7 +2437,7 @@ Paths are under `B/` unless they start elsewhere.
 - Viewer: a refused command says so in its control's words (`peek/intent.js`), and a device this person may not read says that. The local queue is this browser's own session.
 
 **Played earlier** (`household/PlayedEarlier.jsx`)
-- Art shape: one `ArtCollection`, 48 px frames.
+- Art shape: one `CoverArtSet`, 48 px frames.
 - Presence: a readable title is worked out per row (`:75`); no picture, the kind's sign (`:89-91`).
 - Length: ellipsis (`PlayedEarlier.scss:62,70`).
 - Count: the ten most recent, then pages of twenty (`:8,22,105`); none has its words (`:69`).
@@ -2453,7 +2457,7 @@ Paths are under `B/` unless they start elsewhere.
 - Viewer: signed out, not permitted and failed are drawn apart (`ReadSlot`). A refused action says "This account can’t change the devices".
 
 **Phone keeps** (`house/PhoneKeepsView.jsx`)
-- Art shape: one `ArtCollection`. A kept item comes with no shape, so its frame is square and its cover whole in it.
+- Art shape: one `CoverArtSet`. A kept item comes with no shape, so its frame is square and its cover whole in it.
 - Presence: no cover, a music sign (`:43`); size shown only when known (`:330`); a phone never seen says so (`:227-230`).
 - Length: titles wrap (`House.scss:623`).
 - Count: "Nothing kept." (`:275-278`).

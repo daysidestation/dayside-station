@@ -3,7 +3,7 @@
 // clamped to a few lines with More / Less.
 import React, { useLayoutEffect, useRef, useState } from 'react';
 import { Avatar, Button, Group, Text } from '@mantine/core';
-import { ArtFrame } from "../shared/ArtFrame.jsx";
+import { CoverArt } from "../shared/CoverArt.jsx";
 import { PlainButton } from "../shared/PlainButton.jsx";
 import { IconDeviceTv, IconDisc, IconStack2, IconUser } from '@tabler/icons-react';
 import mediaLog from "../logging/mediaLog.js";
@@ -35,7 +35,7 @@ export function ParentChip({ parent, onOpen, testId = 'parent-chip', onPrefetch 
           <Avatar src={parent.thumbnail} alt="" size={32} radius="xl" data-testid={`${testId}-art`}>
             <ParentIcon size={18} aria-hidden />
           </Avatar>
-        ) : <ArtFrame alone item={parent} icon={ParentIcon} iconSize={18} testId={`${testId}-art`} />}
+        ) : <CoverArt alone item={parent} icon={ParentIcon} iconSize={18} testId={`${testId}-art`} />}
         <span className="media-parent-chip__text">
           {parent.role && <Text component="span" size="xs" c="dimmed" className="media-parent-chip__role">{parent.role}</Text>}
           <Text component="span" size="sm" fw={600} className="media-parent-chip__name">{parent.title}</Text>

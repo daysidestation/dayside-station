@@ -4,6 +4,8 @@
  * picture larger than `url`, an item's own page also gets `sizes` ({width, url}, from
  * `metadata.artSizes`) and takes the one its screen needs; lists keep the small one.
  *
+ * `fit: 'whole'` marks a picture that says something at its edges and is never cut to fill a frame: a game's box.
+ *
  * The shape comes from what the source's own record says of its picture (its size,
  * `metadata.width`/`height`, or a `thumbRatio` of height/width; else the shape it
  * states, `metadata.artShape`), else from what the item is (`SHAPES`). No picture is
@@ -31,6 +33,9 @@ export const SHAPES = Object.freeze({
   talks: 'square', poems: 'square', scripture: 'square', hymns: 'square', songs: 'square',
   author: 'square', person: 'square', unknown: 'square',
 });
+
+/** What an item is to how its picture may not be drawn: these are shown whole. */
+const WHOLE = new Set(['game']);
 
 /** What a collection holds, by the type of the library it is in: posters, or records. */
 const HOLDS = Object.freeze({ movie: SHAPES.film, show: SHAPES.show, artist: SHAPES.music });
@@ -68,6 +73,8 @@ function shapeByTable(item, kind) {
     ?? (/video/i.test(item?.mediaType ?? '') ? SHAPES.video : SHAPES.unknown);
 }
 
+const fitOf = (item, kind) => ([item?.metadata?.type ?? item?.type, kind].some((word) => WHOLE.has(word)) ? { fit: 'whole' } : {});
+
 const pictureOf = (item) => {
   const url = item?.thumbnail ?? item?.imageUrl ?? item?.image ?? null;
   return typeof url === 'string' && url ? url : null;
@@ -86,7 +93,7 @@ export function artOf(item, kind = resolveKind(item)) {
     ?? (ratio > 0 ? shapeFromSize(1, ratio) : null);
   const stated = SHAPE_SET.has(meta.artShape) ? meta.artShape : null;
   const sizes = Array.isArray(meta.artSizes) && meta.artSizes.length > 0 ? { sizes: meta.artSizes } : {};
-  return { url: pictureOf(item), shape: bySize ?? stated ?? shapeByTable(item, kind), ...sizes };
+  return { url: pictureOf(item), shape: bySize ?? stated ?? shapeByTable(item, kind), ...fitOf(item, kind), ...sizes };
 }
 
 /** A list row with its `art`. A shape it already has is kept while it is about the same picture. */
@@ -94,7 +101,7 @@ export function withArt(row) {
   if (!row || typeof row !== 'object') return row;
   const url = pictureOf(row);
   const own = row.art;
-  if (SHAPE_SET.has(own?.shape) && (own.url == null || own.url === url)) return { ...row, art: { url, shape: own.shape } };
+  if (SHAPE_SET.has(own?.shape) && (own.url == null || own.url === url)) return { ...row, art: { url, shape: own.shape, ...(own.fit ? { fit: own.fit } : fitOf(row, resolveKind(row))) } };
   return { ...row, art: artOf(row) };
 }
 

@@ -27,9 +27,9 @@
 // dispatch plumbing SearchMode uses (Details opens the info view from search).
 import { classifyZoom } from '../../../../../__capabilities/device-dispatch/shared/zoomInvite.mjs';
 import { nothingFound } from "./nothingFound.js";
-import { ArtCollection } from "../shared/ArtCollection.jsx";
+import { CoverArtSet } from "../shared/CoverArtSet.jsx";
 import { useTitleMenuOpen } from '../household/TitleMenu.jsx';
-import { ArtFrame } from "../shared/ArtFrame.jsx";
+import { CoverArt } from "../shared/CoverArt.jsx";
 import { usePastedInvite } from './link/usePastedInvite.jsx';
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { ContentCombobox } from "../../../../../__capabilities/content-catalog/browser/picker.mjs";
@@ -345,10 +345,10 @@ export function MediaContentSearch({ inputRef: suppliedInputRef }) {
           onShowAll={(counts) => mediaLog.listMoreExpanded({ surface: 'search', ...counts })}
           resultExtraActions={extraActions}
           resultRowLabels={rowLabels}
-          renderArt={(item, Icon) => <ArtFrame item={item.thumbnail || !item.imageUrl ? item : { ...item, thumbnail: item.imageUrl }} icon={Icon} iconSize={16}
+          renderArt={(item, Icon) => <CoverArt item={item.thumbnail || !item.imageUrl ? item : { ...item, thumbnail: item.imageUrl }} icon={Icon} iconSize={16}
             menu={isLinkItem(item) ? false : { onVerb: (kind) => { if (handleMore(kind, item) === 'close') closeListRef.current?.(); } }} />}
           // Always square: a source that answers later must not resize the rows on screen.
-          renderArtSet={(items, rows) => <ArtCollection frame="square" items={items} className="media-search-art">{rows}</ArtCollection>}
+          renderArtSet={(items, rows) => <CoverArtSet frame="square" items={items} className="media-search-art">{rows}</CoverArtSet>}
           // The box names the scope it searches while one other than All is on.
           placeholder={pick ? 'Search' : wholeCatalog || !currentScope?.label ? 'Search the library…' : `Search ${currentScope.label}…`}
           boxLead={pick && <PickForChip pick={pick} onRemove={() => { pick.clear(); inputRef.current?.focus(); }} />}

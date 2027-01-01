@@ -93,7 +93,6 @@ $support: 0.82;
   // they wait for the row to be pointed at or focused; on touch a tap opens
   // the item and pressing and holding the row opens its menu.
   // (Doubled classes: these outrank the shared row rules in shell/MediaShell.scss.)
-  .browse-game-box .art-frame__picture { object-fit: contain; }
   .browse-list.browse-list--items { display: block; --art-size: 44px; }
   .browse-list--plain { max-width: 760px; }
   .browse-row--item.browse-row--item {

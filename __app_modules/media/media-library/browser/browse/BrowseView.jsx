@@ -71,8 +71,8 @@ import { NotFoundView } from "../shell/NotFoundView.jsx";
 import { BrowseHeader, BrowseHeaderShape } from "./BrowseHeader.jsx";
 import { ListingShape, LettersShape, RecentShape, RECENT_COVERS, RECENT_ROWS } from "./ListingShape.jsx";
 import { BrowseLook } from "./BrowseLook.jsx";
-import { ArtCollection } from "../shared/ArtCollection.jsx";
-import { ArtFrame } from "../shared/ArtFrame.jsx";
+import { CoverArtSet } from "../shared/CoverArtSet.jsx";
+import { CoverArt } from "../shared/CoverArt.jsx";
 import { focusOnArrival, trackKeyboardModality } from '@/lib/ui/keyboardModality.js';
 import { ReadingLetters } from "./LetterIndex.jsx";
 import { coverFrameOf, coverLine, expectedFrame } from "./coverGrid.js";
@@ -738,8 +738,7 @@ function BrowsePage({
             const rowIsContainer = row.itemType === 'container';
             // A source ("Movies & TV") is entered, not played: › opens it, Play lives in ⋮.
             const isSourceRow = rowIsContainer && /^[\w-]+:$/.test(String(id));
-            // Game boxes vary by console, even within one list.
-            const gameBox = !cover && isGame(row);
+            // An item's row: its picture in the list's one frame, or its number.
             const number = !shelf && numbered ? Number(row.itemIndex ?? row.metadata?.itemIndex) : null;
             const about = shelf ? null : aboutLine(row);
             const watched = !shelf && watchState(row)?.kind === 'watched';
@@ -785,7 +784,7 @@ function BrowsePage({
                         {about && !cover && <span className="browse-row-about">{about}</span>}
                       </>
                     ))}
-                  art={<ArtFrame alone={gameBox} className={gameBox ? 'browse-game-box' : ''} item={{ ...row, id }} iconSize={22} onFailed={() => pictureFailed(String(id))} />}
+                  art={<CoverArt item={{ ...row, id }} iconSize={22} onFailed={() => pictureFailed(String(id))} />}
                   leading={number ? <span className="browse-row-number">{number}</span> : shelf && !row.thumbnail ? sourceIconFor(row) : null}
                   testId={`browse-open-${id}`}
                   focusId={id}
@@ -926,12 +925,12 @@ function BrowsePage({
         ? sections.map((section) => { const known = coverFrameOf(section.items); return (
           <section key={section.key} aria-label={section.label} data-testid={`browse-section-${section.key}`} className={known ? 'browse-covers' : undefined}>
             <Text component="h2" className="browse-section-title">{section.label} ({section.items.length})</Text>
-            <ArtCollection as="ul" className={known ? 'browse-list browse-list--covers' : 'browse-list browse-list--items browse-list--plain'} frame={known} items={section.items}>
+            <CoverArtSet as="ul" className={known ? 'browse-list browse-list--covers' : 'browse-list browse-list--items browse-list--plain'} frame={known} items={section.items}>
               <TopMoreList items={section.items} n={SECTION_SHOWN} getId={(row) => row.id ?? row.itemId}
                 keepIds={focusedId ? [focusedId] : []} moreAs="li" testId={`browse-section-${section.key}`}
                 onExpand={(counts) => mediaLog.listMoreExpanded({ surface: `browse-section-${section.key}`, ...counts })}
                 renderItem={(row) => renderRow(row, { cover: !!known })} />
-            </ArtCollection>
+            </CoverArtSet>
           </section>
         ); })
         : isSources ? (() => {
@@ -954,14 +953,14 @@ function BrowsePage({
         )
         : covers || columns ? (
           <div className="browse-covers">
-            <ArtCollection as="ul" items={items} frame={covers} hold={place} className={`browse-list ${covers ? 'browse-list--covers' : 'browse-list--items browse-list--columns'}`}>
+            <CoverArtSet as="ul" items={items} frame={covers} hold={place} className={`browse-list ${covers ? 'browse-list--covers' : 'browse-list--items browse-list--columns'}`}>
               <LongRows rows={items} place={place} openAt={focusedId} rootRef={rootRef} unread={unread} drawUnread={unreadRow}
                 draw={(row, index) => renderRow(row, { index, cover: !!covers })} rest={restingRow}
                 before={(row) => { const letter = startsAt.get(String(row.id ?? row.itemId)); return letter ? letterHead(letter) : null; }} />
-            </ArtCollection>
+            </CoverArtSet>
           </div>
         ) : (
-          <ArtCollection as="ul" items={numbered ? [] : items} hold={place}
+          <CoverArtSet as="ul" items={numbered ? [] : items} hold={place}
             className={`browse-list browse-list--items${items.some((row) => aboutLine(row)) ? '' : ' browse-list--plain'}${few ? ' browse-list--few' : ''}${numbered ? ' browse-list--numbered' : ''}${twoColumns ? ' browse-list--down' : ''}`}
             // A short numbered list reads down its first column, then its second.
             style={twoColumns ? { '--browse-list-rows': Math.ceil(items.length / 2) } : undefined}>
@@ -976,7 +975,7 @@ function BrowsePage({
                 </React.Fragment>
               );
             })}
-          </ArtCollection>
+          </CoverArtSet>
         ));
         // A library: its latest arrivals lead, larger, then the whole of it under its count.
         if (recentPath && !handful && !numbered && !sections && !isIndex) {
@@ -988,9 +987,9 @@ function BrowsePage({
                 <section data-testid="browse-recent">
                 <Text component="h2" className="browse-section-title">Recently added</Text>
                 <div className="browse-covers">
-                  <ArtCollection as="ul" className={`browse-list ${covers ? 'browse-list--covers' : 'browse-list--items browse-list--columns'}`} frame={covers} items={recentRows}>
+                  <CoverArtSet as="ul" className={`browse-list ${covers ? 'browse-list--covers' : 'browse-list--items browse-list--columns'}`} frame={covers} items={recentRows}>
                     {recentRows.map((row) => renderRow(row, { cover: !!covers }))}
-                  </ArtCollection>
+                  </CoverArtSet>
                 </div>
                 </section>
               </SectionSlot>

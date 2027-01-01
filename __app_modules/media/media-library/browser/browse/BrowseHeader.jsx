@@ -9,7 +9,7 @@
 import React, { useEffect } from 'react';
 import { Image, Text, Title } from '@mantine/core';
 import { useMediaQuery } from '@mantine/hooks';
-import { ArtFrame, ArtShape } from "../shared/ArtFrame.jsx";
+import { CoverArt, CoverArtShape } from "../shared/CoverArt.jsx";
 import { Skeleton, SkeletonText } from '@/lib/ui/Skeleton.jsx';
 import { ItemActionRow } from "./ItemActionRow.jsx";
 import { GoToLinks, ClampedSummary } from "./HeaderParts.jsx";
@@ -60,7 +60,7 @@ export function BrowseHeader({
       {/* A person's face fills a circle; anything else is a cover, whole. */}
       {art && (pictureShape === 'round'
         ? <Image src={art} alt="" className="browse-header__art browse-header__art--round" data-testid="browse-header-art" fit="cover" />
-        : <ArtFrame alone item={{ ...item, thumbnail: art }} iconSize={48} className="browse-header__art" testId="browse-header-art" />)}
+        : <CoverArt alone item={{ ...item, thumbnail: art }} iconSize={48} className="browse-header__art" testId="browse-header-art" />)}
       <div className="browse-header__top">
         <Title order={1} className="browse-header__title" data-testid="browse-header-title">{item?.title}</Title>
         <GoToLinks links={links} person={person} testId="browse-header" onOpen={(to) => onOpenParent?.(to)} onPrefetch={onPrefetchParent} />
@@ -83,7 +83,7 @@ export function BrowseHeaderShape({ title = null, frame = null, titled = true })
   if (!titled) return <div className="browse-header browse-header--bare" aria-hidden="true"><div className="browse-header__body">{row}</div></div>;
   return (
     <div className="browse-header" aria-hidden="true">
-      {frame && <ArtShape alone frame={frame} className="browse-header__art" />}
+      {frame && <CoverArtShape alone frame={frame} className="browse-header__art" />}
       <div className="browse-header__top">
         <Title order={1} component="div" className="browse-header__title">{title ?? <SkeletonText width="8em" />}</Title>
         <Text component="div" size="sm"><SkeletonText width="14em" /></Text>

@@ -5180,7 +5180,8 @@ A collection declares its art with `data-art-mix="uniform"` or
   stretched by more than 8% (`stretched`), whatever the collection declares.
 
 What a box cuts off a picture is no failure: covers fill their frames. `mixed`
-excuses differing boxes, nothing else.
+excuses differing boxes, nothing else. A picture inside `data-art-fit="whole"`
+(a game's box, `CoverArtSet`) may leave bands.
 
 Two shapes are the same when their width-to-height ratios are within 8%.
 Pictures under 32 px, and pictures inside a `header`, a `nav` or
