@@ -16,6 +16,17 @@ const album = { title: 'Sample album', type: 'album', itemType: 'container', thu
 const posters = (rows, lead = 'tall', context = false) => ({ lead, rows, frame: 'tall', context, lines: 1 });
 const visited = { 'media.home.shapes': JSON.stringify({ 'carry-on': posters(4), picks: posters(5, null), 'picks/all': posters(6, 'tall', true) }) };
 
+function historyCompletions(page) {
+  const events = [];
+  page.on('console', message => {
+    const match = message.text().match(/^\[Logger\] ui\.loading\.complete (.*)$/);
+    if (!match) return;
+    const event = JSON.parse(match[1]);
+    if (event.componentId === 'PlayedEarlier') events.push(event);
+  });
+  return events;
+}
+
 for (const width of [360, 1440]) {
   test.describe(`at ${width}px`, () => {
     test('an item keeps still while it is read, and while its saved place is', async ({ page }) => {
@@ -122,14 +133,83 @@ for (const width of [360, 1440]) {
       await probe.expectNoShift();
     });
 
-    test('Played earlier retires the shorter page on refusal without moving the player', async ({ page }) => {
-      const events = [];
-      page.on('console', message => {
-        const match = message.text().match(/^\[Logger\] ui\.loading\.complete (.*)$/);
-        if (!match) return;
-        const event = JSON.parse(match[1]);
-        if (event.componentId === 'PlayedEarlier') events.push(event);
+    test('Played earlier keeps history controls still through exhausted refresh and Retry', async ({ page }) => {
+      const events = historyCompletions(page);
+      const reads = [];
+      const probe = await openHeld(page, {
+        name: 'played-earlier-refresh', width, url: '/library/devices/here',
+        answer: ({ pathname }) => {
+          if (!pathname.endsWith('/played-earlier')) return;
+          const read = Promise.withResolvers();
+          reads.push(read);
+          return read.promise;
+        },
       });
+      const items = Array.from({ length: 10 }, (_, i) => ({
+        ...songs[0], contentId: 'plex:' + i, title: 'Earlier ' + i, startedAt: new Date(Date.now() - i * 60000).toISOString(),
+      }));
+      const history = page.getByTestId('played-earlier');
+      await expect(history.locator('.ds-slot--loading')).toBeVisible();
+      await expect.poll(() => reads.length).toBe(1);
+      await probe.settle();
+      reads[0].resolve({ items });
+      await expect(history.getByText('Earlier 9', { exact: true })).toBeVisible();
+
+      // Return to a warm cache so the real revalidation and backoff run.
+      await page.getByTestId('np-empty-browse').click();
+      await expect(history).toHaveCount(0);
+      await page.goBack();
+      await expect.poll(() => reads.length).toBe(2);
+      await expect(history.getByTestId('played-earlier-more')).toBeVisible();
+      await probe.settle();
+      const anchors = ['.now-playing-title', '.queue-empty', '[data-testid="np-empty-browse"]',
+        '.played-earlier-title', '[data-testid="played-earlier-more"]',
+        ...items.flatMap((_, i) => ['play', 'more'].map(action => `[data-testid="played-earlier-${i}-${action}"]`))];
+      const before = await probe.places(anchors);
+      const controls = await history.locator('button').elementHandles();
+      expect(controls).toHaveLength(items.length * 2 + 1);
+      await page.evaluate(() => { window.shifts = []; });
+      const retained = async () => {
+        await expect(history.locator('.ds-slot--loading')).toHaveCount(0);
+        await expect(history.locator('.played-earlier-row')).toHaveCount(items.length);
+        await expect(history.locator('.played-earlier-row button:enabled')).toHaveCount(items.length * 2);
+        expect(await page.evaluate(nodes => nodes.every(node => node.isConnected && !node.disabled), controls)).toBe(true);
+        probe.expectStill(before, await probe.places(anchors));
+      };
+      for (let attempt = 1; attempt <= 3; attempt++) {
+        await expect.poll(() => reads.length).toBe(attempt + 1);
+        await expect(history.getByRole('status')).toHaveCount(0);
+        await retained();
+        reads[attempt].resolve(Response.json({ error: 'History unavailable' }, { status: 503 }));
+      }
+      await expect(history.getByRole('status')).toContainText('Couldn’t refresh what played here');
+      await probe.settle();
+      await retained();
+      const retry = history.getByRole('button', { name: 'Retry' });
+      await retry.evaluate(button => button.focus({ preventScroll: true }));
+      await page.keyboard.press('Enter');
+      await expect.poll(() => reads.length).toBe(5);
+      await expect(retry).toHaveCount(0);
+      await probe.settle();
+      await retained();
+      reads[4].resolve({ items: items.map(row => ({ ...row, title: 'Updated ' + row.title })) });
+      await expect(history.getByText('Updated Earlier 9', { exact: true })).toBeVisible();
+      await probe.settle();
+      await retained();
+      await expect(history.getByRole('status')).toHaveCount(0);
+      expect(reads).toHaveLength(5);
+      await probe.expectNoShift();
+      console.log(JSON.stringify({ width, before, events }));
+      expect(events.map(e => [e.waitType, e.outcome])).toEqual([['api', 'loaded'], ['refresh', 'failed'], ['refresh', 'loaded']]);
+      expect(events[0].visibleMs).toBeGreaterThan(0);
+      expect(events[1].elapsedMs).toBeGreaterThanOrEqual(4000);
+      expect(events.slice(1).every(e => e.visibleMs === 0)).toBe(true);
+      expect(events.every(e => e.regionId === 'PlayedEarlier' && !e.missing)).toBe(true);
+      expect(new Set(events.map(e => e.waitId)).size).toBe(events.length);
+    });
+
+    test('Played earlier retires the shorter page on refusal without moving the player', async ({ page }) => {
+      const events = historyCompletions(page);
       const history = Promise.withResolvers();
       const more = Promise.withResolvers();
       const probe = await openHeld(page, {

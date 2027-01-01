@@ -94,9 +94,12 @@ function ScreenHistory({ screenId, currentContentId, waiting }) {
   useLayoutEffect(() => onApiResourceRefused(key => {
     if (key === path) setKept(null);
   }), [path]);
-  const known = Array.isArray(data?.items) ? data.items : kept;
-  // Keep the latest valid answer even if a later refresh is malformed.
-  if (known !== kept) setKept(known);
+  // Keep pagination with the last valid rows. A pending or failed expansion
+  // must not offer the next step until this one succeeds.
+  const valid = Array.isArray(data?.items);
+  const known = valid ? data.items : kept?.items;
+  const shownLimit = valid ? limit : kept?.limit;
+  if (valid && (known !== kept?.items || limit !== kept.limit)) setKept({ items: known, limit });
   const items = known ?? [];
   const invalidResponse = hasResult && !Array.isArray(data?.items);
   const readError = error ?? (!busy && invalidResponse ? INVALID_HISTORY_RESPONSE : null);
@@ -116,17 +119,17 @@ function ScreenHistory({ screenId, currentContentId, waiting }) {
         refreshing={busy && known != null} refreshFailed={!!readError && !busy} data-testid={outcome === 'loading' ? 'played-earlier-loading' : undefined}
         empty={<Text size="sm" c="dimmed" data-testid="played-earlier-empty">Nothing has played here yet.</Text>}>
         <HistoryRows items={items} />
+        {items.length >= shownLimit && shownLimit < MAX && (
+          <Button className="played-earlier-more" disabled={shownLimit !== limit} variant="subtle" color="gray" size="sm" data-testid="played-earlier-more"
+            onClick={() => {
+              region.current?.focus?.({ preventScroll: true });
+              mediaLog.listMoreExpanded({ surface: 'played-earlier', shown: items.length, hidden: null });
+              setLimit(value => Math.min(MAX, value + PAGE));
+            }}>
+            Show more
+          </Button>
+        )}
       </ReadSlot>
-      {(items.length >= limit || (loading && items.length > 0)) && limit < MAX && (
-        <Button variant="subtle" color="gray" size="sm" data-testid="played-earlier-more"
-          onClick={() => {
-            region.current?.focus?.({ preventScroll: true });
-            mediaLog.listMoreExpanded({ surface: 'played-earlier', shown: items.length, hidden: null });
-            setLimit(value => Math.min(MAX, value + PAGE));
-          }}>
-          Show more
-        </Button>
-      )}
     </section>
   );
 }

@@ -247,6 +247,32 @@ describe('PlayedEarlier access changes', () => {
     expect(screen.getByTestId('played-earlier-0')).toHaveTextContent('Song A');
   });
 
+  it('keeps Show more in place without skipping a page during a longer read or Retry', async () => {
+    const more = Promise.withResolvers();
+    const retry = Promise.withResolvers();
+    const limits = [];
+    read(path => {
+      limits.push(path.split('limit=')[1]);
+      if (limits.length === 1) return Promise.resolve({ items: ten });
+      return limits.length === 2 ? more.promise : retry.promise;
+    });
+    render(page('den'));
+    const button = await screen.findByTestId('played-earlier-more');
+    fireEvent.click(button);
+    expect(button).toBeDisabled();
+    fireEvent.click(button);
+    await act(async () => more.reject(new Error('unavailable')));
+    expect(button).toBeInTheDocument();
+    expect(button).toBeDisabled();
+    expect(screen.getByTestId('played-earlier-9')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(button).toBeDisabled();
+    await act(async () => retry.resolve({ items: [...ten, rows[1]] }));
+    expect(screen.getByTestId('played-earlier-10')).toBeVisible();
+    expect(screen.queryByTestId('played-earlier-more')).toBeNull();
+    expect(limits).toEqual(['10', '30', '30']);
+  });
+
   it('retires the shorter page when Show more is refused, including on return', async () => {
     const more = Promise.withResolvers();
     read(path => path.includes('limit=10') ? Promise.resolve({ items: ten }) : more.promise);

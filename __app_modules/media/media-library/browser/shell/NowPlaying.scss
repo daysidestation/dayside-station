@@ -115,7 +115,7 @@
     .np-titles { gap: var(--mantine-spacing-xs); }
     .queue-empty { padding: 0; }
     .np-queue .played-earlier { margin-top: 0; }
-    .np-queue .played-earlier > .mantine-Button-root {
+    .np-queue .played-earlier-more {
       align-self: flex-start;
       color: var(--mantine-color-dark-1);
       font-weight: 500;
@@ -994,7 +994,7 @@
   .peek-queue:focus { outline: none; }
   .peek-history .played-earlier { margin-top: 0; }
   // Show more is as wide as its words, under the rows' text.
-  .peek-history .played-earlier > .mantine-Button-root {
+  .peek-history .played-earlier-more {
     align-self: flex-start;
     color: var(--mantine-color-dark-1);
     font-weight: 500;
