@@ -4,8 +4,11 @@ import { normalize, regressions } from '../../../scripts/access/docs/model.mjs';
 import type { Context, Finding, Outcome } from '../types.ts';
 
 type Operation = {id:string;owner:string;channel:string;operation:string};
+// Inspect the first subject across mount boundaries and Express optional
+// children (e.g. admin{/:id}). Keep the literal identity for legacy comparison.
+const audienceFirst = /^\S+\s+\/+api\/+v[0-9]+\/+(?:admin|dev)(?:\{?\/|$)/i;
 export function reviewAddress(row:Operation):Finding|undefined {
-  if (row.channel!=='http' || !/^[A-Z]+ \/api\/v[0-9]+\/admin(?:\/|$)/.test(row.operation)) return;
+  if (row.channel!=='http' || !audienceFirst.test(row.operation)) return;
   return {
     subject:row.id, path:row.owner+'/api.contract.yml', code:'audience-first', advisory:true,
     message:row.operation+' leads with the caller role.',

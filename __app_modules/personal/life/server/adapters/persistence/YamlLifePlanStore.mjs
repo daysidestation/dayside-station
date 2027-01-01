@@ -1,8 +1,11 @@
 import path from 'path';
-import { fileExists, listDirs, readYamlFromPath, saveYamlToPathAtomic } from '#system/utils/FileIO.mjs';
+import { isDeepStrictEqual } from 'node:util';
+import { fileExists, getLinkStatsIfPresent, listDirs, readYamlFromPath, saveYamlToPathAtomic } from '#system/utils/FileIO.mjs';
+import { canonical, isRecord } from '#system/utils/canonicalJson.mjs';
 import { LifePlan } from "../../domain/entities/LifePlan.mjs";
+import { ILifePlanRepository } from "../../application/ports/ILifePlanRepository.mjs";
 
-const pick = (value, fields) => Object.fromEntries(fields.map(field => [field, value[field]]));
+const pick = (value, fields) => typeof value === 'string' ? value : Object.fromEntries(fields.map(field => [field, value[field]]));
 
 const dehydratePurpose = value => pick(value, ['statement', 'adopted', 'last_reviewed', 'review_cadence', 'notes', 'grounded_in']);
 const dehydrateGoal = value => pick(value, ['id', 'name', 'state', 'quality', 'why', 'sacrifice', 'deadline', 'metrics', 'audacity', 'milestones', 'state_history', 'dependencies', 'avoids_nightmare', 'nightmare_proximity', 'retrospective', 'achieved_date', 'failed_date', 'abandoned_reason', 'paused_reason', 'resume_conditions', ...(value.tracking ? ['tracking'] : [])]);
@@ -37,10 +40,105 @@ function dehydrateLifePlan(plan) {
   };
 }
 
-import { ILifePlanRepository } from "../../application/ports/ILifePlanRepository.mjs";
+const collections = ['goals', 'beliefs', 'values', 'qualities', 'rules', 'dependencies',
+  'life_events', 'anti_goals', 'cycles', 'ceremony_records', 'feedback'];
+const named = ['goals', 'values', 'qualities', 'life_events'];
+
+function checkPlan(data) {
+  if (!isRecord(data) || !Object.keys(data).length) throw new Error('Invalid LifePlan YAML: expected a non-empty mapping');
+  if (data.purpose != null && typeof data.purpose !== 'string' && !isRecord(data.purpose)) throw new Error('Invalid LifePlan purpose');
+  for (const key of collections) {
+    if (data[key] == null) continue;
+    const valid = row => isRecord(row) || (named.includes(key) && typeof row === 'string');
+    if (!Array.isArray(data[key]) || !data[key].every(valid)) {
+      throw new Error(`Invalid LifePlan collection: ${key}`);
+    }
+  }
+  return data;
+}
+
+function hydratePlan(data) {
+  const input = { ...data };
+  if (typeof data.purpose === 'string') input.purpose = { statement: data.purpose };
+  for (const key of named) {
+    if (data[key]) input[key] = data[key].map(row => typeof row === 'string' ? { name: row } : row);
+  }
+  return new LifePlan(input);
+}
+
+function readPlan(file) {
+  const existing = getLinkStatsIfPresent(file);
+  if (!existing) return null;
+  if (!existing.isFile()) throw new Error('LifePlan path is not a regular file');
+  return checkPlan(readYamlFromPath(file));
+}
+
+// Match the domain's ID-less records by their original event or dependency.
+// Reordering goals and values must never transfer notes to a different item.
+function rowKey(section, row) {
+  if (typeof row === 'string') return JSON.stringify(['name', row]);
+  if (row.id != null && row.id !== '') return JSON.stringify(['id', row.id]);
+  if (section === 'dependencies' && (row.blocked_goal || row.requires_goal || row.awaits_event || row.resource)) {
+    return JSON.stringify([row.type, row.blocked_goal, row.requires_goal, row.awaits_event, row.resource]);
+  }
+  if (section === 'ceremony_records' && (row.date || row.cycle_id)) return JSON.stringify([row.date, row.cycle_id, row.type]);
+  if (section === 'feedback' && (row.date || row.cycle_id || row.content)) return JSON.stringify([row.date, row.cycle_id, row.type || 'observation', row.content]);
+  if (row.name) return JSON.stringify(['name', row.name]);
+  if (section === 'beliefs' && (row.if || row.then)) return JSON.stringify(['belief', row.if, row.then]);
+  return undefined;
+}
+
+function mergePlan(previous, update, plan, sources) {
+  const merged = { ...previous, ...update };
+  if (update.purpose != null && isRecord(previous.purpose)) {
+    const purpose = typeof update.purpose === 'string' ? { statement: update.purpose } : update.purpose;
+    merged.purpose = { ...previous.purpose, ...purpose };
+  }
+  if (typeof previous.purpose === 'string' && isDeepStrictEqual(plan.purpose, hydratePlan({ purpose: previous.purpose }).purpose)) {
+    merged.purpose = previous.purpose;
+  }
+  for (const key of collections) {
+    if (previous[key] === null && update[key]?.length === 0) merged[key] = null;
+    if (!update[key] || !previous[key]) continue;
+    const byKey = new Map();
+    const repeated = new Set();
+    for (const row of previous[key]) {
+      const id = rowKey(key, row);
+      if (!byKey.has(id)) byKey.set(id, []);
+      else repeated.add(id);
+      byKey.get(id).push(row);
+    }
+    // Inserting a new namesake before an existing row must leave that row's
+    // annotations available until the original entity is processed.
+    const reserved = new Set(plan[key].map(entity => sources.get(entity)?.key));
+    merged[key] = update[key].map((row, index) => {
+      const entity = plan[key][index];
+      const source = sources.get(entity);
+      const id = source && row.id == null ? source.key : rowKey(key, row);
+      const matches = byKey.get(id);
+      if (!matches?.length || (!source && (id === undefined || reserved.has(id)))) return row;
+
+      // Same-name and unnamed entities can be reordered. Only an exact source
+      // match can identify those rows, never their position after the edit.
+      let position = 0;
+      if (repeated.has(id) || id === undefined) {
+        position = matches.findIndex(candidate => canonical(candidate) === source?.original);
+        if (position < 0) throw new Error(`Ambiguous LifePlan row in ${key}`);
+      }
+      const [prior] = matches.splice(position, 1);
+      if (typeof row === 'string') return isRecord(prior) ? { ...prior, name: row } : row;
+      if (typeof prior === 'string') {
+        return isDeepStrictEqual(entity, hydratePlan({ [key]: [prior] })[key][0]) ? prior : row;
+      }
+      return { ...prior, ...row };
+    });
+  }
+  return merged;
+}
 
 export class YamlLifePlanStore extends ILifePlanRepository {
   #basePath;
+  #sources = new WeakMap();
 
   constructor({ basePath }) {
     super();
@@ -48,30 +146,30 @@ export class YamlLifePlanStore extends ILifePlanRepository {
   }
 
   load(username) {
-    const filePath = this.#filePath(username);
-    let data;
-    try {
-      data = readYamlFromPath(filePath);
-    } catch (error) {
-      if (error.code === 'ENOENT') return null;
-      throw error;
-    }
-
-    const prototype = data && typeof data === 'object' ? Object.getPrototypeOf(data) : null;
-    const isPlainMapping = data && typeof data === 'object'
-      && !Array.isArray(data)
-      && (prototype === Object.prototype || prototype === null);
-    if (!isPlainMapping || Object.keys(data).length === 0) {
-      throw new Error('Invalid LifePlan YAML: expected a non-empty mapping');
-    }
-
-    return new LifePlan(data);
+    const data = readPlan(this.#filePath(username));
+    if (!data) return null;
+    const plan = hydratePlan(data);
+    this.#rememberRows(plan, data);
+    return plan;
   }
 
   save(username, lifePlan) {
     const filePath = this.#filePath(username);
     const data = lifePlan instanceof LifePlan ? dehydrateLifePlan(lifePlan) : lifePlan;
-    saveYamlToPathAtomic(filePath, data, { preserveMode: true });
+    const previous = readPlan(filePath) ?? {};
+    const merged = mergePlan(previous, checkPlan(data), lifePlan, this.#sources);
+    saveYamlToPathAtomic(filePath, merged, { preserveMode: true });
+    this.#rememberRows(lifePlan, merged);
+  }
+
+  #rememberRows(plan, data) {
+    for (const key of collections) {
+      plan[key]?.forEach((entity, index) => {
+        if (typeof entity !== 'object') return;
+        const row = data[key][index];
+        this.#sources.set(entity, { key: rowKey(key, row), original: canonical(row) });
+      });
+    }
   }
 
   /**

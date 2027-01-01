@@ -1,5 +1,5 @@
 // __backend/src/3_applications/auth/AuthService.mjs
-import { isAuthAccountRepository } from './ports/IAuthAccountRepository.mjs';
+import { isAuthAccountRepository, isAuthenticationConfiguration } from './ports/IAuthAccountRepository.mjs';
 import { PROTECTED_ROLES } from '#domains/access/services/ProfileMembership.mjs';
 import { isAuthenticationPrimitives } from './ports/IAuthenticationPrimitives.mjs';
 import { createDefaultAuthenticationConfiguration } from './defaultAuthenticationConfiguration.mjs';
@@ -164,19 +164,25 @@ export class AuthService {
    * gate treats the admin API as public) and the JWT secret is empty. Write the
    * default role map with a new signing secret. An existing configuration that
    * lacks a piece (roles, household_roles, app_routes, or a non-empty
-   * jwt.secret) gets the default for that piece; what is present is kept.
+   * jwt.secret) gets the default for that piece. Return the verified settings
+   * so boot does not need to read them a second time through a tolerant reader.
    */
   ensureAuthenticationConfiguration() {
-    const existing = this.#accounts.getAuthenticationConfiguration();
-    if (!existing) {
-      this.#accounts.ensureAuthenticationConfiguration(this.#createAuthenticationConfiguration());
-      this.#logger.info('auth.configuration.created', { reason: 'missing' });
-      return;
+    let existing = this.#accounts.getAuthenticationConfiguration();
+    let created = false;
+    if (existing === null) {
+      const result = this.#accounts.ensureAuthenticationConfiguration(this.#createAuthenticationConfiguration());
+      existing = result?.configuration;
+      created = result?.created === true;
     }
     const { configuration, added } = this.#completeAuthenticationConfiguration(existing);
-    if (added.length === 0) return;
-    this.#accounts.saveAuthenticationConfiguration(configuration);
-    this.#logger.info('auth.configuration.repaired', { added });
+    const stored = added.length ? this.#accounts.saveAuthenticationConfiguration(configuration, existing) : existing;
+    if (!isAuthenticationConfiguration(stored, { complete: true })) {
+      throw new ApplicationError('Authentication configuration unavailable', { code: 'store_unreadable' });
+    }
+    if (created) this.#logger.info('auth.configuration.created', { reason: 'missing' });
+    else if (added.length) this.#logger.info('auth.configuration.repaired', { added });
+    return stored;
   }
 
   getAuthConfig() {
@@ -185,8 +191,8 @@ export class AuthService {
 
   /** Fill the pieces a configuration lacks from the defaults; report which. */
   #completeAuthenticationConfiguration(existing) {
-    if (!existing || typeof existing !== 'object') {
-      return { configuration: this.#createAuthenticationConfiguration(), added: ['roles', 'household_roles', 'app_routes', 'jwt'] };
+    if (!isAuthenticationConfiguration(existing)) {
+      throw new ApplicationError('Authentication configuration unavailable', { code: 'store_unreadable' });
     }
     const defaults = createDefaultAuthenticationConfiguration('');
     const configuration = { ...existing };

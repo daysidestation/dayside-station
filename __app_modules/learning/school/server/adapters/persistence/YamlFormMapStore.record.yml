@@ -1,0 +1,16 @@
+version: 1
+id: school.print-form-map
+compatibility: >-
+  A form ID identifies the geometry of an issued sheet. Retain the original map,
+  including unknown fields, when a print is repeated.
+migration: >-
+  No conversion. Keep school/artifacts/print/forms/{formId}.yml and issue a new
+  form ID for changed geometry.
+recovery: >-
+  A lookup can return null for unavailable data. A repeat put refuses unreadable,
+  malformed, blank or non-mapping files. Restore a verified map for that exact sheet
+  before retrying or scanning it.
+test: __app_modules/learning/school/server/adapters/persistence/YamlFormMapStore.test.mjs
+cases:
+  compatibility: retains the original geometry when the same form id is issued again
+  recovery: refuses to replace an issued form with an unreadable or invalid map

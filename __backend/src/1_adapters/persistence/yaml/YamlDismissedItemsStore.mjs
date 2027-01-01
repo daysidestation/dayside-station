@@ -10,6 +10,7 @@
  *
  * @module adapters/persistence/yaml
  */
+import { isRecord } from '#system/utils/canonicalJson.mjs';
 import { IDismissedItemsStore } from "../../../../../__app_modules/media/feed/server/application/ports/IDismissedItemsStore.mjs";
 
 const DISMISSED_PATH = 'feed/dismissed';
@@ -27,6 +28,21 @@ export class YamlDismissedItemsStore extends IDismissedItemsStore {
     this.#logger = logger;
   }
 
+  #readForUpdate() {
+    const { found, value } = this.#dataService.household.readStrictEntry(DISMISSED_PATH);
+    if (!found) return Object.create(null);
+    if (!isRecord(value) || !Object.values(value).every(Number.isFinite)) {
+      throw new Error('Invalid feed dismissal timestamps');
+    }
+    return Object.assign(Object.create(null), value);
+  }
+
+  #save(data) {
+    if (!this.#dataService.household.writeAtomic(DISMISSED_PATH, data)) {
+      throw new Error('Could not save feed dismissals');
+    }
+  }
+
   /**
    * Load dismissed item IDs, pruning expired entries.
    * Caches result in memory for the session.
@@ -35,9 +51,14 @@ export class YamlDismissedItemsStore extends IDismissedItemsStore {
   load() {
     if (this.#cache) return this.#cache;
 
-    const raw = this.#dataService.household.read(DISMISSED_PATH) || {};
+    let raw;
+    try { raw = this.#readForUpdate(); }
+    catch {
+      this.#logger.error?.('feed.dismissed.unreadable');
+      return new Set();
+    }
     const now = Math.floor(Date.now() / 1000);
-    const pruned = {};
+    const pruned = Object.create(null);
     let prunedCount = 0;
 
     for (const [id, ts] of Object.entries(raw)) {
@@ -50,7 +71,7 @@ export class YamlDismissedItemsStore extends IDismissedItemsStore {
 
     // Write back if we pruned anything
     if (prunedCount > 0) {
-      this.#dataService.household.write(DISMISSED_PATH, pruned);
+      this.#save(pruned);
       this.#logger.info?.('feed.dismissed.pruned', { prunedCount });
     }
 
@@ -66,7 +87,7 @@ export class YamlDismissedItemsStore extends IDismissedItemsStore {
   add(feedItemIds) {
     if (!feedItemIds.length) return 0;
 
-    const raw = this.#dataService.household.read(DISMISSED_PATH) || {};
+    const raw = this.#readForUpdate();
     const now = Math.floor(Date.now() / 1000);
 
     let added = 0;
@@ -75,7 +96,7 @@ export class YamlDismissedItemsStore extends IDismissedItemsStore {
       raw[id] = now;
     }
 
-    this.#dataService.household.write(DISMISSED_PATH, raw);
+    this.#save(raw);
 
     // Update cache if loaded
     if (this.#cache) {

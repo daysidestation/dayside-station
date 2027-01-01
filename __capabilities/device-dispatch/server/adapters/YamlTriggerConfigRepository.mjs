@@ -24,6 +24,7 @@
  */
 
 import { createHash } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import { buildTriggerRegistry } from "./parsers/buildTriggerRegistry.mjs";
 import { serializeNfcTags } from "./parsers/nfcTagsSerializer.mjs";
 import { canonicalizeNfcUid } from "../domain/nfcUid.mjs";
@@ -63,6 +64,16 @@ const CONTENT_TAG_FILE = 'books.yml';
 const STICKER_TAG_FILE = 'stickers.yml';
 
 const adminError = (code, message) => Object.assign(new Error(message), { code });
+const staleBindings = () => adminError('STALE_REVISION', 'NFC bindings changed. Reload the registry before retrying.');
+const unreadableBindings = () => adminError('NFC_BINDINGS_UNREADABLE', 'Repair or restore the NFC bindings and reload before retrying.');
+const isMapping = value => Object.prototype.toString.call(value) === '[object Object]';
+const groupName = file => file?.replace(/\.yaml$/i, '.yml');
+
+function rawKey(document, uid) {
+  const keys = Object.keys(document).filter(key => canonicalizeNfcUid(key) === uid);
+  if (keys.length > 1) throw unreadableBindings();
+  return keys[0] ?? uid;
+}
 
 /** Explicit content wins over shorthand, matching NfcResolver. */
 function contentOf(global) {
@@ -82,6 +93,10 @@ function contentOf(global) {
 
 export class YamlTriggerConfigRepository {
   #saveFile;
+  #loadForUpdate;
+  // Unfiltered snapshots include rows the dispatch parser skipped.
+  #documents = new Map();
+  #unwritable = new Set();
   #observedStore;
   #registry = null;
   #writeChain = Promise.resolve();
@@ -99,8 +114,9 @@ export class YamlTriggerConfigRepository {
   // The readers loadRegistry was given, kept for refreshNfcTags().
   #reader = null;
 
-  constructor({ saveFile, observedStore } = {}) {
+  constructor({ saveFile, observedStore, loadForUpdate } = {}) {
     this.#saveFile = typeof saveFile === 'function' ? saveFile : null;
+    this.#loadForUpdate = loadForUpdate;
     this.#observedStore = observedStore || null;
   }
 
@@ -113,7 +129,7 @@ export class YamlTriggerConfigRepository {
    */
   loadRegistry({ loadFile, listDir = null, onSkip = null, onWarn = null }) {
     const { registry, nfc } = this.#readRegistry({ loadFile, listDir, onSkip, onWarn });
-    this.#commitNfcBindings(nfc);
+    this.#commitNfcBindings(nfc, registry.nfc.tags);
     this.#registry = registry;
     this.#reader = { loadFile, listDir, onSkip };
     return this.#registry;
@@ -143,16 +159,20 @@ export class YamlTriggerConfigRepository {
         throw new Error('YamlTriggerConfigRepository: registry not loaded — call loadRegistry first');
       }
       const { registry: fresh, nfc } = this.#readRegistry(this.#reader);
+      // A temporary listing failure also looks like an empty single-file
+      // install. Keep the grouped layout until an explicit reload.
+      if (this.#tagFileMode === 'dir' && nfc.mode === 'single') return { added: [], updated: 0 };
       const live = this.#registry.nfc.tags;
+      this.#commitNfcBindings(nfc, fresh.nfc.tags);
       const added = [];
       let updated = 0;
+      // A tag kept solely for dispatch must never be written back by a later edit.
+      for (const uid of Object.keys(live)) {
+        if (!Object.hasOwn(fresh.nfc.tags, uid)) this.#unwritable.add(uid);
+      }
       for (const [uid, entry] of Object.entries(fresh.nfc.tags)) {
         if (live[uid]) updated += 1; else added.push(uid);
         live[uid] = entry;
-        this.#tagSource.set(uid, nfc.tagSource.get(uid) ?? null);
-      }
-      if (nfc.mode === 'dir') {
-        for (const uid of nfc.promoted) this.#promotedFromInbox.add(uid);
       }
       return { added, updated };
     });
@@ -171,10 +191,25 @@ export class YamlTriggerConfigRepository {
     return { registry: buildTriggerRegistry(blobs, { onSkip, onWarn }), nfc };
   }
 
-  #commitNfcBindings({ mode, tagSource, promoted }) {
+  #commitNfcBindings({ mode, tagSource, promoted, documents }, parsedTags) {
     this.#tagFileMode = mode;
     this.#tagSource = tagSource;
     this.#promotedFromInbox = promoted;
+    this.#documents = structuredClone(documents);
+    this.#unwritable = new Set([...tagSource.keys()].filter(uid => !Object.hasOwn(parsedTags, uid)));
+    // Only a note and scan timestamp constitute an automatically removable
+    // inbox stub. A second assignment needs manual reconciliation.
+    for (const [key, row] of Object.entries(documents.get(this.#groupFile(DEFAULT_TAG_FILE)) ?? {})) {
+      const uid = canonicalizeNfcUid(key);
+      if (promoted.has(uid) && (!isMapping(row) || Object.keys(row).some(field => !['note', 'scanned_at'].includes(field)))) {
+        this.#unwritable.add(uid);
+      }
+    }
+  }
+
+  #groupFile(name) {
+    const alternate = name.replace(/\.yml$/, '.yaml');
+    return this.#documents.has(alternate) ? alternate : name;
   }
 
   /** The root this registry was loaded from (and writes back to). */
@@ -213,8 +248,9 @@ export class YamlTriggerConfigRepository {
    */
   #loadNfcBindings({ loadFile, listDir }) {
     const dirPath = this.#paths.bindingsNfc;
-    const files = typeof listDir === 'function' ? (listDir(dirPath) || []) : [];
+    const files = listDir?.(dirPath) || [];
     const single = loadFile(this.#paths.bindingsNfc);
+    const documents = new Map([[null, single ?? null]]);
 
     if (files.length && single && Object.keys(single).length) {
       throw new ValidationError(
@@ -233,19 +269,19 @@ export class YamlTriggerConfigRepository {
       for (const rawUid of Object.keys(single || {})) {
         tagSource.set(canonicalizeNfcUid(rawUid), null); // null => the single file
       }
-      return { mode: 'single', merged: single, tagSource, promoted };
+      return { mode: 'single', merged: single, tagSource, promoted, documents };
     }
 
     const merged = {};
     // Read the curated files FIRST and the inbox last, so "already curated" is
     // always a fact by the time an inbox stub is considered — independent of
     // readdir order, which is what made the old rule depend on the filesystem.
-    const curated = files.filter((f) => f !== DEFAULT_TAG_FILE);
-    const inbox = files.filter((f) => f === DEFAULT_TAG_FILE);
-    const rawKeyFor = new Map();
+    const curated = files.filter((f) => groupName(f) !== DEFAULT_TAG_FILE);
+    const inbox = files.filter((f) => groupName(f) === DEFAULT_TAG_FILE);
 
     for (const file of [...curated, ...inbox]) {
       const blob = loadFile(`${dirPath}/${file.replace(/\.ya?ml$/i, '')}`);
+      documents.set(file, blob ?? null);
       for (const [rawUid, entry] of Object.entries(blob || {})) {
         const uid = canonicalizeNfcUid(rawUid);
         const prior = tagSource.get(uid);
@@ -253,7 +289,7 @@ export class YamlTriggerConfigRepository {
         if (prior !== undefined) {
           // The inbox never wins and never argues: the curated entry stands and
           // the stub is swept up below.
-          if (file === DEFAULT_TAG_FILE) {
+          if (groupName(file) === DEFAULT_TAG_FILE) {
             promoted.add(uid);
             continue;
           }
@@ -267,11 +303,10 @@ export class YamlTriggerConfigRepository {
           );
         }
         tagSource.set(uid, file);
-        rawKeyFor.set(uid, rawUid);
         merged[rawUid] = entry;
       }
     }
-    return { mode: 'dir', merged, tagSource, promoted };
+    return { mode: 'dir', merged, tagSource, promoted, documents };
   }
 
   /**
@@ -286,23 +321,18 @@ export class YamlTriggerConfigRepository {
    * @returns {Promise<{swept: string[]}>} the uids removed from the inbox.
    */
   sweepInbox() {
-    const swept = [...this.#promotedFromInbox];
-    if (!swept.length || !this.#saveFile || this.#tagFileMode !== 'dir') {
-      return Promise.resolve({ swept: [] });
-    }
-    return this.#enqueue(() => {
-      const keep = {};
-      for (const [rawUid, entry] of Object.entries(this.#registry?.nfc?.tags || {})) {
-        if ((this.#tagSource.get(canonicalizeNfcUid(rawUid)) ?? null) === DEFAULT_TAG_FILE) {
-          keep[rawUid] = entry;
-        }
+    return this.#enqueue(async () => {
+      const swept = [...this.#promotedFromInbox];
+      if (!swept.length || !this.#saveFile || this.#tagFileMode !== 'dir') return { swept: [] };
+      const inbox = this.#groupFile(DEFAULT_TAG_FILE);
+      const keep = { ...this.#documents.get(inbox) };
+      for (const uid of swept) {
+        if (this.#unwritable.has(uid)) throw unreadableBindings();
+        delete keep[rawKey(keep, uid)];
       }
-      const relPath = `${this.#paths.bindingsNfc}/${DEFAULT_TAG_FILE.replace(/\.ya?ml$/i, '')}`;
-      return Promise.resolve(this.#saveFile(relPath, serializeNfcTags(keep)))
-        .then(() => {
-          this.#promotedFromInbox.clear();
-          return { swept };
-        });
+      await this.#persist(new Map([[inbox, keep]]));
+      this.#promotedFromInbox.clear();
+      return { swept };
     });
   }
 
@@ -331,26 +361,25 @@ export class YamlTriggerConfigRepository {
    * @param {string} uid lowercased tag UID
    * @param {string} note the user-supplied freeform name
    * @param {string} scannedAtIfNew timestamp to record in history
-   * @returns {Promise<{created: boolean}>} created = binding newly created
+   * @returns {Promise<{created: boolean, observationErrorCode?: string}>} created = binding newly created
    */
   setNfcNote(uid, note, scannedAtIfNew) {
     return this.#enqueue(async () => {
       this.#assertReady();
       const tags = this.#registry.nfc.tags;
       const key = canonicalizeNfcUid(uid);
-      let created = false;
-      if (!tags[key]) {
-        tags[key] = { global: {}, overrides: {} };
-        created = true;
+      if (!key || ['constructor', 'prototype', '__proto__'].includes(key)) throw adminError('BAD_UID', 'invalid UID');
+      const created = !Object.hasOwn(tags, key);
+      const prior = tags[key] ?? { overrides: {} };
+      const entry = { ...prior, global: { ...prior.global, note } };
+      const file = this.#tagSource.get(key) ?? (this.#tagFileMode === 'dir' ? this.#groupFile(DEFAULT_TAG_FILE) : null);
+      await this.#replace(key, entry, file, { noteOnly: true });
+      // The note is already on disk. Report a history error separately so
+      // the caller can acknowledge the note without retrying the save.
+      if (this.#observedStore) {
+        try { await this.#observedStore.record(key, scannedAtIfNew); }
+        catch (error) { return { created, observationErrorCode: error?.code || 'OBSERVATION_FAILED' }; }
       }
-      tags[key].global.note = note;
-      if (!this.#tagSource.has(key)) {
-        // A tag nobody has filed yet. It gets an explicit home rather than being
-        // appended to whichever group happened to load last.
-        this.#tagSource.set(key, this.#tagFileMode === 'dir' ? DEFAULT_TAG_FILE : null);
-      }
-      await this.#flushBindings(key);
-      if (this.#observedStore) await this.#observedStore.record(key, scannedAtIfNew);
       return { created };
     });
   }
@@ -383,7 +412,7 @@ export class YamlTriggerConfigRepository {
       || (global.action && (!content || !['play', 'queue', 'play-next'].includes(global.action)));
     const readerOnly = !content && overrides.length > 0;
     const kind = personId ? 'person' : action ? 'action'
-      : file === STICKER_TAG_FILE || fixedAction || readerOnly ? 'sticker'
+      : groupName(file) === STICKER_TAG_FILE || fixedAction || readerOnly ? 'sticker'
       : content ? 'content' : 'unmapped';
 
     // Permit only fields whose semantics are understood by the editor. A
@@ -477,7 +506,7 @@ export class YamlTriggerConfigRepository {
         if (content) global[content.key] = content.value;
         destination = STICKER_TAG_FILE;
       } else throw adminError('BAD_ASSIGNMENT', 'unknown assignment kind');
-      const file = this.#tagFileMode === 'dir' ? destination : null;
+      const file = this.#tagFileMode === 'dir' ? this.#groupFile(destination) : null;
       await this.#replace(key, { global, overrides, ...(global.home && old?.binding ? { binding: old.binding } : {}) }, file);
       return { created: !current.known, file };
     });
@@ -491,41 +520,36 @@ export class YamlTriggerConfigRepository {
       const current = this.describeNfcTag(key);
       if (!current.known) throw adminError('UNKNOWN_TAG', 'unknown tag');
       if (!current.editable) throw adminError('STICKER_TAG', 'protected tag');
-      if (current.file === DEFAULT_TAG_FILE && current.kind === 'unmapped') return { removed: false, file: current.file };
+      if (groupName(current.file) === DEFAULT_TAG_FILE && current.kind === 'unmapped') return { removed: false, file: current.file };
       const global = { scanned_at: scannedAt };
       if (current.kind !== 'person' && current.note) global.note = current.note;
-      const file = this.#tagFileMode === 'dir' ? DEFAULT_TAG_FILE : null;
+      const file = this.#tagFileMode === 'dir' ? this.#groupFile(DEFAULT_TAG_FILE) : null;
       await this.#replace(key, { global, overrides: {} }, file);
       return { removed: true, file };
     });
   }
 
-  async #replace(key, entry, file) {
-    const tags = this.#registry.nfc.tags;
+  async #replace(key, entry, file, { noteOnly = false } = {}) {
+    if (this.#unwritable.has(key)) throw unreadableBindings();
     const before = this.#tagSource.get(key);
-    const next = { ...tags, [key]: entry };
-    const sources = new Map(this.#tagSource).set(key, file);
-    const previousFiles = new Set([before]);
-    if (this.#promotedFromInbox.has(key)) previousFiles.add(DEFAULT_TAG_FILE);
-    previousFiles.delete(undefined);
-    previousFiles.delete(file);
-    const written = [];
-    try {
-      for (const target of [file, ...previousFiles]) {
-        written.push(target);
-        await this.#flushFile(target, next, sources);
-      }
-    } catch (error) {
-      // A permanently unwritable source must not strand the new copy in
-      // another curated file. Attempt every restore and retain the write error.
-      for (const target of written.reverse()) {
-        try { await this.#flushFile(target); } catch { /* continue restoring peers */ }
-      }
-      throw error;
+    const destination = { ...this.#documents.get(file) };
+    const targetKey = rawKey(destination, key);
+    destination[targetKey] = noteOnly
+      ? { ...destination[targetKey], note: entry.global.note }
+      : serializeNfcTags({ [key]: entry })[key];
+    const changes = new Map([[file, destination]]);
+    const previous = new Set([before]);
+    if (!noteOnly && this.#promotedFromInbox.has(key)) previous.add(this.#groupFile(DEFAULT_TAG_FILE));
+    for (const source of previous) {
+      if (source === undefined || source === file) continue;
+      const remaining = { ...this.#documents.get(source) };
+      delete remaining[rawKey(remaining, key)];
+      changes.set(source, remaining);
     }
-    tags[key] = entry;
+    await this.#persist(changes);
+    this.#registry.nfc.tags[key] = entry;
     this.#tagSource.set(key, file);
-    this.#promotedFromInbox.delete(key);
+    if (!noteOnly) this.#promotedFromInbox.delete(key);
   }
 
   // Serialize all writes through a single Promise chain. Each call awaits the
@@ -547,37 +571,52 @@ export class YamlTriggerConfigRepository {
     }
   }
 
-  /**
-   * Write back ONLY the file the touched tag belongs to.
-   *
-   * The previous version serialized the whole registry into one path. Against a
-   * grouped layout that would have quietly re-monolithized the split on the very
-   * first note edit — books and cards collapsed back into one file, which is the
-   * thing the grouping exists to prevent.
-   *
-   * @param {string} uid canonical uid whose file should be rewritten
-   */
-  #flushBindings(uid) {
-    return this.#flushFile(this.#tagSource.get(uid) ?? null);
+  #checkedPath(file, expected = this.#documents.get(file) ?? null) {
+    const base = file === null ? this.#paths.bindingsNfc : `${this.#paths.bindingsNfc}/${file.replace(/\.ya?ml$/i, '')}`;
+    let current;
+    try {
+      current = this.#loadForUpdate
+        ? this.#loadForUpdate(base, isMapping)
+        : { path: base, value: this.#reader.loadFile(base) };
+    } catch { throw unreadableBindings(); }
+    if (current.value != null && !isMapping(current.value)) throw unreadableBindings();
+    if (!isDeepStrictEqual(current.value ?? null, expected)) throw staleBindings();
+    return current.path;
   }
 
-  /**
-   * Write one binding file: the file's own tags, or (null) the single legacy file.
-   * A file with no tags left is written empty rather than deleted, so a group
-   * keeps existing as the place its next tag goes.
-   */
-  #flushFile(file, tags = this.#registry.nfc.tags, sources = this.#tagSource) {
-    if (file === null) {
-      // Single-file registry: unchanged behaviour, written back to the root the
-      // registry was loaded from.
-      return Promise.resolve(this.#saveFile(this.#paths.bindingsNfc, serializeNfcTags(tags)));
+  async #persist(changes) {
+    // A tag may have been curated in another group since boot. Check the full
+    // layout before starting any move, and recheck each file just before saving.
+    let files;
+    try { files = this.#reader.listDir?.(this.#paths.bindingsNfc) ?? []; }
+    catch { throw unreadableBindings(); }
+    if ((this.#tagFileMode === 'dir' && !files.length) ||
+        files.some(file => !this.#documents.has(file))) throw staleBindings();
+    for (const file of this.#documents.keys()) this.#checkedPath(file);
+    const written = [];
+    try {
+      for (const [file, value] of changes) {
+        // Never remove a source if the destination changed during an awaited save.
+        if (written.length) this.#checkedPath(written[0], changes.get(written[0]));
+        const saved = await this.#saveFile(this.#checkedPath(file), value);
+        if (saved === false) throw adminError('NFC_BINDINGS_WRITE_FAILED', 'NFC bindings could not be saved');
+        written.push(file);
+      }
+    } catch (error) {
+      // Never compensate over a newer hand edit or a file we failed to write.
+      let incomplete = false;
+      for (const file of written.reverse()) {
+        try {
+          const original = this.#documents.get(file) ?? {};
+          const path = this.#checkedPath(file, changes.get(file));
+          if (await this.#saveFile(path, original) === false) incomplete = true;
+          else this.#documents.set(file, original);
+        } catch { incomplete = true; }
+      }
+      if (incomplete) throw adminError('NFC_BINDINGS_REPAIR_REQUIRED', 'Check the affected NFC groups and repair any duplicate tags before reloading.');
+      throw error;
     }
-    const subset = {};
-    for (const [u, entry] of Object.entries(tags)) {
-      if ((sources.get(u) ?? null) === file) subset[u] = entry;
-    }
-    const relPath = `${this.#paths.bindingsNfc}/${file.replace(/\.ya?ml$/i, '')}`;
-    return Promise.resolve(this.#saveFile(relPath, serializeNfcTags(subset)));
+    for (const [file, value] of changes) this.#documents.set(file, structuredClone(value));
   }
 }
 

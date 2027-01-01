@@ -31,9 +31,10 @@ async function exercise(fixture, calls, reached, accountFor = () => 'member') {
   const { as, grant, revoke, state, compiled } = fixture;
   const all = calls.flatMap(call => call.op.startsWith('GET ') ? [call, { ...call, op: 'HEAD ' + call.op.slice(4) }] : [call]);
   expect(all.map(call => call.op).sort()).toEqual(compiled.operations.map(row => row.operation).sort());
-  const action = call => compiled.operations.find(row => row.operation === call.op).action;
+  const operation = call => compiled.operations.find(row => row.operation === call.op);
+  const action = call => operation(call).action;
+  const observe = (call, scenario, response) => observeOutcome(operation(call).operationId, scenario, response);
   const actions = [...new Set(all.map(action))];
-  const observe = (call, scenario, response) => call.evidence ? observeOutcome(call.evidence, scenario, response) : response;
   for (const call of all) {
     expect(observe(call, 'invalid-context', await send(as, null, call)).status, 'signed out ' + call.op).toBe(401);
     expect(observe(call, 'denied', await send(as, accountFor(action(call)), call)).status, 'no grant ' + call.op).toBe(403);
@@ -77,7 +78,7 @@ it('places and controls video calls only for a caller holding the household gran
   const place = { op: `POST ${calls}`, body: { deviceId: 'den-tv', attemptId: 'attempt-1', phonePeerId: 'phone-1' }, status: 201 };
   const enter = { op: `POST ${join}`, url: '/api/v1/homeline/devices/den-tv/join-active', set: { 'X-Dayside-Device': 'fleet:den-tv' } };
   const share = (id, verb, body, status = 200) => at(id, 'share' + (verb === 'start' ? '' : '/' + verb),
-    { body, status, evidence: 'homeline.share.' + verb });
+    { body, status });
   const sender = {}, viewer = {};
   await exercise(fixture, [
     { ...place, received: body => { sender.credential = body.phoneCredential; } },
@@ -141,9 +142,11 @@ it('places and controls video calls only for a caller holding the household gran
   await code(at(callId, 'recover', { body: { level: 'hard' }, status: 409 }), 'HARD_RECOVERY_CONFIRMATION_REQUIRED');
   expect(tv.reboot).not.toHaveBeenCalled();
   tv.loadContent.mockResolvedValueOnce({ ok: false });
-  await answer(fixture, at(callId, 'recover', { body: { level: 'soft' }, status: 502 }));
+  observeOutcome('homeline.recover.post', 'unavailable',
+    await answer(fixture, at(callId, 'recover', { body: { level: 'soft' }, status: 502 })));
   wake.mockResolvedValueOnce({ ok: false, error: 'Power on failed' });
-  await answer(fixture, at(callId, 'wake', { status: 502 }));
+  observeOutcome('homeline.wake.post', 'unavailable',
+    await answer(fixture, at(callId, 'wake', { status: 502 })));
   await code(at(callId, 'wake', { status: 409 }), 'WAKE_ALREADY_DISPATCHED');
   mayCall = false;
   await code(at(callId, 'resume', { status: 403 }), 'CALL_FORBIDDEN');

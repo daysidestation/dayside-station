@@ -6,11 +6,12 @@ import path from 'path';
 import { YamlReviewQueue } from "../../../../__app_modules/learning/school/server/adapters/persistence/YamlReviewQueue.mjs";
 import { IReviewQueue } from "../../../../__app_modules/learning/school/server/application/ports/IReviewQueue.mjs";
 
-let tmp, store;
+let tmp, store, logger;
 
 beforeEach(() => {
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'school-review-'));
-  store = new YamlReviewQueue({ logger: { error: vi.fn() }, configService: { getHouseholdPath: (rel) => path.join(tmp, rel) } });
+  logger = { error: vi.fn() };
+  store = new YamlReviewQueue({ logger, configService: { getHouseholdPath: (rel) => path.join(tmp, rel) } });
 });
 
 afterEach(() => fs.rmSync(tmp, { force: true, recursive: true }));
@@ -91,6 +92,85 @@ describe('review queue preservation', () => {
   it('does not create a queue that the writer could not read back', async () => {
     await expect(store.enqueue([item({ verdict: {} })])).rejects.toThrow(/verdict/);
     expect(fs.existsSync(file('.yml'))).toBe(false);
+  });
+
+  it('diagnoses a damaged queue without exposing answers or a parser excerpt', async () => {
+    fs.mkdirSync(dir(), { recursive: true });
+    fs.writeFileSync(file('.yml'), 'private-fixture: [');
+    expect(await store.listPending()).toEqual([]);
+    expect(logger.error).toHaveBeenCalledWith('school.review-queue.corrupt',
+      expect.objectContaining({ file: 'ses_1.yml', code: 'YAML_MALFORMED' }));
+    expect(JSON.stringify(logger.error.mock.calls)).not.toContain('private-fixture');
+    const error = await store.resolve(verdict).catch(err => err);
+    expect(error.code).toBe('YAML_MALFORMED');
+    expect(error.cause).toBeUndefined();
+    expect(error.message).not.toContain('private-fixture');
+  });
+
+  it('recognizes an interrupted settlement without discarding an answer or extension', async () => {
+    const live = item({ extra: 'keep' });
+    const completed = { ...live, verdict: 'correct', gradedAt: verdict.at };
+    fs.mkdirSync(dir(), { recursive: true });
+    fs.writeFileSync(file('.yml'), yaml.dump([live]));
+    fs.writeFileSync(file('.settled.yml'), yaml.dump([completed]));
+    expect(await store.listForSession('ses_1')).toEqual([completed]);
+    expect(await store.listPending()).toEqual([]);
+    expect(fs.readdirSync(dir())).toHaveLength(2);
+    await store.resolve({ ...verdict, note: 'Reviewed' });
+    expect(fs.readdirSync(dir())).toEqual(['ses_1.settled.yml']);
+    expect(await store.listForSession('ses_1')).toMatchObject([{ ...completed, note: 'Reviewed' }]);
+  });
+
+  it('keeps a reopened session containing the previous grades and new items', async () => {
+    const completed = item({ verdict: 'incorrect', note: 'keep' });
+    const pending = item({ itemId: 'q2' });
+    fs.mkdirSync(dir(), { recursive: true });
+    fs.writeFileSync(file('.settled.yml'), yaml.dump([completed]));
+    fs.writeFileSync(file('.yml'), yaml.dump([completed, pending]));
+    expect(await store.listPending()).toEqual([pending]);
+    expect(await store.listForSession('ses_1')).toEqual([completed, pending]);
+    await store.resolve({ ...verdict, itemId: 'q2' });
+    expect(fs.readdirSync(dir())).toEqual(['ses_1.settled.yml']);
+    expect(await store.listForSession('ses_1')).toMatchObject([completed, { ...pending, verdict: 'correct' }]);
+  });
+
+  it.each(['note', 'internalNote'])('retains both copies when a settlement would erase a %s', async field => {
+    const pending = item({ verdict: null, [field]: 'feedback' });
+    const completed = { ...pending, verdict: 'correct', gradedAt: verdict.at, [field]: null };
+    fs.mkdirSync(dir(), { recursive: true });
+    fs.writeFileSync(file('.yml'), yaml.dump([pending]));
+    fs.writeFileSync(file('.settled.yml'), yaml.dump([completed]));
+    await expect(store.enqueue([item({ itemId: 'q2' })])).rejects.toMatchObject({ code: 'REVIEW_QUEUE_CONFLICT' });
+    expect(yaml.load(fs.readFileSync(file('.yml'), 'utf8'))).toEqual([pending]);
+    expect(yaml.load(fs.readFileSync(file('.settled.yml'), 'utf8'))).toEqual([completed]);
+  });
+
+  it('names conflicting copies without choosing a verdict and resumes after operator reconciliation', async () => {
+    const live = yaml.dump([item({ given: 'private-fixture' })]);
+    const settled = yaml.dump([item({ verdict: 'incorrect' })]);
+    fs.mkdirSync(dir(), { recursive: true });
+    fs.writeFileSync(file('.yaml'), live);
+    fs.writeFileSync(file('.settled.yml'), settled);
+    expect(await store.listPending()).toMatchObject([item({ given: 'private-fixture' })]);
+    expect(logger.error).toHaveBeenCalledWith('school.review-queue.conflict', expect.any(Object));
+    const conflict = expect.objectContaining({ code: 'REVIEW_QUEUE_CONFLICT',
+      message: expect.stringMatching(/ses_1\.yaml.*ses_1\.settled\.yml.*reconcile/i) });
+    await expect(store.listForSession('ses_1')).rejects.toMatchObject(conflict);
+    await expect(store.resolve(verdict)).rejects.toMatchObject(conflict);
+    await expect(store.enqueue([item()])).rejects.toMatchObject(conflict);
+    const other = item({ sessionId: 'other', verdict: 'correct' });
+    await store.enqueue([other]);
+    expect(await store.listForLearner('kid1')).toMatchObject([other]);
+    expect(logger.error).toHaveBeenCalledWith('school.review-queue.conflict', expect.objectContaining({
+      files: ['ses_1.yaml', 'ses_1.settled.yml'],
+    }));
+    expect(JSON.stringify(logger.error.mock.calls)).not.toContain('private-fixture');
+    expect(fs.readFileSync(file('.yaml'), 'utf8')).toBe(live);
+    expect(fs.readFileSync(file('.settled.yml'), 'utf8')).toBe(settled);
+    // Simulate an operator comparing the fixtures and moving the extra copy out of the queue.
+    fs.renameSync(file('.settled.yml'), path.join(tmp, 'retained.yml'));
+    await expect(store.resolve(verdict)).resolves.toMatchObject({ given: 'private-fixture', verdict: 'correct' });
+    expect(fs.readFileSync(path.join(tmp, 'retained.yml'), 'utf8')).toBe(settled);
   });
 
   it.each(['.settled.yml', '.yaml'])('refuses conflicting copies of a session including %s', async suffix => {

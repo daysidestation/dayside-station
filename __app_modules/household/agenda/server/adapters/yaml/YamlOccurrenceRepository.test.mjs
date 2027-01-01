@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { tmpdir } from 'node:os';
+import yaml from 'js-yaml';
 import path from 'node:path';
 import {
   createTempDir, deleteDir, ensureDir, fileExists, readTextFromPath, writeFile,
@@ -39,6 +40,58 @@ describe('YamlOccurrenceRepository', () => {
     repository = new YamlOccurrenceRepository({ agendasDir: () => path.join(home, 'agendas') });
   });
   afterEach(() => deleteDir(home));
+
+  it('preserves occurrence extensions through a note change and default cleanup', async () => {
+    const date = id('2030-01-06', 1);
+    const target = file('20300106-1');
+    const original = { schema: 'agenda-occurrence/v1', version: 1, id: date.toString(),
+      note: 'Old', extension: { imported: true } };
+    ensureDir(path.dirname(target));
+    writeFile(target, yaml.dump(original));
+    const occurrence = await repository.get({ householdId: HOUSEHOLD, occurrenceId: date });
+    occurrence.apply({ type: 'setNote', value: null });
+    expect(await repository.save({ householdId: HOUSEHOLD, occurrence, expectedVersion: 1, removeDefault: true })).toBe(2);
+    const saved = yaml.load(readTextFromPath(target));
+    expect(saved).toMatchObject({ id: date.toString(), version: 2, extension: original.extension });
+    expect(saved).not.toHaveProperty('note');
+  });
+
+  it('does not delete a default date bearing only nested extension data', async () => {
+    const date = id('2030-01-06');
+    const target = file('20300106');
+    ensureDir(path.dirname(target));
+    writeFile(target, yaml.dump({ schema: 'agenda-occurrence/v1', version: 1,
+      id: date.toString(), presence: { imported: true } }));
+    const occurrence = await repository.get({ householdId: HOUSEHOLD, occurrenceId: date });
+    expect(await repository.save({ householdId: HOUSEHOLD, occurrence, expectedVersion: 1, removeDefault: true })).toBe(2);
+    expect(yaml.load(readTextFromPath(target)).presence).toEqual({ imported: true });
+  });
+
+  it('preserves the original held snapshot extensions when resaving a closed date', async () => {
+    const occurrence = held('2030-01-06', '2030-01-07');
+    const target = file('20300106');
+    await repository.save({ householdId: HOUSEHOLD, occurrence, expectedVersion: 0 });
+    const original = yaml.load(readTextFromPath(target));
+    original.held.items[0].imported = { source: 'legacy' };
+    writeFile(target, yaml.dump(original));
+    const read = await repository.get({ householdId: HOUSEHOLD, occurrenceId: occurrence.id });
+    expect(await repository.save({ householdId: HOUSEHOLD, occurrence: read, expectedVersion: 1 })).toBe(2);
+    expect(yaml.load(readTextFromPath(target)).held).toEqual(original.held);
+  });
+
+  it('refuses malformed occurrence bytes and can save after repair in the same repository', async () => {
+    const target = file('20300106');
+    ensureDir(path.dirname(target));
+    const broken = 'schema: agenda-occurrence/v1\nversion: 1\nid: [unclosed\n';
+    writeFile(target, broken);
+    const occurrence = Occurrence.planned(id('2030-01-06'));
+    occurrence.markLaunched(new Date('2030-01-06T20:00:00Z'));
+    await expect(repository.save({ householdId: HOUSEHOLD, occurrence, expectedVersion: 1 }))
+      .rejects.toMatchObject({ code: 'invalid_document', field: 'series-a/20300106.yml' });
+    expect(readTextFromPath(target)).toBe(broken);
+    writeFile(target, yaml.dump({ schema: 'agenda-occurrence/v1', version: 1, id: occurrence.id.toString() }));
+    expect(await repository.save({ householdId: HOUSEHOLD, occurrence, expectedVersion: 1 })).toBe(2);
+  });
 
   it('a missing file reads as planned', async () => {
     const occurrence = await repository.get({ householdId: HOUSEHOLD, occurrenceId: id('2030-01-06') });

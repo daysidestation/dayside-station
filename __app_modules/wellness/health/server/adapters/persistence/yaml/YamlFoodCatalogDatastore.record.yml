@@ -1,6 +1,6 @@
 version: 1
 id: nutrition.food-catalog
-compatibility: Copy the other foods as text with their unknown fields. A food that is saved is written with the known fields only.
+compatibility: Keep unknown fields on an edited food, its serving and retained usage buckets. Copy other rows as text when the list format allows it.
 migration: Read older rows and give a food without an ID a stable one. No bulk conversion is needed.
 recovery: Refuse to replace a malformed catalog or one that is not a list. Restore a verified copy and retry.
 test: __app_modules/wellness/health/server/adapters/persistence/yaml/YamlFoodCatalogDatastore.file.test.mjs

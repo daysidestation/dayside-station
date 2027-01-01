@@ -1,0 +1,9 @@
+version: 1
+id: agenda.occurrence
+compatibility: Preserve unmodeled fields and unchanged held snapshots. Default cleanup keeps dates with extensions.
+migration: None. Retain the existing schema and filenames.
+recovery: Refuse malformed or mismatched dates and ambiguous edits to nested extensions. Repair the original and retry at its stored version.
+test: __app_modules/household/agenda/server/adapters/yaml/YamlOccurrenceRepository.test.mjs
+cases:
+  compatibility: "preserves occurrence extensions through a note change and default cleanup"
+  recovery: "refuses malformed occurrence bytes and can save after repair in the same repository"

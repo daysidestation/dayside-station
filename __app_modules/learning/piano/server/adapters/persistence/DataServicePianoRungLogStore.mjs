@@ -28,8 +28,13 @@ export class DataServicePianoRungLogStore {
 
   /** @returns {boolean} whether the write landed */
   append(userId, entry) {
-    const entries = this.list(userId);
-    return this.#dataService.user.write(RUNG_LOG_PATH, { schema: RUNG_LOG_SCHEMA, entries: [...entries, entry] }, userId) !== false;
+    const { found, value } = this.#dataService.user.readStrictEntry(RUNG_LOG_PATH, userId);
+    const log = found ? value : { schema: RUNG_LOG_SCHEMA, entries: [] };
+    if (log?.schema !== RUNG_LOG_SCHEMA || !Array.isArray(log.entries)
+        || log.entries.some(item => !item || typeof item !== 'object' || Array.isArray(item))) {
+      throw new Error('Invalid piano rung log; refusing to replace it');
+    }
+    return this.#dataService.user.write(RUNG_LOG_PATH, { ...log, entries: [...log.entries, entry] }, userId) !== false;
   }
 }
 

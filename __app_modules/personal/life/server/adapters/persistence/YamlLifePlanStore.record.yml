@@ -1,0 +1,24 @@
+version: 1
+id: life.plan
+compatibility: >-
+  Preserve handwritten fields on the plan, its purpose and surviving rows.
+  Match by ID, otherwise by name, belief conditions or dependency and event fields.
+  Reordering a loaded row with a repeated or missing key retains its original fields
+  by matching the source row. A removed row stays removed.
+  Keep a resource's zero current amount or threshold distinct from a missing one.
+migration: >-
+  Keep <username>/lifeplan.yml. No rewrite is needed. Each save reads the
+  current document before writing the supplied sections over it. Blank collections
+  load as empty lists. Text purpose and goal, quality, value or life event names
+  remain shorthand until edited. Field values
+  survive serialization but YAML comments and formatting can change.
+recovery: >-
+  Load returns null only for an absent file. A save refuses unreadable YAML,
+  an empty or invalid document and invalid collection rows even after a
+  successful load. If replacing repeated rows without a unique match, reload
+  and edit the original entries or give them distinct IDs. Restore a verified
+  plan before reapplying edits to a damaged file.
+test: __app_modules/personal/life/server/adapters/persistence/YamlLifePlanStore.test.mjs
+cases:
+  compatibility: keeps handwritten fields with their original plan, purpose and surviving entities
+  recovery: refuses to replace a plan damaged after load with an earlier snapshot

@@ -1,0 +1,22 @@
+version: 1
+id: journalist.memo-ledger
+compatibility: >-
+  Keep the legacy memos map, owner fields, saved status and reply progress.
+  Accept quoted and unquoted YAML timestamps and 13-digit epoch milliseconds.
+  Read nonnegative whole-number counters even when stored as decimal strings.
+migration: >-
+  Import dated memos as voice receipts once on the next write. Existing shared
+  receipts take precedence. Retain undated legacy memos in their original map.
+  Count memoIds and inputIds together without double charging. Earlier days
+  without an attempts counter count at least one attempt per distinct input.
+  QuickInputLedger owns expiration of receipts and daily allowance rollover.
+recovery: >-
+  A missing file permits the first input. A failed read or malformed receipt
+  or daily allowance blocks lookup and replacement before work. A missing or
+  ambiguous start time cannot establish that a receipt expired. Restore access
+  or a verified ledger including saved flags, outcomes and usage before retrying.
+  A failed storage write returns false to the intake service.
+test: __app_modules/personal/journalist/server/adapters/persistence/YamlMemoLedgerStore.preservation.test.mjs
+cases:
+  compatibility: uses earlier memoIds and voice receipts to enforce the allowance and send only the outstanding reply
+  recovery: refuses a damaged memo ledger on lookup and direct replacement without dropping receipts

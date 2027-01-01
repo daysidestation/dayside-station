@@ -1,0 +1,18 @@
+version: 1
+id: piano.plug-cycle
+compatibility: >-
+  Keep one pending entry per entity in the household runtime cache.
+  Beginning a cycle stores offAt and offMs in milliseconds. Ending a cycle
+  removes only its own entry and retains other pending cycles and metadata.
+migration: >-
+  Reuse piano/plug-cycle.json as a mapping keyed by entity ID. Keep the
+  existing permissions. An absent file starts with no pending cycles.
+recovery: >-
+  Boot restores power for each readable entry with a finite offAt, even if
+  offMs is absent. Preserve any damaged journal in a verified .unreadable-<hash>
+  copy before replacing it with recoverable entries. If the new entry cannot be
+  saved, leave power on. Check the actual plug state for unrecognizable entries.
+test: __app_modules/learning/piano/server/adapters/bridge/plugCycleJournal.test.mjs
+cases:
+  compatibility: keeps other pending cycles and their metadata when one finishes
+  recovery: keeps the damaged bytes and records a new cycle before power is removed

@@ -17,8 +17,11 @@ describe('AuthService', () => {
         resolvePath: vi.fn().mockReturnValue('/data/users/test/auth/login.yml')
       },
       system: {
-        read: vi.fn().mockReturnValue(null),
-        write: vi.fn()
+        readStrictEntry: vi.fn().mockReturnValue({ found: false, value: null }),
+        write: vi.fn((_path, value) => {
+          mockDataService.system.readStrictEntry.mockReturnValue({ found: true, value: structuredClone(value) });
+          return true;
+        })
       },
       household: {
         read: vi.fn().mockReturnValue(null),
@@ -55,7 +58,7 @@ describe('AuthService', () => {
 
   describe('ensureAuthenticationConfiguration (boot)', () => {
     it('writes the default role map with a non-empty signing secret when config/auth is missing', () => {
-      mockDataService.system.read.mockReturnValue(null);
+      mockDataService.system.readStrictEntry.mockReturnValue({ found: false, value: null });
       service.ensureAuthenticationConfiguration();
       expect(mockDataService.system.write).toHaveBeenCalledTimes(1);
       const [path, written] = mockDataService.system.write.mock.calls[0];
@@ -73,13 +76,13 @@ describe('AuthService', () => {
         app_routes: { admin: ['admin/*'] },
         jwt: { issuer: 'dayside-station', expiry: '10y', algorithm: 'HS256', secret: 'existing-secret' },
       };
-      mockDataService.system.read.mockReturnValue(complete);
+      mockDataService.system.readStrictEntry.mockReturnValue({ found: true, value: complete });
       service.ensureAuthenticationConfiguration();
       expect(mockDataService.system.write).not.toHaveBeenCalled();
     });
 
     it('repairs an empty config/auth with the default role map and a new signing secret', () => {
-      mockDataService.system.read.mockReturnValue({});
+      mockDataService.system.readStrictEntry.mockReturnValue({ found: true, value: {} });
       service.ensureAuthenticationConfiguration();
       expect(mockDataService.system.write).toHaveBeenCalledTimes(1);
       const [path, written] = mockDataService.system.write.mock.calls[0];
@@ -99,7 +102,7 @@ describe('AuthService', () => {
         authentication: new NodeAuthenticationPrimitives(),
         logger,
       });
-      mockDataService.system.read.mockReturnValue(authored);
+      mockDataService.system.readStrictEntry.mockReturnValue({ found: true, value: authored });
       service.ensureAuthenticationConfiguration();
       expect(mockDataService.system.write).toHaveBeenCalledTimes(1);
       const [, written] = mockDataService.system.write.mock.calls[0];
@@ -113,9 +116,9 @@ describe('AuthService', () => {
     });
 
     it('generates a signing secret when jwt is present but its secret is empty', () => {
-      mockDataService.system.read.mockReturnValue({
+      mockDataService.system.readStrictEntry.mockReturnValue({ found: true, value: {
         roles: {}, household_roles: {}, app_routes: {}, jwt: { issuer: 'custom-issuer', secret: '' },
-      });
+      } });
       service.ensureAuthenticationConfiguration();
       const [, written] = mockDataService.system.write.mock.calls[0];
       expect(written.jwt.issuer).toBe('custom-issuer');

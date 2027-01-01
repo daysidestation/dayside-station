@@ -53,13 +53,16 @@ function shuffleArray(array) {
 
 export class GratitudeService {
   #store;
+  #logger;
 
   /**
    * @param {Object} config
-   * @param {import('../ports/IGratitudeStore.mjs').IGratitudeStore} config.store
+   * @param {import('../ports/IGratitudeDatastore.mjs').IGratitudeDatastore} config.store
+   * @param {Object} [config.logger]
    */
   constructor(config) {
     this.#store = config.store;
+    this.#logger = config.logger ?? console;
   }
 
   async publishSchoolGratitude({ householdId, learnerId, studyDay, subject, selectionId, timestamp }) {
@@ -89,16 +92,22 @@ export class GratitudeService {
    * @returns {Promise<GratitudeItem[]>}
    */
   async getOptions(householdId, category) {
-    let items = await this.#store.getOptions(householdId, category);
-
-    // Recycle: when options are depleted, move discarded items back to options
-    if (items.length === 0) {
-      const discarded = await this.#store.getDiscarded(householdId, category);
-      if (discarded.length > 0) {
-        await this.#store.setOptions(householdId, `options.${category}`, discarded);
-        await this.#store.setOptions(householdId, `discarded.${category}`, []);
-        items = discarded;
+    let items = [];
+    try {
+      // A display read may recycle discarded items. Only a confirmed empty
+      // list can trigger that transfer.
+      items = await this.#store.getOptions(householdId, category, { forUpdate: true });
+      if (items.length === 0) {
+        const discarded = await this.#store.getDiscarded(householdId, category);
+        if (discarded.length > 0) {
+          await this.#store.setOptions(householdId, `options.${category}`, discarded);
+          items = discarded;
+          await this.#store.setOptions(householdId, `discarded.${category}`, []);
+        }
       }
+    } catch (error) {
+      if (error.code !== 'PERSISTENCE_ERROR') throw error;
+      this.#logger.warn?.('gratitude.options.recycle-failed', { category, code: error.code });
     }
 
     return shuffleArray(items);
@@ -181,6 +190,8 @@ export class GratitudeService {
     }
 
     const selection = Selection.create(userId, item, timestamp, uuidv4());
+    // Refuse a damaged source before recording a transfer that cannot finish.
+    await this.#store.getOptions(householdId, category, { forUpdate: true });
     await this.#store.addSelection(householdId, category, selection);
 
     // Remove from options (transfer semantics)
@@ -313,6 +324,7 @@ export class GratitudeService {
    */
   async discardItem(householdId, category, item) {
     const gratitudeItem = new GratitudeItem({ ...item, id: item.id || uuidv4() });
+    await this.#store.getOptions(householdId, category, { forUpdate: true });
     await this.#store.addDiscarded(householdId, category, gratitudeItem);
 
     // Remove from options
@@ -368,16 +380,13 @@ export class GratitudeService {
       throw new ValidationError('timestamp required', { code: 'MISSING_TIMESTAMP', field: 'timestamp' });
     }
 
-    const data = await this.bootstrap(householdId);
-
     const snapshot = {
       id: uuidv4(),
       householdId,
-      createdAt: timestamp,
-      ...data
+      createdAt: timestamp
     };
 
-    const file = await this.#store.saveSnapshot(householdId, snapshot);
+    const file = await this.#store.captureSnapshot(householdId, snapshot);
 
     return {
       id: snapshot.id,

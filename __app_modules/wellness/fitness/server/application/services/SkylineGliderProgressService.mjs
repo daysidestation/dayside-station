@@ -2,15 +2,9 @@
 // a rider with no progress file gets one rebuilt from the run log, so riders
 // who finished an act before progression existed keep that completion.
 
-const RIDER_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$/;
+import { assertSkylineRider, skylineMapProgress } from './skylineMapProgress.mjs';
 
 const empty = () => ({ schema: 'skyline-glider-progress/v1', completed: {}, unlocked: [] });
-
-function invalidRider() {
-  const error = new Error('invalid rider id');
-  error.code = 'INVALID_RIDER';
-  return error;
-}
 
 function withCompletion(progress, record) {
   const actId = record.run.course_id;
@@ -59,7 +53,7 @@ export class SkylineGliderProgressService {
   }
 
   async get(riderId, householdId) {
-    if (!RIDER_ID.test(riderId || '')) throw invalidRider();
+    assertSkylineRider(riderId);
     const stored = await this.progressStore.find(riderId, householdId);
     if (stored) return { ...empty(), ...stored };
     const rebuilt = await this.rebuild(riderId, householdId);
@@ -68,7 +62,7 @@ export class SkylineGliderProgressService {
   }
 
   async worldFor(world, riderId, householdId) {
-    return buildWorldProgress(world, riderId ? await this.get(riderId, householdId) : undefined);
+    return buildWorldProgress(world, await skylineMapProgress(this, riderId, householdId));
   }
 
   async rebuild(riderId, householdId) {

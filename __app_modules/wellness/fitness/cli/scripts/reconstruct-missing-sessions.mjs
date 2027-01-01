@@ -20,19 +20,13 @@
  *     --dry-run
  */
 
-import { fileExists, readDirectory, readTextFromPath, ensureDir, writeFileAtomic } from '#system/utils/FileIO.mjs';
+import { randomUUID } from 'node:crypto';
+import {
+  createHardLinkAsync, deleteFileStrict, getLinkStatsIfPresent, makeDirStrict,
+  readDirectory, readTextFromPath, removeEmptyDirectory, writeFileAtomic,
+} from '#system/utils/FileIO.mjs';
 import path from 'path';
 import yaml from 'js-yaml';
-
-const STRAVA_DIR = process.argv[2];
-const MEDIA_PATH = process.argv[3];
-const SESSIONS_DIR = process.argv[4];
-const DRY_RUN = process.argv.includes('--dry-run');
-
-if (!STRAVA_DIR || !MEDIA_PATH || !SESSIONS_DIR) {
-  console.error('Usage: node reconstruct-missing-sessions.mjs <strava-dir> <media-yml> <sessions-dir> [--dry-run]');
-  process.exit(1);
-}
 
 // Zone thresholds for user_1 (from config)
 const ZONE_THRESHOLDS = { cool: 0, active: 110, warm: 130, hot: 150, fire: 170 };
@@ -72,73 +66,38 @@ function rleEncode(arr) {
   return `'[${result.join(',')}]'`;
 }
 
-// ── Step 1: Load media memory ──
-
-const mediaContent = readTextFromPath(MEDIA_PATH);
-const mediaData = yaml.load(mediaContent) || {};
-
-// Index: "YYYY-MM-DD" → [{ id, lastPlayedMs }]
-const mediaByDate = new Map();
-for (const [id, entry] of Object.entries(mediaData)) {
-  if (!entry?.lastPlayed) continue;
-  const lp = entry.lastPlayed;
-  const date = typeof lp === 'string' ? lp.slice(0, 10) : '';
-  if (!date) continue;
-  const lpMs = new Date(lp).getTime();
-  if (!Number.isFinite(lpMs)) continue;
-  if (!mediaByDate.has(date)) mediaByDate.set(date, []);
-  mediaByDate.get(date).push({ id, lastPlayedMs: lpMs });
-}
-console.log(`Loaded ${Object.keys(mediaData).length} media entries across ${mediaByDate.size} dates.\n`);
-
-// ── Step 2: Find existing session dates ──
-
-const existingDates = new Set();
-try {
-  for (const d of readDirectory(SESSIONS_DIR)) {
-    if (/^\d{4}-\d{2}-\d{2}$/.test(d)) existingDates.add(d);
-  }
-} catch {}
-
-// ── Step 3: Scan Strava files for fitness activities ──
-
 const FITNESS_TYPES = new Set(['Workout', 'WeightTraining', 'Yoga', 'Crossfit']);
 const WINDOW_AFTER_END_MS = 2 * 60 * 60 * 1000;
 
-const stravaFiles = readDirectory(STRAVA_DIR)
-  .filter(f => f.endsWith('.yml'))
-  .sort();
-
-const reconstructed = [];
-
-for (const file of stravaFiles) {
-  const strava = yaml.load(readTextFromPath(path.join(STRAVA_DIR, file)));
-  if (!strava?.data) continue;
+function buildSession(strava, existingDates, mediaByDate, sessionsDir, reconstructedAt) {
+  if (!strava?.data) return null;
 
   const activityType = strava.type || strava.data.type;
-  if (!FITNESS_TYPES.has(activityType)) continue;
+  if (!FITNESS_TYPES.has(activityType)) return null;
 
-  const date = strava.date;
-  if (!date) continue;
+  const date = strava.date instanceof Date ? strava.date.toISOString().slice(0, 10) : strava.date;
+  if (!date) return null;
+  if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error('Invalid Strava date');
 
   // Only process dates that DON'T already have a session
-  if (existingDates.has(date)) continue;
+  if (existingDates.has(date)) return null;
 
   // Only process dates >= 2026-02-15 (bug window)
-  if (date < '2026-02-15') continue;
+  if (date < '2026-02-15') return null;
 
   const d = strava.data;
   const startLocal = d.start_date_local; // ISO format but actually local time with Z
-  if (!startLocal) continue;
+  if (!startLocal) return null;
 
   const elapsedSeconds = d.elapsed_time || d.moving_time || 0;
-  if (elapsedSeconds < 60) continue;
+  if (elapsedSeconds < 60) return null;
 
   // Parse start time — strip trailing Z since Strava's start_date_local is local time
-  const localTimeStr = startLocal.replace(/Z$/, '');
+  const localTimeStr = (startLocal instanceof Date ? startLocal.toISOString() : startLocal).replace(/Z$/, '');
   const startDate = new Date(localTimeStr);
   const startMs = startDate.getTime();
   const endMs = startMs + elapsedSeconds * 1000;
+  if (!Number.isFinite(endMs)) throw new Error('Invalid Strava time on ' + date);
 
   // Derive session ID from local start time (YYYYMMDDHHmmss)
   const pad = (n) => String(n).padStart(2, '0');
@@ -288,42 +247,111 @@ ${mediaYaml}
   voiceMemos: []
   reconstructed: true
   reconstructedFrom: strava
-  reconstructedAt: '${new Date().toISOString()}'
+  reconstructedAt: '${reconstructedAt}'
 `;
 
-  const dateDir = path.join(SESSIONS_DIR, date);
+  const dateDir = path.join(sessionsDir, date);
   const filePath = path.join(dateDir, `${sessionId}.yml`);
 
-  reconstructed.push({
+  return {
     date,
     sessionId,
     activityType,
     elapsedSeconds,
     hrPoints: hrSeries.length,
     media: matchedMedia,
-    filePath
-  });
+    filePath, sessionYaml
+  };
+}
 
-  if (!DRY_RUN) {
-    ensureDir(dateDir);
-    writeFileAtomic(filePath, sessionYaml, { preserveMode: true });
+async function publishSessions(sessionsDir, sessions) {
+  const created = new Set();
+  makeDirStrict(sessionsDir, { recursive: true });
+  for (const { filePath, sessionYaml } of sessions) {
+    const day = path.dirname(filePath);
+    if (!created.has(day)) {
+      // A directory appearing since the initial listing belongs to another writer.
+      makeDirStrict(day);
+      created.add(day);
+    }
+    const staging = filePath + '.tmp-' + randomUUID();
+    try {
+      writeFileAtomic(staging, sessionYaml);
+      // Publish a complete file without replacing a concurrent session.
+      try { await createHardLinkAsync(staging, filePath); }
+      finally { deleteFileStrict(staging); }
+    } catch (error) {
+      // An empty day would fool the next run into skipping a failed first write.
+      removeEmptyDirectory(day);
+      throw error;
+    }
   }
 }
 
-// ── Report ──
+export async function reconstructMissingSessions({ stravaDir, mediaPath, sessionsDir, dryRun = false, log = console.log }) {
+  const mediaContent = readTextFromPath(mediaPath);
+  const mediaData = yaml.load(mediaContent) || {};
 
-console.log(`=== Session Reconstruction ${DRY_RUN ? '(DRY RUN)' : ''} ===\n`);
-
-if (reconstructed.length === 0) {
-  console.log('No missing sessions found to reconstruct.');
-} else {
-  for (const r of reconstructed) {
-    const duration = `${Math.round(r.elapsedSeconds / 60)}min`;
-    console.log(`  ${r.date} | ${r.sessionId} | ${r.activityType} | ${duration} | ${r.hrPoints} HR ticks | media: ${r.media.join(', ') || 'none'}`);
+  // Index: "YYYY-MM-DD" → [{ id, lastPlayedMs }]
+  const mediaByDate = new Map();
+  for (const [id, entry] of Object.entries(mediaData)) {
+    if (!entry?.lastPlayed) continue;
+    const lp = entry.lastPlayed;
+    const date = typeof lp === 'string' ? lp.slice(0, 10) : '';
+    if (!date) continue;
+    const lpMs = new Date(lp).getTime();
+    if (!Number.isFinite(lpMs)) continue;
+    if (!mediaByDate.has(date)) mediaByDate.set(date, []);
+    mediaByDate.get(date).push({ id, lastPlayedMs: lpMs });
   }
-  console.log(`\nReconstructed: ${reconstructed.length} sessions`);
+  log(`Loaded ${Object.keys(mediaData).length} media entries across ${mediaByDate.size} dates.\n`);
+
+  const existingDates = new Set(getLinkStatsIfPresent(sessionsDir) ? readDirectory(sessionsDir) : []);
+
+  const stravaFiles = readDirectory(stravaDir)
+    .filter(f => f.endsWith('.yml'))
+    .sort();
+
+  const planned = new Map();
+  const reconstructedAt = new Date().toISOString();
+  for (const file of stravaFiles) {
+    const strava = yaml.load(readTextFromPath(path.join(stravaDir, file)));
+    const session = buildSession(strava, existingDates, mediaByDate, sessionsDir, reconstructedAt);
+    if (!session) continue;
+    const previous = planned.get(session.filePath);
+    if (previous && previous.sessionYaml !== session.sessionYaml) {
+      throw new Error('Conflicting activities for session ' + session.sessionId);
+    }
+    planned.set(session.filePath, session);
+  }
+  const reconstructed = [...planned.values()];
+  if (!dryRun && reconstructed.length) await publishSessions(sessionsDir, reconstructed);
+
+  log(`=== Session Reconstruction ${dryRun ? '(DRY RUN)' : ''} ===\n`);
+
+  if (reconstructed.length === 0) {
+    log('No missing sessions found to reconstruct.');
+  } else {
+    for (const r of reconstructed) {
+      const duration = `${Math.round(r.elapsedSeconds / 60)}min`;
+      log(`  ${r.date} | ${r.sessionId} | ${r.activityType} | ${duration} | ${r.hrPoints} HR ticks | media: ${r.media.join(', ') || 'none'}`);
+    }
+    log(`\nReconstructed: ${reconstructed.length} sessions`);
+  }
+
+  if (dryRun) {
+    log('\nDry run — no files written. Remove --dry-run to apply.');
+  }
+  return reconstructed.length;
 }
 
-if (DRY_RUN) {
-  console.log('\nDry run — no files written. Remove --dry-run to apply.');
+// Both the stable tools/cli entry and this owner script use the same filename.
+if (path.basename(process.argv[1] ?? '') === 'reconstruct-missing-sessions.mjs') {
+  const [, , stravaDir, mediaPath, sessionsDir] = process.argv;
+  if (!stravaDir || !mediaPath || !sessionsDir) {
+    console.error('Usage: node reconstruct-missing-sessions.mjs <strava-dir> <media-yml> <sessions-dir> [--dry-run]');
+    process.exitCode = 1;
+  } else {
+    await reconstructMissingSessions({ stravaDir, mediaPath, sessionsDir, dryRun: process.argv.includes('--dry-run') });
+  }
 }
