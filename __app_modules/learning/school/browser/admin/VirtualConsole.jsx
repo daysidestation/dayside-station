@@ -6,7 +6,7 @@ import SchoolAdminFrame from './SchoolAdminFrame.jsx';
 import { IconCheck } from '@tabler/icons-react';
 import { SchoolButton } from '../portal/SchoolButton.jsx';
 import { SchoolSelect } from '../portal/SchoolSelect.jsx';
-import React, { useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Navigate } from 'react-router-dom';
 import {
   Alert, Badge, Card, Chip, Code, Group, NumberInput,
@@ -109,13 +109,25 @@ function SchoolDevices() {
   const [blank, setBlank] = useState([]);
   const [lastSheet, setLastSheet] = useState(null);
 
-  const readDevices = useCallback(async (isCurrent) => {
+  // Status can reject before either detail returns. Its rejection ends the
+  // combined wait, but a later refusal still belongs to this read until the
+  // next refresh replaces it.
+  const latestRead = useRef(null);
+  const readDevices = useCallback(async (isCurrent, signal) => {
+    latestRead.current = signal;
+    const readDetail = (path, field) => callApi(path).catch(error => {
+      if (refused(error) && latestRead.current === signal && !signal.aborted) {
+        setState(previous => ({ ...previous, [field]: [] }));
+        if (field === 'captures') setCaptureKey('');
+      }
+      return { error };
+    });
     setLoading(true);
     try {
       const [status, captures, playback] = await Promise.all([
         callApi('/status'),
-        callApi('/captures').catch(error => ({ error })),
-        callApi('/playback').catch(error => ({ error })),
+        readDetail('/captures', 'captures'),
+        readDetail('/playback', 'dispatches'),
       ]);
       if (!isCurrent()) {
         logger.debug('refresh-superseded', {});
@@ -163,7 +175,10 @@ function SchoolDevices() {
   useEffect(() => {
     logger.info('mounted', {});
     refresh();
-    return () => logger.info('unmounted', {});
+    return () => {
+      latestRead.current = null;
+      logger.info('unmounted', {});
+    };
   }, [logger, refresh]);
 
   /** Run one console action: log it, surface failures, refresh after. */
@@ -260,7 +275,7 @@ function SchoolDevices() {
       <div className="school-virtual-console__region" {...regionProps}>
         <DataSlot componentId="SchoolDevices" regionId="content" name="virtual device status"
           className="school-virtual-console__content" outcome={outcome} placeholder={SchoolDevicesShape}
-          refreshing={loading} refreshFailed={Boolean(readError && state.devices && !loading)}
+          refreshing={loading} refreshFailed={Boolean(readError && (!enabled || state.devices) && !loading)}
           refused={<Group>
             {!dismissed && <span>{state.devices ? "Couldn't refresh all devices" : "Couldn't reach the console"}</span>}
             <SchoolButton variant="secondary" onClick={retry}>Retry</SchoolButton>

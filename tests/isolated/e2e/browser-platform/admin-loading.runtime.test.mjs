@@ -73,6 +73,20 @@ for (const width of [360, 1440]) for (const route of routes) for (const first of
     reads.main.resolve(populated ? route.loaded : route.empty);
     await expect(slot.getByText(populated ? route.known : route.emptyText, { exact: true })).toBeVisible();
     await check();
+    if (!populated && route.id === 'SchoolDevices') {
+      reads.main = Promise.withResolvers();
+      await page.getByRole('button', { name: 'Refresh', exact: true }).click();
+      await check();
+      reads.main.resolve(failure);
+      await expect(slot.getByText(route.emptyText)).toBeVisible();
+      const retry = slot.getByRole('button', { name: 'Retry' });
+      await expect(retry).toBeVisible();
+      await check();
+      reads.main = { promise: Promise.resolve(route.loaded) };
+      await retry.click();
+      await expect(slot.getByText(route.known, { exact: true })).toBeVisible();
+      await check();
+    }
     if (populated) {
       const result = await probe.places([route.result]);
       if (route.id === 'ArtLibrary') {
@@ -89,6 +103,51 @@ for (const width of [360, 1440]) for (const route of routes) for (const first of
       await check();
       probe.expectStill(result, await probe.places([route.result]));
     }
+    if (browserName === 'chromium') await probe.expectNoShift();
+  });
+}
+
+for (const width of [360, 1440]) {
+  test(`populated station refresh keeps the fleet still at ${width}`, async ({ page, browserName }) => {
+    const devices = routes.find(route => route.id === 'DevicesIndex');
+    const equipment = { stations: [{ host: 'tablet', online: true, equipment: [
+      { key: 'usb', label: 'Receiver', kind: 'usb', name: null },
+    ] }] };
+    const held = Promise.withResolvers();
+    let answer = equipment;
+    const probe = await openHeld(page, {
+      name: 'StationEquipment', url: devices.url, width,
+      answer: ({ pathname }) => {
+        if (pathname.endsWith(devices.main)) return devices.loaded;
+        if (pathname.endsWith(devices.other)) return answer;
+      },
+    });
+    const fold = page.locator('.devices__stations');
+    await expect(fold.getByText('Station equipment')).toBeVisible();
+    await expect(page.locator(devices.slot).getByText(devices.known, { exact: true })).toBeVisible();
+    await probe.settle();
+    const anchors = [...devices.anchors, '.devices__stations h2', devices.result];
+    const before = await probe.places(anchors);
+    answer = held.promise;
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    await probe.settle();
+    probe.expectStill(before, await probe.places(anchors));
+    held.resolve(failure);
+    const retry = fold.getByRole('button', { name: 'Retry' });
+    await expect(retry).toBeVisible();
+    await probe.settle();
+    const after = await probe.places(anchors);
+    probe.expectStill(before, after);
+    console.log('StationEquipment', width, 'movement', Math.max(...anchors.flatMap(key =>
+      ['top', 'left'].map(side => Math.abs(before[key][side] - after[key][side])))));
+    const title = await fold.locator('summary h2').boundingBox();
+    const warning = await fold.getByText('Out of date').boundingBox();
+    expect(warning.x).toBeGreaterThanOrEqual(title.x + title.width);
+    answer = equipment;
+    await retry.click();
+    await expect(retry).toHaveCount(0);
+    await probe.settle();
+    probe.expectStill(before, await probe.places(anchors));
     if (browserName === 'chromium') await probe.expectNoShift();
   });
 }

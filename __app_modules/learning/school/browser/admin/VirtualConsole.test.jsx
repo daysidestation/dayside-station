@@ -167,3 +167,66 @@ it('keeps a known capture through a failed read, dismisses the warning and remov
     ['api', 'loaded'], ['refresh', 'failed'], ['refresh', 'failed'],
   ]);
 });
+
+for (const resource of ['captures', 'playback']) {
+  it.each(['status', 'refusal'])('clears refused ' + resource + ' independently when %s settles first', async first => {
+    const status = Promise.withResolvers();
+    const secondary = Promise.withResolvers();
+    const known = {
+      captures: { captures: [{ kind: 'thermal', id: 'receipt', transcript: 'sch:receipt' }] },
+      playback: { dispatches: [{ dispatchId: 'dispatch', target: 'TV', contentId: 'lesson' }] },
+      status: { devices: {} },
+    };
+    let refreshing = false;
+    vi.stubGlobal('fetch', vi.fn(async url => {
+      const part = String(url).split('/').pop();
+      if (refreshing && part === 'status') return status.promise;
+      if (refreshing && part === resource) return secondary.promise;
+      return reply(known[part]);
+    }));
+    render(<VirtualConsole />);
+    await screen.findByText('sch:receipt');
+    expect(screen.getByText('TV · lesson')).toBeVisible();
+    refreshing = true;
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    if (first === 'status') await act(async () => status.resolve(reply({}, 503)));
+    await act(async () => secondary.resolve(reply({}, 403)));
+    expect(screen.queryByText(resource === 'captures' ? 'sch:receipt' : 'TV · lesson')).toBeNull();
+    expect(screen.getByText(resource === 'captures' ? 'TV · lesson' : 'sch:receipt')).toBeVisible();
+    if (first === 'refusal') await act(async () => status.resolve(reply({}, 503)));
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeVisible();
+  });
+}
+
+it('reports a failed recheck of a disabled console and lets Retry restore the devices', async () => {
+  loadingInfo.mockClear();
+  let code = 404;
+  vi.stubGlobal('fetch', vi.fn(async url => String(url).endsWith('/status') ? reply({ devices: {} }, code) : reply({})));
+  render(<VirtualConsole />);
+  await screen.findByText('Virtual device console is off');
+  code = 503;
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Refresh' })));
+  expect(screen.getByText('Virtual device console is off')).toBeVisible();
+  expect(completions().at(-1)).toMatchObject({ waitType: 'refresh', outcome: 'failed' });
+  code = 200;
+  fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+  await screen.findByLabelText('Code');
+  expect(completions().at(-1)).toMatchObject({ waitType: 'refresh', outcome: 'loaded' });
+});
+
+it('ignores a late refusal from an earlier console refresh after a successful retry', async () => {
+  const held = Promise.withResolvers();
+  let failing = true;
+  vi.stubGlobal('fetch', vi.fn(async url => {
+    if (String(url).endsWith('/captures')) return failing ? held.promise
+      : reply({ captures: [{ kind: 'thermal', id: 'fresh', transcript: 'sch:fresh' }] });
+    return reply({}, failing && String(url).endsWith('/status') ? 503 : 200);
+  }));
+  render(<VirtualConsole />);
+  const retry = await screen.findByRole('button', { name: 'Retry' });
+  failing = false;
+  fireEvent.click(retry);
+  await screen.findByText('sch:fresh');
+  await act(async () => held.resolve(reply({}, 403)));
+  expect(screen.getByText('sch:fresh')).toBeVisible();
+});

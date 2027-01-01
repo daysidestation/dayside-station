@@ -157,13 +157,18 @@ export function StationEquipment({ names }) {
   const { stations, error, loading, rename, reload } = useEquipment();
   const { regionProps, retry } = useRetryRegion(reload, loading);
   const all = (stations ?? []).flatMap(station => station.equipment);
+  const populated = Boolean(stations?.length);
   const line = [`${all.length} ${all.length === 1 ? 'piece' : 'pieces'}`, count(all.filter(row => !row.name).length, 'without a name')].filter(Boolean).join(', ');
   return (
     <div className="devices__stations" {...regionProps}>
       <DataSlot componentId="StationEquipment" regionId="stations" name="station equipment"
         outcome={dataOutcome({ data: stations, error, loading })} placeholder={EquipmentShape} empty="reserve"
         refreshing={loading} refreshFailed={Boolean(error && stations)}
-        refused={<><span>Station equipment</span><span>Not available</span><Button size="compact-sm" onClick={retry}>Retry</Button></>}>
+        refused={<>
+          {!populated && <span>Station equipment</span>}
+          <span>{populated ? 'Out of date' : 'Not available'}</span>
+          <Button size="compact-sm" onClick={retry}>Retry</Button>
+        </>}>
         <FoldedSection title="Station equipment" line={line}>
           <div className="devices__equipment">
             {stations?.map(station => <Station key={station.host ?? ''} station={station} onRename={rename}

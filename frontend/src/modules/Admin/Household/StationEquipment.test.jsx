@@ -127,3 +127,15 @@ it('retries an unavailable station and removes its equipment on refusal', async 
   fireEvent(document, new Event('visibilitychange'));
   await waitFor(() => expect(screen.queryByText('Receiver A')).toBeNull());
 });
+
+it('keeps a populated fold on refresh failure with one title and a working Retry', async () => {
+  const station = await show();
+  api.mockRejectedValueOnce(Object.assign(new Error('offline'), { status: 503 }));
+  fireEvent(document, new Event('visibilitychange'));
+  const retry = await screen.findByRole('button', { name: 'Retry' });
+  expect(screen.getAllByText('Station equipment')).toHaveLength(1);
+  expect(station.getByText('Receiver A')).toBeVisible();
+  fireEvent.click(retry);
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull());
+  expect(station.getByText('Receiver A')).toBeVisible();
+});

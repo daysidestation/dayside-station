@@ -96,8 +96,8 @@
   li > span { text-align: right; color: var(--ds-text-low); }
 }
 
+.devices__fold, .devices__stations { --summary-padding: 14px; }
 .devices__fold {
-  --summary-padding: 14px;
   border-bottom: 1px solid var(--ds-border);
   summary { cursor: pointer; }
   summary, .devices__summary { display: flex; align-items: baseline; gap: 20px; padding: var(--summary-padding) 0; }
@@ -106,7 +106,15 @@
   p { padding: 6px 0; }
 }
 .devices__stations {
-  .ds-slot--empty { display: grid; > * { grid-area: 1 / 1; } }
+  .ds-slot--empty, .ds-slot--loaded { display: grid; > * { grid-area: 1 / 1; min-inline-size: 0; } }
+  // The warning takes the count's place. The fold keeps its normal height
+  // and its contents stay available, even when already expanded.
+  .ds-slot--loaded:has(> .ds-slot__stale) summary > span { visibility: hidden; }
+  .ds-slot--loaded > .ds-slot__stale {
+    place-self: start end;
+    padding-block-start: var(--summary-padding);
+    gap: .5em;
+  }
   .ds-slot__failed, .ds-slot__stale { justify-content: space-between; font-size: .875rem; }
 }
 .devices__equipment {
