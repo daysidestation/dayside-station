@@ -60,7 +60,7 @@ describe('ScreenGame', () => {
     open(library({}, { savesHere: false }));
     await screen.findByTestId('console');
     expect(save.props.confirmUnsaved).toBe(false);
-    expect(screen.getByText(/Progress won’t be saved/)).toBeTruthy();
+    expect(await screen.findByText(/Progress won’t be saved/)).toBeTruthy();
   });
 
   it('shows what is played, by whom, and how long, counting only while it is played', async () => {
@@ -316,4 +316,27 @@ it('holds the opening shape for the automatic start check and retries transport 
     .map(([, d]) => [d.regionId, d.outcome])).toEqual([
     ['library', 'loaded'], ['start', 'failed'], ['library', 'loaded'], ['start', 'loaded'],
   ]);
+});
+
+it('rechecks a changed sent player while the first anonymous screen permission is pending', async () => {
+  const intervals = vi.spyOn(globalThis, 'setInterval');
+  try {
+    const first = Promise.withResolvers(), second = Promise.withResolvers();
+    open(library(), undefined, first.promise);
+    await act(async () => {});
+    const [refresh] = intervals.mock.calls.find(([, ms]) => ms === 21600000);
+    api.mockImplementation(async path => {
+      if (path.endsWith('/library')) return library({ sent: { ...sent, player: 'child-b' } });
+      if (path.endsWith('/start')) return second.promise;
+      return {};
+    });
+    await act(async () => refresh());
+    await act(async () => { first.resolve({ allowed: true }); });
+    expect(screen.queryByTestId('console')).toBeNull();
+    expect(api.mock.calls.filter(([path]) => path.endsWith('/start'))).toHaveLength(2);
+    await act(async () => { second.resolve({ allowed: true }); });
+    expect(screen.getByTestId('console').dataset.user).toBe('child-b');
+    expect(info.mock.calls.filter(([event, data]) => event === 'ui.loading.complete' && data.regionId === 'start')
+      .map(([, data]) => data.outcome)).toEqual(['cancelled', 'loaded']);
+  } finally { intervals.mockRestore(); }
 });

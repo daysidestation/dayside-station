@@ -499,3 +499,14 @@ it('reserves the inventory through timeout, retry and the first reply', () => {
     expect(screen.getByText('Search for devices')).toBe(search);
   } finally { vi.useRealTimers(); }
 });
+
+it('keeps the pairing guide ahead of the changing inventory', () => {
+  const bt = makeBt({ inventory: null });
+  const view = render(ui(bt));
+  const hint = screen.getByRole('button', { name: /How to pair Garage Pad/ });
+  const slot = view.container.querySelector('.bts-devices .ds-slot');
+  expect(hint.compareDocumentPosition(slot) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  view.rerender(ui({ ...bt, inventory: [RING, REMOTE] }));
+  expect(screen.getByRole('button', { name: /How to pair Garage Pad/ })).toBe(hint);
+  expect(slot.querySelectorAll('.bts-device')).toHaveLength(2);
+});

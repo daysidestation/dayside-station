@@ -43,6 +43,20 @@ function HostedConsole({ useBluetooth, ...props }) {
   return <EmulatorConsole {...props} bluetooth={bluetooth} />;
 }
 
+// A single-game host must restart both its choices and any pending permission
+// when the library changes who can play, what can be saved or which send applies.
+function selectionFor(library, findGame, host) {
+  const viewer = library.viewer;
+  const game = findGame?.(library) ?? null;
+  const player = game && host.identity.current({ viewer, game });
+  const sent = game && host.sent?.({ viewer, game });
+  const selectionKey = JSON.stringify([
+    viewer?.userId, viewer?.admitted, player, sent?.sendId, sent?.start,
+    game?.system, game?.id, game?.catalogId, game?.saveMode, game?.saveOwner, game?.savesHere,
+  ]);
+  return { game, selectionKey };
+}
+
 /**
  * GamePlayer — the generic half of a game page.
  *
@@ -60,9 +74,10 @@ function HostedConsole({ useBluetooth, ...props }) {
  * @param {Function} [props.registerCloseGuard]  receives the running game's save barrier
  * @param {React.ComponentType} [props.placeholder]  the browse UI's shape, shown until the library is read
  * @param {boolean} [props.confirmUnsaved] Require acknowledgement before playing without saves.
- * @param {Function} [props.renderShell]  ({ library, viewer, onSelectGame, inputEnabled, onExit, onStartFailed }) => the browse UI
+ * @param {Function} [props.findGame]  Single-game hosts resolve their game from each library snapshot.
+ * @param {Function} [props.renderShell]  ({ library, viewer, game, selectionKey, onSelectGame, inputEnabled, onExit, onStartFailed }) => the browse UI
  */
-export default function GamePlayer({ host: hostProp, directLaunch = null, onMount, registerCloseGuard, placeholder: Placeholder = null, renderShell = null, confirmUnsaved = true }) {
+export default function GamePlayer({ host: hostProp, directLaunch = null, onMount, registerCloseGuard, placeholder: Placeholder = null, findGame, renderShell = null, confirmUnsaved = true }) {
   const host = useMemo(() => resolveGameHost(hostProp), [hostProp]);
   const { logger, logNamespace: ns, identity, admission, createGate, useBluetooth, chrome, playHours } = host;
   // The host's optional session hooks (paid play): read through a ref so a
@@ -163,6 +178,8 @@ export default function GamePlayer({ host: hostProp, directLaunch = null, onMoun
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [libraryAttempt]);
+  const selection = library && selectionFor(library, findGame, host);
+  const selectionKey = selection?.selectionKey;
   useEffect(() => {
     if (!library || view !== 'arcade') return undefined;
     // An answer that comes after a launch is dropped: a new library would close and reopen the game for the meter.
@@ -171,7 +188,7 @@ export default function GamePlayer({ host: hostProp, directLaunch = null, onMoun
       libraryRefresh.begin();
       readLibrary().then((lib) => {
         if (!browsing || launchRef.current) return;
-        if (lib.viewer?.userId !== library.viewer?.userId || lib.viewer?.admitted !== library.viewer?.admitted) {
+        if (selectionFor(lib, findGame, hostRef.current).selectionKey !== selectionKey) {
           // Invalidate any permission check before the replacement viewer can select.
           identityRequestRef.current++;
           startTiming.finish('cancelled');
@@ -188,7 +205,7 @@ export default function GamePlayer({ host: hostProp, directLaunch = null, onMoun
       });
     }, LIBRARY_REFRESH_MS);
     return () => { browsing = false; clearInterval(id); libraryRefresh.finish('cancelled'); };
-  }, [library, view, readLibrary, logger, ns, startTiming, libraryRefresh]);
+  }, [library, view, readLibrary, logger, ns, startTiming, libraryRefresh, findGame, selectionKey]);
   const viewer = library?.viewer ?? null;
 
   // Hand the gamepad to EmulatorJS only while a game is up.
@@ -781,7 +798,7 @@ export default function GamePlayer({ host: hostProp, directLaunch = null, onMoun
         btInventory={host.btInventory}
         controllers={library.input?.controllers || []}
       />
-      {renderShell?.({ library, viewer, startTiming, onSelectGame: handleSelectGame, inputEnabled: view === 'arcade', onExit: chrome.onExit, onStartFailed: handleStartFailed })}
+      {renderShell?.({ library, viewer, ...selection, startTiming, onSelectGame: handleSelectGame, inputEnabled: view === 'arcade', onExit: chrome.onExit, onStartFailed: handleStartFailed })}
       {notice && createPortal(
         <div className="fitness-emulator-notice" role="status">{notice}</div>,
         document.body,

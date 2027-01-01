@@ -168,3 +168,33 @@ it.each([false, true])('invalidates a save on viewer change (permission pending 
     ]);
   } finally { intervals.mockRestore(); }
 });
+
+it.each([{ saveOwner: 'second' }, { saveMode: 'state' }])('invalidates permission when the save policy changes to %o', async policy => {
+  const intervals = vi.spyOn(globalThis, 'setInterval');
+  try {
+    const permission = Promise.withResolvers(), players = Promise.withResolvers();
+    const viewer = { userId: 'first', admitted: true };
+    const list = id => ({ players: [{ id, name: id }], mayStartNewFor: [] });
+    let changed = false;
+    api.mockImplementation(async path => {
+      if (path.endsWith('/library')) {
+        const next = lib(viewer);
+        if (changed) Object.assign(next.games[0], policy);
+        return next;
+      }
+      if (path.endsWith('/players')) return changed ? players.promise : list('first');
+      if (path.endsWith('/start')) return permission.promise;
+      return {};
+    });
+    renderAt('/games/play/gb/example-quest');
+    fireEvent.click(await screen.findByText('Continue as first'));
+    changed = true;
+    const [refresh] = intervals.mock.calls.find(([, ms]) => ms === 21600000);
+    await act(async () => refresh());
+    await act(async () => { permission.resolve({ allowed: true }); });
+    expect(screen.queryByTestId('console')).toBeNull();
+    await act(async () => { players.resolve(list('second')); });
+    fireEvent.click(screen.getByText('Continue as second'));
+    expect((await screen.findByTestId('console')).dataset.user).toBe('second');
+  } finally { intervals.mockRestore(); }
+});

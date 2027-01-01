@@ -53,8 +53,7 @@ function PhoneNotAdmitted({ onRetry }) {
   );
 }
 
-function StandaloneShell({ startTiming, library, viewer, onSelectGame, inputEnabled, onExit, params, onRetry }) {
-  const game = library.games.find((g) => g.system === params.system && (g.id === params.game || g.slug === params.game)) || null;
+function StandaloneShell({ startTiming, game, selectionKey, viewer, onSelectGame, inputEnabled, onExit, params, onRetry }) {
   if (viewer?.admitted === false && inPhoneApp()) return <PhoneNotAdmitted onRetry={onRetry} />;
   if (viewer?.admitted === false) {
     return <LoginScreen page onLogin={() => globalThis.location.reload()} />;
@@ -67,7 +66,7 @@ function StandaloneShell({ startTiming, library, viewer, onSelectGame, inputEnab
       </div>
     );
   }
-  return inputEnabled ? <StandaloneStart key={JSON.stringify([viewer?.userId, game.system, game.id, game.saveMode, game.saveOwner])} timing={startTiming} game={game} viewer={viewer} onSelectGame={onSelectGame} onExit={onExit} onRetry={onRetry} /> : null;
+  return inputEnabled ? <StandaloneStart key={selectionKey} timing={startTiming} game={game} viewer={viewer} onSelectGame={onSelectGame} onExit={onExit} onRetry={onRetry} /> : null;
 }
 
 export default function StandaloneGamePage({ target, onLeave } = {}) {
@@ -100,6 +99,8 @@ export default function StandaloneGamePage({ target, onLeave } = {}) {
   // The player reads the library as it opens.
   const [visit, setVisit] = useState(0);
   const again = useCallback(() => setVisit(n => n + 1), []);
+  const findGame = useCallback(library => library.games.find(g =>
+    g.system === params.system && (g.id === params.game || g.slug === params.game)), [params.system, params.game]);
   const renderShell = useCallback((shellProps) => <StandaloneShell {...shellProps} params={params} onRetry={again} />, [params, again]);
 
   return (
@@ -111,7 +112,7 @@ export default function StandaloneGamePage({ target, onLeave } = {}) {
           <button type="button" onClick={onExit}>Back</button>
         </div>
       ) : (
-        <GamePlayer key={`${params.system}/${params.game}/${visit}`} host={host} renderShell={renderShell} confirmUnsaved={false} />
+        <GamePlayer key={`${params.system}/${params.game}/${visit}`} host={host} findGame={findGame} renderShell={renderShell} confirmUnsaved={false} />
       )}
     </div>
   );

@@ -58,8 +58,7 @@ function CoverShape() {
 }
 
 /** In place of the arcade: the one game, opened once, or the reason it does not open. */
-function OneGame({ timing, inputEnabled, catalogId, library, viewer, onSelectGame, onStartFailed, leave }) {
-  const game = library.games.find((entry) => entry.catalogId === catalogId) ?? null;
+function OneGame({ timing, inputEnabled, catalogId, game, viewer, onSelectGame, onStartFailed, leave }) {
   const problem = problemWith(game, viewer);
   const opened = useRef(false);
   useEffect(() => {
@@ -132,8 +131,9 @@ export function ScreenGame({ game: catalogId }) {
     closing: () => why.current ?? (lifecycle.signal.aborted ? 'screen' : null),
   }), [closeFor, lifecycle]);
   const onRead = useCallback((result) => { if (result?.failed) setFailed(true); }, []);
-  const renderShell = useCallback(({ startTiming, inputEnabled, library, viewer, onSelectGame, onStartFailed }) => (ended ? null : (
-    <OneGame timing={startTiming} inputEnabled={inputEnabled} key={viewer?.userId} catalogId={catalogId} library={library} viewer={viewer} onSelectGame={onSelectGame} onStartFailed={onStartFailed} leave={leave} />
+  const findGame = useCallback(library => library.games.find(entry => entry.catalogId === catalogId), [catalogId]);
+  const renderShell = useCallback(({ startTiming, inputEnabled, game, selectionKey, viewer, onSelectGame, onStartFailed }) => (ended ? null : (
+    <OneGame timing={startTiming} inputEnabled={inputEnabled} key={selectionKey} catalogId={catalogId} game={game} viewer={viewer} onSelectGame={onSelectGame} onStartFailed={onStartFailed} leave={leave} />
   )), [catalogId, ended, leave]);
   return (
     <div className="screen-game">
@@ -141,7 +141,7 @@ export function ScreenGame({ game: catalogId }) {
         ? <Message retry={failed || refusal?.retryable ? () => { setFailed(false); setRefusal(null); } : null} kind="failed" {...(refusal && { words: refusal })} leave={leave} />
         : <>
             {launch && <ScreenGameActivity launch={launch} phase={phase} stop={stop} />}
-            <GamePlayer host={host} confirmUnsaved={false} onMount={onRead} registerCloseGuard={holdUntilSaved} placeholder={OpeningShape} renderShell={renderShell} />
+            <GamePlayer host={host} findGame={findGame} confirmUnsaved={false} onMount={onRead} registerCloseGuard={holdUntilSaved} placeholder={OpeningShape} renderShell={renderShell} />
           </>}
     </div>
   );

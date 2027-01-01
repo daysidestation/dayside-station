@@ -29,14 +29,15 @@ export function useBluetoothManager({ deviceId, client: injected }) {
 
   useEffect(() => {
     if (!deviceId) return undefined;
-    const abort = new AbortController();
+    let active;
     let timer;
     let failures = 0;
     latest.current = { state: null, readAt: 0, fresh: false };
     logger.info('bluetooth-manager.open', { deviceId });
     const notify = () => { for (const w of [...waiters.current]) w.check(); };
     const poll = async () => {
-      retry.current = null;
+      const abort = new AbortController();
+      active = abort;
       if (latest.current.state) refresh.begin();
       const startedAt = Date.now();
       try {
@@ -59,18 +60,22 @@ export function useBluetoothManager({ deviceId, client: injected }) {
         if (!abort.signal.aborted) {
           notify();
           timer = setTimeout(poll, POLL_MS);
-          retry.current = () => {
-            clearTimeout(timer);
-            setSnapshot(prev => ({ ...prev, readError: null }));
-            poll();
-          };
         }
       }
+    };
+    // The error stays visible during a background poll. An explicit retry
+    // supersedes it even when the transport ignores cancellation.
+    retry.current = () => {
+      clearTimeout(timer);
+      active.abort();
+      refresh.finish('cancelled');
+      setSnapshot(prev => ({ ...prev, readError: null }));
+      poll();
     };
     poll();
     return () => {
       retry.current = null;
-      abort.abort(); clearTimeout(timer);
+      active.abort(); clearTimeout(timer);
       for (const w of [...waiters.current]) w.cancel();
       logger.info('bluetooth-manager.close', { deviceId });
     };

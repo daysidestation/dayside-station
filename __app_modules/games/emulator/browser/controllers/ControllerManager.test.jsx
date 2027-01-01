@@ -186,3 +186,23 @@ it.each(['Fix', 'Connect', 'Re-pair'])('drops %s and its old device when switchi
   expect(await screen.findByText(/No game controllers/)).toBeTruthy();
   expect(client.command).toHaveBeenCalledTimes(1);
 });
+
+it('lets Retry supersede an automatic poll still waiting after a failure', async () => {
+  vi.useFakeTimers();
+  const pending = Promise.withResolvers(), retry = Promise.withResolvers();
+  const client = clientFor(() => snapshot([]));
+  client.state.mockRejectedValueOnce(new Error('offline'))
+    .mockReturnValueOnce(pending.promise).mockReturnValueOnce(retry.promise);
+  const view = render(<ControllerManager deviceId="a" client={client} />);
+  await act(async () => { await vi.advanceTimersByTimeAsync(1100); });
+  expect(client.state).toHaveBeenCalledTimes(2);
+  fireEvent.click(screen.getByText('Retry'));
+  expect(client.state).toHaveBeenCalledTimes(3);
+  expect(client.state.mock.calls[1][0].signal.aborted).toBe(true);
+  expect(view.container.querySelector('.ds-slot--loading')).toBeTruthy();
+  await act(async () => { retry.resolve(snapshot([])); pending.resolve(snapshot([pad()])); });
+  expect(screen.getByText(/No game controllers/)).toBeTruthy();
+  expect(screen.queryByText(/8Bitdo/)).toBeNull();
+  await act(async () => { await vi.advanceTimersByTimeAsync(1100); });
+  expect(client.state).toHaveBeenCalledTimes(4);
+});
