@@ -8,7 +8,7 @@ const echo = (ago, rtt = 22) => ({ lastEchoAgoMs: ago, rttMs: rtt, outVerified: 
 
 describe('verdictWords', () => {
   it.each([
-    ['jamcorder-unreachable', 'The piano’s Bluetooth box isn’t on the network'],
+    ['jamcorder-unreachable', 'The piano’s MIDI box isn’t answering'],
     ['piano-off-usb', 'The piano isn’t plugged into its Bluetooth box'],
     ['ble-down', 'The tablet isn’t connected to the piano’s Bluetooth box'],
     ['ble-zombie', 'Connected, but the piano can’t hear it'],
@@ -61,6 +61,29 @@ describe('pianoCard', () => {
   it('shows the doctor’s advice verbatim for needs-a-person', () => {
     const card = pianoCard({ doctor: { verdict: 'needs-a-person', advice: 'Tap Fix to pair the tablet with the piano again.' }, loopback: null, nowMs: NOW });
     expect(card.detail).toBe('Tap Fix to pair the tablet with the piano again.');
+  });
+  it('offers Fix, and no deep fix, for a frozen tablet', () => {
+    const doctor = { verdict: 'tablet-stuck', lease: null, fixing: null };
+    expect(pianoCard({ doctor })).toMatchObject({ showFix: true, detail: 'The tablet’s Bluetooth has frozen. Tap Fix to restart the tablet' });
+    expect(showDeepFix({ outcome: 'unfixed', doctor })).toBe(false);
+  });
+
+  describe('with the MIDI box away', () => {
+    const away = { verdict: 'jamcorder-unreachable', incidentId: 'i1', advice: 'Unplug it.', jamcorder: { up: false, box: 'hung' }, lastFix: null, lease: null };
+    it('offers Fix once, and shows the tablet’s advice', () => {
+      expect(pianoCard({ doctor: away, nowMs: NOW })).toMatchObject({ state: 'not-working', detail: 'Unplug it.', showFix: true });
+    });
+    it('drops Fix and the deep fix once this incident’s Fix has failed', () => {
+      const tried = { ...away, lastFix: { seq: 2, fixed: false, reason: 'box-unreachable', incidentId: 'i1' } };
+      expect(pianoCard({ doctor: tried, nowMs: NOW }).showFix).toBe(false);
+      expect(showDeepFix({ outcome: 'unfixed', doctor: tried })).toBe(false);
+      expect(pianoCard({ doctor: { ...tried, incidentId: 'i2' }, nowMs: NOW }).showFix).toBe(true);
+    });
+    it('on an older tablet, whose Fix does nothing, shows the manual step instead of its advice', () => {
+      const card = pianoCard({ doctor: { ...away, advice: 'Wait a minute.', jamcorder: { up: false } }, nowMs: NOW });
+      expect(card.showFix).toBe(false);
+      expect(card.detail).toMatch(/unplug the MIDI box’s power, wait 10 seconds/);
+    });
   });
   it('says the piano is off, with no Fix', () => {
     const card = pianoCard({ doctor: { verdict: 'piano-off-usb' }, loopback: echo(500000), nowMs: NOW });

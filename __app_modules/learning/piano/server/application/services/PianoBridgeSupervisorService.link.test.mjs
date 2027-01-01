@@ -13,7 +13,7 @@ const OK = { reachable: true, ble: 'CONNECTED', outVerified: true };
  * A supervisor with link recovery. `fixAt` names the action after which the echo
  * comes back (null = nothing fixes it).
  */
-function rig({ fixAt = null, canReset = true, plug = true, busy = false, power = 'on', echo = undefined, doctorFixing = false, drift = [], verdict = null, activity = null, policy = undefined } = {}) {
+function rig({ fixAt = null, canReset = true, plug = true, busy = false, power = 'on', echo = undefined, doctorFixing = false, drift = [], verdict = null, activity = null, policy = undefined, adapterPlug = false, queryLogs = undefined } = {}) {
   let t = 1_790_000_000_000;
   const state = { health: DEAD, power, busy, fixed: false, doctorFixing, drift, verdict, fixedByConfig: fixAt === 'configRestore' };
   const calls = [];
@@ -39,7 +39,7 @@ function rig({ fixAt = null, canReset = true, plug = true, busy = false, power =
       actions: {
         linkCycle: async () => { done('linkCycle'); return { ok: true, error: null }; },
         probeEcho: async () => (echo !== undefined ? echo : { echoed: state.fixed, rttMs: state.fixed ? 30 : null, error: null }),
-        activity: activity ?? (async () => ({ busy: state.busy, known: true, doctorFixing: state.doctorFixing, verdict: state.verdict })),
+        activity: activity ?? (async () => ({ busy: state.busy, known: true, doctorFixing: state.doctorFixing, verdict: state.verdict, adapterDown: state.verdict && state.verdict === HUNG.verdict })),
         linkConfig: async () => ({ known: true, drift: state.drift }),
         restoreLinkConfig: async (d) => {
           calls.push(`restore:${d.map((x) => x.key).join(',')}`);
@@ -54,6 +54,8 @@ function rig({ fixAt = null, canReset = true, plug = true, busy = false, power =
       },
       plugCycle: plug ? async () => { done('instrumentPower'); return { ok: true, error: null }; } : null,
       holdScreen: async () => {},
+      adapterPlugCycle: adapterPlug ? async () => { done('adapterPower'); return { ok: true, error: null }; } : null,
+      queryLogs,
       policy,
     },
   });
@@ -279,4 +281,61 @@ test('link: a silent piano is never given an adapter reset when the power cycle 
   await r.step(60);
   assert.ok(r.calls.length > 0);
   assert.ok(r.calls.every((c) => c === 'instrumentPower'), r.calls.join(','));
+});
+
+const HUNG = { verdict: 'jamcorder-unreachable' };
+
+test('link: the tablet adapter reads the doctor\'s verdict as a dead MIDI box, a live one, or not known', async () => {
+  assert.equal((await tabletActivity({ ...HUNG, bytesInSinceLast: 0 }).activity()).adapterDown, true);
+  assert.equal((await tabletActivity({ verdict: 'ble-down', bytesInSinceLast: 0 }).activity()).adapterDown, false);
+  assert.equal((await tabletActivity(null).activity()).adapterDown, null);
+});
+
+test('link: a hung MIDI box: no reset, no piano power cycle, and one card that names the box', async () => {
+  const r = rig(HUNG);
+  await r.step(120);
+  assert.deepEqual(r.calls, ['linkCycle']);
+  assert.equal(r.pushes.length, 1);
+  assert.match(r.pushes[0].message, /Unplug the MIDI box’s power, wait 10 seconds/);
+  assert.doesNotMatch(r.pushes[0].message, /Keys still reach/);
+});
+
+test('link: a hung MIDI box with its own plug is restarted without a person', async () => {
+  const r = rig({ ...HUNG, adapterPlug: true, fixAt: 'adapterPower' });
+  await r.step(20);
+  assert.deepEqual(r.calls, ['linkCycle', 'adapterPower']);
+  assert.equal(r.pushes.length, 0);
+  assert.equal(r.svc.linkState().state, 'ok');
+});
+
+test('link: a rung is ok only when the piano answers after it', async () => {
+  const r = rig({ fixAt: 'adapterReset' });
+  await r.step(10);
+  assert.deepEqual(r.events('piano.link.attempt-result').map((l) => [l.data.action, l.data.ok, l.data.accepted]),
+    [['linkCycle', false, true], ['adapterReset', true, true]]);
+});
+
+test('link: a restarted server does not repeat a card already sent for this outage', async () => {
+  const sent = { _msg: 'piano-bridge.supervisor.alert-sent', _time: '2027-01-01T05:00:00Z' };
+  const well = { _msg: 'piano.link.recovered', _time: '2027-01-01T06:00:00Z' };
+  const told = rig({ ...HUNG, queryLogs: async () => [sent] });
+  await told.step(20);
+  assert.equal(told.pushes.length, 0);
+  told.state.fixed = true;
+  await told.step(1);
+  assert.match(told.pushes[0].title, /back/, 'the person told before the restart still hears it is back');
+  const fresh = rig({ ...HUNG, queryLogs: async () => [well, sent] });
+  await fresh.step(20);
+  assert.equal(fresh.pushes.length, 1, 'well since then: a new outage');
+  const broken = rig({ ...HUNG, queryLogs: async () => { throw new Error('down'); } });
+  await broken.step(20);
+  assert.equal(broken.pushes.length, 1);
+});
+
+test('link: a frozen tablet: nothing is cycled and the card says to restart the tablet', async () => {
+  const r = rig({ verdict: 'tablet-stuck' });
+  await r.step(60);
+  assert.deepEqual(r.calls, []);
+  assert.equal(r.pushes.length, 1);
+  assert.match(r.pushes[0].message, /power button and choose Restart/);
 });

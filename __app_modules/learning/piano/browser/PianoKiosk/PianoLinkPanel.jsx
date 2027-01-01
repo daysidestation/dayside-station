@@ -112,7 +112,8 @@ export default function PianoLinkPanel({ onBack, deviceId = null }) {
     const fixed = Boolean(finished && last.fixed === true);
     const outcome = fixed ? 'fixed' : 'unfixed';
     setFix((was) => ({ ...was, running: false, outcome }));
-    setPianoNote(fixed ? null : (last?.advice || WORDS.fixDidNotWork));
+    // With the box away the card itself says what to do, and that changes with time: do not keep a copy.
+    setPianoNote(fixed ? null : doctor.verdict === 'jamcorder-unreachable' ? WORDS.fixDidNotWork : (last?.advice || WORDS.fixDidNotWork));
     logger.info('piano.link.panel.fix', { phase: 'result', fixed, rung: last?.rung ?? null, reason: last?.reason ?? (expired ? 'timeout' : null), deep: fix.deep, steps: Array.isArray(last?.steps) ? last.steps.length : 0 });
   }, [doctor, fix, logger]);
 
