@@ -33,3 +33,13 @@ it('names the step that failed, takes pictures and puts things back', async () =
   expect(undone).toHaveBeenCalledOnce();
   expect(await runDeviceTest({ ...base, file: 'x', send, load: async () => ({ devices: ['tablet'], default: async () => {} }) })).toMatchObject({ ok: true, steps: [] });
 });
+
+it('reads the edges of the chess board as chords and as notes, from either side', async () => {
+  const { keysFor } = await import('../../devices/chess-tablet-piano.mjs');
+  const files = [...'abcdefgh'], white = [8, 7, 6, 5, 4, 3, 2, 1].flatMap(rank => files.map(file => `${file}${rank} — wP`));
+  const names = ['C5', 'E4', 'B4', 'D4', 'F4', 'A4', 'C4', 'G4'], rows = ['G2', 'A3', 'D3', 'B3', 'G3', 'F2', 'E3', 'B2'];
+  expect(keysFor('e2', { squares: white, files: names, ranks: rows })).toEqual([65, 52]);
+  expect(keysFor('e2', { squares: [...white].reverse(), files: names, ranks: rows })).toEqual([62, 57]);
+  expect(keysFor('a8', { squares: white, files: ['C', 'D', 'E', 'F', 'G', 'A', 'B', 'Bb'], ranks: ['maj', 'm', '7', '6', 'dim', 'aug', 'sus2', 'sus4'] })).toEqual([48, 52, 55]);
+  expect(() => keysFor('a8', { squares: white, files: Array(8).fill(''), ranks: rows })).toThrow(/edges/);
+});

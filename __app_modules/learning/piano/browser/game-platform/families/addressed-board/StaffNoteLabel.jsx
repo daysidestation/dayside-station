@@ -1,5 +1,6 @@
 import { SvgStaffRenderer } from "../../../../../../../__capabilities/music-notation/browser/renderers/SvgStaffRenderer.jsx";
 import { RimClef, RimStaffRenderer } from "../../../../../../../__capabilities/music-notation/browser/renderers/RimStaffRenderer.jsx";
+import { noteName } from '../../addressing/staffMaterial.js';
 import './StaffNoteLabel.scss';
 
 /**
@@ -64,6 +65,8 @@ export function StaffNoteLabel({
     <div
       className={className}
       data-locked={locked ? 'true' : undefined}
+      // A drawing says nothing by itself. Only on a board's rim: elsewhere the card sits in a button with a name.
+      {...(extent && { role: 'img', 'aria-label': targetPitches.map(noteName).join(' ') })}
     >
       {extent ? (
         <RimStaffRenderer
