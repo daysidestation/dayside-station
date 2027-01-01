@@ -97,15 +97,45 @@ describe('pinning into an existing slot', () => {
     put(slot, stored);
   });
 
-  it('pins an algebraic archive into a slot containing both supported move formats', () => {
-    const algebraic = { ...copy, moves: ['e4', 'e5'] };
-    put(archive + 'sample.yml', algebraic);
-    put(slot, { games: { [game]: entry({ ...copy, moves: ['e4'] }), other: entry(other) } });
+  it.each([false, true])('refuses an unplayable target without retiring the existing pin (write %s)', write => {
+    put(slot, { pinned: 'other', games: { [game]: entry({ ...copy, moves: ['e4'] }), other: entry(other) } });
+    const before = fs.readFileSync(primary());
+    const log = vi.fn();
+    for (const moves of [
+      ['e4', 'e5'], [mv(1, 'e2', 'e4'), 'e5'], [mv(1, 'e2', 'e5')],
+      [mv(1, 'f2', 'f3'), mv(2, 'e7', 'e5'), mv(3, 'g2', 'g4'), mv(4, 'd8', 'h4')],
+    ]) {
+      put(archive + 'sample.yml', { ...copy, moves });
+      const source = fs.readFileSync(path.join(data, archive + 'sample.yml'));
+      expect(() => run({ ...options(), write }, { now: NOW, log })).toThrow(/replay|finished/i);
+      expect(log).not.toHaveBeenCalled();
+      expect(fs.readFileSync(primary())).toEqual(before);
+      expect(fs.readFileSync(path.join(data, archive + 'sample.yml'))).toEqual(source);
+    }
+  });
+
+  it('pins a playable game while retaining unrelated algebraic history in both files', () => {
+    const algebraic = { ...other, moves: ['e4', 'e5'] };
+    put(archive + 'other.yml', algebraic);
+    put(slot, { games: { other: entry(algebraic) } });
     run(options(), quiet);
     const saved = YAML.parse(fs.readFileSync(primary(), 'utf8'));
-    expect(saved.games[game].record.moves).toEqual(['e4', 'e5']);
-    expect(saved.games.other.record.moves).toEqual(other.moves);
-    expect(selectResumable(saved, { now: NOW }).gameId).toBe(game);
+    expect(saved.games.other).toMatchObject({ state: 'superseded', record: algebraic });
+    expect(YAML.parse(fs.readFileSync(path.join(data, archive + 'other.yml'), 'utf8'))).toEqual(algebraic);
+    expect(selectResumable(saved, { now: NOW })).toMatchObject({ gameId: game, pinned: true, record: copy });
+  });
+
+  it('replays only the played line in ply order and reads an underpromotion from SAN', () => {
+    const record = { ...copy, initial_fen: '8/P6k/8/8/8/8/K6p/8 w - - 0 1', moves: [
+      { ...mv(1, 'a7', 'a8'), san: 'a8=Q', undone: true },
+      { ...mv(2, 'h2', 'h1'), san: 'h1=Q' },
+      { ...mv(1, 'a7', 'a8'), san: 'a8=N' },
+      { ...mv(3, 'a8', 'b6'), san: 'Nb6' },
+    ] };
+    put(archive + 'sample.yml', record);
+    run(options(), quiet);
+    const saved = YAML.parse(fs.readFileSync(primary(), 'utf8'));
+    expect(selectResumable(saved, { now: NOW })).toMatchObject({ gameId: game, pinned: true, record });
   });
 
   it('pins a legacy slot while retaining other games, extensions and file access', () => {

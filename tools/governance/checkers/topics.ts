@@ -430,7 +430,7 @@ function discover(ctx: Context, event: Outcome, topic: Outcome, rules: Rules) {
   for (const [subject, path] of families) if (!rules.hears.has(subject))
     topic.findings.push({subject, path, code: 'missing', message: 'No receive rule covers this live family.', remedy: permissionRepair});
   topic.limits!.push(ctx.full
-    ? `${requests} firmware subscription requests with a named family, ${dynamicRequests} unresolved firmware requests. Only adjacent ESP32 String and ws.sendTXT statements are recognized.`
+    ? `${requests} firmware subscription request${requests === 1 ? '' : 's'} with a named family, ${dynamicRequests} unresolved firmware request${dynamicRequests === 1 ? '' : 's'}. Only adjacent ESP32 String and ws.sendTXT statements are recognized.`
     : 'Run full mode for direct ESP32 subscription requests.');
   topic.limits!.push(`${unknownLive} dynamic broadcasts, subscription filters or client messages unresolved. Indirect wrappers and relay firmware require native checks.`);
   event.limits!.push(`${unknownEvent} dynamic server calls unresolved. Delivery, ownership and payload compatibility require review.`);

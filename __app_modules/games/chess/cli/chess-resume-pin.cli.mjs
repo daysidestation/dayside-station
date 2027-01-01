@@ -20,6 +20,7 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import YAML from 'yaml';
 import { fileURLToPath } from 'node:url';
+import { createGame, describeGame, INITIAL_FEN, playMove } from '../../../../__capabilities/gaming/portable/rulesets/chess/index.mjs';
 import { CHESS_ARCHIVE_DIR } from '../portable/archivePaths.mjs';
 import {
   STATE, emptySlot, gameIdsOf, isSupportedArchiveRecord, isSupportedResumeSlot, pinGame, playedMoves, stateForRecord, stepsOf,
@@ -116,6 +117,19 @@ function readSlot(bytes, user) {
   return slot;
 }
 
+// The archive can hold SAN strings, but Piano Chess rebuilds a session from
+// squares and reads the promotion piece from SAN. Check only the pin target.
+function requirePlayableTarget(record) {
+  let game = createGame({ fen: record.initial_fen || INITIAL_FEN });
+  for (const { from, to, san } of playedMoves(record)) {
+    const promotion = /=([QRBNqrbn])/.exec(san || '')?.[1]?.toLowerCase();
+    const step = game && playMove(game, { from, to, promotion });
+    if (!step || step.error) throw new Error('Cannot replay this chess archive. Check the starting position and move squares.');
+    game = step.game;
+    if (describeGame(game)?.game_over) throw new Error('The archived game is finished and cannot resume.');
+  }
+}
+
 function replaceSlot(file, original, slot) {
   const dir = path.dirname(file);
   fs.mkdirSync(dir, { recursive: true });
@@ -170,6 +184,7 @@ export function run(options, { now = new Date(), log = console.log } = {}) {
   const record = copies.sort((a, b) => stepsOf(b) - stepsOf(a) || playedMoves(b).length - playedMoves(a).length
     || (Date.parse(b.ended_at) || 0) - (Date.parse(a.ended_at) || 0))[0];
   if (prior && stepsOf(prior.record) > stepsOf(record)) throw new Error('A newer game is in the slot. Reconcile it before pinning.');
+  requirePlayableTarget({ ...prior?.record, ...record });
   const startedAt = Date.parse(record.started_at) || 0;
   const newer = archived.filter((other) => other.game_id !== game
     && !other.completed && other.ended_by !== 'restarted' && other.ended_by !== 'resigned' && other.ended_by !== 'game_over'

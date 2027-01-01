@@ -67,6 +67,8 @@ export function playedMoves(record) {
     .sort((a, b) => (a.ply || 0) - (b.ply || 0));
 }
 
+const hasAlgebraicMoves = record => Array.isArray(record?.moves) && record.moves.some(move => typeof move === 'string');
+
 /** True when `shorter`'s played line is an initial run of `longer`'s, from the same start. */
 export function isPrefixLine(shorter, longer) {
   if ((shorter?.initial_fen || null) !== (longer?.initial_fen || null)) return false;
@@ -159,14 +161,17 @@ export function recordIntoSlot(rawSlot, record, now = new Date()) {
     // ends — whether it ends finished, restarted or left. After a takeback the
     // earlier line is no prefix, so the record also names the ids it had.
     const earlierIds = new Set(gameIdsOf(record));
+    const algebraicSave = incoming === STATE.OPEN && hasAlgebraicMoves(record);
     for (const [otherId, other] of Object.entries(games)) {
       if (otherId === gameId || other.state !== STATE.OPEN) continue;
       // A PIN SURVIVES UNTIL A MOVE IS PLAYED IN THE PINNED GAME. A resume files
       // the same line under a new id; with no new move it must not retire the pin.
       if (otherId === slot.pinned && playedMoves(record).length <= playedMoves(other.record).length
         && stepsOf(record) <= stepsOf(other.record)) continue;
-      const continued = isPrefixLine(other.record, record)
-        || (earlierIds.has(otherId) && stepsOf(record) >= stepsOf(other.record));
+      // An open SAN-only save cannot replace a board the piano can replay
+      // from squares merely because the two games have the same opening.
+      const continued = (earlierIds.has(otherId) && stepsOf(record) >= stepsOf(other.record))
+        || ((!algebraicSave || hasAlgebraicMoves(other.record)) && isPrefixLine(other.record, record));
       if (other.record?.user_id === record.user_id && continued) {
         games[otherId] = { ...other, state: STATE.SUPERSEDED, superseded_by: gameId };
       }

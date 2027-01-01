@@ -32,6 +32,38 @@
       }
     },
     {
+      "id": "device.station.package",
+      "file": "__backend/api.contract.test.mjs",
+      "fullName": "serves an update only to the station that owns it under the mounted package contract",
+      "assembly": "Mounted station ingress and router with synthetic station sessions, temporary DevicePackages storage and observed operation IDs",
+      "verifySelector": true,
+      "cases": {
+        "positive": [
+          200
+        ],
+        "denied": [
+          404
+        ],
+        "invalid-context": [
+          401
+        ],
+        "unavailable": [
+          503
+        ],
+        "conditional": [
+          401,
+          200
+        ]
+      },
+      "descriptions": {
+        "positive": "The enrolled screen receives the exact package bytes addressed to it.",
+        "denied": "A different enrolled screen cannot use the request body to claim the package.",
+        "invalid-context": "The station session is invalid in a different household. Storage is untouched.",
+        "unavailable": "An authenticated station cannot fetch an update when the store is unavailable.",
+        "conditional": "The station session cookie is refused. The same session as a bearer succeeds."
+      }
+    },
+    {
       "id": "fleet.screen-checks",
       "dimensions": [
         [

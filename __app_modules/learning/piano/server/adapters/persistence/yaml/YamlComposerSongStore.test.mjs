@@ -223,6 +223,33 @@ describe('composition deletion', () => {
     expect(new AdmZip(read(pending)).readFile(path.basename(xml))).toEqual(Buffer.from(prior));
   });
 
+  it('retains a newer revision written while comparing the live score with the delete backup', () => {
+    const s = store();
+    const { id, dir, xml, meta } = fixture(s);
+    const pending = path.join(dir, id + '.delete-pending.zip');
+    const read = fs.readFileSync;
+    const original = read(meta);
+    const replacement = JSON.stringify({ ...load(original.toString()), revision: 2, title: 'Updated' });
+    let changed = false;
+    const spy = vi.spyOn(fs, 'readFileSync').mockImplementation((file, ...args) => {
+      const content = read(file, ...args);
+      if (!changed && file === xml && fs.existsSync(pending)) {
+        changed = true;
+        fs.writeFileSync(meta, replacement);
+      }
+      return content;
+    });
+    try {
+      expect(() => s.remove('learner1', id)).toThrow();
+    } finally {
+      spy.mockRestore();
+    }
+    expect(changed).toBe(true);
+    expect(read(meta, 'utf8')).toBe(replacement);
+    expect(read(xml, 'utf8')).toBe(prior);
+    expect(new AdmZip(read(pending)).readFile(path.basename(meta))).toEqual(original);
+  });
+
   it('refuses if the validated metadata was replaced before the recovery snapshot', () => {
     const s = store();
     const { id, xml, meta } = fixture(s);

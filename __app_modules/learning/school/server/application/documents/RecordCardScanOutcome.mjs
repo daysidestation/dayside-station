@@ -352,6 +352,13 @@ export class RecordCardScanOutcome {
       preReadState = retake.state;
     }
 
+    // Both a fresh scan and a repaired session supply the same curriculum
+    // to the grading hook. Prefer explicit section IDs over the document path.
+    const documentSegments = card.documentId.split('/');
+    const subjectId = card.subjectId ?? (documentSegments.length > 1 ? documentSegments[0] : null);
+    const courseId = card.courseId ?? (documentSegments.length > 2 ? documentSegments[1] : null);
+    const curriculum = { subjectId, courseId, unitId, lessonId: card.lessonId ?? null };
+
     const key = scanKey(card);
     // Dedup only ever needs to see attempts from this card's own printing
     // forward — a card rendered today cannot collide with a day file from
@@ -403,7 +410,7 @@ export class RecordCardScanOutcome {
       if (preReadState?.state === 'submitted' && this.#reviewQueue) {
         const pending = (await this.#reviewQueue.listForSession(card.sessionId))
           .filter(row => !['correct', 'incorrect', 'void'].includes(row.verdict));
-        if (pending.length) return { recorded: false, reason: 'duplicate-scan', session: {
+        if (pending.length) return { recorded: false, reason: 'duplicate-scan', curriculum, session: {
           sessionId: card.sessionId, advancedTo: 'submitted', reason: 'awaiting-review',
           pendingReview: pending.length, reasons: [...new Set(pending.map(row => row.reason))],
           items: pending.map(row => row.itemId),
@@ -428,21 +435,14 @@ export class RecordCardScanOutcome {
           const ids = new Map(matching.map(attempt => [attempt.itemId, attempt.id]));
           const attemptIds = matching.filter(attempt => attempt.provenance.scanKey === key).map(attempt => attempt.id);
           const session = await this.#bridgeSession(card, attemptIds, ids, at, preReadState);
+          // The attempts already existed, but this call just saved a new
+          // session result. Retain and report it exactly once.
+          if (session?.advancedTo) return this.#recordedResult({ card, session, attemptIds, curriculum, retake });
           return { recorded: false, reason: 'duplicate-scan', session };
         }
       }
       return { recorded: false, reason: 'duplicate-scan' };
     }
-
-    // Curriculum spine (R2): `subjectId`/`courseId` come off the document's
-    // own path — a print document is always filed `subject/course/...` when
-    // it carries either segment at all (spec's taxonomy convention, same
-    // split the pre-R2 subjectId-only derivation already used). `unitId`
-    // comes off the ISSUING WORK SESSION when there is one — a URL-printed
-    // sheet has no session and therefore no unit, never guessed at.
-    const documentSegments = card.documentId.split('/');
-    const subjectId = card.subjectId ?? (documentSegments.length > 1 ? documentSegments[0] : null);
-    const courseId = card.courseId ?? (documentSegments.length > 2 ? documentSegments[1] : null);
 
     const studyDay = preReadState?.studyDay
       ?? studyDayForInstant(Date.parse(preReadState?.firstIssuedAt ?? preReadState?.createdAt ?? at), { timezone: this.#timezone });
@@ -525,8 +525,13 @@ export class RecordCardScanOutcome {
     const session = await this.#bridgeSession(
       card, attemptIds, attemptIdByItem, at, preReadState,
     );
+    return this.#recordedResult({ card, session, attemptIds, curriculum, retake });
+  }
+
+  async #recordedResult({ card, session, attemptIds, curriculum, retake }) {
     if (session?.advancedTo === 'graded' && card.sessionId && this.#resultArtifacts && this.#renderMachineResult) {
       try {
+        const { unitId } = curriculum;
         const correctCount = card.results.filter((row) => row.status === 'correct').length;
         const totalCount = card.results.length;
         const bytes = await this.#renderMachineResult({
@@ -556,7 +561,7 @@ export class RecordCardScanOutcome {
     return {
       recorded: true,
       attemptIds,
-      curriculum: { subjectId, courseId, unitId, lessonId: card.lessonId ?? null },
+      curriculum,
       ...(session ? { session } : {}),
       ...(retake ? { retakeOf: retake.retakeOf } : {}),
     };

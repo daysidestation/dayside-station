@@ -96,7 +96,9 @@ function deletePair(head, xml, pending) {
   for (const entry of entries) archive.addFile(path.basename(entry.file), entry.bytes, '', entry.mode);
   const recovery = { file: pending, bytes: archive.toBuffer(), mode: 0o600 };
   writeBinaryExclusive(pending, recovery.bytes, { durable: true, mode: recovery.mode });
-  if (!matches(recovery) || !entries.every(matches) || getLinkStatsIfPresent(alternate)) throw refused();
+  // Comparing large score bytes may overlap an external editor. Recheck
+  // each live file immediately before removing it, metadata first.
+  if (!matches(recovery) || !matches(score) || getLinkStatsIfPresent(alternate) || !matches(metadata)) throw refused();
   try {
     // Metadata is the listing. Remove it first and restore it last.
     deleteFileStrict(head.file, { durable: true });
