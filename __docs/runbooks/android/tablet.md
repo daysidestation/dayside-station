@@ -43,6 +43,10 @@ system-UID components, so that is as far as it goes without root. The Dayside ap
 `webview.allowCamera: false`. Note that `adb install -g` grants every runtime permission,
 camera included: revoke CAMERA again after installing that way.
 
+**Microphone.** `webview.allowMic` is false. `webview.micPages` names the pages that may use it all the same: the page a
+call opens and a child's own page, which a call can join. The app needs `RECORD_AUDIO`
+(`adb shell pm grant <package> android.permission.RECORD_AUDIO`).
+
 ## RetroArch
 
 **Use libretro's 32-bit build (`com.retroarch.ra32`) from the buildbot, not the Play Store

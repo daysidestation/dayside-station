@@ -45,4 +45,14 @@ public class CallCapturePolicyTest {
         assertFalse(CallCapturePolicy.allows(home, "https://elsewhere.test/call", home, false));
         assertFalse(CallCapturePolicy.allows("http://home.test", "http://home.test/call", "http://home.test", false));
     }
+
+    @Test public void theBarcodePageMayAskForTheCameraAndNothingElse() {
+        String home = "https://home.test", scan = home + "/health?capture=barcode";
+        String audio = android.webkit.PermissionRequest.RESOURCE_AUDIO_CAPTURE, video = android.webkit.PermissionRequest.RESOURCE_VIDEO_CAPTURE;
+        assertTrue(CallCapturePolicy.mayAsk(home, scan, home, false, new String[] { video }));
+        assertFalse(CallCapturePolicy.mayAsk(home, scan, home, false, new String[] { audio }));
+        assertFalse(CallCapturePolicy.mayAsk(home, scan, home, false, new String[] { audio, video }));
+        assertTrue(CallCapturePolicy.mayAsk(home, home + "/call", home, false, new String[] { audio, video }));
+        assertFalse(CallCapturePolicy.mayAsk(home, home + "/library", home, false, new String[] { audio }));
+    }
 }

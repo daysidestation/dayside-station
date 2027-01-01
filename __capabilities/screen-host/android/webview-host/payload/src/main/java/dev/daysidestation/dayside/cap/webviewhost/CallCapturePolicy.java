@@ -1,5 +1,7 @@
 package dev.daysidestation.dayside.cap.webviewhost;
 
+import android.webkit.PermissionRequest;
+
 import java.net.URI;
 
 final class CallCapturePolicy {
@@ -15,6 +17,14 @@ final class CallCapturePolicy {
             return false;
         }
     }
+
+    /** The call page may ask for both, the barcode page for the camera alone. */
+    static boolean mayAsk(String start, String page, String requester, boolean external, String[] resources) {
+        return allows(start, page, requester, external)
+                || (resources.length == 1 && PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(resources[0])
+                && allowsBarcode(start, page, requester, external));
+    }
+
     static boolean finishesBarcode(String device, String start, String launch, String current,
                                    String requester, boolean mainFrame, boolean external) {
         return "phone".equals(device) && mainFrame && allowsBarcode(start, launch, requester, external)
@@ -56,5 +66,16 @@ final class CallCapturePolicy {
         } catch (IllegalArgumentException invalid) {
             return false;
         }
+    }
+
+    /** The Android permission a page's request needs, or null for one that is never given. */
+    static String permission(String resource) {
+        if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(resource)) return android.Manifest.permission.RECORD_AUDIO;
+        if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(resource)) return android.Manifest.permission.CAMERA;
+        return null;
+    }
+
+    static boolean microphoneOnly(String[] resources) {
+        return resources.length == 1 && PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(resources[0]);
     }
 }

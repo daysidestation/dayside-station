@@ -7,6 +7,8 @@ import { HOMELINE_CALL_TOPIC, HOMELINE_CALL_TOPIC_PREFIX } from '#shared/contrac
 
 export const CALL_SETUP_TTL_MS = 180_000;
 export const CALL_HEARTBEAT_STALE_MS = 20_000;
+/** How long a screen's open page has to take a call before the call opens its own page there. */
+const OPEN_PAGE_WITHIN_MS = 1_500;
 
 const TERMINAL = new Set(['ended', 'expired']);
 const SECRET_FIELDS = new Set(['credential', 'phoneCredential', 'tvCredential']);
@@ -49,6 +51,7 @@ const publicLease = lease => ({
  * One call to one device. Each owner registers the kinds of call it places:
  *  - `view(deviceId)`: what the device's screen loads to answer. The screen gets its content back afterwards.
  *  - `ring(call)`: tells a page that is already open, which joins without loading anything and is left as it is.
+ *  - `openPage`, beside `view`: the kind whose page is asked first. A page that joins makes the call one of that kind.
  */
 export class CallLeaseService {
   /** @type {import('./ports/CallMedia.mjs').CallMedia} */
@@ -116,7 +119,7 @@ export class CallLeaseService {
       callTurnedDeviceOn: false, participants: new Map(), timer: null,
       ...signalingState(), restoration: null,
       stage: emptyStage, openings: new Set(), report: null,
-      heartbeatTimer: null,
+      heartbeatTimer: null, asking: null,
     };
     this.#byCall.set(callId, lease);
     this.#byDevice.set(deviceId, callId);
@@ -193,6 +196,14 @@ export class CallLeaseService {
     const before = isPoweredOn(lease.priorState.power);
     lease.state = 'waking';
     this.#event('wake.started', lease);
+    if (this.#kinds[lease.kind].openPage && await this.#openPageTakes(lease)) {
+      if (lease.state === 'waking') lease.state = 'waiting_tv';
+      this.#event('wake.completed', lease, { outcome: 'ok' });
+      return { kind: 'ok', body: { ok: true, callId: lease.callId, attemptId: lease.attemptId } };
+    }
+    if (TERMINAL.has(lease.state)) {
+      return { kind: 'failed', body: { ok: false, cancelled: true, ...(lease.declined && { declined: true }), callId: lease.callId, attemptId: lease.attemptId } };
+    }
     const { ring } = this.#kinds[lease.kind];
     const result = ring ? await ring({ deviceId: lease.deviceId, callId: lease.callId, detail: lease.detail,
       answered: () => lease.tvPeerId !== null, over: () => TERMINAL.has(lease.state) }) : await this.#wake.execute(
@@ -214,6 +225,16 @@ export class CallLeaseService {
       callId: lease.callId, attemptId: lease.attemptId } };
   }
 
+  async #openPageTakes(lease) {
+    const { openPage } = this.#kinds[lease.kind];
+    lease.asking = openPage;
+    try {
+      await this.#kinds[openPage].ring({ deviceId: lease.deviceId, callId: lease.callId, detail: lease.detail, within: OPEN_PAGE_WITHIN_MS,
+        answered: () => lease.kind === openPage, over: () => TERMINAL.has(lease.state) });
+    } finally { lease.asking = null; }
+    return lease.kind === openPage && !TERMINAL.has(lease.state);
+  }
+
   /**
    * `kind`: an open page joins only the kind it answers; without one, a page that a call opened joins it.
    * `rejoin`: only a call this device already answered, for a page that was reloaded.
@@ -223,6 +244,8 @@ export class CallLeaseService {
     if (!isLocal || !declaredDeviceId || this.#deviceOf(declaredDeviceId) !== device) return { kind: 'forbidden' };
     const lease = this.#activeForDevice(device);
     if (callId !== undefined && lease?.callId !== callId) return { kind: 'empty' };
+    // From here on the call is that page's: nothing is loaded over it, and nothing is put back after it.
+    if (kind && lease?.asking === kind && !lease.preparing && !rejoin) { lease.kind = kind; lease.asking = null; }
     if (!lease || lease.preparing || (kind ? lease.kind !== kind : this.#kinds[lease.kind].ring) || (rejoin && !lease.tvPeerId)) return { kind: 'empty' };
     const tvPeerId = this.#identityIssuer.newTvPeerId();
     this.#revokeRole(lease, 'tv');

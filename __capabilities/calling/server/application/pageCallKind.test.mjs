@@ -15,4 +15,12 @@ describe('pageCallKind', () => {
     expect(await kind.ring(call({ answered: () => false }))).toEqual({ ok: false, error: 'no_answer' });
     expect(await kind.ring(call({ answered: () => false, over: () => true }))).toEqual({ ok: false, error: 'ended' });
   });
+  it('asks an open page for a moment only, and does not light the screen for it', async () => {
+    const announce = vi.fn(), wakeScreen = vi.fn(); let waited = 0;
+    const kind = pageCallKind({ type: 'x', announce, wakeScreen, wait: async ms => { waited += ms; } });
+    expect(await kind.ring(call({ answered: () => false, within: 1_500 }))).toEqual({ ok: false, error: 'no_answer' });
+    expect(waited).toBe(1_500);
+    expect(announce).toHaveBeenCalled();
+    expect(wakeScreen).not.toHaveBeenCalled();
+  });
 });
