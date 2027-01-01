@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, expect, it } from 'vitest';
-import { lookScript, measureScript } from './pageHands.mjs';
+import { faultsScript, lookScript, measureScript } from './pageHands.mjs';
 
 it('samples animation frames on the page window after serialization', async () => {
   const times = [10, 30, 100];
@@ -9,6 +9,18 @@ it('samples animation frames on the page window after serialization', async () =
     'return ' + measureScript({ seconds: 0.1 }));
   const result = await measure(page, { now: () => 0 }, document, undefined);
   expect(result).toMatchObject({ seconds: 0.1, fps: 20, slowFrames: 1, longestFrameMs: 70 });
+});
+
+it('uses the screen window for text inspection after serialization', () => {
+  const run = new Function('window', 'document', 'location', 'NodeFilter', 'getComputedStyle',
+    'return ' + faultsScript({}));
+  const body = { innerText: 'ready' };
+  const page = { body, documentElement: {}, createTreeWalker(target, type) {
+    expect(target).toBe(body);
+    expect(type).toBe(window.NodeFilter.SHOW_TEXT);
+    return { nextNode: () => null };
+  } };
+  expect(run(window, page, { pathname: '/' }, undefined, undefined).faults).toEqual([]);
 });
 
 const look = what => (0, eval)(lookScript(what));

@@ -1,4 +1,10 @@
-import { readYamlFromPath, saveYamlToPathAtomic } from '#system/utils/FileIO.mjs';
+import { loadYamlForUpdate, saveYamlToPathAtomic } from '#system/utils/FileIO.mjs';
+import { isRecord } from '#system/utils/canonicalJson.mjs';
+
+// Older decisions predate timestamps. The ID and operation are sufficient
+// to match those decisions to their retractions.
+const isDecision = row => isRecord(row) && typeof row.exceptionId === 'string' && row.exceptionId.trim()
+  && ['applied', 'retracted'].includes(row.operation);
 
 /** Append-only curriculum exception ledger. */
 export class YamlCurriculumExceptionStore {
@@ -9,15 +15,18 @@ export class YamlCurriculumExceptionStore {
   }
   #file() { return this.#configService.getHouseholdPath('school/records/curriculum-exceptions.yml'); }
   async list() {
-    try { const raw = readYamlFromPath(this.#file()); return Array.isArray(raw) ? raw : []; } catch (error) { if (error.code === 'ENOENT') return []; throw error; }
+    const { value = [] } = loadYamlForUpdate(this.#file(), rows => Array.isArray(rows) && rows.every(isDecision));
+    return value;
   }
   async append(record) {
     const run = async () => {
-      const records = await this.list(); records.push(structuredClone(record));
+      if (!isDecision(record)) throw new Error('Invalid curriculum exception');
+      const records = await this.list();
+      records.push(structuredClone(record));
       // Atomic replacement: #writeChain already stops two appends racing, but
       // a truncate-then-write still exposes a reader (or a crash) to a
       // half-written ledger.
-      saveYamlToPathAtomic(this.#file(), records, { noRefs: true });
+      saveYamlToPathAtomic(this.#file(), records, { noRefs: true, preserveMode: true });
       return structuredClone(record);
     };
     const queued = this.#writeChain.then(run); this.#writeChain = queued.catch(() => {}); return queued;

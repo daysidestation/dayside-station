@@ -1,0 +1,19 @@
+version: 1
+id: school.language-study
+compatibility: >-
+  Keep attempt rows in event order under each learner and corpus, including older attempts
+  without an answer method and all extra fields. Progress writes keep unknown top-level
+  fields while replacing pacing, day and activity fields supplied by the service.
+migration: >-
+  Update the existing .yml or .yaml file in place. New progress and log files use .yml.
+  The service reads camelCase pacing fields and saves their snake_case names, omitting
+  day sizes that have aged out. Recordings are replaced before alternate formats are removed.
+recovery: >-
+  An unreadable, malformed, blank or wrongly shaped day list or progress mapping stops
+  its update. Automatic progress repair also requires a readable history. Check file access
+  or restore a verified copy for the same learner and corpus. Check the attempt log before
+  resubmitting an attempt if only the progress save failed.
+test: __app_modules/learning/school/server/adapters/persistence/YamlLanguageStudyDatastore.test.mjs
+cases:
+  compatibility: keeps earlier attempts and extra progress fields in the original YAML files
+  recovery: refuses damaged attempt logs and progress without replacing either file

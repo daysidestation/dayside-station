@@ -1,0 +1,17 @@
+version: 1
+id: school.syllabi
+compatibility: >-
+  Store one mapping with a matching syllabusId under school/plans/syllabi.
+  A save replaces the whole supplied record. Soft archival retains its fields and
+  enrollment provenance while removing it from the active list.
+migration: >-
+  New syllabi use .yml. Keep an existing .yaml file in place, including during
+  archival. No bulk rewrite is required.
+recovery: >-
+  Reads omit damaged syllabi. Saves and archives return SYLLABUS_CORRUPT for
+  unreadable, malformed, mismatched or duplicate files. Reconcile the original
+  data into one mapping for that ID before retrying.
+test: __app_modules/learning/school/server/adapters/persistence/YamlSyllabusStore.test.mjs
+cases:
+  compatibility: keeps hand-authored fields and enrollment provenance through soft archival
+  recovery: refuses to replace a hand-edited syllabus of the wrong shape until repaired

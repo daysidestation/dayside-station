@@ -16,7 +16,10 @@
  * day queue is derived from.
  */
 import path from 'path';
-import { dirExists, listEntries, loadYamlSafe, saveYaml, ensureDir, listYamlFiles, writeBinary, deleteFile } from '#system/utils/FileIO.mjs';
+import {
+  dirExists, listEntries, readDirectory, loadYamlSafe, loadYamlForUpdate, resolveYamlPath,
+  saveYaml, listYamlFiles, writeBinaryAtomic, deleteFile,
+} from '#system/utils/FileIO.mjs';
 import { InfrastructureError } from '#system/utils/errors/index.mjs';
 import { RECORDING_FORMATS, isRecordingFormat } from "../../domain/language/recordingFormats.mjs";
 import { schoolYamlParseCache } from './yamlParseCache.mjs';
@@ -24,6 +27,17 @@ import { schoolYamlParseCache } from './yamlParseCache.mjs';
 const ID_RE = /^[a-z0-9][a-z0-9_-]*$/i;
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 const LANG_RE = /^[A-Za-z]{2,8}$/;
+const isMapping = value => Object.prototype.toString.call(value) === '[object Object]';
+
+// The service reconciles progress from these reads, including on opening a
+// lesson. A broken file must never look like a learner with no prior attempts.
+function readEvidence(file, valid) {
+  const value = schoolYamlParseCache.readSync(file);
+  if (!valid(value)) throw new InfrastructureError(`Invalid language study record in ${path.basename(file)}`, {
+    code: 'YAML_WRONG_SHAPE',
+  });
+  return value;
+}
 
 /** Sequence numbers are zero-padded to 4 on disk, matching the source assets. */
 export function padSeq(seq) {
@@ -79,14 +93,22 @@ export class YamlLanguageStudyDatastore {
   readProgress(userId, corpusId) {
     const dir = this.#userDir(userId, corpusId);
     if (!dir) return null;
-    return schoolYamlParseCache.loadSafeSync(path.join(dir, 'progress'));
+    const file = resolveYamlPath(path.join(dir, 'progress'));
+    return file ? readEvidence(file, isMapping) : null;
   }
 
   writeProgress(userId, corpusId, progress) {
     const dir = this.#userDir(userId, corpusId);
     if (!dir) return null;
-    ensureDir(dir);
-    saveYaml(path.join(dir, 'progress'), progress, { noRefs: true });
+    if (!isMapping(progress)) throw new InfrastructureError('Expected language progress to be a mapping', { code: 'YAML_WRONG_SHAPE' });
+    const base = path.join(dir, 'progress');
+    const { file, value: existing = {} } = loadYamlForUpdate(base, isMapping);
+    // Replace the fields owned by LanguageStudyService, including aliases.
+    // The service intentionally omits day_sizes when all choices age out.
+    for (const key of ['corpus', 'day', 'daily_limit', 'dailyLimit', 'last_activity', 'lastActivity', 'day_sizes', 'daySizes']) {
+      delete existing[key];
+    }
+    saveYaml(file ?? base, { ...existing, ...progress }, { noRefs: true });
     return progress;
   }
 
@@ -106,11 +128,10 @@ export class YamlLanguageStudyDatastore {
         code: 'INVALID_EVENT_TIMESTAMP', at: event.at,
       });
     }
-    ensureDir(logDir);
     const base = path.join(logDir, day);
-    const list = loadYamlSafe(base) || [];
+    const { file, value: list = [] } = loadYamlForUpdate(base, Array.isArray);
     list.push(event);
-    saveYaml(base, list, { noRefs: true });
+    saveYaml(file ?? base, list, { noRefs: true });
     return event;
   }
 
@@ -119,7 +140,8 @@ export class YamlLanguageStudyDatastore {
     if (!dir) return [];
     const dayStr = String(day);
     if (!DAY_RE.test(dayStr)) return [];
-    return schoolYamlParseCache.loadSafeSync(path.join(dir, 'log', dayStr)) || [];
+    const rows = schoolYamlParseCache.loadSafeSync(path.join(dir, 'log', dayStr));
+    return Array.isArray(rows) ? rows : [];
   }
 
   /**
@@ -130,12 +152,20 @@ export class YamlLanguageStudyDatastore {
     const dir = this.#userDir(userId, corpusId);
     if (!dir) return [];
     const logDir = path.join(dir, 'log');
-    if (!dirExists(logDir)) return [];
-    return listEntries(logDir)
-      .filter((f) => /^\d{4}-\d{2}-\d{2}\.yml$/.test(f))
-      .sort()
-      // Each day file is parsed once per change (School's parse cache).
-      .flatMap((f) => schoolYamlParseCache.loadSafeSync(path.join(logDir, f.replace(/\.yml$/, ''))) || []);
+    let names;
+    try {
+      names = readDirectory(logDir);
+    } catch (error) {
+      if (error.code === 'ENOENT') return [];
+      throw error;
+    }
+    const days = new Set(names.filter(name => /^\d{4}-\d{2}-\d{2}\.ya?ml$/.test(name))
+      .map(name => name.slice(0, 10)));
+    return [...days].sort().flatMap(day => {
+      const file = resolveYamlPath(path.join(logDir, day));
+      if (!file) throw new InfrastructureError(`Language study log disappeared for ${day}`, { code: 'MISSING_LOG' });
+      return readEvidence(file, Array.isArray);
+    });
   }
 
   // -- media ---------------------------------------------------------------
@@ -179,8 +209,7 @@ export class YamlLanguageStudyDatastore {
   writeRecording(corpusId, userId, seq, language, buffer, ext = 'webm') {
     const target = this.resolveRecordingPath(corpusId, userId, seq, language, ext);
     if (!target) return null;
-    ensureDir(path.dirname(target));
-    writeBinary(target, buffer);
+    writeBinaryAtomic(target, buffer);
     const base = target.slice(0, -path.extname(target).length);
     for (const format of RECORDING_FORMATS) {
       const sibling = `${base}.${format}`;

@@ -1,0 +1,16 @@
+version: 1
+id: school.curriculum-exceptions
+compatibility: >-
+  Append applied and retracted decisions to school/records/curriculum-exceptions.yml.
+  Match them by exceptionId and keep previous rows, order and extra fields.
+migration: >-
+  Earlier decisions can lack timestamps. They count in historical replays and
+  remain unstamped after an append. No rewrite is needed.
+recovery: >-
+  Only an absent ledger starts empty. An unreadable, malformed or non-list
+  ledger or a row without a valid operation and ID blocks appends. Restore the
+  complete ordered ledger before retrying.
+test: tests/isolated/adapter/school/YamlCurriculumExceptionStore.test.mjs
+cases:
+  compatibility: retains unstamped legacy decisions and their extra fields when retracting
+  recovery: refuses to append over a non-list ledger and resumes after repair

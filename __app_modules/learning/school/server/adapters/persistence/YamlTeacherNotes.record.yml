@@ -1,0 +1,16 @@
+version: 1
+id: school.teacher-notes
+compatibility: >-
+  Retain each original note, learner, author and extra fields on both document
+  and row. Withdraw by appending a retraction that names the original ID.
+migration: >-
+  Continue the entries list in school/records/teacher-notes.yml without conversion.
+  The default list hides withdrawn notes and the audit view retains the withdrawal details.
+recovery: >-
+  Only an absent file starts an empty log. Display reads return an empty list for
+  unreadable files, malformed YAML or a missing or invalid entries list.
+  Append refuses to overwrite the file. Restore access or recover the original notes and withdrawals from a verified copy before retrying.
+test: __app_modules/learning/school/server/adapters/persistence/schoolLogPreservation.test.mjs
+cases:
+  compatibility: preserves older notes and extra fields when withdrawing a note
+  recovery: refuses to append to unreadable teacher notes

@@ -5,10 +5,19 @@
  * `runs.yml` loses its pictures. Only the server writes here.
  */
 import { join } from 'node:path';
-import { deleteDir, ensureDir, fileExists, listSubdirectories, loadYamlForUpdate, readBinary, saveYamlToPathAtomic, writeBinaryAtomic } from '#system/utils/FileIO.mjs';
+import { deleteDir, ensureDir, fileExists, getLinkStatsIfPresent, listSubdirectories, loadYamlForUpdate, readBinary, saveYamlToPathAtomic, writeBinaryAtomic } from '#system/utils/FileIO.mjs';
 
 const SAFE = /^[a-z0-9][a-z0-9_-]{0,99}$/i;
-const isRuns = document => document !== null && typeof document === 'object' && document.schema === 1 && Array.isArray(document.runs);
+const validRuns = runs => Array.isArray(runs) && runs.every(row => typeof row?.build === 'string' && SAFE.test(row.build));
+
+function index(folder) {
+  const base = join(folder, 'runs');
+  const files = [base + '.yml', base + '.yaml'].filter(path => getLinkStatsIfPresent(path));
+  if (files.length > 1) throw new Error('Conflicting screen check indexes');
+  const entry = loadYamlForUpdate(base, value => value?.schema === 1 && validRuns(value.runs));
+  if (files.length && !entry.found) throw new Error('Unreadable screen check index');
+  return entry;
+}
 
 export class YamlScreenCheckStore {
   #folder;
@@ -22,14 +31,17 @@ export class YamlScreenCheckStore {
   }
 
   runs(deviceId) {
-    const { found, value } = loadYamlForUpdate(join(this.#path(deviceId), 'runs'), isRuns);
+    const { found, value } = index(this.#path(deviceId));
     return found ? value.runs : [];
   }
 
   save(deviceId, runs) {
     const folder = this.#path(deviceId);
+    if (!validRuns(runs)) throw new Error('Invalid screen check runs');
+    // Validate the current index before replacing it or pruning any pictures.
+    const { file, value } = index(folder);
     ensureDir(folder);
-    saveYamlToPathAtomic(join(folder, 'runs.yml'), { schema: 1, runs });
+    saveYamlToPathAtomic(file ?? join(folder, 'runs.yml'), { ...value, schema: 1, runs });
     for (const build of listSubdirectories(folder)) if (SAFE.test(build) && !runs.some(run => run.build === build)) deleteDir(join(folder, build));
   }
 

@@ -6,7 +6,7 @@
  * anything that isn't that shape, so nothing can traverse out of the media
  * tree or mint a directory under an unknown user.
  */
-import { describe, it, expect } from 'vitest';
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
@@ -105,6 +105,95 @@ describe('appendEvent', () => {
     // backfilled event lands in the day it actually happened.
     expect(() => ds.appendEvent('kckern', 'glossika-korean', { at: 'not-a-date' }))
       .toThrow(/timestamp/i);
+  });
+});
+
+describe('language history and progress', () => {
+  const learner = 'student', course = 'sample', day = '2026-07-21';
+  const event = { at: day + 'T11:00:00Z', seq: 2, rung: 'recording' };
+  let root, folder, store;
+  beforeEach(() => {
+    root = fs.mkdtempSync(path.join(os.tmpdir(), 'language-history-'));
+    folder = path.join(root, learner, 'apps/school/language', course);
+    fs.mkdirSync(path.join(folder, 'log'), { recursive: true });
+    store = new YamlLanguageStudyDatastore({ configService: {
+      getUserProfile: id => id === learner && { username: id },
+      getUserDir: id => path.join(root, id),
+      getMediaDir: () => root,
+    } });
+  });
+  afterEach(() => { vi.restoreAllMocks(); fs.rmSync(root, { recursive: true, force: true }); });
+
+  it('creates missing progress and attempt files for a new learner', () => {
+    expect(store.readProgress(learner, course)).toBeNull();
+    expect(store.readAllEvents(learner, course)).toEqual([]);
+    store.writeProgress(learner, course, { day: 1 });
+    store.appendEvent(learner, course, event);
+    expect(store.readProgress(learner, course)).toEqual({ day: 1 });
+    expect(store.readAllEvents(learner, course)).toEqual([event]);
+  });
+  it('keeps earlier attempts and extra progress fields in the original YAML files', () => {
+    const first = { at: day + 'T09:00:00Z', seq: 1, extra: { source: 'earlier' } };
+    const progress = { day: 9, dailyLimit: 7, day_sizes: { 1: 2 }, extra: { language: 'kr' } };
+    fs.writeFileSync(path.join(folder, 'log', day + '.yaml'), JSON.stringify([first]));
+    fs.writeFileSync(path.join(folder, 'progress.yaml'), JSON.stringify(progress));
+    expect(store.readAllEvents(learner, course)).toEqual([first]);
+    store.appendEvent(learner, course, event);
+    store.writeProgress(learner, course, { day: 10, daily_limit: 7 });
+    expect(store.readEventDay(learner, course, day)).toEqual([first, event]);
+    expect(store.readAllEvents(learner, course)).toEqual([first, event]);
+    expect(store.readProgress(learner, course)).toEqual({ day: 10, daily_limit: 7, extra: progress.extra });
+    expect(fs.readdirSync(path.join(folder, 'log'))).toEqual([day + '.yaml']);
+    expect(fs.existsSync(path.join(folder, 'progress.yml'))).toBe(false);
+  });
+  it('refuses damaged attempt logs and progress without replacing either file', () => {
+    const log = path.join(folder, 'log', day + '.yml');
+    const progress = path.join(folder, 'progress.yml');
+    for (const source of ['old: [broken', '', 'null', 'false', '2026-07-21']) {
+      fs.writeFileSync(log, source);
+      fs.writeFileSync(progress, source);
+      expect(() => store.appendEvent(learner, course, event)).toThrow();
+      expect(() => store.writeProgress(learner, course, { day: 1 })).toThrow();
+      // Both reads feed the service's automatic progress repair.
+      expect(() => store.readAllEvents(learner, course)).toThrow();
+      expect(() => store.readProgress(learner, course)).toThrow();
+      expect(fs.readFileSync(log, 'utf8')).toBe(source);
+      expect(fs.readFileSync(progress, 'utf8')).toBe(source);
+    }
+    fs.writeFileSync(log, 'day: 1');
+    fs.writeFileSync(progress, '- old');
+    expect(() => store.appendEvent(learner, course, event)).toThrow();
+    expect(() => store.writeProgress(learner, course, { day: 1 })).toThrow();
+    expect(fs.readFileSync(log, 'utf8')).toBe('day: 1');
+    expect(fs.readFileSync(progress, 'utf8')).toBe('- old');
+  });
+  it('refuses unreadable files and leaves progress intact on an invalid replacement', () => {
+    const log = path.join(folder, 'log', day + '.yml');
+    const progress = path.join(folder, 'progress.yml');
+    fs.writeFileSync(log, '[]');
+    fs.writeFileSync(progress, 'day: 2');
+    const read = fs.readFileSync;
+    const denied = vi.spyOn(fs, 'readFileSync').mockImplementation((file, ...args) => {
+      if (file === log || file === progress) throw Object.assign(new Error('read failed'), { code: 'EIO' });
+      return read(file, ...args);
+    });
+    expect(() => store.appendEvent(learner, course, event)).toThrow();
+    expect(() => store.writeProgress(learner, course, { day: 1 })).toThrow();
+    denied.mockRestore();
+    expect(() => store.writeProgress(learner, course, [])).toThrow();
+    expect(read(log, 'utf8')).toBe('[]');
+    expect(read(progress, 'utf8')).toBe('day: 2');
+  });
+  it('keeps the prior recording if the replacement cannot be installed', () => {
+    const target = store.writeRecording(course, learner, 2, 'KR', Buffer.from('prior'));
+    const rename = fs.renameSync;
+    vi.spyOn(fs, 'renameSync').mockImplementation((from, to) => {
+      if (to === target) throw Object.assign(new Error('rename failed'), { code: 'EIO' });
+      return rename(from, to);
+    });
+    expect(() => store.writeRecording(course, learner, 2, 'KR', Buffer.from('new'))).toThrow(/rename failed/);
+    expect(fs.readFileSync(target, 'utf8')).toBe('prior');
+    expect(fs.readdirSync(path.dirname(target))).toEqual([path.basename(target)]);
   });
 });
 

@@ -118,7 +118,7 @@ export function findFaults({ has = null } = {}) {
   if (has !== null && !document.querySelector(has)) say('missing', has);
   const root = document.documentElement;
   if (root.scrollWidth > root.clientWidth + 2) say('wide', `${root.scrollWidth - root.clientWidth} px`);
-  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT), texts = [];
+  const walker = document.createTreeWalker(document.body, window.NodeFilter.SHOW_TEXT), texts = [];
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
     const el = node.parentElement;
     if (!node.textContent.trim() || !el || el.closest('script,style,noscript,[aria-hidden=true]') || (el.checkVisibility && !el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }))) continue;
@@ -128,7 +128,7 @@ export function findFaults({ has = null } = {}) {
     if (box.width < 2 || box.height < 2) continue;
     let seen = { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight }, cut = false, meant = false;
     for (let up = el; up && up !== document.body; up = up.parentElement) {
-      const style = getComputedStyle(up), frame = up.getBoundingClientRect();
+      const style = window.getComputedStyle(up), frame = up.getBoundingClientRect();
       if (style.textOverflow === 'ellipsis' || style.webkitLineClamp !== 'none' || /auto|scroll/.test(style.overflowX + style.overflowY) || (style.maskImage && style.maskImage !== 'none')) meant = true;
       if (style.overflowX === 'visible' && style.overflowY === 'visible') continue;
       if (!meant && (box.right > frame.right + 2 || box.left < frame.left - 2 || box.bottom > frame.bottom + 3 || box.top < frame.top - 3)) cut = true;

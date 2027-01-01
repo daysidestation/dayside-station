@@ -8,14 +8,9 @@
  * GetReportCard's period resolution — are sync over a tiny file).
  */
 import path from 'path';
-import yaml from 'js-yaml';
-import { validateAcademicPeriod } from "../../domain/progress/learningProgress.mjs";
-import { readTextFromPath, writeFileAtomic } from '#system/utils/FileIO.mjs';
-
-const dumpYaml = (value) => yaml.dump(value, { indent: 2, lineWidth: -1, noRefs: true });
-
-async function atomicWrite(file, text) { writeFileAtomic(file, text); }
-
+import { saveYamlToPathAtomic } from '#system/utils/FileIO.mjs';
+import { planRows, readPlan } from './planningRecords.mjs';
+import { validateAcademicPeriod } from '../../domain/progress/learningProgress.mjs';
 
 export function validatePeriodList(raw) {
   if (!Array.isArray(raw)) throw new Error('periods must be an array');
@@ -58,46 +53,23 @@ export class YamlAcademicPeriodStore {
 
   #file() { return path.join(this.#configService.getHouseholdPath('school/plans'), 'periods.yml'); }
 
-  /**
-   * Missing and corrupt are DIFFERENT answers (M3 review): a missing file is
-   * the pre-promotion normal (serve the fallback); an existing-but-unreadable
-   * file must never silently revert the calendar to the config era, and must
-   * refuse writes so history cannot be rebuilt from null over real data.
-   */
-  #readState() {
-    let text;
-    try {
-      text = readTextFromPath(this.#file());
-    } catch { return { state: 'missing' }; }
-    try {
-      const raw = yaml.load(text);
-      if (raw && typeof raw === 'object' && Array.isArray(raw.periods)) return { state: 'ok', raw };
-      return { state: 'corrupt' };
-    } catch { return { state: 'corrupt' }; }
+  #read(forUpdate = false) {
+    return readPlan(this.#file(), raw => planRows(raw.periods), {
+      logger: this.#logger, event: 'school.periods.file-corrupt', forUpdate,
+    });
   }
 
   listPeriods() {
-    const read = this.#readState();
-    if (read.state === 'ok') return structuredClone(read.raw.periods);
-    if (read.state === 'corrupt') {
-      this.#logger.error?.('school.periods.file-corrupt', { file: this.#file() });
-      return this.#fallback?.listPeriods?.() ?? [];
-    }
-    return this.#fallback?.listPeriods?.() ?? [];
+    const current = this.#read();
+    return current ? structuredClone(current.periods) : this.#fallback?.listPeriods?.() ?? [];
   }
 
   /** The edit trail, oldest first (admin advocacy #9): who replaced the periods, when. */
   history() {
-    const read = this.#readState();
-    return read.state === 'ok'
-      ? (read.raw.history ?? []).map(({ at, editedBy, periods }) => ({ at, editedBy, count: (periods ?? []).length }))
-      : [];
+    return (this.#read()?.history ?? []).map(({ at, editedBy, periods }) => ({ at, editedBy, count: (periods ?? []).length }));
   }
 
-  historyLength() {
-    const read = this.#readState();
-    return read.state === 'ok' ? (read.raw.history ?? []).length : 0;
-  }
+  historyLength() { return this.#read()?.history?.length ?? 0; }
 
   getPeriod(periodId) {
     return structuredClone(this.listPeriods().find((p) => p.periodId === periodId) ?? null);
@@ -105,16 +77,14 @@ export class YamlAcademicPeriodStore {
 
   async replacePeriods(periods, { editedBy = null, at = new Date().toISOString() } = {}) {
     const validated = validatePeriodList(periods);
-    this.#writeChain = this.#writeChain.then(async () => {
-      const read = this.#readState();
-      if (read.state === 'corrupt') {
-        throw new Error(`periods.yml exists but cannot be read — fix or move it before editing (${this.#file()})`);
-      }
-      const history = [...(read.raw?.history ?? []), { at, editedBy, periods: validated }];
-      await atomicWrite(this.#file(), dumpYaml({ periods: validated, history }));
+    const queued = this.#writeChain.then(() => {
+      const current = this.#read(true);
+      const history = [...(current?.history ?? []), { at, editedBy, periods: validated }];
+      saveYamlToPathAtomic(this.#file(), { ...current, periods: validated, history }, { noRefs: true, preserveMode: true });
       this.#logger.info?.('school.periods.replaced', { editedBy, count: validated.length });
     });
-    await this.#writeChain;
+    this.#writeChain = queued.catch(() => {});
+    await queued;
     return validated;
   }
 }

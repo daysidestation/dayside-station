@@ -5,13 +5,8 @@
  * a cousin of attestation: parent-recorded, never merged into graded
  * evidence, never inflating mastery.
  */
-import yaml from 'js-yaml';
-import { readTextFromPath, writeFileAtomic } from '#system/utils/FileIO.mjs';
-
-const dumpYaml = (value) => yaml.dump(value, { indent: 2, lineWidth: -1, noRefs: true });
-
-async function atomicWrite(file, text) { writeFileAtomic(file, text); }
-
+import { saveYamlToPathAtomic } from '#system/utils/FileIO.mjs';
+import { assertLogEntry, readSchoolLog } from './schoolLogDocument.mjs';
 
 export class YamlEnrichmentLog {
   #configService; #logger; #writeChain = Promise.resolve();
@@ -24,21 +19,14 @@ export class YamlEnrichmentLog {
 
   #file() { return this.#configService.getHouseholdPath('school/records/enrichment.yml'); }
 
-  #readState() {
-    let text;
-    try { text = readTextFromPath(this.#file()); } catch { return { state: 'missing', entries: [] }; }
-    try {
-      const raw = yaml.load(text);
-      if (Array.isArray(raw?.entries)) return { state: 'ok', entries: raw.entries };
-    } catch { /* fall through */ }
-    this.#logger.error?.('school.enrichment.file-corrupt', { file: this.#file() });
-    return { state: 'corrupt', entries: [] };
+  #read(file) {
+    const document = readSchoolLog(file);
+    if (!document) this.#logger.error?.('school.enrichment.file-corrupt', { file });
+    return document;
   }
 
-  #read() { return this.#readState().entries; }
-
   list({ learnerId = null, includeRetracted = false } = {}) {
-    const entries = this.#read();
+    const entries = this.#read(this.#file())?.entries ?? [];
     if (includeRetracted) {
       // The withdrawn record, visible (admin advocacy #13): every non-retraction
       // row, annotated with who withdrew it and when — 'what was retracted'
@@ -70,14 +58,14 @@ export class YamlEnrichmentLog {
     // The stored chain swallows prior failures (final-review F2): one
     // rejected append must not wedge every later one for the process
     // lifetime. Each caller still awaits `run` and sees its own failure.
-    const run = this.#writeChain.catch(() => {}).then(async () => {
-      const current = this.#readState();
-      // An append-only evidence log must never truncate itself over a file
-      // it could not read (M3 review): corrupt refuses, it never overwrites.
-      if (current.state === 'corrupt') {
-        throw new Error(`enrichment.yml exists but cannot be read — fix or move it before recording (${this.#file()})`);
+    const run = this.#writeChain.catch(() => {}).then(() => {
+      assertLogEntry(entry);
+      const file = this.#file();
+      const current = this.#read(file);
+      if (!current) {
+        throw new Error(`enrichment.yml exists but cannot be read — restore it before recording (${file})`);
       }
-      await atomicWrite(this.#file(), dumpYaml({ entries: [...current.entries, entry] }));
+      saveYamlToPathAtomic(file, { ...current, entries: [...current.entries, entry] }, { noRefs: true });
       this.#logger.info?.('school.enrichment.recorded', { id: entry.id, recordedBy: entry.recordedBy });
     });
     this.#writeChain = run;
