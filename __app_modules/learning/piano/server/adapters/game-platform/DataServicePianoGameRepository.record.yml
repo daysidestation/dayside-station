@@ -1,0 +1,20 @@
+version: 1
+id: piano.game-records
+compatibility: >-
+  Preserve player and archive filenames, original fields and timestamp stamps.
+  A same-tick collision adds a numeric suffix before .yml. Keep ladder annotations
+  and applied_game_ids through promotions and series rollover.
+migration: >-
+  No rewrites. New player records include player_save with a version and the
+  server's study date, when available. Older unmarked records are treated as
+  already credited. Anonymous records have no replay identity.
+recovery: >-
+  Keep occupied files intact. Restore verified copies of damaged game files
+  and ladders separately. Retry the original game ID to finish a missed ladder
+  write or close that game's open, unpinned slot. Day credit can be retried
+  only during the original study day. Progress and its applied ID are written
+  together. Game history, progress, day credit and resume slots are separate writes.
+test: __app_modules/learning/piano/server/adapters/game-platform/DataServicePianoGameRepository.records.test.mjs
+cases:
+  compatibility: "keeps the first filenames and all fields when games share a millisecond"
+  recovery: "never replaces an occupied game filename even when its YAML cannot be read"

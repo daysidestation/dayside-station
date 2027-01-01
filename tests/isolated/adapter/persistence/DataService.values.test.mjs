@@ -32,6 +32,22 @@ describe.each(['user', 'household', 'system'])('SD05.4: %s strict reads and atom
     expect(data[scope].readStrict('flags/off')).toBe(false);
   });
 
+  it('strict reads reject dangling links but still accept a readable target and an absent entry', () => {
+    for (const name of ['flags/linked', 'flags/linked.snapshot']) {
+      const file = data[scope].resolvePath(name);
+      const target = file + '.source';
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.symlinkSync(target, file);
+      expect(data[scope].read(name)).toBeNull();
+      expect(() => data[scope].readStrictEntry(name)).toThrow(expect.objectContaining({ code: 'YAML_DANGLING_LINK' }));
+      expect(() => data[scope].readStrict(name)).toThrow(expect.objectContaining({ code: 'YAML_DANGLING_LINK' }));
+      fs.writeFileSync(target, 'count: 3');
+      expect(data[scope].readStrictEntry(name)).toEqual({ found: true, value: { count: 3 } });
+      fs.unlinkSync(file);
+      expect(data[scope].readStrictEntry(name)).toEqual({ found: false, value: null });
+    }
+  });
+
   it('an unchanged file is parsed once, a caller may edit its copy, and any later write is seen', () => {
     data[scope].writeAtomic('flags/kept', { rows: [1] });
     const file = data[scope].resolvePath('flags/kept');

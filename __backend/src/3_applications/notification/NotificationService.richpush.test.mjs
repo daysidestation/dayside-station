@@ -50,6 +50,19 @@ describe('NotificationService default recipient for house alerts', () => {
 });
 
 describe('NotificationService pending list', () => {
+  it('retains one pending retry per recipient and clears only the delivered one', async () => {
+    let delivered = false;
+    const svc = new NotificationService({ adapters: [{ channel: 'app', send: async () => ({ delivered }) }] });
+    const alert = username => ({ ...plain, metadata: { username }, dedupeKey: 'offline' });
+    await svc.send(alert('first'));
+    await svc.send(alert('other'));
+    await svc.send(alert('first'));
+    expect(svc.getPending()).toHaveLength(2);
+    delivered = true;
+    await svc.send(alert('first'));
+    expect(svc.getPending().map(item => item.intent.metadata.username)).toEqual(['other']);
+  });
+
   it('keeps at most 100 undelivered notifications', async () => {
     const svc = new NotificationService({ adapters: [{ channel: 'push', send: async () => ({ delivered: false }) }] });
     for (let i = 0; i < 105; i++) await svc.send({ ...plain, dedupeKey: `k${i}` });

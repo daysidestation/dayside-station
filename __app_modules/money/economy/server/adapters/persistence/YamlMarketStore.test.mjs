@@ -3,6 +3,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { MarketJobs } from '../../application/market/MarketJobs.mjs';
 import { YamlMarketStore } from './YamlMarketStore.mjs';
 
 let dir; let store;
@@ -10,6 +11,27 @@ beforeEach(() => { dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mkt-')); store =
 afterEach(() => { vi.restoreAllMocks(); fs.rmSync(dir, { recursive: true, force: true }); });
 
 describe('YamlMarketStore', () => {
+  it('reserves the week before printing and recovers after a damaged statement ledger is repaired', async () => {
+    const close = Date.parse('2026-11-28T00:00:00Z');
+    const file = path.join(dir, 'state', 'statements.yml');
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, 'prior: [');
+    const printStatement = vi.fn();
+    const jobs = new MarketJobs({
+      ledger: { store, config: () => ({ config: { statements: { print_at_week_close: true } } }),
+        transactions: () => [{ lines: [{ account: 'acct:k1:gems' }] }], now: () => close },
+      calendar: { windowStart: () => close }, bank: { statementFor: () => ({ lines: [{}] }) },
+      money: { printStatement },
+    });
+    for (let i = 0; i < 3; i++) await expect(jobs.printStatementsIfDue()).rejects.toThrow();
+    expect(printStatement).not.toHaveBeenCalled();
+    expect(fs.readFileSync(file, 'utf8')).toBe('prior: [');
+    fs.writeFileSync(file, 'prior: true');
+    await Promise.all([jobs.printStatementsIfDue(), jobs.printStatementsIfDue()]);
+    expect(printStatement).toHaveBeenCalledTimes(1);
+    expect(store.readState('statements')).toMatchObject({ prior: true, '2026-11-28': { printed: 1 } });
+  });
+
   it('appends to date shards and reads back in order', async () => {
     await store.appendTransactions([{ id: 'a', at: '2026-11-27T10:00:00Z', ref: 'a' }, { id: 'b', at: '2026-11-28T10:00:00Z', ref: 'b' }]);
     await store.appendTransactions([{ id: 'c', at: '2026-11-28T11:00:00Z', ref: 'c' }]);
@@ -23,6 +45,35 @@ describe('YamlMarketStore', () => {
     expect(() => store.readJournal({ strict: true })).toThrow(/cannot parse/);
     expect(store.readJournal()).toEqual([]);
     expect(fs.readFileSync(path.join(dir, 'journal', '2026-11-28.yml'), 'utf8')).toBe('a: [unclosed');
+  });
+  it('reads other days past blank legacy shards without authorizing their replacement', async () => {
+    const journal = path.join(dir, 'journal');
+    fs.mkdirSync(journal);
+    fs.writeFileSync(path.join(journal, '2026-11-25.yml'), '');
+    fs.writeFileSync(path.join(journal, '2026-11-26.yml'), 'null');
+    await store.appendTransactions([{ id: 'ok', at: '2026-11-27T00:00:00Z' }]);
+    expect(store.readJournal({ strict: true }).map(row => row.id)).toEqual(['ok']);
+  });
+
+  it('refuses a blank, null or unavailable journal before appending any of the requested days', async () => {
+    const journal = path.join(dir, 'journal');
+    fs.mkdirSync(journal);
+    const first = path.join(journal, '2026-11-27.yml');
+    const second = path.join(journal, '2026-11-28.yml');
+    const txns = [{ id: 'x', at: '2026-11-27T00:00:00Z' }, { id: 'y', at: '2026-11-28T00:00:00Z' }];
+    for (const source of ['', 'null', 'txns: [broken', 'old: 1']) {
+      fs.writeFileSync(second, source);
+      await expect(store.appendTransactions(txns)).rejects.toMatchObject({ code: 'CORRUPT_JOURNAL' });
+      expect(fs.existsSync(first)).toBe(false);
+      expect(fs.readFileSync(second, 'utf8')).toBe(source);
+    }
+    fs.unlinkSync(second);
+    fs.symlinkSync('absent.yml', second);
+    expect(store.readJournal()).toEqual([]);
+    expect(() => store.readJournal({ strict: true })).toThrow(/cannot parse/);
+    await expect(store.appendTransactions(txns)).rejects.toMatchObject({ code: 'CORRUPT_JOURNAL' });
+    expect(fs.readlinkSync(second)).toBe('absent.yml');
+    expect(fs.existsSync(first)).toBe(false);
   });
   it('serializes concurrent updates and the lock is reentrant', async () => {
     await Promise.all(Array.from({ length: 20 }, (_, i) => store.updateState('n', (s) => ({ ...s, [i]: i }))));

@@ -1,6 +1,6 @@
 version: 1
 id: school.printed-activities
-compatibility: Carry unrecognised entries and unknown entry fields through each write. Other top-level fields are not kept.
+compatibility: Carry unrecognised entries and unknown fields on the log and its entries through each write.
 migration: Keep one log for each learner. No conversion is needed.
 recovery: Refuse to write over an unreadable file. Copy a malformed file beside the log before replacing it, then merge the copy by hand.
 test: __app_modules/learning/school/server/adapters/persistence/YamlPrintedActivityStore.test.mjs

@@ -37,7 +37,7 @@ policies:
     version: 1
     kind: operation
     owner: API owners
-    reason: Register each owner contract. Describe the mounted operation, access and effects and verify the installed behavior.
+    reason: Register each owner contract. Lead with the subject, describe access and effects, and verify installed behavior.
     registry: __contracts/api.manifest.yml
     checker: operations
     mode: block
@@ -53,7 +53,7 @@ policies:
     version: 1
     kind: record
     owner: Persistence owners
-    reason: Declare durable writers with compatibility, migration, recovery and a preservation test.
+    reason: Declare durable writers with compatibility, migration and recovery. Test preservation and refuse unsafe reads before writing.
     registry: __contracts/records.yml
     checker: records
     mode: block

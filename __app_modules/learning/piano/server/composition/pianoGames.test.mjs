@@ -1,5 +1,8 @@
 // @vitest-environment node
-import { test } from 'vitest';
+import { onTestFinished, test } from 'vitest';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import assert from 'node:assert/strict';
 import { createPianoGamesModule } from "./pianoGames.mjs";
 
@@ -33,15 +36,19 @@ test('composition registers both native addressed-board server games', async (co
 // round-trips writeConfig through a read, and a fake that always answers
 // null would make every write look like it vanished.
 function fakeDataService({ progress = null } = {}) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'piano-games-composition-'));
+  onTestFinished(() => fs.rmSync(root, { recursive: true, force: true }));
   const store = new Map();
   const writes = [];
   return {
     writes,
     user: {
+      resolveDir: (relative, user) => path.join(root, 'users', user, relative),
+      readStrictEntry: (relative) => ({ found: store.has(relative), value: store.get(relative) }),
       read: (path) => (store.has(path) ? store.get(path) : (path.endsWith('/ladder') ? progress : null)),
       write: (path, value) => { store.set(path, value); writes.push({ path, value }); return true; },
     },
-    household: { write: () => true },
+    household: { resolveDir: relative => path.join(root, 'household', relative), write: () => true },
   };
 }
 

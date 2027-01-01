@@ -3,15 +3,21 @@ id: gratitude.board
 compatibility: >-
   Keep household options, selections and discarded items in separate lists for gratitude and hopes.
   Preserve existing rows and extra fields during additions, printing and option recycling.
-  Older selections can lack print history until marked as printed.
+  Older selections can lack print history until marked as printed. Snapshots capture
+  stored rows with their extra fields, without shuffling or recycling them.
 migration: >-
   No bulk migration. A missing gratitude/{options,selections,discarded}.{gratitude,hopes}.yml
   starts as an empty list. Restore only the lists supplied in a snapshot.
 recovery: >-
-  Display reads can return an empty list. Updates refuse unreadable, malformed, blank
-  or non-list files and report failed writes. Check access or restore a verified list
-  before retrying. If a multi-file restore fails mid-write, inspect the before-restore
-  snapshot of all six lists and restore that copy by name.
+  Display skips invalid rows and warns. Unreadable lists display as empty.
+  Recycling refuses damaged options.
+  Updates and snapshot creation refuse unreadable, malformed, blank or non-list files,
+  missing row or selection item IDs and non-list print histories. Explicit restore checks
+  all supplied lists first. Inspect the named before-restore snapshot for the readable
+  lists it replaces and the adjacent .unreadable-<hash> copies for damaged ones.
+  Restore refuses I/O errors or an unverified copy. If a write fails, check each affected
+  list and restore the readable ones by snapshot name as needed. Writes across files
+  are not atomic.
 test: __app_modules/personal/gratitude/server/adapters/persistence/YamlGratitudeDatastore.test.mjs
 cases:
   compatibility: retains legacy selections without print history and extra fields when updating and recycling rows

@@ -40,7 +40,9 @@ export function createHaPlugCycle({ haGateway, entityId, sleep = realSleep, retr
   if (!entityId) throw new Error('createHaPlugCycle requires entityId');
   const data = { entity_id: entityId };
   return async function plugCycle(offMs) {
-    journal?.begin(entityId, offMs);
+    if (journal?.begin(entityId, offMs) === false) {
+      return { ok: false, unpowered: false, error: 'Unable to record plug cycle before power-off' };
+    }
     try {
       await call(haGateway, 'turn_off', data);
     } catch (err) {

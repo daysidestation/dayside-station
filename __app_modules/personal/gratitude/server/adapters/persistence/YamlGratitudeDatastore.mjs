@@ -12,12 +12,15 @@
  */
 
 import path from 'path';
-import { moment } from '#system/libraries/gratitudeRuntime.mjs';
+import { moment, uuidv4 } from '#system/libraries/gratitudeRuntime.mjs';
 import {
   ensureDir,
   dirExists,
+  getLinkStatsIfPresent,
+  keepUnreadableCopy,
   listYamlFiles,
   loadYamlSafe,
+  readBinaryFromPath,
   saveYaml
 } from '#system/utils/FileIO.mjs';
 import { IGratitudeDatastore } from '../../application/ports/IGratitudeDatastore.mjs';
@@ -27,6 +30,19 @@ import { Selection } from '../../domain/entities/Selection.mjs';
 
 const SNAPSHOT_STAMP = /^\d{8}_\d{6}_/;
 const BEFORE_RESTORE = 'before-restore';
+const SECTIONS = ['options', 'selections', 'discarded'];
+const CATEGORIES = ['gratitude', 'hopes'];
+
+function checkRows(key, rows) {
+  if (!Array.isArray(rows)) throw new PersistenceError('read', `Gratitude ${key} must be a list`);
+  const selections = key.startsWith('selections.');
+  for (const row of rows) {
+    if (!row?.id || (selections && !row.item?.id)) throw new PersistenceError('read', `Invalid gratitude ${key} entry`);
+    if (selections && row.printed !== undefined && !Array.isArray(row.printed)) {
+      throw new PersistenceError('read', 'Invalid gratitude print history');
+    }
+  }
+}
 
 export class YamlGratitudeDatastore extends IGratitudeDatastore {
   #dataService;
@@ -61,13 +77,28 @@ export class YamlGratitudeDatastore extends IGratitudeDatastore {
    * @private
    */
   #readArray(householdId, key) {
-    // Append .yml explicitly — keys like "options.gratitude" have a dot that
-    // confuses DataService's ensureExtension (treats ".gratitude" as an extension)
-    const data = this.#dataService.household.read(`gratitude/${key}.yml`, householdId);
-    return Array.isArray(data) ? data : [];
+    try {
+      const rows = this.#readRows(householdId, key);
+      if (!Array.isArray(rows)) throw new PersistenceError('read', 'Expected a list');
+      const intact = rows.filter(row => {
+        try { checkRows(key, [row]); return true; }
+        catch (error) {
+          if (!(error instanceof PersistenceError)) throw error;
+          return false;
+        }
+      });
+      if (intact.length !== rows.length) {
+        this.#logger.warn?.('gratitude.list.invalid-rows', { key, skipped: rows.length - intact.length });
+      }
+      return intact;
+    } catch (error) {
+      if (!(error instanceof PersistenceError)) throw error;
+      this.#logger.warn?.('gratitude.list.unreadable', { key });
+      return [];
+    }
   }
 
-  #readArrayForUpdate(householdId, key) {
+  #readRows(householdId, key) {
     let entry;
     try {
       entry = this.#dataService.household.readStrictEntry(`gratitude/${key}.yml`, householdId);
@@ -76,8 +107,13 @@ export class YamlGratitudeDatastore extends IGratitudeDatastore {
       throw new PersistenceError('read', `Gratitude ${key} is unreadable`, { reason: error.code ?? error.name });
     }
     if (entry.found === false) return [];
-    if (!Array.isArray(entry.value)) throw new PersistenceError('read', `Gratitude ${key} must be a list`);
     return entry.value;
+  }
+
+  #readArrayForUpdate(householdId, key) {
+    const rows = this.#readRows(householdId, key);
+    checkRows(key, rows);
+    return rows;
   }
 
   /**
@@ -177,10 +213,13 @@ export class YamlGratitudeDatastore extends IGratitudeDatastore {
    * Get options for a category
    * @param {string} householdId
    * @param {string} category - 'gratitude' or 'hopes'
+   * @param {{forUpdate?: boolean}} [options] - Require readable options before moving any items.
    * @returns {Promise<GratitudeItem[]>}
    */
-  async getOptions(householdId, category) {
-    return this.#readArray(householdId, `options.${category}`).map(r => this.#hydrateItem(r));
+  async getOptions(householdId, category, { forUpdate = false } = {}) {
+    const key = `options.${category}`;
+    const rows = forUpdate ? this.#readArrayForUpdate(householdId, key) : this.#readArray(householdId, key);
+    return rows.map(r => this.#hydrateItem(r));
   }
 
   /**
@@ -279,9 +318,11 @@ export class YamlGratitudeDatastore extends IGratitudeDatastore {
     const index = selections.findIndex(s => s.id === selectionId);
     if (index === -1) return null;
 
-    const [removed] = selections.splice(index, 1);
+    // Ensure we can return the selection before deleting its only copy.
+    const removed = this.#hydrateSelection(selections[index]);
+    selections.splice(index, 1);
     this.#writeArray(householdId, `selections.${category}`, selections);
-    return this.#hydrateSelection(removed);
+    return removed;
   }
 
   /**
@@ -298,9 +339,8 @@ export class YamlGratitudeDatastore extends IGratitudeDatastore {
 
     for (const selection of selections) {
       if (selectionIds.includes(selection.id)) {
-        if (!Array.isArray(selection.printed)) {
-          selection.printed = [];
-        }
+        if (selection.printed === undefined) selection.printed = [];
+        if (!Array.isArray(selection.printed)) throw new PersistenceError('read', 'Invalid gratitude print history');
         selection.printed.push(timestamp);
         modified = true;
       }
@@ -344,6 +384,18 @@ export class YamlGratitudeDatastore extends IGratitudeDatastore {
   // ===========================================================================
   // Snapshots
   // ===========================================================================
+
+  // Capture stored rows before any display filtering, shuffling or recycling.
+  async captureSnapshot(householdId, metadata) {
+    const snapshot = { ...metadata };
+    for (const section of SECTIONS) {
+      snapshot[section] = {};
+      for (const category of CATEGORIES) {
+        snapshot[section][category] = this.#readArrayForUpdate(householdId, `${section}.${category}`);
+      }
+    }
+    return this.#saveSnapshot(householdId, snapshot);
+  }
 
   /**
    * Save a snapshot
@@ -451,31 +503,57 @@ export class YamlGratitudeDatastore extends IGratitudeDatastore {
     // changing any list. Older snapshots may contain only some sections.
     const changes = [];
     const before = {
-      id: `${BEFORE_RESTORE}-${moment().format('SSS')}`,
+      id: `${BEFORE_RESTORE}-${uuidv4()}`,
       createdAt: moment().toISOString(),
     };
-    for (const section of ['options', 'selections', 'discarded']) {
+    for (const section of SECTIONS) {
       const incoming = snapshot[section];
       if (incoming !== undefined && Object.prototype.toString.call(incoming) !== '[object Object]') {
         throw new PersistenceError('read', `Invalid snapshot ${section}`);
       }
-      before[section] = {};
-      for (const category of ['gratitude', 'hopes']) {
+      for (const category of CATEGORIES) {
         const key = `${section}.${category}`;
-        before[section][category] = this.#readArrayForUpdate(householdId, key);
         if (incoming?.[category] === undefined) continue;
-        if (!Array.isArray(incoming[category])) throw new PersistenceError('read', `Invalid snapshot ${key}`);
-        changes.push([key, incoming[category]]);
+        const rows = incoming[category];
+        checkRows(key, rows);
+        changes.push({ section, category, key, rows });
       }
     }
     if (!changes.length) throw new PersistenceError('read', 'No board lists in snapshot');
-    this.#saveSnapshot(householdId, before);
-    for (const [key, rows] of changes) this.#writeArray(householdId, key, rows);
+    // Only the requested lists can change. Keep readable lists in the undo
+    // snapshot and damaged documents verbatim, never as empty undo lists.
+    let readable = false;
+    for (const { section, category, key } of changes) {
+      try {
+        const previous = this.#readArrayForUpdate(householdId, key);
+        (before[section] ??= {})[category] = previous;
+        readable = true;
+      } catch (error) {
+        if (!(error instanceof PersistenceError)) throw error;
+        if (error.context.reason && error.context.reason !== 'YAMLException') throw error;
+        this.#keepDamagedList(householdId, key);
+      }
+    }
+    if (readable) this.#saveSnapshot(householdId, before);
+    for (const { key, rows } of changes) this.#writeArray(householdId, key, rows);
 
     this.#logger.info?.('gratitude.snapshot.restored', {
       householdId,
       snapshotId: snapshot.id
     });
+  }
+
+  #keepDamagedList(householdId, key) {
+    const file = this.#dataService.household.resolvePath(`gratitude/${key}.yml`, householdId);
+    try {
+      if (!getLinkStatsIfPresent(file)?.isFile()) throw new Error('Expected a regular file');
+      const copy = keepUnreadableCopy(file);
+      if (!copy || !getLinkStatsIfPresent(copy)?.isFile() ||
+          !readBinaryFromPath(copy).equals(readBinaryFromPath(file))) throw new Error('Unverified copy');
+    } catch {
+      throw new PersistenceError('read', `Could not preserve damaged gratitude ${key}`);
+    }
+    this.#logger.warn?.('gratitude.snapshot.kept-damaged-list', { key });
   }
 }
 

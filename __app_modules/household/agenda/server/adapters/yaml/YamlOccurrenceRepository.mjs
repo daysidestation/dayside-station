@@ -17,12 +17,16 @@
  * save asks (`removeDefault`; read as planned at version 0 again). Saves are atomic; held files are never removed.
  */
 import path from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import yaml from 'js-yaml';
+import { preserveAgendaFields } from './preserveAgendaFields.mjs';
 import { deleteFileStrict, readDirectory, readTextFromPath, saveYamlToPathAtomic } from '#system/utils/FileIO.mjs';
 import { Occurrence } from '../../domain/entities/Occurrence.mjs';
 import { OccurrenceId, isSeriesId } from '../../domain/ids.mjs';
 
 const SCHEMA = 'agenda-occurrence/v1';
+const OWNED_FIELDS = ['id', 'origin', 'basis', 'status', 'movedTo', 'title', 'note', 'displayStart',
+  'presence', 'itemChanges', 'oneOffItems', 'launchedAt', 'closed', 'held'];
 const SAFE_ID = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/;
 const DATE_FILE = /^(\d{4})(\d\d)(\d\d)(?:-([1-9]\d*))?\.yml$/;
 
@@ -67,7 +71,11 @@ export class YamlOccurrenceRepository {
   }
 
   /** The stored occurrence and its version, or null; throws `invalid_document` naming the file. */
-  readStored({ file, rel }, occurrenceId) {
+  readStored(where, occurrenceId) {
+    return this.#readDocument(where, occurrenceId)?.occurrence ?? null;
+  }
+
+  #readDocument({ file, rel }, occurrenceId) {
     const text = readText(file);
     if (text === null) return null;
     const invalid = (message, cause) => fail('invalid_document', message, { field: rel, path: rel, ...(cause ? { cause } : {}) });
@@ -87,7 +95,7 @@ export class YamlOccurrenceRepository {
       throw invalid(`Invalid occurrence: ${error.message}`, error);
     }
     if (!occurrence.id.equals(occurrenceId)) throw invalid('Occurrence file names another meeting');
-    return occurrence;
+    return { occurrence, plain };
   }
 
   async get({ householdId, occurrenceId }) {
@@ -98,7 +106,8 @@ export class YamlOccurrenceRepository {
     const id = occurrence.id;
     const where = this.location(householdId, id);
     return this.locked(where.file, async () => {
-      const stored = this.readStored(where, id);
+      const document = this.#readDocument(where, id);
+      const stored = document?.occurrence;
       const current = stored?.version ?? 0;
       if (current !== expectedVersion) {
         throw fail('stale_version', 'This meeting changed since it was read', { field: where.rel, expectedVersion, version: current });
@@ -107,13 +116,15 @@ export class YamlOccurrenceRepository {
       this.assertWritable({ householdId, seriesId: id.seriesId });
       // With `removeDefault` (a carried meeting day and its undo, under `planner: series` only), a stored date put
       // back to its default is removed: nothing is left that the series would not make of it (O12). It reads as
-      // planned at version 0 again. Every other save writes it.
-      if (removeDefault && occurrence.isDefault()) {
+      // planned at version 0 again. Extensions, including nested ones, keep the file alive.
+      const next = occurrence.toPlain();
+      const plain = stored ? preserveAgendaFields(document.plain, stored.toPlain(), next, OWNED_FIELDS, where.rel) : next;
+      if (removeDefault && occurrence.isDefault() && isDeepStrictEqual(plain, next)) {
         deleteFileStrict(where.file, { durable: true });
         return 0;
       }
       const version = current + 1;
-      saveYamlToPathAtomic(where.file, { schema: SCHEMA, version, ...occurrence.toPlain() }, { durable: true });
+      saveYamlToPathAtomic(where.file, { schema: SCHEMA, version, ...plain }, { durable: true });
       return version;
     });
   }

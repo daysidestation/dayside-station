@@ -11,7 +11,11 @@ function build({ writes = true } = {}) {
   const store = new YamlMemoLedgerStore({
     dataService: {
       user: {
-        read: (path, username) => { calls.push(['read', path, username]); return files.get(`${username}/${path}`) ?? null; },
+        readStrictEntry: (path, username) => {
+          calls.push(['read', path, username]);
+          const key = `${username}/${path}`;
+          return { found: files.has(key), value: structuredClone(files.get(key)) };
+        },
         write: (path, data, username) => { calls.push(['write', path, username]); if (writes) files.set(`${username}/${path}`, data); return writes; },
       },
     },
@@ -27,7 +31,7 @@ test('the ledger is one document per user under the journalist app folder', () =
   assert.equal(store.write('user_1', { memos: { m1: { saved: true } } }), true);
   assert.deepEqual(store.read('user_1'), { memos: { m1: { saved: true } } });
   assert.equal(store.read('user_2'), null);
-  assert.deepEqual(calls[1], ['write', 'apps/journalist/memo_ledger', 'user_1']);
+  assert.deepEqual(calls.find(([operation]) => operation === 'write'), ['write', 'apps/journalist/memo_ledger', 'user_1']);
 });
 
 test('a write that did not land is reported and logged', () => {

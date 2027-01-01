@@ -1,0 +1,17 @@
+version: 1
+id: feed.dismissed
+compatibility: >-
+  Keep the household feed/dismissed mapping of item IDs to Unix seconds.
+  Loading the set prunes only entries older than 30 days. Adding a repeated
+  ID updates its timestamp.
+migration: >-
+  Keep the current file and timestamp units. A first dismissal creates the
+  mapping when absent.
+recovery: >-
+  Display reads return an empty set on damage. Do not prune or add over
+  unreadable YAML, non-mappings or invalid timestamps. Restore the mapping
+  before retrying. A failed save does not advance the cache.
+test: __backend/src/1_adapters/persistence/yaml/householdRecords.test.mjs
+cases:
+  compatibility: retains recent dismissals and only prunes expired entries on load
+  recovery: refuses to prune or update damaged dismissal history

@@ -167,6 +167,30 @@ describe('language history and progress', () => {
     expect(fs.readFileSync(log, 'utf8')).toBe('day: 1');
     expect(fs.readFileSync(progress, 'utf8')).toBe('- old');
   });
+  it('blocks automatic repair without disclosing lesson text or retaining parser diagnostics', () => {
+    const log = path.join(folder, 'log', day + '.yml');
+    const progress = path.join(folder, 'progress.yml');
+    const bytes = 'private-fixture: [';
+    fs.writeFileSync(log, bytes);
+    fs.writeFileSync(progress, bytes);
+    for (const attempt of [
+      () => store.readProgress(learner, course),
+      () => store.readAllEvents(learner, course),
+      () => store.writeProgress(learner, course, { day: 2 }),
+      () => store.appendEvent(learner, course, event),
+    ]) {
+      expect(attempt).toThrow(expect.objectContaining({
+        code: 'YAML_MALFORMED', message: expect.not.stringContaining('private-fixture'),
+      }));
+      try { attempt(); } catch (error) { expect(error.cause).toBeUndefined(); }
+    }
+    expect(fs.readFileSync(log, 'utf8')).toBe(bytes);
+    expect(fs.readFileSync(progress, 'utf8')).toBe(bytes);
+  });
+  it('does not treat an unavailable progress link as a new learner', () => {
+    fs.symlinkSync('missing.yml', path.join(folder, 'progress.yml'));
+    expect(() => store.readProgress(learner, course)).toThrow(expect.objectContaining({ code: 'YAML_DANGLING_LINK' }));
+  });
   it('refuses unreadable files and leaves progress intact on an invalid replacement', () => {
     const log = path.join(folder, 'log', day + '.yml');
     const progress = path.join(folder, 'progress.yml');
@@ -183,6 +207,25 @@ describe('language history and progress', () => {
     expect(() => store.writeProgress(learner, course, [])).toThrow();
     expect(read(log, 'utf8')).toBe('[]');
     expect(read(progress, 'utf8')).toBe('day: 2');
+  });
+  it.each(['webm', 'wav'])('retains private recording permissions during a replacement in %s format', format => {
+    const target = store.writeRecording(course, learner, 2, 'KR', Buffer.from('prior'), 'webm');
+    fs.chmodSync(target, 0o600);
+    const installed = store.writeRecording(course, learner, 2, 'KR', Buffer.from('new'), format);
+    expect(fs.statSync(installed).mode & 0o777).toBe(0o600);
+    expect(fs.readFileSync(installed, 'utf8')).toBe('new');
+    expect(fs.readdirSync(path.dirname(target))).toEqual([path.basename(installed)]);
+  });
+  it('refuses progress and attempts with a dangling link at the destination', () => {
+    const log = path.join(folder, 'log', day + '.yml');
+    const progress = path.join(folder, 'progress.yaml');
+    fs.symlinkSync('absent.yml', log);
+    fs.symlinkSync('absent.yml', progress);
+    expect(() => store.appendEvent(learner, course, event)).toThrow();
+    expect(() => store.writeProgress(learner, course, { day: 1 })).toThrow();
+    expect(fs.readlinkSync(log)).toBe('absent.yml');
+    expect(fs.readlinkSync(progress)).toBe('absent.yml');
+    expect(fs.existsSync(path.join(folder, 'progress.yml'))).toBe(false);
   });
   it('keeps the prior recording if the replacement cannot be installed', () => {
     const target = store.writeRecording(course, learner, 2, 'KR', Buffer.from('prior'));

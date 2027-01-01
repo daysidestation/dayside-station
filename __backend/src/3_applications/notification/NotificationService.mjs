@@ -147,7 +147,12 @@ export class NotificationService {
         const decision = this.#policy.evaluate({ intent, lastSentAt, now, quietHours: cfg.quietHours, cooldownMs });
         gv = { now, username, dedupeKey };
         if (!decision.send) {
-          this.#ledgerStore.recordSuppressed({ username, dedupeKey, category: intent.category, reason: decision.reason, atMs: now.getTime() });
+          // Losing a suppression receipt must not reverse the decision to suppress.
+          try {
+            this.#ledgerStore.recordSuppressed({ username, dedupeKey, category: intent.category, reason: decision.reason, atMs: now.getTime() });
+          } catch (error) {
+            this.#logger?.warn?.('notification.suppression-record-failed', { code: error.code ?? 'unavailable' });
+          }
           this.#logger?.debug?.('notification.suppressed', { category: intent.category, reason: decision.reason, dedupeKey });
           return [{ delivered: false, suppressed: true, reason: decision.reason, channel: null }];
         }
@@ -204,14 +209,17 @@ export class NotificationService {
 
     // Track undelivered for in-app pending list
     const anyDelivered = results.some(r => r.delivered || (requiredChannel && r.channel===requiredChannel && r.accepted));
-    if(requiredChannel && intent.dedupeKey)this.#pending=this.#pending.filter(item=>item.intent.dedupeKey!==intent.dedupeKey || item.intent.metadata?.username!==intent.metadata?.username);
+    if (intent.dedupeKey) {
+      this.#pending = this.#pending.filter(({ intent: old }) =>
+        old.dedupeKey !== intent.dedupeKey || old.metadata?.username !== intent.metadata?.username);
+    }
     if (!anyDelivered) {
       this.#pending.push({ intent: toNotificationRecord(intent), results, timestamp: new Date().toISOString() });
       // Bounded: undeliverable producer alerts must not grow it without limit.
       if (this.#pending.length > PENDING_LIMIT) this.#pending.splice(0, this.#pending.length - PENDING_LIMIT);
     }
 
-    if (governed && gv && (!requiredChannel || anyDelivered)) {
+    if (governed && gv && anyDelivered) {
       try {
         this.#ledgerStore.recordSent({ username: gv.username, dedupeKey: gv.dedupeKey, category: intent.category, atMs: gv.now.getTime() });
       } catch (error) {

@@ -4,7 +4,7 @@
  * Real components and styles, made-up people and workouts, no backend: every
  * request is answered by this file or refused.
  *
- * Run: node tests/_infrastructure/harnesses/fitness-home-layout.mjs [--only=cards,list,bank,window,detail] [--out-dir <dir>]
+ * Run: node tests/_infrastructure/harnesses/fitness-home-layout.mjs [--only=cards,list,suggestions,bank,window,detail] [--out-dir <dir>]
  * Prints one line per check and exits 1 if any fails. Screenshots go to the
  * printed directory.
  */
@@ -42,6 +42,8 @@ import FitnessMomentum from './__app_modules/wellness/fitness/browser/widgets/Fi
 import FitnessSessionsWidget from './__app_modules/wellness/fitness/browser/widgets/FitnessSessionsWidget/FitnessSessionsWidget.jsx';
 import FitnessSessionDetailWidget from './__app_modules/wellness/fitness/browser/widgets/FitnessSessionDetailWidget/FitnessSessionDetailWidget.jsx';
 import FitnessChart from './__app_modules/wellness/fitness/browser/widgets/FitnessChart/FitnessChart.jsx';
+import SuggestionCard from './__app_modules/wellness/fitness/browser/widgets/FitnessSuggestionsWidget/SuggestionCard.jsx';
+import './__app_modules/wellness/fitness/browser/widgets/FitnessSuggestionsWidget/FitnessSuggestionsWidget.scss';
 import { getWidgetRegistry } from './__capabilities/screen-host/browser/widgets/registry.js';
 import { useHomePadNav } from './__app_modules/wellness/fitness/browser/lib/homePadNav/useHomePadNav.js';
 import { FitnessRewardsContext } from 'fixture:rewards';
@@ -81,6 +83,7 @@ window.renderHome = ({ view, selectable = [] }) => flushSync(() => root.render(<
 </div></PadHome></App>));
 getWidgetRegistry().register('fitness:chart', FitnessChart);
 window.renderDetail = id => flushSync(() => root.render(<App><div style={{ position: 'absolute', inset: '0 0 0 33%', padding: '1rem' }}><FitnessSessionDetailWidget key={id} sessionId={id} /></div></App>));
+window.renderSuggestions = list => flushSync(() => root.render(<App><div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 194px)', gap: 12, padding: 24 }}>{list.map((suggestion, i) => <SuggestionCard key={i} suggestion={suggestion} />)}</div></App>));
 window.renderBank = () => flushSync(() => root.render(<App><FitnessModuleContainer moduleId="fitness:bank" /></App>));
 `;
 
@@ -275,6 +278,16 @@ try {
     const down = await walk('ArrowDown', 8), up = await walk('ArrowUp', 8);
     check('list: the gamepad row clears the fade', clear(down), down);
     check('list: the gamepad row clears the date header', clear(up), up);
+  }
+  if (has('suggestions')) {
+    const words = 'Open-world racing across stunning landscapes. Desert canyons, jungle trails, coastal highways and volcanic terrain with more to see on every road.';
+    const common = { title: 'Example Workout', description: words, thumbnail: '/x.svg', poster: '/x.svg', durationMinutes: 30 };
+    await page.evaluate(list => window.renderSuggestions(list), [{ ...common, type: 'next_up' }, { ...common, type: 'resume', progress: { percent: 59 } },
+      { ...common, type: 'memorable', reason: 'Effort 19' }, { ...common, type: 'discovery', reason: 'Last done 322 days ago' }]);
+    await shot('suggestions');
+    const style = await page.addStyleTag({ content: '.suggestion-card__title-desc { flex: 0 1 auto !important; -webkit-line-clamp: 5 !important }' }), { faults } = await page.evaluate(faultsScript({}));
+    check('broken on purpose: the check after a deploy sees a line cut through the middle', faults.some(({ kind }) => kind === 'cut'), faults);
+    await style.evaluate(el => el.remove());
   }
   if (has('detail')) {
     await page.evaluate(() => window.renderDetail('group:joined'));

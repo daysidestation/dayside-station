@@ -8,9 +8,23 @@
  */
 
 import { nowTs24 } from '#system/utils/index.mjs';
+import { isRecord } from '#system/utils/canonicalJson.mjs';
 import { InfrastructureError } from '#system/utils/errors/index.mjs';
 
 import { IMessageQueueRepository } from "../../application/ports/IMessageQueueRepository.mjs";
+import { MessageQueue } from '../../domain/entities/MessageQueue.mjs';
+import { readJournalistRecord } from './readJournalistRecord.mjs';
+
+const validQueue = data => isRecord(data) && Array.isArray(data.queue) && data.queue.every(isRecord);
+const hasReceipt = row => Boolean(row.sentAt) || row.messageId != null;
+
+function asRow(item) {
+  if (isRecord(item)) return item;
+  if (!(item instanceof MessageQueue)) throw new TypeError('Invalid queue item');
+  // Entity fields are private. Spreading the instance would lose the question.
+  const { uuid, chatId, timestamp, queuedMessage, choices, inline, foreignKey, messageId } = item;
+  return { uuid, chatId, timestamp, queuedMessage, choices, inline, foreignKey, messageId };
+}
 
 export class YamlMessageQueueRepository extends IMessageQueueRepository {
   #dataService;
@@ -92,19 +106,19 @@ export class YamlMessageQueueRepository extends IMessageQueueRepository {
    * Load queue data from YAML
    * @private
    */
-  #loadData(conversationId) {
-    const { username, relativePath } = this.#getStorageInfo(conversationId);
-    const data = this.#dataService.user.read(relativePath, username);
-    return data || { queue: [] };
+  #loadData({ username, relativePath }) {
+    return readJournalistRecord(this.#dataService.user, relativePath, username, validQueue,
+      'message queue', 'QUEUE_READ_FAILED') ?? { queue: [] };
   }
 
   /**
    * Save queue data to YAML
    * @private
    */
-  #saveData(conversationId, data) {
-    const { username, relativePath } = this.#getStorageInfo(conversationId);
-    this.#dataService.user.write(relativePath, data, username);
+  #saveData({ username, relativePath }, data) {
+    if (!this.#dataService.user.write(relativePath, data, username)) {
+      throw new InfrastructureError('Message queue write failed', { code: 'QUEUE_WRITE_FAILED' });
+    }
   }
 
   // ===========================================================================
@@ -117,10 +131,10 @@ export class YamlMessageQueueRepository extends IMessageQueueRepository {
    * @returns {Promise<Object[]>}
    */
   async loadUnsentQueue(chatId) {
-    const data = this.#loadData(chatId);
+    const data = this.#loadData(this.#getStorageInfo(chatId));
 
     // Filter to unsent items only
-    return (data.queue || []).filter(item => !item.sentAt);
+    return data.queue.filter(item => !hasReceipt(item));
   }
 
   /**
@@ -130,28 +144,29 @@ export class YamlMessageQueueRepository extends IMessageQueueRepository {
    * @returns {Promise<void>}
    */
   async saveToQueue(chatId, items) {
-    const data = this.#loadData(chatId);
-
-    // Ensure queue array exists
-    if (!Array.isArray(data.queue)) {
-      data.queue = [];
-    }
+    const target = this.#getStorageInfo(chatId);
+    const data = this.#loadData(target);
 
     // Add or update items
-    for (const item of items) {
-      const existingIndex = data.queue.findIndex(q => q.uuid === item.uuid);
+    for (const input of items) {
+      const item = asRow(input);
+      const existingIndex = item.uuid ? data.queue.findIndex(q => q.uuid === item.uuid) : -1;
       if (existingIndex >= 0) {
-        data.queue[existingIndex] = { ...data.queue[existingIndex], ...item };
+        const current = data.queue[existingIndex];
+        const merged = { ...current, ...item };
+        if (current.messageId != null) merged.messageId = current.messageId;
+        if (current.sentAt) merged.sentAt = current.sentAt;
+        data.queue[existingIndex] = merged;
       } else {
         data.queue.push({
-          uuid: item.uuid || `queue-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
           ...item,
+          uuid: item.uuid || `queue-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
           createdAt: item.createdAt || nowTs24()
         });
       }
     }
 
-    this.#saveData(chatId, data);
+    this.#saveData(target, data);
 
     this.#logger.debug?.('queue.saved', {
       chatId,
@@ -163,17 +178,12 @@ export class YamlMessageQueueRepository extends IMessageQueueRepository {
    * Mark a queue item as sent
    * @param {string} uuid - Queue item UUID
    * @param {string} messageId - Telegram message ID
+   * @param {string} chatId - Chat owning the queue
    * @returns {Promise<void>}
    */
-  async markSent(uuid, messageId) {
-    // We need to find which chat this queue item belongs to
-    // This is a limitation of the interface - we'll need to search
-    // For now, assume we can get chatId from the uuid or iterate
-
-    this.#logger.debug?.('queue.markSent', { uuid, messageId });
-
-    // Note: This implementation assumes the caller tracks which chatId
-    // the queue item belongs to. In practice, you'd call markSentForChat.
+  async markSent(uuid, messageId, chatId) {
+    if (!chatId) throw new TypeError('A chat ID is required to mark a queue item sent');
+    await this.markSentForChat(chatId, uuid, messageId);
   }
 
   /**
@@ -184,13 +194,14 @@ export class YamlMessageQueueRepository extends IMessageQueueRepository {
    * @returns {Promise<void>}
    */
   async markSentForChat(chatId, uuid, messageId) {
-    const data = this.#loadData(chatId);
+    const target = this.#getStorageInfo(chatId);
+    const data = this.#loadData(target);
 
-    const item = (data.queue || []).find(q => q.uuid === uuid);
+    const item = data.queue.find(q => q.uuid === uuid);
     if (item) {
       item.sentAt = nowTs24();
       item.messageId = messageId;
-      this.#saveData(chatId, data);
+      this.#saveData(target, data);
 
       this.#logger.debug?.('queue.markSent', { chatId, uuid, messageId });
     }
@@ -202,7 +213,9 @@ export class YamlMessageQueueRepository extends IMessageQueueRepository {
    * @returns {Promise<void>}
    */
   async clearQueue(chatId) {
-    this.#saveData(chatId, { queue: [] });
+    const target = this.#getStorageInfo(chatId);
+    const data = this.#loadData(target);
+    this.#saveData(target, { ...data, queue: [] });
 
     this.#logger.debug?.('queue.cleared', { chatId });
   }
@@ -213,16 +226,17 @@ export class YamlMessageQueueRepository extends IMessageQueueRepository {
    * @returns {Promise<void>}
    */
   async deleteUnprocessed(chatId) {
-    const data = this.#loadData(chatId);
+    const target = this.#getStorageInfo(chatId);
+    const data = this.#loadData(target);
 
     // Keep only sent items
-    const originalCount = (data.queue || []).length;
-    data.queue = (data.queue || []).filter(item => item.sentAt);
+    const originalCount = data.queue.length;
+    data.queue = data.queue.filter(hasReceipt);
 
     const deletedCount = originalCount - data.queue.length;
 
     if (deletedCount > 0) {
-      this.#saveData(chatId, data);
+      this.#saveData(target, data);
       this.#logger.debug?.('queue.deleteUnprocessed', { chatId, deletedCount });
     }
   }
@@ -234,9 +248,9 @@ export class YamlMessageQueueRepository extends IMessageQueueRepository {
    * @returns {Promise<Object|null>}
    */
   async getByUuid(chatId, uuid) {
-    const data = this.#loadData(chatId);
+    const data = this.#loadData(this.#getStorageInfo(chatId));
 
-    return (data.queue || []).find(q => q.uuid === uuid) || null;
+    return data.queue.find(q => q.uuid === uuid) || null;
   }
 
   /**
@@ -247,13 +261,14 @@ export class YamlMessageQueueRepository extends IMessageQueueRepository {
    * @returns {Promise<Object|null>}
    */
   async updateItem(chatId, uuid, updates) {
-    const data = this.#loadData(chatId);
+    const target = this.#getStorageInfo(chatId);
+    const data = this.#loadData(target);
 
-    const item = (data.queue || []).find(q => q.uuid === uuid);
-    if (item) {
-      Object.assign(item, updates);
-      this.#saveData(chatId, data);
-      return item;
+    const index = data.queue.findIndex(q => q.uuid === uuid);
+    if (index >= 0) {
+      data.queue[index] = { ...data.queue[index], ...updates };
+      this.#saveData(target, data);
+      return data.queue[index];
     }
 
     return null;

@@ -143,6 +143,10 @@
   line-height: 1;
   color: rgba(255, 255, 255, 0.3);
   margin-top: 1px;
+  // Squeezed, it would be cut through the middle of a line.
+  flex: none;
+
+  &--short { -webkit-line-clamp: 4; }
 }
 
 .suggestion-card__title {

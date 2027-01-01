@@ -126,6 +126,14 @@ export function findFaults({ has = null } = {}) {
     range.selectNodeContents(node);
     const box = range.getBoundingClientRect();
     if (box.width < 2 || box.height < 2) continue;
+    // Shortened to whole lines is meant; squeezed until half a line shows is not.
+    for (let up = el, n = 0; up && n < 4; up = up.parentElement, n++) {
+      const style = getComputedStyle(up), line = parseFloat(style.lineHeight);
+      if (style.webkitLineClamp === 'none' || !(line > 0)) continue;
+      const part = ((up.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom)) / line) % 1;
+      if (up.scrollHeight > up.clientHeight + 2 && part > 0.15 && part < 0.85) say('cut', node.textContent);
+      break;
+    }
     let seen = { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight }, cut = false, meant = false;
     for (let up = el; up && up !== document.body; up = up.parentElement) {
       const style = window.getComputedStyle(up), frame = up.getBoundingClientRect();
@@ -139,15 +147,18 @@ export function findFaults({ has = null } = {}) {
     if (cut || (!meant && (box.right > window.innerWidth + 2 || box.left < -2))) say('cut', node.textContent);
     // Under a window or a cover it is not read, so it overlaps nothing.
     const top = document.elementFromPoint((shown.left + shown.right) / 2, (shown.top + shown.bottom) / 2);
-    texts.push({ el, text: node.textContent, box: shown, reached: !top || top === el || el.contains(top) || top.contains(el) });
+    // Words that run over several lines only fill those lines, not the box around them all.
+    const lines = Array.from(range.getClientRects()).map(line => ({ left: Math.max(line.left, seen.left), top: Math.max(line.top, seen.top), right: Math.min(line.right, seen.right), bottom: Math.min(line.bottom, seen.bottom) }))
+      .filter(line => line.right - line.left > 2 && line.bottom - line.top > 2);
+    texts.push({ el, text: node.textContent, lines, reached: !top || top === el || el.contains(top) || top.contains(el) });
   }
   for (let i = 0; i < texts.length; i++) {
     for (let j = i + 1; j < texts.length; j++) {
       const a = texts[i], b = texts[j];
       if (a.el === b.el || (!a.reached && !b.reached)) continue;
-      const width = Math.min(a.box.right, b.box.right) - Math.max(a.box.left, b.box.left), height = Math.min(a.box.bottom, b.box.bottom) - Math.max(a.box.top, b.box.top);
-      const least = Math.min(a.box.bottom - a.box.top, b.box.bottom - b.box.top);
-      if (width > 3 && height > least * 0.45) say('overlap', `${a.text.trim().slice(0, 36)} / ${b.text.trim().slice(0, 36)}`);
+      const over = a.lines.some(one => b.lines.some(two => Math.min(one.right, two.right) - Math.max(one.left, two.left) > 3
+        && Math.min(one.bottom, two.bottom) - Math.max(one.top, two.top) > Math.min(one.bottom - one.top, two.bottom - two.top) * 0.45));
+      if (over) say('overlap', `${a.text.trim().slice(0, 36)} / ${b.text.trim().slice(0, 36)}`);
     }
   }
   // A rehearsal marks its pages. Without the mark this is the page of whoever is at the screen.

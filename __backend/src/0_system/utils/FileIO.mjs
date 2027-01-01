@@ -57,19 +57,39 @@ function probeExists(file) {
  * @throws {Error} When existence cannot be determined (anything but ENOENT/ENOTDIR)
  */
 export function resolveYamlPath(basePath) {
+  return findYamlPath(basePath, probeExists);
+}
+
+function findYamlPath(basePath, exists) {
   if (basePath.endsWith('.yml') || basePath.endsWith('.yaml')) {
-    return probeExists(basePath) ? basePath : null;
+    return exists(basePath) ? basePath : null;
   }
   const ymlPath = `${basePath}.yml`;
-  if (probeExists(ymlPath)) return ymlPath;
+  if (exists(ymlPath)) return ymlPath;
   const yamlPath = `${basePath}.yaml`;
-  if (probeExists(yamlPath)) return yamlPath;
+  if (exists(yamlPath)) return yamlPath;
   return null;
 }
 
-/** Same contract as `resolveYamlPath`; kept for callers that named the strictness. */
+// A dangling link still owns the filename. Falling through to another
+// extension could update the wrong document or create a shadow copy.
+export function strictYamlExists(file) {
+  const entry = getLinkStatsIfPresent(file);
+  if (!entry) return false;
+  if (entry.isSymbolicLink()) {
+    try { fs.statSync(file); }
+    catch (cause) {
+      if (cause.code !== 'ENOENT') throw cause;
+      throw Object.assign(new Error(`${path.basename(file)} is a dangling YAML link`, { cause }),
+        { code: 'YAML_DANGLING_LINK', file });
+    }
+  }
+  return true;
+}
+
+/** Resolve existing YAML for strict readers. A broken link is an error. */
 export function resolveYamlPathStrict(basePath) {
-  return resolveYamlPath(basePath);
+  return findYamlPath(basePath, strictYamlExists);
 }
 
 /**
@@ -202,13 +222,14 @@ export function loadYamlSafe(basePath) {
  *   - unreadable (EACCES, EIO...): the native error, with its code
  *   - malformed YAML:              code YAML_MALFORMED
  *   - wrong shape, empty file too: code YAML_WRONG_SHAPE
+ *   - dangling link:               code YAML_DANGLING_LINK
  * @param {string} basePath - Path without extension
  * @param {(value: any) => boolean} isValid - does the document have the expected shape?
  * @returns {{ found: boolean, file: string|null, value: any }}
  */
 export function loadYamlForUpdate(basePath, isValid) {
   if (typeof isValid !== 'function') throw new TypeError('loadYamlForUpdate requires a shape check');
-  const file = resolveYamlPath(basePath);
+  const file = resolveYamlPathStrict(basePath);
   if (!file) return { found: false, file: null, value: undefined };
   const refuse = (code, reason, cause) => Object.assign(
     new Error(`${path.basename(file)} ${reason}; it was not changed`, cause ? { cause } : undefined),
@@ -652,6 +673,24 @@ export function writeFileExclusive(filePath, content, { mode } = {}) {
   ensureDir(path.dirname(filePath));
   const options = { encoding: 'utf8', flag: 'wx', ...(mode === undefined ? {} : { mode }) };
   return fs.writeFileSync(filePath, content, options);
+}
+
+/** Return the final byte of a regular file, or null for an absent or empty file. */
+export function readLastByte(filePath) {
+  let fd;
+  try { fd = openFileReadOnlyNoFollow(filePath); }
+  catch (error) {
+    if (error.code === 'ENOENT') return null;
+    throw error;
+  }
+  try {
+    const stat = fs.fstatSync(fd);
+    if (!stat.isFile()) throw new Error('Expected a regular file');
+    if (stat.size === 0) return null;
+    const byte = Buffer.alloc(1);
+    if (fs.readSync(fd, byte, 0, 1, stat.size - 1) !== 1) throw new Error('File changed during read');
+    return byte[0];
+  } finally { fs.closeSync(fd); }
 }
 
 /** Append text to a file, creating its parent directory if needed. */
@@ -1125,7 +1164,7 @@ export async function syncDirectoryAsync(directory) {
 }
 
 /** Atomically replace a binary file using a same-directory staging file. */
-export function writeBinaryAtomic(filePath, buffer, { durable = false, mode, directoryMode } = {}) {
+export function writeBinaryAtomic(filePath, buffer, { durable = false, mode, directoryMode, preserveMode = false } = {}) {
   const dir = path.dirname(filePath);
   const newDirectories = [];
   if (durable) {
@@ -1134,7 +1173,12 @@ export function writeBinaryAtomic(filePath, buffer, { durable = false, mode, dir
   ensureDir(dir, { mode: directoryMode });
   const stagingPath = atomicStagingPath(filePath);
   try {
-    fs.writeFileSync(stagingPath, buffer, mode === undefined ? undefined : { mode });
+    const previous = preserveMode ? getLinkStatsIfPresent(filePath) : null;
+    const existingMode = previous?.isFile() ? previous.mode & 0o777 : undefined;
+    const createMode = existingMode ?? mode;
+    fs.writeFileSync(stagingPath, buffer, createMode === undefined ? undefined : { mode: createMode });
+    // Creation applies the process umask. Restore only an existing file's bits.
+    if (existingMode !== undefined) fs.chmodSync(stagingPath, existingMode);
     if (durable) {
       const fd = fs.openSync(stagingPath, 'r');
       try { fs.fsyncSync(fd); } finally { fs.closeSync(fd); }

@@ -1,0 +1,18 @@
+version: 1
+id: ai.usage-ledger
+compatibility: >-
+  Append one cost or usage row to the writer's monthly JSONL file. Preserve
+  earlier bytes and additional fields. Readers still accept rows from before
+  app attribution and skip malformed lines.
+migration: >-
+  No rewrite. An absent or empty ledger starts with the new row. Separate an
+  unterminated prior line from the new row with a single line feed.
+recovery: >-
+  Keep an interrupted tail for investigation and start the next row separately.
+  A failed read of the boundary or failed append logs a warning and leaves the
+  observed call running. A missing cost cannot be inferred. Check the writer's
+  file and restore access before retrying.
+test: __backend/src/1_adapters/ai/AiUsageLedger.test.mjs
+cases:
+  compatibility: keeps a legacy final cost without a line ending visible beside new costs
+  recovery: preserves an interrupted tail without swallowing the next billed row
