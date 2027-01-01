@@ -696,7 +696,7 @@ const FitnessPlayer = ({ playQueue, setPlayQueue, viewportRef, nogovern = false,
     };
   }, [setCurrentMedia]);
 
-  const { playWhenFree } = useHeldVideo({ mediaElement, held: feedLost || callHeld, blocked: videoHeld || Boolean(emergencyPlaybackHold) });
+  const { playWhenFree } = useHeldVideo({ mediaElement, held: feedLost || callHeld || Boolean(emergencyPlaybackHold), blocked: videoHeld || Boolean(emergencyPlaybackHold) });
   const emergencyHoldRef = useRef(false); emergencyHoldRef.current = Boolean(emergencyPlaybackHold);
 
   // Simplified governance: just mute during lock, unmute and play on unlock

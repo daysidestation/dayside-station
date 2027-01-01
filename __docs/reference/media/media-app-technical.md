@@ -249,6 +249,10 @@ WS-fallback path, a device with no content control that never acks, or any
 receiver that answers `ok:false` with a `code`, fails the load step
 immediately instead of reporting it delivered.
 
+The station reads the hub's status as soon as the hub says a player changed (`GET /api/events` on the hub), and
+every 3 s in any case. A speaker that dropped out reads "Not connected" on its page, with "Its music then
+plays by itself" only while the hub can be heard and is trying to reach it.
+
 Playback-hub speaker lanes publish their current track, playback seconds,
 track length, volume and queue (§4.9). The queue is the hub's own playlist
 (`GET /api/queue/<slot>`), each entry `hub:<slot>:<index>`, with
@@ -527,7 +531,7 @@ screen within the last 3 min (routine or remote send, §2.6).
 
 **Speakers.** A playback-hub speaker (`speaker-<colour>`) has no Player and
 sends no `play/log`. Its starts come from the hub's lane status on the event
-bus (`playback-hub:status`, every ~3 s), read through `mapLaneToSnapshot` by
+bus (`playback-hub:status`, at each change and every ~3 s), read through `mapLaneToSnapshot` by
 `composition/hubPlayLedger.mjs`, under `fleet:speaker-<colour>`, so the
 speaker's name comes from `devices.yml` like a screen's. Only `plex:` content
 is recorded. A lane's content is the cast's container today (one cast, one

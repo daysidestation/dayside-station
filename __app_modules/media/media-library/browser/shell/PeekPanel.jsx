@@ -42,6 +42,7 @@ import { useOpenDocument } from '../fleet/useOpenDocument.js';
 import { showsDocument } from '../fleet/openDocument.js';
 import { ActivityControls } from "../fleet/ActivityControls.jsx";
 import { isGame } from "../cast/gameTargets.js";
+import { speakerAway } from "../cast/speakerStart.js";
 import { endsItself } from '../../../../../frontend/src/lib/deviceActivity/activityActions.js';
 import { ReadingControls } from "./ReadingControls.jsx";
 import PageRemote, { PagesShape } from "./PageRemote.jsx";
@@ -270,6 +271,8 @@ function DevicePage({ deviceId }) {
   }, [noteStop]);
 
   const name = deviceName(device, deviceId);
+  // Of a hub that cannot be heard nothing is known, so nothing is promised.
+  const away = shownItem || !availability.available ? null : speakerAway(snap, name);
   const knownName = device ? name : null;
   useEffect(() => { nameEntry?.(knownName); }, [nameEntry, knownName]);
   // Nothing on: the hero says what this screen last played.
@@ -350,8 +353,9 @@ function DevicePage({ deviceId }) {
           data-pending={statePending || itemPending ? 'true' : undefined}
         >
           {/* The screen is named once, in the header; the state is a word. */}
-          {itemWords ?? (askedUnknown ? itemCue : null) ?? (reading ? 'Reading' : shownItem ? (playbackStateLabel(snap?.state) || 'Waiting') : statusLine)}
+          {itemWords ?? (askedUnknown ? itemCue : null) ?? (reading ? 'Reading' : shownItem ? (playbackStateLabel(snap?.state) || 'Waiting') : (away?.status ?? statusLine))}
         </Text>
+        {away?.help && <Text size="sm" className="np-where" data-testid="peek-away">{away.help}</Text>}
         {lastLoading ? <PeekLastLineShape /> : <PeekLastOnLine row={lastOn} />}
         {itemAnnounced && <span className="media-sr-only" role="status" data-testid="peek-item-cue">{itemAnnounced}</span>}
         {!pages && startedByLine}
@@ -376,6 +380,7 @@ function DevicePage({ deviceId }) {
       volumeOnly={ownEnd}
       playOn={moveTo}
       idleAction={addToQueue}
+      comingBack={Boolean(away?.help)}
       settingsItems={availability.available
         ? <QualityMenuItem target={{ deviceId }} targetLabel={name} />
         : null}

@@ -55,6 +55,15 @@ describe('levels for the length of a call', () => {
     expect(getChannelGain('video')).toBeCloseTo(gainFromLevel(50), 5);
   });
 
+  it('takes a level for what it still offers, also while that video waits for its stream', () => {
+    const { result } = start();
+    playing = false;
+    act(() => { expect(result.current.setLevel('plex:1', 20)).toBe(true); });
+    playing = true;
+    act(() => { vi.advanceTimersByTime(2_000); });
+    heard(20);
+  });
+
   it('keeps a renewed level for a long call', () => {
     const { result } = start();
     act(() => { result.current.setLevel('plex:1', 20); });

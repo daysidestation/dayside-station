@@ -152,11 +152,11 @@ describe('mapLaneToSnapshot', () => {
       slot: 5, color: 'white', bt_connected: false, paused: false, now_playing: null, volume: null,
       playlist_pos: null, playlist_count: null, armed_source: null,
       status: 'Speaker off or out of range', status_code: 'absent',
-      status_detail: 'reconnecting — 2 tries failed, next in 8 s',
+      status_detail: 'reconnecting — 2 tries failed, next in 8 s', willReconnect: true,
     });
     const { snapshot } = mapLaneToSnapshot(lane, nowIso);
     expect(snapshot.state).toBe('idle');
-    expect(snapshot.link).toEqual({ code: 'absent', detail: 'reconnecting — 2 tries failed, next in 8 s' });
+    expect(snapshot.link).toEqual({ code: 'absent', detail: 'reconnecting — 2 tries failed, next in 8 s', willReconnect: true });
   });
 
   it('says nothing about a link while the speaker plays', () => {

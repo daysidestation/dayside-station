@@ -22,6 +22,7 @@ import yaml
 
 import intake
 import intake_events
+import player_events
 import slot_link
 
 PORT = 8080
@@ -185,12 +186,19 @@ def is_connected(mac):
             continue
     return False
 
+def _ended(pid):
+    """A process that has ended but whose parent has not looked yet still takes signals; /proc knows."""
+    try:
+        return Path(f"/proc/{pid}/stat").read_text().rpartition(")")[2].split()[0] in ("Z", "X")
+    except (OSError, IndexError):
+        return False
+
 def live_pid(pid_file):
     try:
         pid = int(Path(pid_file).read_text().strip())
         if pid > 0:
             os.kill(pid, 0)
-            return pid
+            return None if _ended(pid) else pid
     except (OSError, ValueError):
         pass
     return None
@@ -652,7 +660,8 @@ def slot_status(device, bt_records=None, bt_ok=False):
     # available; otherwise from the device's static `queue` field. Null
     # when nothing is playing.
     session = profile_session(device)
-    if armed.get("dispatch_id") and armed.get("played") is not True and dispatch_phase != "started":
+    cast_pending = bool(armed.get("dispatch_id")) and armed.get("played") is not True and dispatch_phase != "started"
+    if cast_pending:
         # A failed or pending replacement can leave the previous playlist sounding.
         armed_queue_id = armed.get("previous_queue")
     current_queue_id = armed_queue_id or device.get("queue") or None
@@ -723,6 +732,8 @@ def slot_status(device, bt_records=None, bt_ok=False):
         "armed_source": armed_source,
         "dispatch_id": dispatch_id,
         "dispatch_phase": dispatch_phase,
+        # A newer cast is on its way: `now_playing.queue` is still the one before it, whatever `track_id` says.
+        "cast_pending": cast_pending and dispatch_phase != "failed",
         # ── Postmortem observability (Unit G) ──
         "file_playlist_count": file_count,
         "last_reconcile": reconcile_ts,
@@ -1602,13 +1613,16 @@ def spool_event(evt, level="info", data=None, slot=None, color=None, label=None)
 # backend reads it before sending a field an older hub would ignore). Served by
 # GET /api/features; /api/status stays the bare per-slot list it always was.
 HUB_FEATURES = ("shuffle", "start", "skip_reasons", "fast_play", "intake", "intake_events",
-                "watchlist", "dispatch_confirmation", "repeat", "prewarm", "live_shuffle")
+                "watchlist", "dispatch_confirmation", "repeat", "prewarm", "live_shuffle", "events")
 
 # Intake push: the D-Bus watcher (started in __main__, never on import, so
 # tests stay off the bus) notifies this; each /api/intake/events client
 # subscribes to it.
 INTAKE_EVENTS = intake_events.Broadcaster()
 INTAKE_EVENTS_PING_S = 15
+
+# The same for the slots' own players; each /api/events client subscribes to it.
+PLAYER_EVENTS = intake_events.Broadcaster()
 
 
 # The stream process factory; tests replace it with a fake.
@@ -1675,6 +1689,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self._html(HTML_PAGE)
         if path == "/api/status":
             return self._get_status()
+        if path == "/api/events":
+            return self._player_events()
         if path == "/api/features":
             return self._json({"features": list(HUB_FEATURES)})
         if path == "/api/devices":
@@ -1783,34 +1799,43 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.wfile.write(("event: %s\ndata: %s\n\n" % (event, json.dumps(data))).encode())
         self.wfile.flush()
 
-    def _intake_events(self):
-        """GET /api/intake/events: Server-Sent Events. `hello` with the
-        source ids, then an `intake` event with the full state view whenever
-        a source changes, and a `: ping` comment after 15 s of quiet (which is
-        also how a gone client is noticed). Ends when the client goes away."""
-        q = INTAKE_EVENTS.subscribe()
+    def _event_stream(self, events, hello, view):
+        """Server-Sent Events: `hello()`, then what `view(id)` makes of each change, (event, data) or None. A `: ping`
+        after 15 s of nothing is also how a gone client is noticed."""
+        q = events.subscribe()
         try:
             self.send_response(200)
             self.send_header("Content-Type", "text/event-stream")
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Accel-Buffering", "no")
             self.end_headers()
-            self._sse("hello", {"sources": [e["id"] for e in self._intake_entries()]})
+            self._sse("hello", hello())
             while True:
                 try:
-                    iid = q.get(timeout=INTAKE_EVENTS_PING_S)
+                    changed = q.get(timeout=INTAKE_EVENTS_PING_S)
                 except queue.Empty:
                     self.wfile.write(b": ping\n\n")
                     self.wfile.flush()
                     continue
-                entry = intake.find_entry(self._intake_entries(), iid)
-                if entry is None:
-                    continue  # removed from config since the signal
-                self._sse("intake", self._intake_view(entry))
+                said = view(changed)
+                if said:
+                    self._sse(*said)
         except (BrokenPipeError, ConnectionResetError):
             pass
         finally:
-            INTAKE_EVENTS.unsubscribe(q)
+            events.unsubscribe(q)
+
+    def _intake_events(self):
+        """GET /api/intake/events: an `intake` event with the full state view whenever a source changes."""
+        def view(iid):
+            entry = intake.find_entry(self._intake_entries(), iid)
+            return ("intake", self._intake_view(entry)) if entry else None  # None: removed since the signal
+        self._event_stream(INTAKE_EVENTS, lambda: {"sources": [e["id"] for e in self._intake_entries()]}, view)
+
+    def _player_events(self):
+        """GET /api/events: a `slot` event whenever a slot's player changes track, pauses, goes on, starts or ends.
+        It says which slot and no more: /api/status is the one place that says what it is doing."""
+        self._event_stream(PLAYER_EVENTS, dict, lambda slot: ("slot", {"slot": slot}))
 
     def _intake_stream(self, iid):
         """Live MP3 of the phone's sink until EOF or the client goes away.
@@ -2555,6 +2580,8 @@ if __name__ == "__main__":
     intake_events.start_dbus_watcher(
         lambda: intake.read_entries(_load_config_doc()), INTAKE_EVENTS,
         log=lambda msg: print(msg, flush=True))
+    player_events.start(SLOTS_DIR, lambda: [d["slot"] for d in read_devices() if d.get("slot")], PLAYER_EVENTS.notify,
+                        log=lambda msg: print(msg, flush=True))
     print(f"MusiCozy web UI running on http://0.0.0.0:{PORT}")
     try:
         server.serve_forever()

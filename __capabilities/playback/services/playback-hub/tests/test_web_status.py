@@ -222,10 +222,12 @@ with tempfile.TemporaryDirectory() as td:
         st = web.slot_status(dev)
         check(st["dispatch_phase"] == "started" and st["track_id"] == "5", "new track advances during settle")
         check(st["now_playing"]["queue"]["id"] == "200", "advancing during settle reports the new queue")
+        check(st["cast_pending"] is False, "a confirmed cast is not pending")
         props.update({"playlist/0/id": 11, "path": "/cache/3.mp3", "playback-time": iter([1])})
         st = web.slot_status(dev)
         check(st["dispatch_phase"] is None and st["now_playing"]["queue"]["id"] == "100",
               "old entry during settle keeps the previous queue")
+        check(st["cast_pending"] is True, "and says that a newer cast is on its way")
     finally:
         web.SLOTS_DIR, web.live_pid, web.mpv_command, web.is_connected = saved
 

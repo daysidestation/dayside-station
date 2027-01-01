@@ -127,6 +127,14 @@ it('runs the speaker hub in the device account and leaves its tests out', async 
   expect(readdirSync(join(root, 'etc/wireplumber/bluetooth.lua.d'))).toEqual([])
 })
 
+it('packages every program of the speaker hub, so a new one cannot be left behind', () => {
+  const source = '__capabilities/playback/services/playback-hub'
+  const programs = [source, `${source}/hub`].flatMap(folder => readdirSync(folder).map(file => `${folder}/${file}`))
+    .filter(file => /\.(py|sh|lua)$/.test(file) && !/\/test_/.test(file)).map(file => file.slice('__capabilities/playback/'.length))
+  const { copy } = readYaml('__capabilities/playback/linux/playback-hub/module.yml')
+  expect(programs.filter(file => !Object.values(copy).includes(file))).toEqual([])
+})
+
 it('packages selected files only and notices a change', async ctx => {
   const { dir, m, adapter, path } = build(ctx, ['hid-input/keypad'])
   expect(readdirSync(join(dir, 'release')).sort()).toEqual(['dayside-device.py', 'keypad', 'selection.json', 'station', 'units'])

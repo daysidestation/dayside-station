@@ -139,6 +139,28 @@ describe('a speaker cast reaches the play ledger', () => {
     });
   });
 
+  it('a new cast\'s first song is not filed under the queue before it, while the hub still names that one', async () => {
+    const { store, hints, now, tick } = build();
+    await tick(trackLane('5001', 'Song One'));
+    now.t += 60_000;
+    await sendToSpeaker(hints, now, { device: 'fleet:den-tablet', context: { surface: 'media', initiation: 'picked' } });
+    await tick(trackLane('8001', 'New One', { castPending: true }));
+    now.t += 1_000;
+    await tick(trackLane('8001', 'New One', { castPending: false, now_playing: { title: 'New One', queue: { source: 'plex', id: '999' } } }));
+    expect(store.rows.map((r) => r.contentId)).toEqual(['plex:5001', 'plex:8001']);
+    expect(store.rows[1]).toMatchObject({ origin: { kind: 'device', id: 'fleet:den-tablet' }, context: { initiation: 'picked' } });
+  });
+
+  it('a cast that never gets through does not keep the old list\'s next song out for good', async () => {
+    const { store, now, tick } = build();
+    await tick(trackLane('5001', 'Song One'));
+    for (let i = 0; i < 5; i += 1) {
+      now.t += 3_000;
+      await tick(trackLane('5002', 'Song Two', { castPending: true }));
+    }
+    expect(store.rows.map((r) => r.contentId)).toEqual(['plex:5001', 'plex:5002']);
+  });
+
   it('a lane active with no queue ref (playing, now_playing null) stays in the cast already playing', async () => {
     const { store, hints, now, tick } = build();
     await sendToSpeaker(hints, now);

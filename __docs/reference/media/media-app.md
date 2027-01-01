@@ -3788,7 +3788,7 @@ state line is the state alone ("Playing", "Paused"). A screen with nothing on
 says "Nothing playing right now" and, under it, what it last played and when
 ("Last on", `shell/PeekLastOn.jsx`, the first row of its Played earlier read)
 with that picture; its **Add to <screen>’s queue** is then the page's one filled
-button. The Remote names no other device: where this page's own plays go is said by the header alone. A reachable screen with nothing on shows no "controls are unavailable"
+button. A speaker that is off or out of range reads "Not connected" instead, and what to do about it. The Remote names no other device: where this page's own plays go is said by the header alone. A reachable screen with nothing on shows no "controls are unavailable"
 line (the disabled transport says it), and the end-of-queue and sleep controls
 appear once the screen has reported a session. Played earlier reads
 titles, never ids (`householdModel.readableTitle`: a row whose title is its own

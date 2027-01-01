@@ -30,8 +30,12 @@
  *     timeout → throw HUB_TIMEOUT; no connection → throw HUB_NETWORK_ERROR
  *
  *   GET /api/features
- *     200 → {features: ["shuffle","start","skip_reasons","fast_play"]}
+ *     200 → {features: ["shuffle","start","events",...]} (HUB_FEATURES in web.py)
  *     404 on a hub that predates it → no features.
+ *
+ *   GET /api/events
+ *     200 → text/event-stream, endless: `hello`, then `slot` {slot} for each
+ *     change of a player; 404 on a hub that predates it.
  *
  * `applied` strings in the response are accepted as-is. A `skipped[].reason`
  * not in CommandResult.REASONS becomes 'failed', keeping the hub's message.
@@ -49,6 +53,7 @@ import { SlotStatus } from "../../domain/playback-hub/value-objects/SlotStatus.m
 import { InfrastructureError } from "#system/utils/errors/InfrastructureError.mjs";
 import { HttpClient } from "#system/services/HttpClient.mjs";
 import { IPlaybackHubGateway } from "../../application/playback-hub/ports/IPlaybackHubGateway.mjs";
+import { followHubEvents } from '../hubEvents.mjs';
 
 const VALID_REASONS = new Set(CommandResult.REASONS);
 
@@ -89,6 +94,8 @@ export function mapHubStatus(json) {
     moveId: json.move_id,
     dispatchId: json.dispatch_id,
     dispatchPhase: json.dispatch_phase,
+    castPending: json.cast_pending,
+    willReconnect: json.reconnect?.wants,
   });
 }
 
@@ -134,16 +141,18 @@ export class HttpPlaybackHubAdapter extends IPlaybackHubGateway {
   /** @type {number} epoch ms of the last features read (0 = never) */ #featuresAt = 0;
   /** @type {boolean} whether the last features read got an answer */ #featuresAnswered = false;
   /** @type {() => number} */ #now;
+  /** @type {Function} for the event stream, which never ends: HttpClient reads a body to its end */ #fetch;
 
   /**
    * @param {{
    *   baseUrl: string,
    *   requestTimeoutSec?: number,
    *   logger?: object,
-   *   httpClient?: import('../../0_system/services/HttpClient.mjs').HttpClient
+   *   httpClient?: import('../../0_system/services/HttpClient.mjs').HttpClient,
+   *   fetchImpl?: Function
    * }} opts
    */
-  constructor({ baseUrl, requestTimeoutSec = 2, commandTimeoutSec = COMMAND_TIMEOUT_SEC_DEFAULT, logger, httpClient, now } = {}) {
+  constructor({ baseUrl, requestTimeoutSec = 2, commandTimeoutSec = COMMAND_TIMEOUT_SEC_DEFAULT, logger, httpClient, now, fetchImpl = globalThis.fetch } = {}) {
     super();
     if (typeof baseUrl !== 'string' || baseUrl.length === 0) {
       throw new InfrastructureError('HttpPlaybackHubAdapter requires baseUrl', {
@@ -166,6 +175,21 @@ export class HttpPlaybackHubAdapter extends IPlaybackHubGateway {
     this.#logger = logger || console;
     this.#httpClient = httpClient || new HttpClient({ logger: this.#logger });
     this.#now = typeof now === 'function' ? now : () => Date.now();
+    this.#fetch = fetchImpl;
+  }
+
+  /**
+   * Calls `onChange` whenever a player on the hub changes track, pauses, goes on, starts or ends
+   * (`GET /api/events`). A hub too old to have it answers 404 and is asked again every 30 s.
+   * @param {() => void} onChange
+   * @returns {() => void} stop
+   */
+  watchPlayers(onChange) {
+    return followHubEvents({
+      url: `${this.#baseUrl}/api/events`, name: 'playback-hub.events', fetchImpl: this.#fetch, logger: this.#logger,
+      onStatus: (status) => { if (status === 'connected') onChange(); }, // what changed while nobody listened
+      onEvent: ({ event }) => { if (event === 'slot') onChange(); },
+    });
   }
 
   /** What the hub last said it supports (copy). Empty until seen. */

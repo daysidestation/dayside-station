@@ -301,12 +301,13 @@ export const nothingLinedUp = (snapshot, itemIntent) => Boolean(snapshot) && !sn
  * `moreItems`, Stop is a button, not a menu of one. `compact` is one row for
  * a small window: volume, transport, the rest; no Previous or Next while
  * there is nowhere to go. `idleAction`: what to do while nothing is lined up.
+ * `comingBack`: a speaker that plays by itself once it is on, so something is lined up.
  * `volumeOnly`: what is on has no player to work (an app with controls of its own), and the screen still has its volume.
  */
 export function TransportBar({
   target, snapshot: snapshotOverride = null, onCommand = null, pendingActions = {}, targetLabel = null,
   availability = null, lead = null, playOn = null, moreItems = null, settingsItems = null, trailing = null,
-  seekReason = true, compact = false, idleAction = null, volumeOnly = false,
+  seekReason = true, compact = false, idleAction = null, comingBack = false, volumeOnly = false,
 }) {
   const coarse = useCoarsePointer();
   const session = useSessionController(target);
@@ -513,7 +514,7 @@ export function TransportBar({
         {compact && <div className="np-bar-start">{volumeControl}</div>}
         {lead && <div className="np-bar-lead">{lead}</div>}
         {idle ? (
-          <div className="np-bar-centre np-bar-nothing"><span>Nothing is lined up here</span>{idleAction}</div>
+          <div className="np-bar-centre np-bar-nothing">{!comingBack && <span>Nothing is lined up here</span>}{idleAction}</div>
         ) : <div className="np-bar-centre" role="group" aria-label="Playback" aria-description={controlsAvailable ? undefined : unavailableReason}>
           {(!compact || hasPrev) && (
             <PlainButton

@@ -23,3 +23,19 @@ Deploy station, then hub, then phone. Check compatibility at each step. If a che
 1. Find a clip by its relative filename and a singular or plural variant. Select a later item and listen for the correct clip. For a bad source, check that failure and Retry appear.
 2. Seek, pause, resume and change volume. Check for backward jumps, moving controls and duplicate audio during transfer. Reject a transfer from a remote source. Return to the named source, verify the item and position, then tap Play manually if it was playing and remains paused. Leave a previously paused source paused.
 3. Simulate a backend interruption while power can still be verified. Check that the phone shows Reconnecting and catches up without restarting playback. Stop, reconnect and verify silence. Repeat with a missing power reading and confirm the switched speaker stays stopped.
+
+## How long it takes
+
+A change on a speaker, from the hub's word to the page's data. Nine in ten should take less than 1500 ms:
+
+```bash
+curl -s {env.log_store_url}/select/logsql/query --data-urlencode \
+  'query=_time:1d _msg:"playback-hub.change_shown" | stats count() n, quantile(0.5, "data.ms") p50, quantile(0.9, "data.ms") p90'
+```
+
+A start, from the request to music, for each speaker:
+
+```bash
+curl -s {env.log_store_url}/select/logsql/query --data-urlencode \
+  'query=_time:7d _msg:"wake-and-load.hub-speaker.confirmed" | stats by ("data.deviceId") count() n, quantile(0.5, "data.ms") p50, quantile(0.9, "data.ms") p90'
+```

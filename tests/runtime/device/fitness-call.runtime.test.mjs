@@ -212,6 +212,10 @@ test('an emergency covers the call, and the call cannot cover the emergency', as
   const top = await gym.evaluate(() => { const { x, y, width, height } = document.querySelector('.call-participant, .call-shell')?.getBoundingClientRect() ?? { x: 0, y: 0, width: 9, height: 9 }; return Boolean(document.elementFromPoint(x + width / 2, y + height / 2)?.closest('.emergency-overlay')) })
   expect(top).toBe(true)
   await expect.poll(() => video(gym).evaluate(v => v.paused)).toBe(true)
+  // A stream that comes back may start the video by itself. Not during an emergency.
+  await video(gym).evaluate(v => { void v.play().catch(() => {}) })
+  await gym.waitForTimeout(1000)
+  expect(await video(gym).evaluate(v => v.paused)).toBe(true)
 })
 
 const showsOnly = async (coach, gym) => {

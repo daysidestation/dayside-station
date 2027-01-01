@@ -30,7 +30,7 @@
  * fetch (default the global): HttpClient reads every body to its end, and the
  * stream body never ends.
  *
- * watch() (push) reads /api/intake/events through the same injected fetch and
+ * watch() (push) follows /api/intake/events (../hubEvents.mjs) through the same injected fetch and
  * parses the SSE incrementally. `hello` reports 'connected' and resets the
  * reconnect backoff; `intake` maps the view like a listSources() element
  * (sampledAt = backend clock) and calls onSource(source); a malformed event
@@ -48,20 +48,12 @@ import { Readable } from 'node:stream';
 import { InfrastructureError } from '#system/utils/errors/InfrastructureError.mjs';
 import { HttpClient } from '#system/services/HttpClient.mjs';
 import { IAudioIntakeGateway } from '../../application/intake/ports/IAudioIntakeGateway.mjs';
+import { WATCH_BACKOFF, WATCH_IDLE_TIMEOUT_MS, followHubEvents } from '../hubEvents.mjs';
 
 const ID_PATTERN = /^[a-z0-9-]+$/;
 
 /** How long openStream waits for the hub's response headers. */
 export const STREAM_CONNECT_TIMEOUT_MS = 5000;
-
-/** Push reconnect backoff: doubles from initialMs, capped at maxMs. */
-export const WATCH_BACKOFF = Object.freeze({ initialMs: 1000, maxMs: 30000 });
-
-/** The hub pings every 15 s; silence this long means the link is dead. */
-export const WATCH_IDLE_TIMEOUT_MS = 45000;
-
-/** One SSE event (or unfinished line) larger than this ends the connection. */
-export const SSE_MAX_PENDING_CHARS = 1024 * 1024;
 
 const str = (value) => (typeof value === 'string' ? value : null);
 const num = (value) => (typeof value === 'number' && Number.isFinite(value) ? value : null);
@@ -133,126 +125,19 @@ export class HttpAudioIntakeGateway extends IAudioIntakeGateway {
    *   and no callback fires afterwards
    */
   watch(onSource, { onStatus } = {}) {
-    const path = '/api/intake/events';
-    const url = `${this.#baseUrl}${path}`;
-    const logger = this.#logger;
-    const { initialMs, maxMs } = this.#watchBackoff;
-    const idleMs = this.#watchIdleTimeoutMs;
-
-    let stopped = false;
-    /** @type {'connected'|'disconnected'|null} */
-    let status = null;
-    let backoffMs = initialMs;
-    let attempt = 0;
-    /** True once a loss has been warned about; hello resets it. */
-    let lossWarned = false;
-    /** @type {AbortController|null} */ let controller = null;
-    let retryTimer = null;
-    let idleTimer = null;
-
-    const call = (fn, arg, event) => {
-      if (stopped || typeof fn !== 'function') return;
-      try {
-        fn(arg);
-      } catch (err) {
-        logger.warn?.('intake.watch.callback_failed', { event, error: err?.message });
-      }
-    };
-    const setStatus = (next) => {
-      if (stopped || status === next) return;
-      status = next;
-      call(onStatus, next, 'status');
-    };
-
-    const onEvent = ({ event, data }) => {
-      if (stopped) return;
-      if (event === 'hello') {
-        backoffMs = initialMs;
-        lossWarned = false;
-        setStatus('connected');
-        return;
-      }
-      if (event !== 'intake') return;
-      const view = parseJson(data);
-      if (!view || typeof view !== 'object' || typeof view.id !== 'string') {
-        logger.debug?.('intake.watch.bad_event', { event, data: data.slice(0, 200) });
-        return;
-      }
-      call(onSource, this.#mapSource(view, this.#clock()), 'source');
-    };
-
-    const connect = async () => {
-      retryTimer = null;
-      if (stopped) return;
-      attempt += 1;
-      const ctl = new AbortController();
-      controller = ctl;
-      let idle = false;
-      const armIdle = () => {
-        clearTimeout(idleTimer);
-        idleTimer = setTimeout(() => { idle = true; ctl.abort(); }, idleMs);
-      };
-      let reason = 'ended';
-      try {
-        armIdle();
-        const response = await this.#fetch(url, {
-          method: 'GET', headers: { Accept: 'text/event-stream' }, signal: ctl.signal,
-        });
-        if (response.status !== 200 || !response.body) {
-          reason = `http ${response.status}`;
-          await response.body?.cancel?.().catch(() => {});
-        } else {
-          const parser = createSseParser(onEvent);
-          const decoder = new TextDecoder();
-          const reader = response.body.getReader();
-          try {
-            while (!stopped) {
-              const { done, value } = await reader.read();
-              if (done) break;
-              armIdle();
-              parser.push(decoder.decode(value, { stream: true }));
-            }
-          } finally {
-            reader.cancel().catch(() => {});
-          }
+    return followHubEvents({
+      url: `${this.#baseUrl}/api/intake/events`, name: 'intake.watch', onStatus,
+      fetchImpl: this.#fetch, logger: this.#logger, backoff: this.#watchBackoff, idleMs: this.#watchIdleTimeoutMs,
+      onEvent: ({ event, data }) => {
+        if (event !== 'intake') return;
+        const view = parseJson(data);
+        if (!view || typeof view !== 'object' || typeof view.id !== 'string') {
+          this.#logger.debug?.('intake.watch.bad_event', { event, data: data.slice(0, 200) });
+          return;
         }
-      } catch (err) {
-        reason = idle ? `idle ${idleMs}ms`
-          : err?.code === 'SSE_OVERSIZE' ? 'oversize'
-            : (err?.message || 'error');
-        ctl.abort();
-      } finally {
-        clearTimeout(idleTimer);
-        idleTimer = null;
-        if (controller === ctl) controller = null;
-      }
-      if (stopped) return;
-      const delayMs = backoffMs;
-      backoffMs = Math.min(maxMs, backoffMs * 2);
-      const level = lossWarned ? 'debug' : 'warn';
-      lossWarned = true;
-      logger[level]?.('intake.watch.disconnected', { path, reason, attempt, nextAttemptMs: delayMs });
-      setStatus('disconnected');
-      if (stopped) return; // a status callback may have stopped the watch
-      retryTimer = setTimeout(start, delayMs);
-    };
-    const start = () => {
-      connect().catch((err) => {
-        logger.warn?.('intake.watch.loop_error', { error: err?.message });
-      });
-    };
-
-    start();
-    return () => {
-      if (stopped) return;
-      stopped = true;
-      clearTimeout(retryTimer);
-      clearTimeout(idleTimer);
-      retryTimer = null;
-      idleTimer = null;
-      controller?.abort();
-      controller = null;
-    };
+        onSource(this.#mapSource(view, this.#clock()));
+      },
+    });
   }
 
   async listSources() {
@@ -412,66 +297,6 @@ export class HttpAudioIntakeGateway extends IAudioIntakeGateway {
     }
     return { status: response.status, body: parsed ?? null };
   }
-}
-
-/**
- * Incremental Server-Sent Events parser (the subset the hub uses): `event:`
- * and `data:` fields, `:` comments, multi-line data, LF / CRLF / CR line
- * ends, and text split anywhere between push() calls. A blank line
- * dispatches the block when it carried data; the event name defaults to
- * `message`. push() throws an error with code SSE_OVERSIZE once the
- * unfinished line plus the event's data so far exceed `maxPendingChars`.
- * @param {(event: { event: string, data: string }) => void} onEvent
- * @param {{ maxPendingChars?: number }} [options]
- * @returns {{ push: (text: string) => void }}
- */
-export function createSseParser(onEvent, { maxPendingChars = SSE_MAX_PENDING_CHARS } = {}) {
-  let buffer = '';
-  let eventName = '';
-  let dataLines = [];
-  let dataChars = 0;
-  let skipLf = false;
-  const oversize = () => Object.assign(new Error(`SSE event exceeds ${maxPendingChars} chars`), { code: 'SSE_OVERSIZE' });
-
-  const line = (text) => {
-    if (text === '') {
-      if (dataLines.length > 0) onEvent({ event: eventName || 'message', data: dataLines.join('\n') });
-      eventName = '';
-      dataLines = [];
-      dataChars = 0;
-      return;
-    }
-    if (text.startsWith(':')) return;
-    const colon = text.indexOf(':');
-    const field = colon === -1 ? text : text.slice(0, colon);
-    let value = colon === -1 ? '' : text.slice(colon + 1);
-    if (value.startsWith(' ')) value = value.slice(1);
-    if (field === 'event') eventName = value;
-    else if (field === 'data') {
-      dataLines.push(value);
-      dataChars += value.length + 1;
-    }
-  };
-
-  return {
-    push(text) {
-      if (!text) return;
-      buffer += text;
-      // A CR that ended the previous push may be the first half of a CRLF.
-      if (skipLf && buffer.startsWith('\n')) buffer = buffer.slice(1);
-      skipLf = false;
-      for (;;) {
-        const match = /\r\n|\r|\n/.exec(buffer);
-        if (!match) break;
-        const text = buffer.slice(0, match.index);
-        buffer = buffer.slice(match.index + match[0].length);
-        if (match[0] === '\r' && buffer.length === 0) skipLf = true;
-        line(text);
-        if (dataChars > maxPendingChars) throw oversize();
-      }
-      if (buffer.length + dataChars > maxPendingChars) throw oversize();
-    },
-  };
 }
 
 function isValidId(id) {

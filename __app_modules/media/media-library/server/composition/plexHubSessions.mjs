@@ -3,7 +3,7 @@
  *
  * The hub is headless: nothing mounts the Player, so no `play/log` heartbeat
  * ever arrives and music played to the speakers appeared nowhere on the Plex
- * dashboard. It does, however, publish a full lane snapshot every ~3s, which
+ * dashboard. It does, however, publish a full lane snapshot at each change and every ~3s, which
  * carries everything a session needs.
  *
  * This lives in composition ON PURPOSE. `playback-hub` must not know Plex

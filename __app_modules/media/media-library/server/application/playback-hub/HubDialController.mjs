@@ -94,6 +94,12 @@ export class HubDialController {
         const slot = device.position.value;
         const current = await this.#currentVolume(device);
         if (this.#pending.get(key) !== batch) return;
+        if (current === null) {
+          this.#pending.delete(key);
+          this.#stopVolume(key);
+          this.#logger.debug?.('playback-hub.dial.nothing_playing', { speaker: key });
+          return;
+        }
         this.#pending.delete(key);
         if (Date.now() - batch.started >= device.controls.timeoutMs) {
           this.#logger.warn?.('playback-hub.dial.volume_expired', { speaker: key });
@@ -131,8 +137,9 @@ export class HubDialController {
       if (Number.isFinite(volume)) return volume;
     }
     const status = (await this.#gateway.getStatus()).find(matches);
-    if (!Number.isFinite(status?.volume)) throw new Error('No live volume for ' + device.color.value);
-    return status.volume;
+    if (Number.isFinite(status?.volume)) return status.volume;
+    if (status && status.playing !== true) return null; // no player, so nothing has a volume
+    throw new Error('No live volume for ' + device.color.value);
   }
 
   #startRepeat(device, direction, receivedAt) {

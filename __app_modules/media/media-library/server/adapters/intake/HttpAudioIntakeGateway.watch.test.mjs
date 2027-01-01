@@ -7,7 +7,8 @@
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import http from 'node:http';
-import { HttpAudioIntakeGateway, createSseParser } from './HttpAudioIntakeGateway.mjs';
+import { createSseParser } from '../hubEvents.mjs';
+import { HttpAudioIntakeGateway } from './HttpAudioIntakeGateway.mjs';
 
 const quietLogger = { debug() {}, info() {}, warn() {}, error() {} };
 const NOW = 1_800_000_000_000;

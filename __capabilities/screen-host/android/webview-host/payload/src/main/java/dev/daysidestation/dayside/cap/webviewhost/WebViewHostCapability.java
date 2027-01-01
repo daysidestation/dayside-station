@@ -118,6 +118,8 @@ public final class WebViewHostCapability implements Capability {
         // Off unless the device file says otherwise, so a new device gives no page capture.
         core.settings().declare("webview.callPermissions", Type.BOOLEAN, false);
         core.settings().declare("webview.allowMic", Type.BOOLEAN, false);
+        // Pages that may use the microphone, and never the camera, where the two settings around this say no.
+        core.settings().declare("webview.micPages", Type.STRING, "", MicPages::problem);
         core.settings().declare("webview.allowCamera", Type.BOOLEAN, false);
         // Whether the window shows over the lock screen. A kiosk's device file says true;
         // on a personal device the site stays behind the lock.

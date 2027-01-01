@@ -95,7 +95,7 @@ export async function createPlaybackHubServices(config) {
     logger,
     broadcasterOptions: {
       intervalMs: 3000, maxBackoffMs: 30000,
-      scheduler: new NodeApplicationScheduler(),
+      scheduler: new NodeApplicationScheduler(), clock: Date,
     },
   });
   await container.start();

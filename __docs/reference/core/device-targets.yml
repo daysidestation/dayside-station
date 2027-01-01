@@ -55,7 +55,7 @@
         capability/screen-host/terminal: __capabilities/screen-host/android/webview-host/payload/build.gradle
         capability/screen-host/shell: __capabilities/screen-host/android/webview-host/shell/build.gradle
   baseline:
-    source: 131761765342087c96eafc6249ab124249aad511fd64696b0f639e869dbfd6c4
+    source: 4edd36b679c2f3a8f03a5cfc626e7a37bc51f7b743d187a79c17880eb1bc17b2
     permissions:
       phone: 9173d03e7de4923a83fe615649e9b24bcc1ba700f369d857e3daf98047ce6fd3
       piano: d7318340b082c227ed73290950f2f8f623c4cc434f42f4829aa8574df3c28168
@@ -81,7 +81,7 @@
       piano: 356613ec2ac36f8d51083f620813ada93fa57a7beb0dda763801364c6e28cd5e
       portal: 356613ec2ac36f8d51083f620813ada93fa57a7beb0dda763801364c6e28cd5e
       shield: 356613ec2ac36f8d51083f620813ada93fa57a7beb0dda763801364c6e28cd5e
-    commands: eb21f86cb73e21966441c31d7195d7aaf3d7d59c665cd61584c0837272492018
+    commands: 6bc9f339e618b82202d56260fb937c14ecb7cfe136fabd250070b8b86b3ac260
     recipe: 724af22de4144ea68de57ee43bd6b165b6deab73febe89f5f46105a8a872b8dd
     registration:
       phone: e33e67eadeff049907bd52d896bad39566aa612aa2dceb104e28ba1437a66aab
@@ -264,8 +264,8 @@
       intake: intake.py
       network guard: network_guard.py
   baseline:
-    source: d72aefc4e0958ed560053ae3aa3e8367d0a70409f20b99a114e5f6893baab73e
-    commands: ee3219b5b9fea33618b61b0350c0abc9736f48acf7789731fa1c5022b45234a4
+    source: 49b3a91ca3d52e25a95684044c4567691f6233bcf34712a14f67a8466ffa0d03
+    commands: 94395ba190dea32a526da5e9dee37599fbd739217d2f0c7086b9e69ebc6cb9a9
     recipe: 73f20ad160229bcc61cb288fd645cde783ae26d2c05cb781f8eb817526b4010e
     registration:
       hub: 529a4b341a7d644516933350ff216fbffca9366eb1120e598c7d51c9b9ca62ec

@@ -41,6 +41,7 @@ copy:
   slot_link.py: services/playback-hub/slot_link.py
   intake.py: services/playback-hub/intake.py
   intake_events.py: services/playback-hub/intake_events.py
+  player_events.py: services/playback-hub/player_events.py
   telemetry_ship.py: services/playback-hub/telemetry_ship.py
   session_policy.py: services/playback-hub/session_policy.py
   peak_meter.py: services/playback-hub/peak_meter.py
