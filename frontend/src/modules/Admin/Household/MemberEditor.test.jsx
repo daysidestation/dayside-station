@@ -260,3 +260,51 @@ it.each([
   expect(saved.display_name).toBe('New name');
   expect(saved).not.toHaveProperty('roles');
 });
+
+it.each(['refresh', 'partial save', 'refresh during save'])('uses current roles after %s and a return to legacy editing', async scenario => {
+  const reads = holdReads();
+  const revoked = { ...member.member, roles: ['parent', 'admin'] };
+  const fresh = { ...member.member, roles: ['member', 'household-admin'] };
+  await act(async () => {
+    reads.profile.resolve({ member: revoked });
+    reads.access.resolve(verified);
+  });
+  const name = screen.getByLabelText('Display Name');
+  fireEvent.change(name, { target: { value: 'Draft' } });
+  const save = screen.getByTestId('config-save-button');
+  const acknowledgement = Promise.withResolvers();
+  if (scenario !== 'refresh') {
+    DaysideAPI.mockImplementationOnce(() => acknowledgement.promise);
+    fireEvent.click(save);
+    expect(DaysideAPI.mock.calls.at(-1)[1]).not.toHaveProperty('roles');
+    fireEvent.change(name, { target: { value: 'Later edit' } });
+  }
+  if (scenario !== 'partial save') {
+    reads.profile = Promise.withResolvers();
+    act(() => pollApiResources(path => path.endsWith('/members/test-user')));
+    await act(async () => reads.profile.resolve({ member: fresh }));
+  }
+  await act(async () => acknowledgement.resolve({
+    member: { roles: scenario === 'partial save' ? fresh.roles : revoked.roles },
+  }));
+  reads.access = Promise.withResolvers();
+  act(() => pollApiResources(path => path === accessPath));
+  await act(async () => reads.access.resolve({ ...verified, mode: 'warn' }));
+  fireEvent.click(screen.getByRole('tab', { name: 'Auth' }));
+  fireEvent.click(roles());
+  fireEvent.click(await screen.findByRole('option', { name: 'kiosk' }));
+  DaysideAPI.mockResolvedValueOnce({ ok: true });
+  await act(async () => fireEvent.click(save));
+  const [, saved, method] = DaysideAPI.mock.calls.at(-1);
+  expect(method).toBe('PUT');
+  expect(saved.display_name).toBe(scenario === 'refresh' ? 'Draft' : 'Later edit');
+  expect([...saved.roles].sort()).toEqual(['household-admin', 'kiosk', 'member']);
+  // The final acknowledgement contains only ok. Revert must keep the
+  // accepted roles rather than returning to the first profile snapshot.
+  fireEvent.click(screen.getByRole('tab', { name: 'Identity' }));
+  fireEvent.change(name, { target: { value: 'Discard' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Revert' }));
+  fireEvent.click(screen.getByRole('tab', { name: 'Auth' }));
+  expect([...document.querySelectorAll('.mantine-Pill-label')].map(pill => pill.textContent).sort())
+    .toEqual(['kiosk', 'member']);
+});

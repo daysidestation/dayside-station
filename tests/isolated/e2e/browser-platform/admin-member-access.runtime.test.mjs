@@ -103,3 +103,42 @@ for (const width of [360, 1440]) for (const first of ['profile', 'access', 'acco
     await expect(name).toHaveValue('Draft');
   });
 }
+
+// The editor has no manual refresh button. Expose the existing resource poll
+// only in this intercepted bundle, without changing production entry points.
+for (const width of [360, 1440]) for (const legacy of [false, true]) {
+  test(`Member editor recovers keyboard focus from ${legacy ? 'Place' : 'assignments'} at ${width}`, async ({ page }) => {
+    await page.route('**/assets/index-*.js', async route => {
+      const response = await route.fetch();
+      const source = await response.text();
+      const poll = source.match(/function ([\w$]+)\(\w=\(\)=>!0\)\{for\(const \w of \w+\)\w\(\w,!0\)/)?.[1];
+      await route.fulfill({ response, body: poll ? source + `\nwindow.recheckAccess = () => ${poll}(key => key.endsWith('/admin/access'));` : source });
+    });
+    const warn = { ...access, mode: 'warn' };
+    const next = Promise.withResolvers();
+    let answer = legacy ? warn : access;
+    await openHeld(page, {
+      width, url: '/admin/household/members/fixture',
+      answer: ({ pathname }) => {
+        if (pathname.endsWith('/auth/context')) return context;
+        if (pathname.endsWith('/admin/household/members/fixture')) return profile;
+        if (pathname.endsWith('/admin/access')) return answer;
+      },
+    });
+    const editor = page.getByRole('region', { name: 'Member editor' });
+    await editor.getByRole('tab', { name: 'Auth', exact: true }).click();
+    const assignments = editor.getByRole('link', { name: /Review role assignments/ });
+    const place = editor.getByRole('link', { name: /Change it on this person/ });
+    const link = legacy ? place : assignments;
+    await expect(link).toBeVisible();
+    if (legacy) await editor.getByRole('button', { name: 'Generate Invite Link' }).focus();
+    await page.keyboard.press(legacy ? 'Tab' : 'Shift+Tab');
+    await expect(link).toBeFocused();
+    answer = next.promise;
+    await page.evaluate(() => window.recheckAccess());
+    await expect(editor).toBeFocused();
+    next.resolve(legacy ? access : warn);
+    await expect(legacy ? assignments : place).toBeVisible();
+    await expect(editor).toBeFocused();
+  });
+}

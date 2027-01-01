@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useContext, useEffect } from 'react';
+import React, { useState, useCallback, useContext, useLayoutEffect, useRef } from 'react';
 import { DataSlot } from '../../../lib/ui/DataSlot.jsx';
 import { dataOutcome } from '../../../lib/ui/dataOutcome.js';
 import { ErrorState } from '../../../lib/ui/states.jsx';
@@ -139,9 +139,20 @@ function MemberDraft({ username, sessionKey, householdId, initialProfile, authSt
   const rolesChanged = JSON.stringify(profile.roles) !== JSON.stringify(original.roles);
   const saveBlocked = rolesChanged && !editable;
 
+  // A successful read can revoke a role while another tab has a draft.
+  // Rebase only roles, before a permission change can unlock the old list.
+  const latestRead = useRef(initialProfile);
+  useLayoutEffect(() => {
+    if (latestRead.current === initialProfile) return;
+    latestRead.current = initialProfile;
+    if (JSON.stringify(original.roles) === JSON.stringify(initialProfile.roles)) return;
+    setOriginal({ ...original, roles: initialProfile.roles });
+    setProfile(current => ({ ...current, roles: initialProfile.roles }));
+  }, [initialProfile, original, setOriginal, setProfile]);
+
   // A recheck can return a managed assignment after a legacy edit. Keep all
   // other fields, including changes restored by browser Back and Forward.
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (managed && rolesChanged) setProfile(current => ({ ...current, roles: original.roles }));
   }, [managed, rolesChanged, original, setProfile]);
 
@@ -205,14 +216,21 @@ function MemberDraft({ username, sessionKey, householdId, initialProfile, authSt
       // stale roles array, even if the access check is still outstanding.
       const changes = { ...profile };
       if (!rolesChanged) delete changes.roles;
-      await DaysideAPI(`/api/v1/admin/household/members/${username}`, changes, 'PUT');
-      setOriginal(JSON.parse(JSON.stringify(profile)));
+      const saved = await DaysideAPI(`/api/v1/admin/household/members/${username}`, changes, 'PUT');
+      // A partial acknowledgement may omit roles. A newer profile read
+      // takes precedence over the response to an earlier submission.
+      const roles = latestRead.current !== initialProfile ? latestRead.current.roles
+        : Object.hasOwn(saved?.member ?? {}, 'roles') ? saved.member.roles : profile.roles;
+      setOriginal({ ...profile, roles });
+      if (JSON.stringify(roles) !== JSON.stringify(profile.roles)) {
+        setProfile(current => ({ ...current, roles }));
+      }
     } catch (err) {
       setError(err.message || 'Failed to save profile');
     } finally {
       setSaving(false);
     }
-  }, [username, profile, saveBlocked, rolesChanged, setOriginal]);
+  }, [username, profile, initialProfile, saveBlocked, rolesChanged, setOriginal, setProfile]);
 
   const handleRevert = useCallback(() => {
     setProfile(JSON.parse(JSON.stringify(original)));
