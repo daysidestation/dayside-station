@@ -4,7 +4,8 @@ import { Skeleton, SkeletonText } from '#frontend/lib/ui/Skeleton.jsx';
 import './HealthCoachConfigTab.scss';
 // Health Coach Admin goals and program configuration.
 
-import React, { useRef, useState } from 'react';
+import React, { useRef, useState, useSyncExternalStore } from 'react';
+import { onResourceSessionChange, resourceSession } from '#frontend/lib/resourceSession.js';
 import {
   Input, Stack, Paper, Text, Group, Button, NumberInput, TextInput, Select, Alert,
   TagsInput,
@@ -27,10 +28,11 @@ const DEFAULT_GOALS = { weight: {}, nutrition: {} };
 const DEFAULT_PROGRAM = { program: null };
 
 function HealthCoachConfigTab({ userId }) {
+  const generation = useSyncExternalStore(onResourceSessionChange, resourceSession);
   if (!userId) return <Text c="dimmed" p="md">Select a user to configure</Text>;
   const base = `/api/v1/admin/health-coach/members/${encodeURIComponent(userId)}/config`;
   return (
-    <Stack key={base} gap="md">
+    <Stack key={JSON.stringify([generation, userId])} gap="md">
       <ConfigDocument path={`${base}/goals`} label="User goals" fallback={DEFAULT_GOALS} Form={GoalsForm} Shape={GoalsShape} />
       <ConfigDocument path={`${base}/program-state`} label="Program state" fallback={DEFAULT_PROGRAM} Form={ProgramForm} Shape={ProgramShape} />
     </Stack>
@@ -66,6 +68,7 @@ function ConfigDocument({ path, label, fallback, Form, Shape }) {
 }
 
 function DocumentDraft({ path, initial, Form }) {
+  const [generation] = useState(resourceSession);
   const [draft, setDraft] = useState(initial);
   const [saved, setSaved] = useState(initial);
   const [saving, setSaving] = useState(false);
@@ -73,7 +76,8 @@ function DocumentDraft({ path, initial, Form }) {
   const pending = useRef(false);
 
   async function save(next = draft) {
-    if (pending.current) return;
+    // The session can change before React removes the previous save button.
+    if (pending.current || resourceSession() !== generation) return;
     pending.current = true;
     setSaving(true);
     setError(null);

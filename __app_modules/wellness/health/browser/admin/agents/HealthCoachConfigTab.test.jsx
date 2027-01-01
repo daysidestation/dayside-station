@@ -1,3 +1,5 @@
+import { Profiler } from 'react';
+import { changeResourceSession } from '#frontend/lib/resourceSession.js';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
@@ -314,4 +316,56 @@ it('retires an edited default and a late refresh when changing members', async (
   expect(screen.queryByLabelText('Daily calorie target')).toBeNull();
   await act(async () => next.resolve({ parsed: { nutrition: { daily_calories: 1800 } } }));
   expect(screen.getByLabelText('Daily calorie target')).toHaveValue('1800');
+});
+
+it('retires both drafts on the first same-member session commit despite a pending save and poll', async () => {
+  const { pollApiResources } = await import('#frontend/lib/hooks/useApiResource.js');
+  const save = Promise.withResolvers(), late = Promise.withResolvers();
+  const nextGoals = Promise.withResolvers(), nextProgram = Promise.withResolvers();
+  let switched = false, polling = false;
+  DaysideAPI.mockImplementation(async (path, body, method) => {
+    if (method === 'PUT') return save.promise;
+    if (path.endsWith('/health/context')) return { units: { mass: switched ? 'kg' : 'lb' } };
+    if (switched) return path.endsWith('/goals') ? nextGoals.promise : nextProgram.promise;
+    if (polling) return late.promise;
+    if (path.endsWith('/goals')) throw missing;
+    return { parsed: program };
+  });
+
+  const commits = [];
+  const observe = () => {
+    if (switched) commits.push({
+      editors: document.querySelectorAll('input').length,
+      shapes: document.querySelectorAll('[aria-label="Loading configuration"]').length,
+    });
+  };
+  render(<MantineProvider><Profiler id="config" onRender={observe}>
+    <HealthCoachConfigTab userId="same" />
+  </Profiler></MantineProvider>);
+  fireEvent.change(await screen.findByLabelText('Daily calorie target'), { target: { value: '2100' } });
+  fireEvent.change(screen.getByLabelText('Program ID'), { target: { value: 'private edit' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save Goals' }));
+  const oldSave = screen.getByRole('button', { name: 'Save' });
+  polling = true;
+  await act(async () => pollApiResources(path => path.endsWith('/program-state')));
+  expect(screen.getByLabelText('Program ID')).toHaveValue('private edit');
+  act(() => {
+    switched = true;
+    changeResourceSession();
+    // An already dispatched event can run before React commits the replacement.
+    oldSave.click();
+  });
+  expect(commits[0]).toEqual({ editors: 0, shapes: 2 });
+  expect(DaysideAPI.mock.calls.filter(([, , method]) => method === 'PUT')).toHaveLength(1);
+  expect(screen.queryByRole('button', { name: /Save/ })).toBeNull();
+  await act(async () => nextProgram.resolve({ parsed: { program: { id: 'new' } } }));
+  await act(async () => late.resolve({ parsed: program }));
+  expect(screen.getByLabelText('Program ID')).toHaveValue('new');
+  expect(screen.queryByLabelText('Daily calorie target')).toBeNull();
+  await act(async () => nextGoals.resolve({ parsed: { nutrition: { daily_calories: 1900 } } }));
+  await act(async () => save.reject(new Error('previous save failed')));
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(screen.getByLabelText('Daily calorie target')).toHaveValue('1900');
+  expect(screen.getByLabelText('Weight target (kg)')).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Save Goals' })).toBeDisabled();
 });
