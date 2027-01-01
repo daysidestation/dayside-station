@@ -20,7 +20,7 @@ export function PlanReadSlot({ componentId, regionId, label, regionLabel = label
   );
   return <section {...regionProps} aria-label={regionLabel}>
     <DataSlot componentId={componentId} regionId={regionId} name={label} outcome={outcome} placeholder={placeholder} count={count} empty={empty}
-      refused={failure} refreshFailed={refreshFailed}>
+      refreshing={loading && data != null} refused={failure} refreshFailed={refreshFailed}>
       {children}
     </DataSlot>
   </section>;
