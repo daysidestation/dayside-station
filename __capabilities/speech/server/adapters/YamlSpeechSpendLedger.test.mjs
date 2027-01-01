@@ -55,6 +55,22 @@ it('blocks new speech on unknown spend and still serves cached clips', async () 
   expect(fs.readFileSync(base + '.yml', 'utf8')).toBe(damaged);
 });
 
+it('blocks billable synthesis before a linked ledger could lose a charge', async () => {
+  const file = base + '.yaml';
+  fs.writeFileSync(file + '.data', 'months: {}');
+  fs.symlinkSync(file + '.data', file);
+  const gateway = { account: 'voice', sourceId: 'fixture', estimateCostUsd: () => 0.01, synthesize: vi.fn() };
+  const service = new GetSpokenClip({
+    spendLedger: ledger, periodOf: () => period, gateway, logger: { error: vi.fn() }, profile: { voice: 'fixture' },
+    repository: { find: async () => null, save: vi.fn() },
+  });
+  await expect(service.execute({ text: 'New' })).rejects.toThrow('Speech spend could not be checked');
+  expect(gateway.synthesize).not.toHaveBeenCalled();
+  await expect(ledger.record('voice', charge)).rejects.toMatchObject({ code: 'YAML_LINK' });
+  expect(fs.readlinkSync(file)).toBe(file + '.data');
+  expect(fs.readFileSync(file + '.data', 'utf8')).toBe('months: {}');
+});
+
 it('recognizes an unquoted YAML day without creating a second daily balance', async () => {
   fs.writeFileSync(base + '.yml', 'months: {2026-12: {voice: {usd: 1, days: {2026-12-09: {usd: 1}}}}}');
   expect(await ledger.spent('voice', period)).toEqual({ dayUsd: 1, monthUsd: 1 });

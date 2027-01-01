@@ -66,6 +66,20 @@ describe('YamlConversationStore', () => {
     }
   });
 
+  it.each(['.yml', '.yaml'])('displays a linked conversation but refuses to clear or replace its %s link', async suffix => {
+    const dir = path.join(tmpDir, 'agent1', 'conversations');
+    fs.mkdirSync(dir, { recursive: true });
+    const file = path.join(dir, 'conv1' + suffix);
+    const original = '- { role: user, content: first }';
+    fs.writeFileSync(file + '.data', original);
+    fs.symlinkSync(file + '.data', file);
+    expect(await store.getConversation('agent1', 'conv1')).toEqual([{ role: 'user', content: 'first' }]);
+    await expect(store.clearConversation('agent1', 'conv1')).rejects.toMatchObject({ code: 'YAML_LINK' });
+    await expect(store.saveMessage('agent1', 'conv1', { content: 'next' })).rejects.toMatchObject({ code: 'YAML_LINK' });
+    expect(fs.readlinkSync(file)).toBe(file + '.data');
+    expect(fs.readFileSync(file + '.data', 'utf8')).toBe(original);
+  });
+
   it('refuses uncertain conversation files and surfaces failed deletion', async () => {
     const dir = path.join(tmpDir, 'agent1', 'conversations');
     fs.mkdirSync(dir, { recursive: true });
