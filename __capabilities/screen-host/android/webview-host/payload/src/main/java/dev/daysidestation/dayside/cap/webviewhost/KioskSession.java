@@ -197,17 +197,11 @@ final class KioskSession implements KioskController, KioskSurface, dev.daysidest
     /** shutdown() has begun: a detach that follows is the payload stopping. */
     private volatile boolean stopping;
 
-    /** Memory trims that say memory is short, as kiosk.lifecycle lines: a reclaim names itself. */
-    private final android.content.ComponentCallbacks2 trims = new android.content.ComponentCallbacks2() {
-        @Override public void onTrimMemory(int level) {
-            if (!KioskLifecycleLog.worthLogging(level)) return;
-            KioskLifecycleLog.Facts f = lifecycleFacts();
-            f.trimLevel = level;
-            lifecycle("trim", f);
-        }
-        @Override public void onConfigurationChanged(android.content.res.Configuration c) { }
-        @Override public void onLowMemory() { }
-    };
+    private final android.content.ComponentCallbacks2 trims = new MemoryTrims(level -> {
+        KioskLifecycleLog.Facts f = lifecycleFacts();
+        f.trimLevel = level;
+        lifecycle("trim", f);
+    });
 
     /** What is known of the device at a lifecycle event. Each read on its own: one failing leaves the rest. */
     private KioskLifecycleLog.Facts lifecycleFacts() {
