@@ -1,3 +1,4 @@
+import { resolveGameReference } from '#shared/contracts/media/itemFormat.mjs';
 // Infrastructure registry for content-source adapter instances.
 import { validateAdapter } from "../application/ports/IContentSource.mjs";
 import { guardContentSource } from "./guardContentSource.mjs";
@@ -237,6 +238,7 @@ export class ContentSourceRegistry {
    * @returns {{adapter: any, localId: string}|null}
    */
   resolve(compoundId) {
+    compoundId = resolveGameReference(compoundId);
     const colonIndex = compoundId.indexOf(':');
     if (colonIndex === -1) {
       // No colon - treat as media path (default adapter)

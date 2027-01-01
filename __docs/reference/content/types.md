@@ -37,6 +37,8 @@ The paths below describe common arrangements. Sources can omit levels. The visib
 
 ## Listing and artwork
 
+Use `console:snes` for the container and `game:snes/goof-troop` for a playable title. The catalog exposes these as `metadata.reference`. Existing stored IDs and play history keep their original keys. Choosing a browser or a native emulator changes the runtime only.
+
 Use the level the person is browsing for labels and counts. Keep series and consoles navigable even if they have no aggregate playback. A row that lacks runtime or file details can open the full record before deciding what to launch.
 
 Use the item's supplied artwork shape where available. A mixed console shelf can contain tall, square and wide boxes side by side. Fit the whole box in a compact row or destination picker. The cover ratio, the emulator bezel and the screen inside the bezel are three independent dimensions.

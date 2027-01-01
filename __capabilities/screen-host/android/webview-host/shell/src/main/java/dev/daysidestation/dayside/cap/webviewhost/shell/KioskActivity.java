@@ -14,6 +14,7 @@ import dev.daysidestation.dayside.api.KioskController;
 import dev.daysidestation.dayside.api.KioskHost;
 import dev.daysidestation.dayside.api.KioskSlot;
 import dev.daysidestation.dayside.api.ShellComponents;
+import dev.daysidestation.dayside.shellkit.UiTelemetry;
 
 /**
  * The kiosk window. An Activity must be declared in the installed APK, so this class
@@ -132,6 +133,7 @@ public class KioskActivity extends Activity implements KioskHost {
     @Override protected void onResume() {
         super.onResume();
         resumed = true;
+        UiTelemetry.inFront(this);
         forward("resume", KioskController::onHostResumed);
     }
 
@@ -142,6 +144,7 @@ public class KioskActivity extends Activity implements KioskHost {
 
     @Override protected void onPause() {
         resumed = false;
+        UiTelemetry.leftFront(this);
         forward("pause", KioskController::onHostPaused);
         super.onPause();
     }

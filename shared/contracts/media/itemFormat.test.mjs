@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatOf, isGameId, playedGameId } from './itemFormat.mjs';
+import { gameReference, resolveGameReference, formatOf, isGameId, playedGameId } from './itemFormat.mjs';
 
 describe('formatOf', () => {
   it.each([
@@ -26,5 +26,23 @@ describe('playedGameId', () => {
     expect(playedGameId({ system: 'gb', id: 'sample', catalogId: 'gbc/sample-usa' })).toBe('arcade:gbc/sample-usa');
     expect(playedGameId({ system: 'gb', id: 'sample', catalogId: null })).toBe('arcade:gb/sample');
     expect(isGameId(playedGameId({ system: 'gb', id: 'sample' }))).toBe(true);
+  });
+});
+
+describe('portable game references', () => {
+  it('distinguishes the console from the playable across aliases', () => {
+    expect(gameReference('retroarch:snes')).toBe('console:snes');
+    expect(isGameId('console:snes')).toBe(false);
+    expect(resolveGameReference('console:snes')).toBe('retroarch:snes');
+    for (const prefix of ['game', 'retroarch', 'arcade']) {
+      const ref = gameReference(prefix + ':snes/sample');
+      expect(ref).toBe('game:snes/sample');
+      expect(isGameId(ref)).toBe(true);
+      expect(resolveGameReference(ref)).toBe('retroarch:snes/sample');
+    }
+  });
+  it.each(['game:snes', 'console:snes/sample', 'game:a/b/c', 'arcade:menu', 'plex:123'])('leaves %s alone', id => {
+    expect(gameReference(id)).toBeNull();
+    expect(resolveGameReference(id)).toBe(id);
   });
 });

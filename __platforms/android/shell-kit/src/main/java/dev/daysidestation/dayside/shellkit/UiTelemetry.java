@@ -272,8 +272,17 @@ public final class UiTelemetry {
     /** This app's resumed Activity, or null when none of its screens is in front. Read its window on the main thread. */
     public static Activity frontWindow() {
         Activity a = frontWindow.get();
-        return a == null || a.isFinishing() || front.isEmpty() ? null : a;
+        return a == null || a.isFinishing() ? null : a;
     }
+
+    /**
+     * The web page's window says itself when it is in front. A build with no native home never installs this class,
+     * and would otherwise have no window for a touch or a picture to find.
+     */
+    public static void inFront(Activity a) { frontWindow = new java.lang.ref.WeakReference<>(a); }
+
+    /** Another screen may already have come to the front. That one stays. */
+    public static void leftFront(Activity a) { if (frontWindow.get() == a) frontWindow = new java.lang.ref.WeakReference<>(null); }
 
     /** Told the class name of each of this app's Activities as it comes to the front. Main thread. */
     public static void onFront(java.util.function.Consumer<String> listener) { frontListeners.add(listener); }
@@ -304,14 +313,15 @@ public final class UiTelemetry {
             }
             @Override public void onActivityResumed(Activity a) {
                 front = a.getClass().getName();
-                frontWindow = new java.lang.ref.WeakReference<>(a);
+                inFront(a);
                 try { LockControl.resumed(a); } catch (RuntimeException never) { /* the lock slot never breaks a screen */ }
                 for (java.util.function.Consumer<String> l : frontListeners) {
                     try { l.accept(front); } catch (RuntimeException never) { /* a listener never breaks a screen */ }
                 }
             }
             @Override public void onActivityPaused(Activity a) {
-                if (a.getClass().getName().equals(front)) { front = ""; frontWindow = new java.lang.ref.WeakReference<>(null); }
+                if (a.getClass().getName().equals(front)) front = "";
+                leftFront(a);
             }
             @Override public void onActivitySaveInstanceState(Activity a, Bundle out) { }
             @Override public void onActivityDestroyed(Activity a) { }

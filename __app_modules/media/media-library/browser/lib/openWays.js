@@ -2,10 +2,7 @@
 // What each kind of content opens in when it has a window to itself (/content/<content-id> or /content/games/<system>/<game>, composition/screens/widgets/
 // TitleWindow.jsx): the one table. On the page itself music and film use the bottom bar, a picture opens large
 // (browse/PictureView.jsx) and pages open in the reader.
-import { isContainer } from '../../../../../__capabilities/content-catalog/browser/combobox-state.mjs';
-import { gameFacts, holdsGames, isGame } from '../cast/gameTargets.js';
-import { isPicture } from '../search/showOn.js';
-import { readingOf } from './reading.js';
+import { itemAccess } from './itemAccess.js';
 import { toUrl } from './routes.js';
 
 const never = () => false;
@@ -21,18 +18,12 @@ const libraryPage = (contentId) => ({ way: 'page', href: toUrl({ view: 'item', p
  */
 export function openWayOf(record, { isScore = never, fitnessPage = () => null } = {}) {
   const id = record.id ?? record.contentId;
-  if (isGame({ ...record, id })) {
-    const copy = gameFacts(record)?.library;
-    return copy ? { way: 'game', system: copy.system, game: copy.gameId } : libraryPage(id);
-  }
-  if (holdsGames(record)) return { way: 'page', href: toUrl({ view: 'catalog', params: { path: id.replace(':', '/') } }) };
+  const { window: way, copy } = itemAccess(record);
+  if (way === 'game') return copy ? { way, system: copy.system, game: copy.gameId } : libraryPage(id);
+  if (way === 'catalog') return { way: 'page', href: toUrl({ view: 'catalog', params: { path: id.replace(':', '/') } }) };
   if (isScore(id)) return { way: 'score' };
-  const reading = readingOf(record);
-  if (reading) return reading === 'pages' ? { way: 'read' } : libraryPage(id);
-  if (isPicture({ ...record, id })) return { way: 'art' };
+  if (way === 'detail') return libraryPage(id);
+  if (way === 'read' || way === 'art') return { way };
   const fitness = fitnessPage(record);
-  if (fitness) return { way: 'page', href: fitness };
-  const can = record.capabilities ?? [];
-  const holds = isContainer(record) || (can.includes('queueable') && !can.includes('playable'));
-  return { way: holds ? 'queue' : 'play' };
+  return fitness ? { way: 'page', href: fitness } : { way };
 }
