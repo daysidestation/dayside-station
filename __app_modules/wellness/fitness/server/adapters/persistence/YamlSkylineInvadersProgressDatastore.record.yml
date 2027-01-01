@@ -6,12 +6,13 @@ compatibility: >-
   the choice and timestamp while keeping other control fields.
 migration: >-
   Read v1 and older unlabeled progress mappings. Retain the original .yml or .yaml
-  filename. Only an absent document triggers a rebuild of completions from runs.
+  filename. Maps use completed runs and any readable manual choices when the file
+  is missing or unusable, without writing. A save can initialize a missing file.
 recovery: >-
-  Stop on malformed, unreadable, blank or unsupported progress. Repair access or
+  Refuse writes to malformed, unreadable, blank or unsupported progress. Repair access or
   restore a verified copy for the same rider and household. Runs cannot recover
   manual unlocks, their attribution or the rider's control choice.
 test: __app_modules/wellness/fitness/server/adapters/persistence/YamlSkylineProgress.test.mjs
 cases:
   compatibility: retains Invaders unlocks and controls when a level is completed or a gesture changes
-  recovery: refuses to rebuild or replace either damaged or unsupported rider file
+  recovery: shows intact manual unlocks and controls but refuses to change damaged progress

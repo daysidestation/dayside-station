@@ -9,7 +9,8 @@ migration: >-
   No bulk migration. A missing gratitude/{options,selections,discarded}.{gratitude,hopes}.yml
   starts as an empty list. Restore only the lists supplied in a snapshot.
 recovery: >-
-  A damaged list displays as empty with a warning. Recycling refuses damaged options.
+  Display skips invalid rows and warns. Unreadable lists display as empty.
+  Recycling refuses damaged options.
   Updates and snapshot creation refuse unreadable, malformed, blank or non-list files,
   missing row or selection item IDs and non-list print histories. Explicit restore checks
   all supplied lists first. Inspect the named before-restore snapshot for the readable

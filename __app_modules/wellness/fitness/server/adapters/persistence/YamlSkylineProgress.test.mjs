@@ -15,6 +15,9 @@ const run = { id: 'best', status: 'completed', ended_at: at };
 const player = { user_id: rider };
 const flight = { run: { ...run, course_id: 'first' }, rider: player, collectibles: ['a', 'b'] };
 const level = { run: { ...run, level_id: 'first', stars: 2, score: 10 }, rider: player };
+const acts = ['first', 'second', 'gate'].map(id => ({ id }));
+const gliderMap = { zones: [{ acts }] };
+const invadersMap = { levels: acts };
 
 beforeEach(() => {
   root = fs.mkdtempSync(path.join(os.tmpdir(), 'skyline-progress-'));
@@ -59,6 +62,7 @@ it('keeps manual unlocks and rider preferences across a stale run update', async
   await levels.get(rider, household);
   const staleFlight = await glider.find(rider, household);
   const staleLevel = await invaders.find(rider, household);
+  staleLevel.controls = { gesture: 'twist' }; // older saves did not always have a timestamp
   await flights.unlock(rider, 'gate', 'admin', household);
   await levels.unlock(rider, 'gate', 'admin', household);
   await levels.setControls(rider, 'hop', household);
@@ -67,6 +71,59 @@ it('keeps manual unlocks and rider preferences across a stale run update', async
   const manual = { unlocked: ['gate'], unlocked_by: { gate: { user_id: 'admin' } } };
   expect(await glider.find(rider, household)).toMatchObject(manual);
   expect(await invaders.find(rider, household)).toMatchObject({ ...manual, controls: { gesture: 'hop' } });
+});
+
+it('uses completed runs for a read-only map without creating or replacing either rider file', async () => {
+  for (const source of [null, '', '{}', 'unlocked: [private', 'unlocked: null', 'completed: null', 'schema: future/v9']) {
+    if (source !== null) {
+      fs.writeFileSync(file('glider'), source);
+      fs.writeFileSync(file('invaders'), source);
+    }
+    const flightMap = await flights.worldFor(gliderMap, rider, household);
+    const levelMap = await levels.worldFor(invadersMap, rider, household);
+    expect(flightMap.zones[0].acts[0]).toMatchObject({ status: 'completed', best: { bells: 2 } });
+    expect(levelMap.levels[0]).toMatchObject({ status: 'completed', best: { stars: 2, score: 10 } });
+    for (const game of ['glider', 'invaders']) {
+      expect(fs.existsSync(file(game)) ? fs.readFileSync(file(game), 'utf8') : null).toBe(source);
+    }
+  }
+});
+
+it('shows intact manual unlocks and controls but refuses to change damaged progress', async () => {
+  const controls = { gesture: 'hop', calibration: 'private' };
+  for (const source of [
+    JSON.stringify({ ...unlock, completed: null, controls }),
+    JSON.stringify({ ...unlock, schema: 'future/v9', controls }),
+  ]) {
+    fs.writeFileSync(file('glider'), source);
+    fs.writeFileSync(file('invaders'), source);
+    expect((await flights.worldFor(gliderMap, rider, household)).zones[0].acts[2].status).toBe('open');
+    const map = await levels.worldFor(invadersMap, rider, household);
+    expect(map.levels[2].status).toBe('open');
+    expect(map.controls).toEqual({ gesture: 'hop' });
+    for (const change of [
+      () => glider.save(rider, unlock, household),
+      () => invaders.save(rider, unlock, household),
+      () => flights.recordRun(flight, household),
+      () => levels.recordRun(level, household),
+      () => flights.unlock(rider, 'second', 'admin', household),
+      () => levels.unlock(rider, 'second', 'admin', household),
+      () => levels.setControls(rider, 'twist', household),
+    ]) {
+      await expect(change()).rejects.toMatchObject({ message: expect.stringMatching(/restore.*progress/i) });
+    }
+    expect(fs.readFileSync(file('glider'), 'utf8')).toBe(source);
+    expect(fs.readFileSync(file('invaders'), 'utf8')).toBe(source);
+  }
+});
+
+it('names the recovery step without exposing file contents when the map and run log are both unavailable', async () => {
+  fs.writeFileSync(file('invaders'), 'private: [');
+  runStore.findAll.mockRejectedValue(new Error('private contents'));
+  await expect(levels.worldFor(invadersMap, rider, household)).rejects.toMatchObject({
+    code: 'SKYLINE_PROGRESS_UNAVAILABLE', message: expect.stringMatching(/restore.*run log/i),
+  });
+  expect(fs.readFileSync(file('invaders'), 'utf8')).toBe('private: [');
 });
 
 it('refuses to rebuild or replace either damaged or unsupported rider file', async () => {
@@ -97,5 +154,9 @@ it('keeps unsupported controls and refuses to treat an unreadable file as missin
   });
   await expect(glider.save(rider, { completed: {}, unlocked: [] }, household)).rejects.toMatchObject({ code: 'EIO' });
   await expect(invaders.save(rider, { completed: {}, unlocked: [] }, household)).rejects.toMatchObject({ code: 'EIO' });
+  expect((await flights.worldFor(gliderMap, rider, household)).next).toBe('second');
+  expect((await levels.worldFor(invadersMap, rider, household)).next).toBe('second');
+  await expect(flights.worldFor(gliderMap, '../x', household)).rejects.toMatchObject({ code: 'INVALID_RIDER' });
+  await expect(levels.worldFor(invadersMap, '../x', household)).rejects.toMatchObject({ code: 'INVALID_RIDER' });
   for (const game of ['glider', 'invaders']) expect(read(file(game), 'utf8')).toBe(source);
 });

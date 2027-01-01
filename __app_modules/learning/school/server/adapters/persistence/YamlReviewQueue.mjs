@@ -20,6 +20,7 @@
  * Legacy .yaml files keep their extension.
  */
 import path from 'path';
+import { isDeepStrictEqual } from 'node:util';
 import yaml from 'js-yaml';
 import { IReviewQueue } from "../../application/ports/IReviewQueue.mjs";
 import { readSchoolRecord } from './readSchoolRecord.mjs';
@@ -34,6 +35,32 @@ const SETTLED_FILE_RE = /\.settled\.(yml|yaml)$/;
 const VERDICTS = new Set(['correct', 'incorrect', 'void']);
 const dumpYaml = (value) => yaml.dump(value, { indent: 2, lineWidth: -1, noRefs: true });
 const isSafeSessionId = (id) => typeof id === 'string' && SESSION_ID_RE.test(id);
+
+const validQueue = (items, sessionId) => Array.isArray(items)
+      && items.every(item => item?.sessionId === sessionId && typeof item.itemId === 'string' && item.itemId
+        && (item.verdict == null || VERDICTS.has(item.verdict)))
+      && new Set(items.map(item => item.itemId)).size === items.length;
+
+// A crash can leave both names between writing the next state and retiring the
+// previous one. Recognize only transitions the writer itself can produce.
+function completedTransition(live, settled) {
+  if (!live.length || !settled.length || !settled.every(row => row.verdict)) return;
+  if (isDeepStrictEqual(live, settled)) return 'settled';
+  const pending = live.filter(row => !row.verdict);
+  if (!pending.length) return;
+  if (live.length > settled.length && isDeepStrictEqual(live.slice(0, settled.length), settled)) return 'live';
+  if (live.length !== settled.length || pending.length !== 1) return;
+
+  const index = live.indexOf(pending[0]);
+  const expected = { ...pending[0] };
+  for (const key of ['verdict', 'gradedBy', 'gradedAt', 'note', 'internalNote']) {
+    if (Object.hasOwn(settled[index], key)) expected[key] = settled[index][key];
+  }
+  if (!settled[index].gradedAt || !Number.isFinite(Date.parse(settled[index].gradedAt))) return;
+  const next = [...live];
+  next[index] = expected;
+  if (isDeepStrictEqual(next, settled)) return 'settled';
+}
 
 export class YamlReviewQueue extends IReviewQueue {
   #configService;
@@ -106,21 +133,32 @@ export class YamlReviewQueue extends IReviewQueue {
     return Object.assign(new Error(message), { code: 'REVIEW_QUEUE_CONFLICT' });
   }
 
-  #sessionFile(sessionId) {
+  #sessionFile(sessionId, { forUpdate = false } = {}) {
     const copies = readSchoolRecord('review queue files', () =>
       this.#files(sessionId).filter(file => getLinkStatsIfPresent(file)));
-    if (copies.length > 1) throw this.#conflict(copies);
-    return copies[0];
+    if (copies.length < 2) return copies[0];
+    const [live, settled] = copies;
+    if (copies.length === 2 && !SETTLED_FILE_RE.test(live) && SETTLED_FILE_RE.test(settled)
+        && path.extname(live) === path.extname(settled) && copies.every(file => getLinkStatsIfPresent(file)?.isFile())) {
+      let state;
+      try {
+        const read = file => loadYamlForUpdate(file, items => validQueue(items, sessionId)).value;
+        state = completedTransition(read(live), read(settled));
+      } catch { /* An incomplete comparison is a conflict. Never guess by mtime. */ }
+      if (state) {
+        const active = state === 'live' ? live : settled;
+        if (forUpdate) deleteFileStrict(active === live ? settled : live);
+        return active;
+      }
+    }
+    throw this.#conflict(copies);
   }
 
   // The display path can skip damaged rows or use a cached parse. A write
   // must read the complete, current copy and refuse an ambiguous transition.
   #readForUpdate(sessionId) {
-    const valid = (items) => Array.isArray(items)
-      && items.every(item => item?.sessionId === sessionId && typeof item.itemId === 'string' && item.itemId
-        && (item.verdict == null || VERDICTS.has(item.verdict)))
-      && new Set(items.map(item => item.itemId)).size === items.length;
-    const file = this.#sessionFile(sessionId);
+    const valid = items => validQueue(items, sessionId);
+    const file = this.#sessionFile(sessionId, { forUpdate: true });
     if (!file) return { file: null, value: [] };
     const current = readSchoolRecord(path.basename(file), () => loadYamlForUpdate(file, valid));
     if (!current.found) throw new Error('Review queue changed during update. Reload before grading.');
@@ -288,7 +326,10 @@ export class YamlReviewQueue extends IReviewQueue {
       // Keep pending work visible. Opening this session for grading requires
       // reconciliation if an interrupted transition left two copies.
       const copies = this.#files(name.replace(YAML_FILE_RE, '')).filter(file => present.has(path.basename(file)));
-      if (copies.length > 1) this.#conflict(copies);
+      if (copies.length > 1) {
+        try { return this.#readFile(this.#sessionFile(name.replace(YAML_FILE_RE, ''))); }
+        catch (error) { if (error.code !== 'REVIEW_QUEUE_CONFLICT') throw error; }
+      }
       return this.#readFile(path.join(this.#root(), name));
     });
     return perSession.flat().filter((i) => i && !i.verdict);

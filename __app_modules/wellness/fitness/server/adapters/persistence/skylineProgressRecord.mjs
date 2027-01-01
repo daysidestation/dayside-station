@@ -16,7 +16,31 @@ function supported(game, value) {
 }
 
 export function readProgress(base, game) {
-  return loadYamlForUpdate(base, value => supported(game, value));
+  try {
+    return loadYamlForUpdate(base, value => supported(game, value));
+  } catch (error) {
+    throw Object.assign(new Error('Restore access or repair this rider’s Skyline progress file before saving changes.'), {
+      code: error.code ?? 'SKYLINE_PROGRESS_UNAVAILABLE',
+    });
+  }
+}
+
+// This projection is for the map alone. An unsupported document cannot supply
+// completion scores or authorize a rewrite, even when its controls are legible.
+export function readProgressForMap(base, game) {
+  let value;
+  try {
+    const stored = loadYamlForUpdate(base, mapping);
+    if (!stored.found) return { progress: null };
+    value = stored.value;
+    if (supported(game, value)) return { progress: value };
+  } catch { /* No readable mapping. The map can still use the run log. */ }
+  const progress = {};
+  if (Array.isArray(value?.unlocked)) progress.unlocked = value.unlocked.filter(id => typeof id === 'string');
+  if (game === 'invaders' && typeof value?.controls?.gesture === 'string') {
+    progress.controls = { gesture: value.controls.gesture };
+  }
+  return { progress, unavailable: true };
 }
 
 // Runs can finish while an unlock or control choice is being saved. Preserve
@@ -34,7 +58,9 @@ export function updatedProgress(game, stored, progress) {
     result.unlocked_by = { ...progress.unlocked_by, ...stored.unlocked_by };
   }
   if (game === 'invaders' && stored.controls && progress.controls) {
-    result.controls = Date.parse(stored.controls.at) > Date.parse(progress.controls.at)
+    const savedAt = Date.parse(stored.controls.at);
+    const incomingAt = Date.parse(progress.controls.at);
+    result.controls = Number.isFinite(savedAt) && (!Number.isFinite(incomingAt) || savedAt > incomingAt)
       ? stored.controls : { ...stored.controls, ...progress.controls };
   }
   return result;

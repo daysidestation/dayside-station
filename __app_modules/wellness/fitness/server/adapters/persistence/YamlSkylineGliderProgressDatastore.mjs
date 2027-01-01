@@ -1,6 +1,6 @@
 import path from 'path';
 import { saveYaml } from '#system/utils/FileIO.mjs';
-import { readProgress, updatedProgress } from './skylineProgressRecord.mjs';
+import { readProgress, readProgressForMap, updatedProgress } from './skylineProgressRecord.mjs';
 
 // The run log can reconstruct best flights. Only this file holds manual unlocks.
 export class YamlSkylineGliderProgressDatastore {
@@ -13,6 +13,9 @@ export class YamlSkylineGliderProgressDatastore {
   }
   async find(riderId, householdId) {
     return readProgress(this._file(riderId, householdId), 'glider').value ?? null;
+  }
+  async findForMap(riderId, householdId) {
+    return readProgressForMap(this._file(riderId, householdId), 'glider');
   }
   async save(riderId, progress, householdId) {
     const base = this._file(riderId, householdId);

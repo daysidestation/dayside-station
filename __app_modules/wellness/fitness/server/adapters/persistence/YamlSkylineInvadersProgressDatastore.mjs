@@ -1,6 +1,6 @@
 import path from 'path';
 import { saveYaml } from '#system/utils/FileIO.mjs';
-import { readProgress, updatedProgress } from './skylineProgressRecord.mjs';
+import { readProgress, readProgressForMap, updatedProgress } from './skylineProgressRecord.mjs';
 
 // Only this file holds manual unlocks and the rider's chosen controls.
 export class YamlSkylineInvadersProgressDatastore {
@@ -13,6 +13,9 @@ export class YamlSkylineInvadersProgressDatastore {
   }
   async find(riderId, householdId) {
     return readProgress(this._file(riderId, householdId), 'invaders').value ?? null;
+  }
+  async findForMap(riderId, householdId) {
+    return readProgressForMap(this._file(riderId, householdId), 'invaders');
   }
   async save(riderId, progress, householdId) {
     const base = this._file(riderId, householdId);

@@ -2,7 +2,7 @@
 // save. A rider with no progress file gets completions rebuilt from the run
 // log. That log cannot recover manual unlocks or the rider's control choice.
 
-const RIDER_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$/;
+import { assertSkylineRider, skylineMapProgress } from './skylineMapProgress.mjs';
 
 // The aim gestures a rider may choose (browser: lib/skylineInvaders/gestures.js
 // GESTURES). Kept here as well so the server never stores a value the game
@@ -14,12 +14,6 @@ const empty = () => ({ schema: 'skyline-invaders-progress/v1', completed: {}, un
 function invalidGesture() {
   const error = new Error(`gesture must be one of ${SKYLINE_INVADERS_GESTURES.join(', ')}`);
   error.code = 'INVALID_GESTURE';
-  return error;
-}
-
-function invalidRider() {
-  const error = new Error('invalid rider id');
-  error.code = 'INVALID_RIDER';
   return error;
 }
 
@@ -69,7 +63,7 @@ export class SkylineInvadersProgressService {
   }
 
   async get(riderId, householdId) {
-    if (!RIDER_ID.test(riderId || '')) throw invalidRider();
+    assertSkylineRider(riderId);
     const stored = await this.progressStore.find(riderId, householdId);
     if (stored) return { ...empty(), ...stored };
     const rebuilt = await this.rebuild(riderId, householdId);
@@ -79,7 +73,7 @@ export class SkylineInvadersProgressService {
 
   /** The level map for a rider, plus the controls they chose (`controls: { gesture } | null`). */
   async worldFor(world, riderId, householdId) {
-    const progress = riderId ? await this.get(riderId, householdId) : undefined;
+    const progress = await skylineMapProgress(this, riderId, householdId);
     const gesture = progress?.controls?.gesture;
     return { ...buildWorldProgress(world, progress), controls: SKYLINE_INVADERS_GESTURES.includes(gesture) ? { gesture } : null };
   }

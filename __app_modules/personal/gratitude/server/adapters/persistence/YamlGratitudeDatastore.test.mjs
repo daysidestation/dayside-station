@@ -21,6 +21,18 @@ describe('personal gratitude board', () => {
   });
   afterEach(() => { vi.restoreAllMocks(); fs.rmSync(dir, { recursive: true, force: true }); });
 
+  it('shows intact rows without allowing edits to a list with one invalid item', async () => {
+    const logger = { warn: vi.fn() };
+    const board = new YamlGratitudeDatastore({ dataService: data, logger });
+    const raw = JSON.stringify([item, { text: 'private-fixture' }]);
+    fs.writeFileSync(file('options.gratitude'), raw);
+    expect(await board.getOptions('home', 'gratitude')).toMatchObject([item]);
+    expect(logger.warn).toHaveBeenCalled();
+    expect(JSON.stringify(logger.warn.mock.calls)).not.toContain('private-fixture');
+    await expect(board.addOption('home', 'gratitude', { id: 'two', text: 'Sun' })).rejects.toThrow();
+    expect(fs.readFileSync(file('options.gratitude'), 'utf8')).toBe(raw);
+  });
+
   it('starts missing lists with the ordinary item and selection shapes', async () => {
     await store.addOption('home', 'hopes', item);
     await store.addSelection('home', 'gratitude', selection);

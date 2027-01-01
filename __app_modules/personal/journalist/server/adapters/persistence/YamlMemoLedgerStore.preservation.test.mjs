@@ -5,6 +5,7 @@ import yaml from 'js-yaml';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { DataService } from '#adapters/persistence/files/DataService.mjs';
 import { MemoLedger } from '../../application/services/MemoLedger.mjs';
+import { SubmitVoiceMemo } from '../../application/usecases/SubmitVoiceMemo.mjs';
 import { YamlMemoLedgerStore } from './YamlMemoLedgerStore.mjs';
 
 const user = 'sample';
@@ -30,6 +31,89 @@ it('retains older voice receipts, typed progress and owner fields across a retry
   expect(store.read(user)).toEqual({ ...previous, inputs: { ...previous.inputs,
     'voice:b': { ...previous.inputs['voice:b'], outcome: 'accepted' } } });
   expect(ledger.usage(user)).toEqual({ memos: 2, bytes: 19 });
+});
+
+it('uses earlier memoIds and voice receipts to enforce the allowance and send only the outstanding reply', async () => {
+  const previous = {
+    memos: {
+      spoken: { startedAt, saved: true, echoSent: true, extra: 7 },
+      silent: { startedAt, outcome: 'empty' },
+    },
+    days: { '2026-03-06': { memoIds: ['spoken', 'silent'], bytes: 20 } },
+  };
+  fs.writeFileSync(file, yaml.dump(previous));
+  const clock = () => Date.parse(startedAt);
+  const ledger = new MemoLedger({ store, clock, timezone: () => 'UTC', limits: { memos: 2, bytes: 20 } });
+  const voice = { transcribe: vi.fn(), sendTranscription: vi.fn() };
+  const text = { execute: vi.fn(), saveUserMessage: vi.fn() };
+  const submit = new SubmitVoiceMemo({
+    memoLedger: ledger, clock, processVoiceEntry: voice, processTextEntry: text,
+    journalEntryRepository: { findById: async () => ({ content: 'already saved' }), saveMessage: vi.fn() },
+  });
+  const input = { username: user, conversationId: 'test', audioBuffer: Buffer.from('fixture') };
+  expect(ledger.usage(user)).toEqual({ memos: 2, bytes: 20 });
+  expect(ledger.ledger.admission(user, 'text', 'new')).toMatchObject({ allowed: false, limit: 'inputs' });
+  expect(submit.admission({ ...input, memoId: 'new' })).toMatchObject({ allowed: false, limit: 'memos' });
+  expect(yaml.load(fs.readFileSync(file, 'utf8'))).toEqual(previous);
+  expect(await submit.execute({ ...input, memoId: 'silent' })).toMatchObject({ kind: 'empty_transcription' });
+  expect(await submit.execute({ ...input, memoId: 'spoken' })).toMatchObject({ kind: 'resumed' });
+  expect(await submit.execute({ ...input, memoId: 'spoken' })).toMatchObject({ kind: 'duplicate' });
+  expect(text.execute).toHaveBeenCalledOnce();
+  expect(voice.transcribe).not.toHaveBeenCalled();
+  expect(voice.sendTranscription).not.toHaveBeenCalled();
+  expect(ledger.record(user, 'spoken')).toMatchObject({ saved: true, echoSent: true, followUpSent: true, extra: 7 });
+  expect(store.read(user).memos).toEqual(previous.memos);
+  expect(ledger.ledger.usage(user)).toEqual({ inputs: 2, bytes: 20, attempts: 3 });
+});
+
+it('counts decimal counters numerically and preserves epoch milliseconds across a retry', () => {
+  const epoch = Date.parse(startedAt);
+  const previous = {
+    inputs: { 'voice:old': { startedAt: epoch, saved: false, extra: 7 } },
+    days: { '2026-03-06': { inputIds: ['voice:old'], bytes: '15', attempts: '3' } },
+  };
+  fs.writeFileSync(file, yaml.dump(previous));
+  const ledger = new MemoLedger({ store, clock: () => epoch, timezone: () => 'UTC', limits: { memos: 1, bytes: 20 } });
+  expect(ledger.admission(user, 'old', 6)).toMatchObject({ allowed: false, limit: 'bytes' });
+  expect(ledger.admission(user, 'old', 5)).toEqual({ allowed: true });
+  ledger.countTranscription(user, 'old', 5);
+  expect(ledger.ledger.usage(user)).toEqual({ inputs: 1, bytes: 20, attempts: 4 });
+  expect(ledger.admission(user, 'old', 0)).toMatchObject({ allowed: false, limit: 'memos' });
+  expect(ledger.record(user, 'old')).toEqual(previous.inputs['voice:old']);
+});
+
+it('combines old and current counts once and never revives a receipt after normal expiry', () => {
+  const previous = {
+    memos: {
+      saved: { startedAt, saved: false },
+      expired: { startedAt: '2026-01-01T00:00:00Z', saved: true },
+    },
+    inputs: { 'voice:saved': { startedAt, saved: true, echoSent: true } },
+    days: { '2026-03-06': { inputIds: ['voice:saved', 'text:note'], memoIds: ['saved', 'other'], bytes: 12 } },
+  };
+  fs.writeFileSync(file, yaml.dump(previous));
+  const ledger = new MemoLedger({ store, clock: () => Date.parse(startedAt), timezone: () => 'UTC' });
+  expect(ledger.ledger.usage(user)).toEqual({ inputs: 3, attempts: 3, bytes: 12 });
+  ledger.mark(user, 'saved', { followUpSent: true });
+  expect(ledger.record(user, 'saved')).toMatchObject({ saved: true, echoSent: true, followUpSent: true });
+  expect(ledger.record(user, 'expired')).toBeNull();
+  expect(store.read(user).memos).toEqual(previous.memos);
+  expect(ledger.ledger.usage(user)).toEqual({ inputs: 3, attempts: 3, bytes: 12 });
+});
+
+it('blocks attempts before work and gives a safe recovery message when usage or saved status is ambiguous', () => {
+  const ledger = new MemoLedger({ store, clock: () => Date.parse(startedAt), timezone: () => 'UTC' });
+  for (const source of [
+    'private: [', 'inputs: null', 'days: {2026-03-06: null}', 'days: {2026-03-06: {memoIds: wrong, bytes: 1}}',
+    'days: {2026-03-06: {attempts: "2.5", bytes: 1, inputIds: []}}',
+    'days: {2026-03-06: {attempts: "1e2", bytes: 1, inputIds: []}}',
+    'inputs: {voice:old: {startedAt: 2026-03-06, saved: "false"}}',
+  ]) {
+    fs.writeFileSync(file, source);
+    expect(() => ledger.admission(user, 'new')).toThrow(/repair.*memo ledger/i);
+    expect(() => ledger.mark(user, 'new', { saved: true })).toThrow(/repair.*memo ledger/i);
+    expect(fs.readFileSync(file, 'utf8')).toBe(source);
+  }
 });
 
 it('refuses a damaged memo ledger on lookup and direct replacement without dropping receipts', () => {

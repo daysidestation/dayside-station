@@ -9,7 +9,10 @@ migration: >-
   Move between <sessionId> and <sessionId>.settled as the last pending item is graded
   or a new item is added.
 recovery: >-
-  Enqueue and resolve refuse unreadable YAML, invalid rows or multiple copies.
+  After an interrupted rename, accept identical settled rows, a completed final
+  grade with unchanged answers or a reopened queue with the exact old grades
+  followed by new rows. Retire the redundant name only on update. Enqueue and
+  resolve refuse unreadable YAML, invalid rows or conflicting copies.
   A conflict keeps pending work visible but blocks session grading and omits
   disputed grades from learner history. Pause updates and privately back up all
   named files. Compare item IDs, answers, notes and verdicts with the original

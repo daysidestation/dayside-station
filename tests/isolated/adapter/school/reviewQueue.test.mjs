@@ -107,6 +107,33 @@ describe('review queue preservation', () => {
     expect(error.message).not.toContain('private-fixture');
   });
 
+  it('recognizes an interrupted settlement without discarding an answer or extension', async () => {
+    const live = item({ extra: 'keep' });
+    const completed = { ...live, verdict: 'correct', gradedAt: verdict.at };
+    fs.mkdirSync(dir(), { recursive: true });
+    fs.writeFileSync(file('.yml'), yaml.dump([live]));
+    fs.writeFileSync(file('.settled.yml'), yaml.dump([completed]));
+    expect(await store.listForSession('ses_1')).toEqual([completed]);
+    expect(await store.listPending()).toEqual([]);
+    expect(fs.readdirSync(dir())).toHaveLength(2);
+    await store.resolve({ ...verdict, note: 'Reviewed' });
+    expect(fs.readdirSync(dir())).toEqual(['ses_1.settled.yml']);
+    expect(await store.listForSession('ses_1')).toMatchObject([{ ...completed, note: 'Reviewed' }]);
+  });
+
+  it('keeps a reopened session containing the previous grades and new items', async () => {
+    const completed = item({ verdict: 'incorrect', note: 'keep' });
+    const pending = item({ itemId: 'q2' });
+    fs.mkdirSync(dir(), { recursive: true });
+    fs.writeFileSync(file('.settled.yml'), yaml.dump([completed]));
+    fs.writeFileSync(file('.yml'), yaml.dump([completed, pending]));
+    expect(await store.listPending()).toEqual([pending]);
+    expect(await store.listForSession('ses_1')).toEqual([completed, pending]);
+    await store.resolve({ ...verdict, itemId: 'q2' });
+    expect(fs.readdirSync(dir())).toEqual(['ses_1.settled.yml']);
+    expect(await store.listForSession('ses_1')).toMatchObject([completed, { ...pending, verdict: 'correct' }]);
+  });
+
   it('names conflicting copies without choosing a verdict and resumes after operator reconciliation', async () => {
     const live = yaml.dump([item({ given: 'private-fixture' })]);
     const settled = yaml.dump([item({ verdict: 'incorrect' })]);

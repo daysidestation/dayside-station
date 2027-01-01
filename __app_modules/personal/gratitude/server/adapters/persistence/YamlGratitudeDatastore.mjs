@@ -78,7 +78,19 @@ export class YamlGratitudeDatastore extends IGratitudeDatastore {
    */
   #readArray(householdId, key) {
     try {
-      return this.#readArrayForUpdate(householdId, key);
+      const rows = this.#readRows(householdId, key);
+      if (!Array.isArray(rows)) throw new PersistenceError('read', 'Expected a list');
+      const intact = rows.filter(row => {
+        try { checkRows(key, [row]); return true; }
+        catch (error) {
+          if (!(error instanceof PersistenceError)) throw error;
+          return false;
+        }
+      });
+      if (intact.length !== rows.length) {
+        this.#logger.warn?.('gratitude.list.invalid-rows', { key, skipped: rows.length - intact.length });
+      }
+      return intact;
     } catch (error) {
       if (!(error instanceof PersistenceError)) throw error;
       this.#logger.warn?.('gratitude.list.unreadable', { key });
@@ -86,7 +98,7 @@ export class YamlGratitudeDatastore extends IGratitudeDatastore {
     }
   }
 
-  #readArrayForUpdate(householdId, key) {
+  #readRows(householdId, key) {
     let entry;
     try {
       entry = this.#dataService.household.readStrictEntry(`gratitude/${key}.yml`, householdId);
@@ -95,8 +107,13 @@ export class YamlGratitudeDatastore extends IGratitudeDatastore {
       throw new PersistenceError('read', `Gratitude ${key} is unreadable`, { reason: error.code ?? error.name });
     }
     if (entry.found === false) return [];
-    checkRows(key, entry.value);
     return entry.value;
+  }
+
+  #readArrayForUpdate(householdId, key) {
+    const rows = this.#readRows(householdId, key);
+    checkRows(key, rows);
+    return rows;
   }
 
   /**
