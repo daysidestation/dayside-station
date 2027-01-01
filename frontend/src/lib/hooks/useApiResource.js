@@ -57,9 +57,11 @@ function revokeSnapshot(path) {
   if (!scope) return;
   scope.restored.delete(path);
   scope.pending.delete(path);
-  const refusal = { owner: scope.owner ?? scope.requestedOwner, source: scope.id };
-  scope.refusals.set(path, refusal);
-  if (scope.owner != null) removeRefusedRow(scope, path, refusal, scope.owner);
+  const owner = scope.owner ?? scope.requestedOwner;
+  for (const previous of matchingRefusals(scope.refusals, path, owner)) scope.refusals.delete(previous);
+  const refusal = { path, owner, source: scope.id };
+  scope.refusals.add(refusal);
+  if (scope.owner != null) removeRefusedRow(scope, refusal, scope.owner);
 }
 
 function retireCachedRead(path) {
@@ -128,13 +130,20 @@ const ownerListeners = new Set();
 // Its next registration must not restore a row awaiting removal.
 const storeRefusals = new WeakMap();
 
-async function removeRefusedRow(scope, path, refusal, owner) {
+// A failed owner claim may leave an earlier owner's rows on disk. Only a
+// matching owner and path can supersede a refusal. Each operation captures
+// its own token so a late success cannot remove a newer refusal.
+function matchingRefusals(refusals, path, owner) {
+  return [...refusals].filter(refusal => refusal.path === path && refusal.owner === owner);
+}
+
+async function removeRefusedRow(scope, refusal, owner) {
   if (refusal.removing || owner == null || (refusal.owner != null && refusal.owner !== owner)) return;
   refusal.owner = owner;
   refusal.removing = true;
   try {
-    const removed = await scope.store.remove(path, owner);
-    if (removed === true && scope.refusals.get(path) === refusal) scope.refusals.delete(path);
+    const removed = await scope.store.remove(refusal.path, owner);
+    if (removed === true) scope.refusals.delete(refusal);
   } catch { /* Keep the refusal until a successful retry or replacement. */ }
   finally { refusal.removing = false; }
 }
@@ -198,7 +207,7 @@ export function registerResourcePersistence({ store, prefixes, owner, timeoutMs 
     scope.prefixes.some(existing => existing.startsWith(prefix) || prefix.startsWith(existing))))) {
     throw new Error('Resource persistence registrations overlap');
   }
-  const refusals = storeRefusals.get(store) ?? new Map();
+  const refusals = storeRefusals.get(store) ?? new Set();
   storeRefusals.set(store, refusals);
   const scope = {
     store, id: Symbol(), requestedOwner: owner, refusals,
@@ -214,10 +223,12 @@ export function registerResourcePersistence({ store, prefixes, owner, timeoutMs 
         try { bytes = JSON.stringify(value)?.length ?? 0; } catch { continue; }
         if (bytes > PERSIST_MAX_ENTRY_BYTES) store.remove(path, scope.owner);
         else {
-          const refusal = refusals.get(path);
+          // A refusal before owner confirmation may now match one that
+          // already existed. The new write supersedes both on commit.
+          const prior = matchingRefusals(refusals, path, scope.owner);
           const write = store.put(path, value, bytes, scope.owner);
-          if (refusal) Promise.resolve(write).then(applied => {
-            if (applied === true && refusals.get(path) === refusal) refusals.delete(path);
+          if (prior.length) Promise.resolve(write).then(applied => {
+            if (applied === true) prior.forEach(token => refusals.delete(token));
           }, () => { /* Keep the refusal when the replacement fails. */ });
         }
       }
@@ -236,9 +247,9 @@ export function registerResourcePersistence({ store, prefixes, owner, timeoutMs 
     return forgetApiResources(scope.matches);
   }
   function removeRefusedRows(diskOwner, retired = false) {
-    for (const [path, refusal] of refusals) {
-      if (!scope.matches(path) || (retired && refusal.source !== scope.id)) continue;
-      removeRefusedRow(scope, path, refusal, diskOwner);
+    for (const refusal of refusals) {
+      if (!scope.matches(refusal.path) || (retired && refusal.source !== scope.id)) continue;
+      removeRefusedRow(scope, refusal, diskOwner);
     }
   }
   function setOwner(next) {
@@ -266,7 +277,7 @@ export function registerResourcePersistence({ store, prefixes, owner, timeoutMs 
   async function restore() {
     const epoch = scope.epoch;
     // A remove can finish after load captured its rows but before it resolves.
-    const blockedAtStart = new Map(refusals);
+    const blockedAtStart = new Set(refusals);
     let timer;
     let loaded;
     try {
@@ -284,9 +295,12 @@ export function registerResourcePersistence({ store, prefixes, owner, timeoutMs 
       // IndexedDB can still hold the last visitor's answers even when the
       // registration itself was created after the new visitor signed in.
       if (scope.owner && Array.isArray(loaded.entries)) {
+        const blocked = new Set();
+        for (const refusal of [...blockedAtStart, ...refusals]) {
+          if (refusal.owner == null || refusal.owner === scope.owner) blocked.add(refusal.path);
+        }
         for (const { path, value } of [...loaded.entries].reverse()) {
-          const refusal = refusals.get(path) ?? blockedAtStart.get(path);
-          if (refusal && (refusal.owner == null || refusal.owner === scope.owner)) continue;
+          if (blocked.has(path)) continue;
           if (scope.matches(path) && !swrCache.has(path)) {
             scope.restored.set(path, value);
           }

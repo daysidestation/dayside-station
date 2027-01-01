@@ -241,3 +241,103 @@ it('reports unsuccessful removal when IndexedDB is unavailable', async () => {
     await expect(createIdbResourceStore('fixture').remove(path, 'one')).resolves.toBe(false);
   } finally { vi.unstubAllGlobals(); }
 });
+
+it('preserves each owner’s refusal on the same path when a storage claim fails', async () => {
+  const store = {
+    load: async () => ({ owner: 'one', entries: [{ path, value: 'private one' }, { path: other, value: 'allowed' }] }),
+    claimOwner: vi.fn(async () => false),
+    remove: vi.fn(async () => false),
+  };
+  const register = () => registerResourcePersistence({ store, prefixes: ['/private/'], owner: 'one' });
+  const first = register();
+  try {
+    await first.ready;
+    DaysideAPI.mockRejectedValue({ status: 403 });
+    await expect(readApiResource(path, { freshMs: 0 })).rejects.toMatchObject({ status: 403 });
+    first.setOwner('two');
+    expect(store.claimOwner).toHaveBeenCalledWith('two');
+    await expect(readApiResource(path)).rejects.toMatchObject({ status: 403 });
+    expect(store.remove.mock.calls).toEqual([[path, 'one'], [path, 'two']]);
+  } finally { first.dispose(); }
+
+  store.remove.mockResolvedValueOnce(true);
+  const recovered = register();
+  try {
+    await recovered.ready;
+    expect(peekApiResource(path)).toBeUndefined();
+    expect(peekApiResource(other)).toBe('allowed');
+    expect(store.remove).toHaveBeenLastCalledWith(path, 'one');
+  } finally { recovered.dispose(); }
+});
+
+it('a late replacement write cannot clear another owner’s refusal or a newer denial', async () => {
+  const write = Promise.withResolvers();
+  let diskOwner = 'one';
+  const store = {
+    load: async () => ({ owner: diskOwner, entries: [{ path, value: 'private' }] }),
+    claimOwner: vi.fn(async () => false),
+    remove: vi.fn(async () => false),
+    put: vi.fn(() => write.promise),
+  };
+  const register = () => registerResourcePersistence({ store, prefixes: ['/private/'], owner: diskOwner });
+  const first = register();
+  try {
+    await first.ready;
+    DaysideAPI.mockRejectedValue({ status: 403 });
+    const deny = () => expect(readApiResource(path, { freshMs: 0 })).rejects.toMatchObject({ status: 403 });
+    await deny();
+    primeApiResource(path, 'replacement');
+    flushApiResourcePersistence();
+    expect(store.put).toHaveBeenCalledOnce();
+    await deny();
+    first.setOwner('two');
+    await deny();
+    write.resolve(true);
+    await write.promise;
+  } finally { first.dispose(); }
+  for (diskOwner of ['one', 'two']) {
+    const recovered = register();
+    try {
+      await recovered.ready;
+      expect(peekApiResource(path)).toBeUndefined();
+      expect(store.remove).toHaveBeenLastCalledWith(path, diskOwner);
+    } finally { recovered.dispose(); }
+  }
+});
+
+it('supersedes overlapping unclaimed and known denials after a matching owner write', async () => {
+  let disk = 'private';
+  const delayed = Promise.withResolvers();
+  const snapshot = () => ({ owner: 'one', entries: [{ path, value: disk }] });
+  const store = {
+    load: vi.fn(async () => snapshot()).mockResolvedValueOnce(snapshot()).mockReturnValueOnce(delayed.promise),
+    remove: vi.fn(async () => false),
+    put: vi.fn(async (key, value) => { disk = value; return true; }),
+  };
+  const register = () => registerResourcePersistence({ store, prefixes: ['/private/'] });
+  const deny = () => expect(readApiResource(path, { freshMs: 0 })).rejects.toMatchObject({ status: 403 });
+  DaysideAPI.mockRejectedValue({ status: 403 });
+  const first = register();
+  try {
+    await first.ready;
+    first.setOwner('one');
+    await deny();
+  } finally { first.dispose(); }
+  const pending = register();
+  try {
+    await deny();
+    delayed.resolve(snapshot());
+    await pending.ready;
+    pending.setOwner('one');
+    expect(peekApiResource(path)).toBeUndefined();
+    primeApiResource(path, 'fresh');
+    flushApiResourcePersistence();
+    await Promise.resolve();
+  } finally { pending.dispose(); }
+  const recovered = register();
+  try {
+    await recovered.ready;
+    recovered.setOwner('one');
+    expect(peekApiResource(path)).toBe('fresh');
+  } finally { recovered.dispose(); }
+});
