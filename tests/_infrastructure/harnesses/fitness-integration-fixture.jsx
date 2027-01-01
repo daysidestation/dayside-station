@@ -12,6 +12,9 @@ import Menu from '../../../__app_modules/wellness/fitness/browser/player/panels/
 import Scrim from '../../../__app_modules/wellness/fitness/browser/player/SidebarMenuScrim.jsx';
 import Monitor from '../../../__app_modules/wellness/fitness/browser/player/panels/FitnessGovernance.jsx';
 import Overlay from '../../../__app_modules/wellness/fitness/browser/player/overlays/GovernanceStateOverlay.jsx';
+import { HardwareAlert, HardwareContext } from '../../../__app_modules/wellness/fitness/browser/hardware/HardwareManager.jsx';
+import { observation, tick } from '../../../__app_modules/wellness/fitness/browser/hardware/evidence.js';
+import BackButton from '../../../__app_modules/wellness/fitness/browser/player/FitnessChartBackButton.jsx';
 import { resolveGovernanceDisplay } from '../../../__app_modules/wellness/fitness/browser/hooks/useGovernanceDisplay.js';
 import { GovernanceEngine } from '../../../__app_modules/wellness/fitness/browser/hooks/fitness/GovernanceEngine.js';
 import { ZONE_COLORS } from '../../../__app_modules/wellness/fitness/browser/shared/constants/fitness.js';
@@ -81,5 +84,53 @@ export function installIntegration(root, context) {
     window.integrationState=JSON.parse(JSON.stringify(state));window.integrationDisplay=display;window.integrationPalette=ZONE_COLORS;window.integrationStrapColor=cssColorForStrap('purple');
     flushSync(()=>root.render(<Host context={context} display={display} showOverlay={showOverlay}/>));
     return {state:window.integrationState,display};
+  };
+}
+
+/** The player with machines to get on and off, and a receiver down. `riders` is the session's own answer. */
+const HOUSE=Array.from({length:18},(_,i)=>({id:'house-'+i,name:'Household Person '+i}));
+const MACHINES=[['bike_a','Bike A','stationary_bike',200],['tricycle','Tricycle','stationary_bike',201],['bike_c','Bike C','stationary_bike',202],
+  ['rope','Jump Rope','jumprope',null],['ball','Punching Ball','punching_ball',null],['mat','Step Mat','pressure_mat',null],
+  ['bag','Punching Bag','punching_bag',null],['platform','Step Platform','step_platform',null],['bar','Pull-up Bar','pull_up_bar',null]]
+  .map(([id,name,type,cadence])=>({id,name,type,...(cadence?{cadence}:{})}));
+function EquipmentHost({context,report,fullscreen,chart}) {
+  const anchor=React.useRef(null);
+  const [menu,setMenu]=React.useState(false);
+  const sidebar=<div ref={anchor} className="fitness-sidebar-container">
+    <div className="fitness-sidebar-devices"><Users onRequestGuestAssignment={()=>{window.strapPicker=true;}} /></div>
+    <div className="fitness-sidebar-media"><div className="media-controls-container"><button aria-label="Open settings" onClick={()=>setMenu(true)}>Settings</button></div></div>
+    {menu&&<><Scrim anchorRef={anchor} onClose={()=>setMenu(false)}/><Menu onClose={()=>setMenu(false)} visibility={{}} onToggleVisibility={()=>{}}
+      playerRef={{current:{getMediaElement:()=>media}}} activeSessionId="synthetic-session" onEndSession={()=>{}} /></>}
+  </div>;
+  return <MantineProvider><FixtureContext.Provider value={context}><HardwareContext.Provider value={{report,launch:(_,slot)=>{window.hardwareOpened=slot||'hardware';}}}>
+    <div style={{height:'100vh',position:'relative'}}>
+      <Frame className={'fitness-player'+(fullscreen?' mode-fullscreen':'')} mode={fullscreen?'fullscreen':'normal'} sidebar={fullscreen?null:sidebar} sidebarWidth={window.innerWidth===1920?300:250} footer={fullscreen?null:<div style={{height:80}} />}>
+        <div className="fitness-player-content" style={{height:'100%',position:'relative',background:'#24405c'}}>
+          {fullscreen&&<button type="button" className="fitness-player__voice-memo-fab" aria-label="Record voice memo" />}
+          {chart&&<div className="fitness-chart-overlay"><BackButton onReturn={()=>{}} /></div>}
+          {['left','right'].map(side=><div key={side} className={'fitness-mirror-hotspot fitness-mirror-hotspot--'+side+' is-active'} role="button"><span className="fitness-mirror-hotspot__icon">⇄</span></div>)}
+          <HardwareAlert />
+        </div>
+      </Frame>
+    </div>
+  </HardwareContext.Provider></FixtureContext.Provider></MantineProvider>;
+}
+export function installEquipment(root, context) {
+  FixtureContext=context;
+  const riders={tricycle:'rider-0'};
+  window.equipmentRiders=riders;
+  let last={};
+  window.renderEquipment=(options={})=>{
+    last={count:3,rpm:3,radioDown:true,fullscreen:false,chart:false,...last,...options};
+    const people=Array.from({length:last.count},(_,i)=>({id:'rider-'+i,profileId:'rider-'+i,deviceId:String(101+i),type:'heart_rate',heartRate:118+i,name:'Rider '+i,zoneId:'warm',rawZoneId:'warm',isActive:true,lastSeen:Date.now()}));
+    const at=Date.now();
+    const report=tick(observation(null,{ageMs:0,revision:'f.1',slots:[],roles:[{kind:'ant-receiver',expected:2,usable:last.radioDown?1:2,state:last.radioDown?'degraded':'ready'}]},at),at);
+    const value={connected:true,fitnessDevices:new Map(people.map(d=>[d.deviceId,d])),allDevices:people,participantRoster:people,participantsByDevice:Object.fromEntries(people.map(d=>[d.deviceId,d])),activeHeartRateParticipants:people,
+      rpmDevices:Array.from({length:last.rpm},(_,i)=>({deviceId:String(200+i),type:'cadence',cadence:i?0:62,isActive:true,lastSeen:at})),equipmentDevices:[],deviceConfiguration:{hr:{},cadence:{}},equipment:MACHINES,users:[],
+      usersConfigRaw:{primary:[...people.map(({id,name})=>({id,name})),...HOUSE.slice(0,6)],family:HOUSE.slice(6)},
+      hrColorMap:{},zones:sequence,zoneProfiles:[],deviceAssignments:[],zoneProgressIndex:new Map(),userCollections:{all:HOUSE},deviceOwnership:{},pressureMatActivities:{},getDisplayName:id=>({displayName:people.find(d=>d.deviceId===id)?.name||id,source:'fixture'}),
+      fitnessSessionInstance:{getEquipmentUser:id=>riders[id]||null,getEquipmentRider:id=>riders[id]||null},
+      assignEquipmentUser:(id,who)=>{if(who)for(const other of Object.keys(riders))if(riders[other]===who)delete riders[other];if(who)riders[id]=who;else delete riders[id];window.renderEquipment();}};
+    flushSync(()=>root.render(<EquipmentHost context={value} report={report} fullscreen={last.fullscreen} chart={last.chart} />));
   };
 }

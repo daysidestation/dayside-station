@@ -38,10 +38,10 @@ describe('PunchingBallCard', () => {
 
   it('assigns a rider from the card picker', () => {
     const onAssign = vi.fn();
-    render(<PunchingBallCard equipment={{ name: 'Ball' }} snapshot={snapshot} participants={[{ id: 'user_2', displayLabel: 'User_2' }]} onAssign={onAssign} />);
+    render(<PunchingBallCard equipment={{ name: 'Ball' }} snapshot={snapshot} people={[{ label: 'Working out now', people: [{ id: 'user_2', name: 'User_2' }] }]} onAssign={onAssign} />);
     expect(screen.getByText("Who's punching?")).toBeTruthy();
     fireEvent.click(screen.getByLabelText(/42 punches/i));
-    expect(screen.getByRole('dialog', { name: 'Choose who is punching' })).toBeTruthy();
+    expect(screen.getByRole('dialog', { name: 'Who is punching?' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /user_2/i }));
     expect(onAssign).toHaveBeenCalledWith('user_2');
   });

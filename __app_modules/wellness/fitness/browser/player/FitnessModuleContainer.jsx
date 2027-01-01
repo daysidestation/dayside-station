@@ -7,6 +7,7 @@ import { useOptionalFitnessContext } from "../context/FitnessContext.jsx";
 import { getModule, getModuleManifest } from "../index.js";
 import FitnessModuleErrorBoundary from "./FitnessModuleErrorBoundary.jsx";
 import FitnessSidebar from "./FitnessSidebar.jsx";
+import { HardwareAlert } from '../hardware/HardwareManager.jsx';
 import "./FitnessModuleContainer.scss";
 
 function StandaloneModule({ onClose, ...props }) {
@@ -83,6 +84,7 @@ const AuthorizedFitnessModule = ({ moduleId, mode = 'standalone', deviceId = nul
         <div className="fitness-module-sidebar-layout">
           <div className="module-main-content">
             {content}
+            <HardwareAlert />
           </div>
           <div className="module-sidebar">
             <FitnessSidebar mode="module" />

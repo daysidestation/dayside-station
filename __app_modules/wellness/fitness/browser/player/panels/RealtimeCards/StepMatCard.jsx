@@ -1,19 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import ReactDOM from 'react-dom';
 import { EquipmentReading } from "../../RiderEquipment.jsx";
 import PropTypes from 'prop-types';
 import { BaseRealtimeCard } from "./BaseRealtimeCard.jsx";
 import getLogger from '@/lib/logging/Logger.js';
 import { DaysideMediaPath } from '@/lib/api.mjs';
-import { StepMatGlyph, GENERIC_EQUIPMENT_FALLBACK_SRC } from "../../../shared/EquipmentGlyph.jsx";
+import { StepMatGlyph } from "../../../shared/EquipmentGlyph.jsx";
 import "./StepMatCard.scss";
-import "../../overlays/CycleRiderSwapModal.scss";
-
-// Rider photos in the picker; a rider with no photo gets the neutral equipment
-// mark rather than a picture of some other device.
-const avatarFor = (userId) => (userId
-  ? DaysideMediaPath(`/static/img/users/${userId}`)
-  : GENERIC_EQUIPMENT_FALLBACK_SRC);
+import EquipmentPicker from "../../overlays/EquipmentPicker.jsx";
 
 const STATES = {
   offline: 'Offline',
@@ -59,73 +52,7 @@ function WhoPrompt() {
   );
 }
 
-/** The card's rider picker; shared by every pick-only equipment card (mat, ball). */
-export function UserPicker({
-  open, participants, currentUserId, onAssign, onClose, onRelease,
-  title = 'Who is stepping?', dialogLabel = 'Choose who is stepping', releaseLabel = 'Release mat',
-}) {
-  const panelRef = useRef(null);
-  useEffect(() => {
-    if (!open) return undefined;
-    const previousFocus = document.activeElement;
-    panelRef.current?.querySelector('button')?.focus();
-    const onKey = (event) => {
-      if (event.key === 'Escape') { event.stopPropagation(); onClose(); }
-      if (event.key === 'Tab') {
-        const buttons = [...(panelRef.current?.querySelectorAll('button:not(:disabled)') || [])];
-        const first = buttons[0], last = buttons.at(-1);
-        if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
-        else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
-      }
-    };
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('keydown', onKey);
-      if (previousFocus?.isConnected) previousFocus.focus?.();
-    };
-  }, [open, onClose]);
-  if (!open || typeof document === 'undefined') return null;
-  return ReactDOM.createPortal(
-    <div className="cycle-swap-modal" role="dialog" aria-modal="true" aria-label={dialogLabel} onClick={onClose}>
-      <div ref={panelRef} className="cycle-swap-modal__panel" onClick={(event) => event.stopPropagation()}>
-        <div className="cycle-swap-modal__header">
-          <h2 className="cycle-swap-modal__title">{title}</h2>
-          <button type="button" className="cycle-swap-modal__close" onClick={onClose} aria-label="Close">✕</button>
-        </div>
-        <div className="cycle-swap-modal__body">
-          <ul className="cycle-swap-modal__list">
-            {participants.length === 0 ? (
-              <li className="cycle-swap-modal__item cycle-swap-modal__rider-hint">No active heart-rate users</li>
-            ) : null}
-            {participants.map((participant) => {
-              const id = participant.id || participant.profileId;
-              const label = participant.displayLabel || participant.name || id;
-              return (
-                <li key={id} className="cycle-swap-modal__item">
-                  <button type="button" className="cycle-swap-modal__rider-btn" onClick={() => { onAssign(id); onClose(); }}>
-                    <span className="cycle-swap-modal__rider-avatar-wrap">
-                      <img className="cycle-swap-modal__rider-avatar" src={avatarFor(id)} alt="" />
-                    </span>
-                    <span className="cycle-swap-modal__rider-name">{label}</span>
-                    {id === currentUserId ? <span className="cycle-swap-modal__rider-hint">Current</span> : null}
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-        <div className="cycle-swap-modal__footer">
-          {onRelease ? <button type="button" className="cycle-swap-modal__cancel" onClick={() => { onRelease(); onClose(); }}>{releaseLabel}</button> : null}
-          {currentUserId ? <button type="button" className="cycle-swap-modal__cancel" onClick={() => { onAssign(null); onClose(); }}>Unassign</button> : null}
-          <button type="button" className="cycle-swap-modal__cancel" onClick={onClose}>Cancel</button>
-        </div>
-      </div>
-    </div>,
-    document.body
-  );
-}
-
-export function StepMatCard({ compact = false, equipment, snapshot, participants = [], assignedUserId, onAssign, onDisengage }) {
+export function StepMatCard({ compact = false, equipment, snapshot, people, assignedUserId, onAssign, onDisengage }) {
   const [pickerOpen, setPickerOpen] = useState(false);
   const holdTimer = useRef(null);
   const held = useRef(false);
@@ -218,9 +145,9 @@ export function StepMatCard({ compact = false, equipment, snapshot, participants
           </BaseRealtimeCard>
         )}
       </div>
-      <UserPicker
-        open={pickerOpen}
-        participants={participants}
+      {pickerOpen && <EquipmentPicker
+        title="Who is stepping?"
+        groups={people}
         currentUserId={assignedUserId}
         onAssign={(userId) => {
           logger.info('assignment-changed', { fromUserId: assignedUserId || null, toUserId: userId || null });
@@ -228,7 +155,7 @@ export function StepMatCard({ compact = false, equipment, snapshot, participants
         }}
         onClose={closePicker}
         onRelease={snapshot.engaged ? releaseMat : null}
-      />
+      />}
     </>
   );
 }
@@ -237,7 +164,7 @@ StepMatCard.propTypes = {
   compact: PropTypes.bool,
   equipment: PropTypes.object,
   snapshot: PropTypes.object.isRequired,
-  participants: PropTypes.array,
+  people: PropTypes.array,
   assignedUserId: PropTypes.string,
   onAssign: PropTypes.func,
   onDisengage: PropTypes.func,

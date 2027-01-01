@@ -8,6 +8,7 @@ import { CallMainStage } from "../call/FitnessCall.jsx";
 import { useCallCovers } from "../../../../../__capabilities/calling/browser/session.mjs";
 import { useHeldVideo } from "./useHeldVideo.js";
 import FitnessSidebar from "./FitnessSidebar.jsx";
+import { HardwareAlert } from '../hardware/HardwareManager.jsx';
 import "./FitnessPlayer.scss";
 import { useFitness } from "../context/FitnessContext.jsx";
 import { Player as Player } from "../../../../media/media-library/browser/playback.mjs";
@@ -2335,6 +2336,7 @@ const FitnessPlayer = ({ playQueue, setPlayQueue, viewportRef, nogovern = false,
           <span className="fitness-mirror-hotspot__icon" aria-hidden="true">⇄</span>
         </div>
       ))}
+      {hasActiveItem && <HardwareAlert />}
     </div>
   );
 

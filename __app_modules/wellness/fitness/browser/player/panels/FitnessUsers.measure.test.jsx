@@ -26,20 +26,20 @@ async function checkRoster(page, count) {
           el.scrollHeight <= el.clientHeight + 1;
       })),
       overflow: ['auto', 'scroll'].includes(getComputedStyle(roster).overflowY),
-      warningAbove: document.querySelector('.hw-warning button').getBoundingClientRect().bottom <= bounds.top,
+      // Nothing is reserved above the riders, not even while a receiver is down.
+      gapAbove: bounds.top - document.querySelector('.fitness-sidebar-devices').getBoundingClientRect().top <= 8,
       pinnedBelow: bounds.bottom <= pinned.top + 1 && pinned.bottom <= document.querySelector('.fitness-sidebar-media').getBoundingClientRect().top,
       clipped: [...roster.querySelectorAll('.equipment-reading, .device-stats')].filter(el =>
         el.scrollWidth > el.clientWidth + 1).map(el => el.innerText)
     };
   });
-  expect(layout).toEqual({ count, fits: true, footersFit: true, overflow: false, warningAbove: true, pinnedBelow: true, clipped: [] });
+  expect(layout).toEqual({ count, fits: true, footersFit: true, overflow: false, gapAbove: true, pinnedBelow: true, clipped: [] });
 }
 
 it.each(kioskSizes)('fits $count riders at $width × $height with a receiver warning', async size => {
   const page = await samplePage(browser, script, css, size);
   try {
     await checkRoster(page, size.count);
-    expect(await page.locator('.hw-warning').innerText()).toContain('1 of 2 receivers working');
     expect(await page.locator('.trust-mark').isVisible()).toBe(true);
     expect(await page.locator('.zone-untrusted').evaluate(card => {
       const name = card.querySelector('.device-name').getBoundingClientRect();

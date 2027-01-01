@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useLayoutEffect } from 'react';
-import { BrokenRadio, ReceiverWarning, useHardware } from '../../hardware/HardwareManager.jsx';
+import { BrokenRadio, useHardware } from '../../hardware/HardwareManager.jsx';
 import { riderSignal } from '../../hardware/evidence.js';
 import { DEFAULT_HR_STALE_MS } from '../../hooks/fitness/DeviceManager.js';
 import { Badge } from '@mantine/core';
@@ -9,6 +9,8 @@ import FlipMove from 'react-flip-move';
 import "../FitnessSidebar.scss";
 import { DaysideMediaPath } from '@/lib/api.mjs';
 import { EquipmentReading } from "../RiderEquipment.jsx";
+import EquipmentPicker from "../overlays/EquipmentPicker.jsx";
+import { equipmentPeople } from "../equipmentPeople.js";
 import { bikeReading, combineBikeSensors, equipmentClaims, groupRiderEquipment, riderAliases } from "../riderEquipment.js";
 import RpmDeviceAvatar from "../../components/RpmDeviceAvatar.jsx";
 import { VibrationCard } from "./RealtimeCards/VibrationCard.jsx";
@@ -49,7 +51,7 @@ const CONFIG = {
     // The heart wears the strap's sticker colour (§3), not the zone.
     STRAP_COLOUR_PREFIX: 'Strap colour:',
     NO_STRAP_COLOUR: 'No strap colour on file',
-    NO_RIDER: 'No rider',
+    NO_RIDER: 'Tap to choose',
     DEVICE_TOOLTIP_PREFIX: 'Device:',
     TIME_JUST_NOW: 'Just now',
     TIME_NEVER: 'Never',
@@ -168,6 +170,7 @@ const FitnessUsersList = ({ onRequestGuestAssignment }) => {
     pressureMatActivities = {},
     punchingBallActivities = NO_PUNCHING_BALLS,
     assignEquipmentUser,
+    usersConfigRaw,
     disengagePressureMat,
     getParticipantTimelineSeries,
     timelineTimebase,
@@ -184,6 +187,13 @@ const FitnessUsersList = ({ onRequestGuestAssignment }) => {
   // The rider whose untrusted-reading dialog is open (from the "?" on their card).
   const [trustRiderId, setTrustRiderId] = useState(null);
   const closeTrustDialog = React.useCallback(() => setTrustRiderId(null), []);
+  // The bike (or roller, or rope) whose rider is being chosen.
+  const [pickFor, setPickFor] = useState(null);
+  const closePicker = React.useCallback(() => setPickFor(null), []);
+  const people = React.useMemo(
+    () => equipmentPeople({ participants: activeHeartRateParticipants, usersConfig: usersConfigRaw }),
+    [activeHeartRateParticipants, usersConfigRaw]
+  );
   // One log line when the set of riders showing the untrusted mark changes.
   const untrustedRiderKey = (Array.isArray(zoneProfiles) ? zoneProfiles : [])
     .filter(isUntrustedReading).map(p => p.id).sort().join(',');
@@ -786,6 +796,9 @@ const FitnessUsersList = ({ onRequestGuestAssignment }) => {
     return known?.displayLabel || known?.name || null;
   };
 
+  const bikeLabel = (name, rider, rpm) =>
+    `${name}: ${rider || 'Nobody'}, ${rpm} RPM. Tap to ${rider ? 'change' : 'choose'}`;
+
   const renderRpmGroup = (device) => {
     const rpmDevices = device.devices;
 
@@ -817,7 +830,8 @@ const FitnessUsersList = ({ onRequestGuestAssignment }) => {
             const riderName = claimedRiderId ? (riderNameForId(claimedRiderId) || String(claimedRiderId)) : null;
 
             return (
-              <div key={`rpm-${rpmDevice.deviceId}`} className="rpm-device-item">
+              <button type="button" key={`rpm-${rpmDevice.deviceId}`} className="rpm-device-item" data-equipment-control={equipmentId}
+                aria-label={bikeLabel(deviceName, riderName, rpmValue)} onClick={() => setPickFor({ equipmentId, name: deviceName })}>
               <RpmDeviceAvatar
                 rpm={rpmValue}
                 animationDuration={animationDuration}
@@ -832,7 +846,7 @@ const FitnessUsersList = ({ onRequestGuestAssignment }) => {
                 <span className="rpm-device-name">{deviceName}</span>
                 <span className={`rpm-device-rider${riderName ? '' : ' rpm-device-rider--none'}`}>{riderName || UI_LABELS.NO_RIDER}</span>
               </div>
-              </div>
+              </button>
             );
           })}
         </div>
@@ -859,7 +873,14 @@ const FitnessUsersList = ({ onRequestGuestAssignment }) => {
 
   const renderReading = (reading, compact = false) => {
     const { kind, equipmentId, snapshot, equipment } = reading;
-    if (kind === 'bike') return <EquipmentReading key={equipmentId} reading={reading} />;
+    if (kind === 'bike') return (
+      <button key={equipmentId} type="button" className="rider-equipment__control" data-equipment-control={equipmentId}
+        aria-label={bikeLabel(reading.name, riderNameForId(claims.get(equipmentId)) || claims.get(equipmentId),
+          Math.max(0, Math.round(snapshot.cadence) || 0))}
+        onClick={() => setPickFor({ equipmentId, name: reading.name })}>
+        <EquipmentReading reading={reading} />
+      </button>
+    );
     const Card = kind === 'mat' ? StepMatCard : PunchingBallCard;
     return (
       <Card
@@ -867,7 +888,7 @@ const FitnessUsersList = ({ onRequestGuestAssignment }) => {
         compact={compact}
         equipment={equipment}
         snapshot={snapshot}
-        participants={activeHeartRateParticipants || []}
+        people={people}
         assignedUserId={claims.get(equipmentId)}
         onAssign={(userId) => {
           pendingEquipmentFocus.current = equipmentId;
@@ -887,7 +908,6 @@ const FitnessUsersList = ({ onRequestGuestAssignment }) => {
     <>
       <div className={`connection-indicator ${connected ? 'connected' : 'disconnected'}`}></div>
       
-      <ReceiverWarning />
       <div className="fitness-devices" ref={containerRef}>
         <div ref={contentRef} className="fitness-devices-content" style={{ zoom: riderLayout.zoom }}>
         {sortedDevices.length > 0 ? (
@@ -1282,6 +1302,18 @@ const FitnessUsersList = ({ onRequestGuestAssignment }) => {
         <div ref={pinnedRef} className="fitness-devices-pinned">
           {pinnedDevices.map(renderPinned)}
         </div>
+      )}
+      {pickFor && (
+        <EquipmentPicker
+          title={`Who is on the ${pickFor.name}?`}
+          groups={people}
+          currentUserId={session?.getEquipmentRider?.(pickFor.equipmentId) || null}
+          onAssign={(userId) => {
+            pendingEquipmentFocus.current = pickFor.equipmentId;
+            assignEquipmentUser?.(pickFor.equipmentId, userId);
+          }}
+          onClose={closePicker}
+        />
       )}
       {trustRiderId && <ZoneTrustDialog riderId={trustRiderId} onClose={closeTrustDialog} />}
     </>

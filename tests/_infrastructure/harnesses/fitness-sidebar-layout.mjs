@@ -3,7 +3,7 @@
  * Isolated real-component/styles sidebar, menu, and ceremony geometry checks.
  * No backend or hardware connection: all context data is synthetic and every
  * network request is confined to this ephemeral loopback fixture server.
- * Run: node tests/_infrastructure/harnesses/fitness-sidebar-layout.mjs [chromium|firefox] [--integration-only] [--only=roster,trend,untrusted,menu,toast,home,transition,integration] [--out-dir <dir>]
+ * Run: node tests/_infrastructure/harnesses/fitness-sidebar-layout.mjs [chromium|firefox] [--integration-only] [--only=roster,trend,untrusted,menu,toast,home,transition,integration,equipment] [--out-dir <dir>]
  * --only runs just the named sections (cheap targeted checks); the default runs all of them.
  * Screenshots and geometry.json go to a fresh per-run directory under the OS temp dir
  * (fitness-harness-XXXXXX) unless --out-dir or FITNESS_HARNESS_OUT_DIR names one.
@@ -20,6 +20,7 @@ import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { chromium, firefox } from 'playwright';
 import { verifyIntegration } from './fitness-integration-checks.mjs';
+import { verifyEquipment } from './fitness-equipment-checks.mjs';
 
 const repo = join(dirname(fileURLToPath(import.meta.url)), '../../..');
 const frontendRequire = createRequire(join(repo, 'frontend/package.json'));
@@ -62,8 +63,9 @@ import { FixtureContext } from './__app_modules/wellness/fitness/browser/context
 window.fixtureRenderCount = 0;
 const fixtureMedia = document.createElement('video');
 const root = createRoot(document.getElementById('root'));
-import { installIntegration } from './tests/_infrastructure/harnesses/fitness-integration-fixture.jsx';
+import { installIntegration, installEquipment } from './tests/_infrastructure/harnesses/fitness-integration-fixture.jsx';
 installIntegration(root, FixtureContext);
+installEquipment(root, FixtureContext);
 window.renderFixture = ({ count = 5, width = 300, height = 650, rpm = 0, zones = 1, inactive = false, menu = null, people = 0, achievement = false, home = false, gov = false, media = false, ticks = 0, untrusted = [] }) => {
   const zoneIds = ['cool', 'active', 'warm', 'hot', 'fire'];
   const devices = Array.from({ length: count }, (_, i) => ({
@@ -416,6 +418,7 @@ try {
   }
   }
   if (has('integration')) await verifyIntegration(page, evidence, engine, outDir);
+  if (has('equipment')) await verifyEquipment(page, evidence, engine, outDir);
   assert.deepEqual(errors,[]);
   const {writeFile}=await import('node:fs/promises');
   await writeFile(artifact('geometry.json'),JSON.stringify(evidence,null,2));

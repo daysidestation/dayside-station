@@ -91,18 +91,24 @@ export function BrokenRadio() {
   </svg>;
 }
 
-/** Above the riders. `report.warning` decides when it shows; the name comes from the household. */
-export function ReceiverWarning() {
+/**
+ * Over the picture during a workout, only while something is wrong. The
+ * receivers come first (`report.warning`; the name comes from the household):
+ * they are what a workout loses. Then any other fault.
+ */
+export function HardwareAlert() {
   const { report, launch } = useHardware();
   const view = useMemo(() => describe(report), [report]);
   const receivers = view?.items.filter(i => i.kind === 'ant-receiver') ?? [];
-  if (!antRole(report?.snapshot)) return null;
   const bad = receivers.filter(i => i.bad);
-  const text = !report.warning ? null : bad.length === 1 && receivers.length > 1 && !report.stale
-    ? bad[0].name + (bad[0].condition === 'missing' ? ' unplugged' : ' not working') : report.warning;
-  return <div className="hw-warning" role="status">
-    {text && <button type="button" onClick={event => launch(event.currentTarget, (bad[0] ?? receivers[0])?.id)}>
-      <BrokenRadio /><span>{text}</span>
+  const radio = !antRole(report?.snapshot) || !report.warning ? null
+    : bad.length === 1 && receivers.length > 1 && !report.stale
+      ? bad[0].name + (bad[0].condition === 'missing' ? ' unplugged' : ' not working') : report.warning;
+  const fault = radio ? null : notice(report);
+  return <div className="hw-alert" role="status">
+    {(radio || fault) && <button type="button"
+      onClick={event => launch(event.currentTarget, radio ? (bad[0] ?? receivers[0])?.id : fault.itemId)}>
+      {radio ? <BrokenRadio /> : <DeviceIcon name="failed" />}<span>{radio || fault.text}</span>
     </button>}
   </div>;
 }
