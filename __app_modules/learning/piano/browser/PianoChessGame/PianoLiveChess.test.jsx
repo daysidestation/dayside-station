@@ -94,6 +94,17 @@ describe('chess with a friend, at the piano', () => {
     expect(srv.calls.filter(([m, url]) => m === 'POST' && url.endsWith('/chess/live')).length).toBe(before + 1);
   });
 
+  it.each([
+    ['nobody joined', () => server(open({ state: 'ended', result: { reason: 'expired', winner: null, by: null } })), 'Nobody joined'],
+    ['the offer failed', () => { globalThis.fetch = vi.fn(async () => { throw new TypeError('down'); }); }, "Couldn't ask the tablet"],
+  ])('does not speak of the computer to a player who has no game against it: %s', async (_what, start, title) => {
+    start();
+    render(<PianoLiveChess currentUser="kid-a" playerName="Kid A" onDeactivate={() => {}} />);
+    expect(await screen.findByText(title)).toBeTruthy();
+    expect(screen.queryByText(/computer/)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Ask again' })).toBeTruthy();
+  });
+
   it('asks who is playing when nobody is picked, and offers nothing', async () => {
     const srv = server(null);
     render(<PianoLiveChess currentUser={null} />);

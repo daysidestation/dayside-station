@@ -29,15 +29,16 @@ export function playerIdOf(currentUser) {
  * Chess with a friend: the piano offers a live game, a child on the tablet joins
  * it from their page, and the server holds the board (owner, 2026-12-15).
  *
- * While nobody has joined this is a waiting card that can always fall back to
- * the computer, in place: the match was already paid for, so switching does not
- * cost another gate. Once a game is on, it is the ordinary chess screen
- * (PianoChessGame with `live`): the same board, chords and rails.
+ * While nobody has joined this is a waiting card, with a way to play the
+ * computer instead: it says `onSocialChange(false)`, and the host opens the
+ * ordinary Chess at its own address. The match was already paid for, so that
+ * costs no second exercise. A host that gives no `onSocialChange` has no
+ * ordinary Chess for this player, and the card does not offer it. Once a game
+ * is on, it is the ordinary chess screen (PianoChessGame with `live`): the same
+ * board, chords and rails.
  *
- * It counts toward the match gate, not the ladder, and uses no game time. For a
- * game against the computer it says `onSocialChange(false)`, and the host opens
- * the ordinary Chess in its place. The server
- * records the day for both players; this screen hands the piano player's
+ * It counts toward the match gate, not the ladder, and uses no game time. The
+ * server records the day for both players; this screen hands the piano player's
  * receipt to the match gate, the way a saved game against the computer does.
  */
 export function PianoLiveChess(props) {
@@ -160,7 +161,7 @@ export function PianoLiveChess(props) {
   const playComputer = useCallback(() => {
     logger().info('chess.live.play-computer', { gameId: gameRef.current?.id ?? null });
     // The host takes this screen away, and that leaves the game.
-    onSocialChange?.(false);
+    onSocialChange(false);
   }, [onSocialChange]);
 
   const liveProps = useMemo(() => {
@@ -199,7 +200,7 @@ export function PianoLiveChess(props) {
       game={game}
       offerError={offerError}
       onAskAgain={offer}
-      onPlayComputer={playComputer}
+      onPlayComputer={onSocialChange ? playComputer : null}
       onLeave={onDeactivate}
     />
   );
@@ -214,11 +215,11 @@ function PianoLiveLobby({ hostId, hostName, game, offerError, onAskAgain, onPlay
     body = 'Pick your picture first, then come back to play a friend.';
   } else if (offerError) {
     title = "Couldn't ask the tablet";
-    body = 'Try again, or play the computer.';
+    body = onPlayComputer ? 'Try again, or play the computer.' : 'Try again.';
     askAgain = true;
   } else if (game?.state === 'ended') {
     title = 'Nobody joined';
-    body = 'Ask again, or play the computer.';
+    body = onPlayComputer ? 'Ask again, or play the computer.' : 'You can ask again.';
     askAgain = true;
   } else {
     title = 'Waiting for a friend';
@@ -232,9 +233,11 @@ function PianoLiveLobby({ hostId, hostName, game, offerError, onAskAgain, onPlay
         <p className="piano-live-chess__body">{body}</p>
         <div className="piano-live-chess__actions">
           {askAgain && <GameButton variant="primary" onClick={onAskAgain}>Ask again</GameButton>}
-          <GameButton variant={askAgain || !hostId ? 'ghost' : 'primary'} onClick={onPlayComputer}>
-            Play the computer instead
-          </GameButton>
+          {onPlayComputer && (
+            <GameButton variant={askAgain || !hostId ? 'ghost' : 'primary'} onClick={onPlayComputer}>
+              Play the computer instead
+            </GameButton>
+          )}
           {onLeave && <GameButton variant="ghost" onClick={onLeave}>Leave</GameButton>}
         </div>
       </section>

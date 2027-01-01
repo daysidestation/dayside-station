@@ -331,13 +331,14 @@ export function PianoVisualizer({ onClose, onSessionEnd, initialGame = null }) {
     setOfficeMatchId((value) => value + 1);
   }, [gameGateEnabled]);
   // As on the tablet (Games.jsx): a game with a friend goes on against the
-  // computer as the ordinary game, on the exercise already played.
-  const onSocialChange = (social) => {
-    const ordinary = activeGameEntry?.gateAs;
-    if (social || !ordinary) return;
+  // computer as the ordinary game, on the exercise already played, and only for
+  // a player who is offered that game.
+  const ordinary = activeGameEntry?.gateAs;
+  const onSocialChange = ordinary && gameOfferedTo(appConfig?.gameAccess, currentUser ?? null, ordinary) ? (social) => {
+    if (social) return;
     setPassedGateKey(gateKeyOf(ordinary, launchNonce + 1));
     switchGame(ordinary);
-  };
+  } : null;
   const officeMatchGate = useMemo(() => ({
     armed: gameGateEnabled,
     requestRematch: requestOfficeRematch,

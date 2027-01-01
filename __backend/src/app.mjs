@@ -2756,7 +2756,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     scheduler: new NodeApplicationScheduler(),
     // For showing a live game on a screen. Read on request: most of these are built further down.
     houseScreens: () => ({
-      devices: deviceServices.deviceService, tracker: screenContentTracker, handlers: commandHandlerLivenessService, displayPower: displayPowerCheck,
+      devices: deviceServices.deviceService, placeOf: id => deviceScreens.placeOf(id), tracker: screenContentTracker, handlers: commandHandlerLivenessService, displayPower: displayPowerCheck,
       readingSessions, readingRooms: () => ({ known: triggerNfcLocationsKnown, rooms: triggerNfcLocations }), arcadeSessions: arcadeGameSessionTracking.sessions,
       hasActiveCall, wakeAndLoad: wakeAndLoadService, sessions: sessionControlService,
     }),
@@ -4378,7 +4378,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
     }),
     logger: rootLogger.child({ module: 'trigger', component: 'media-policy' }),
   });
-  const { router: triggerRouter, nfcUsage, triggerDispatchService, triggerConfig, contentTags: triggerContentTagsQuery, tagRegistry: triggerTagRegistry } = createTriggerApiRouter({
+  const { router: triggerRouter, nfcUsage, triggerDispatchService, triggerConfig, triggerConfigKnown, contentTags: triggerContentTagsQuery, tagRegistry: triggerTagRegistry } = createTriggerApiRouter({
     startAmbience: request => ambienceRuntime.service.startNfc(request),
     listDir,
     learnerActions,
@@ -4462,7 +4462,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
   // The school reachability check can now answer for real (it has been
   // returning "could not tell" for every projection until this line).
   triggerNfcLocations = triggerConfig?.nfc?.locations ?? null;
-  triggerNfcLocationsKnown = Boolean(triggerConfig);
+  triggerNfcLocationsKnown = triggerConfigKnown;
   triggerContentTags = triggerContentTagsQuery ?? null;
   reportUnreachableSchoolPrograms({
     launchers: schoolLifecycle?.launchers ?? null,

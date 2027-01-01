@@ -246,6 +246,7 @@ function AuthorizedGameHost({ earlyPass = null }) {
   const logger = useMemo(() => getLogger().child({ component: 'piano-games' }), []);
   const { gameId, subRoute } = useParams();
   const navigate = useNavigate();
+  const { pathname, state: arrival } = useLocation();
   const { pressNote, releaseNote } = usePianoMidi();
   const { activeNotes, noteHistory } = usePianoMidiNotes();
   const { config } = usePianoKioskConfig();
@@ -305,7 +306,17 @@ function AuthorizedGameHost({ earlyPass = null }) {
     && gateAppliesTo(config.gameGate, { learnerId, gameId: entry?.gateAs ?? gameId });
   const learnerGateConfig = gateConfigForLearner(config.gameGate, learnerId);
   const dayProgressRequired = learnerGateConfig?.dailyEscalation?.enabled === true;
-  const [gatePending, setGatePending] = useState(gateEnabled);
+  // The exception: a game with a friend that became one against the computer.
+  // This match's exercise has been played already, and the navigation says so
+  // (see onSocialChange), because a supervised screen takes this host away while
+  // it checks the new game. It is for that player's one match: read here, then
+  // removed from the address's history, which a reload would keep.
+  const paid = arrival?.paidMatch;
+  const arrivedPaid = paid?.gameId === gameId && paid?.learnerId === learnerId;
+  useEffect(() => {
+    if (paid) navigate(pathname, { replace: true, state: null });
+  }, [navigate, paid, pathname]);
+  const [gatePending, setGatePending] = useState(gateEnabled && !arrivedPaid);
   // Bumped on every match boundary and used as the game's `key`, so a rematch
   // is a genuine REMOUNT — a game that kept its board across "play again"
   // would make the gate a toll on nothing.
@@ -354,13 +365,9 @@ function AuthorizedGameHost({ earlyPass = null }) {
   // hole. Adjusting state during render (rather than in an effect) so the new
   // game never mounts for a frame before the gate replaces it.
   const [gatedGameId, setGatedGameId] = useState(gameId);
-  // The exception: a game with a friend that became one against the computer.
-  // This match's exercise has been played already.
-  const [paidGameId, setPaidGameId] = useState(null);
   if (gatedGameId !== gameId) {
     setGatedGameId(gameId);
-    setGatePending(gateEnabled && paidGameId !== gameId);
-    setPaidGameId(null);
+    setGatePending(gateEnabled && !arrivedPaid);
     setMatchId((value) => value + 1);
   }
 
@@ -477,14 +484,16 @@ function AuthorizedGameHost({ earlyPass = null }) {
 
   // A game with a friend goes on against the computer. It moves to the ordinary
   // game's own address, so everything that asks which game this is (the clock, a
-  // supervised screen's server, a reload) is told the truth.
-  const onSocialChange = (social) => {
-    const ordinary = entry?.gateAs;
-    if (social || !ordinary) return;
+  // supervised screen's server, a reload) is told the truth. Null when this
+  // player is not offered the ordinary game, and then the game offers no switch.
+  const ordinary = entry?.gateAs;
+  const onSocialChange = ordinary && gameOfferedTo(config.gameAccess, learnerId, ordinary) ? (social) => {
+    if (social) return;
     logger.info('piano.game-unsocial', { game: gameId, to: ordinary });
-    setPaidGameId(ordinary);
-    navigate(subRoute ? `../../${ordinary}` : `../${ordinary}`, { relative: 'path', replace: true });
-  };
+    navigate(subRoute ? `../../${ordinary}` : `../${ordinary}`, {
+      relative: 'path', replace: true, state: { paidMatch: { gameId: ordinary, learnerId } },
+    });
+  } : null;
 
   // A game id nothing answers to is not a gate at all — asking a child to play
   // a scale before telling them the game does not exist would be a toll on

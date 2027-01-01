@@ -6,6 +6,8 @@ const WATCH_APP = 'chess-watch';
  *
  * `services()` is asked on every use, because the station composes several of these after chess:
  *   devices          listDevices()
+ *   placeOf          (id) → the id its main screen reports under. A device with several screens may have changed which
+ *                    that is since it was last heard; any other device is its own
  *   tracker          current(id): what the screen last said it shows; null once it has been quiet for a while.
  *                    lastSaidIdle(id): whether its last report, over a connection it still has, was that it shows nothing
  *   handlers         isFresh(id): whether its page was heard taking commands a moment ago
@@ -31,12 +33,13 @@ export class HouseScreens {
   busy = Object.freeze({
     loading: (id) => this.#services().wakeAndLoad.isLoading(id),
     playing: (id) => {
-      const { tracker, handlers } = this.#services();
-      const now = tracker.current(id);
+      const { tracker, handlers, placeOf } = this.#services();
+      const place = placeOf(id);
+      const now = tracker.current(place);
       // A paused film is not `playing`, and somebody still means to go on with it.
       if (now?.playing || now?.scene?.kind === 'media') return true;
       // A screen at home says so once and is then quiet. Anything else that went quiet may still be up.
-      if (!now && !tracker.lastSaidIdle(id)) throw new Error('The screen does not say what it shows');
+      if (!now && !tracker.lastSaidIdle(place)) throw new Error('The screen does not say what it shows');
       if (!handlers.isFresh(id)) throw new Error('The page on the screen no longer answers');
       return false;
     },
@@ -74,7 +77,8 @@ export class HouseScreens {
   }
 
   showing(id) {
-    const scene = this.#services().tracker.current(id)?.scene;
+    const { tracker, placeOf } = this.#services();
+    const scene = tracker.current(placeOf(id))?.scene;
     // A film over the board leaves the app named under it.
     return scene?.kind === 'other' && scene.app?.id === WATCH_APP ? scene.app.sessionId ?? null : null;
   }

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import express from 'express';
 import request from '../../../../../tests/_lib/memory-http/request.mjs';
 import { NodeApplicationScheduler } from '#adapters/scheduling/NodeApplicationScheduler.mjs';
+import { DeviceScreens } from '#apps/devices/services/DeviceScreens.mjs';
 import { ScreenContentTracker } from '#apps/devices/services/ScreenContentTracker.mjs';
 import { createLiveChessRuntime } from './runtime.mjs';
 
@@ -47,6 +48,8 @@ function house() {
       say();
       if (active) beats.set(id, setInterval(say, 5 * SECOND));
     },
+    /** One page of a device with several says once what it shows. */
+    saysFrom: (page, countsFor, scene) => heard({ clientId: page, deviceId: page, countsFor, active: scene.kind !== 'home', scene, playing: scene.kind === 'media' }),
     /** The page hangs: its socket stays, and it says nothing more. */
     hangs: id => clearInterval(beats.get(id)),
     drops(id) {
@@ -61,6 +64,7 @@ function house() {
     },
     showsGame: (id, sessionId) => state.shows(id, { kind: 'other', app: { id: 'chess-watch', sessionId } }),
     reads: {
+      placeOf: id => id,
       tracker: track(),
       handlers: { isFresh: id => !state.stale.has(id) },
       displayPower: { isDisplayOn: async id => ({ on: state.power[id] === 'on', state: state.power[id] ?? 'unknown' }) },
@@ -245,6 +249,34 @@ describe('a screen in use', () => {
     home.restarts();
     await pass(600 * SECOND);
     expect((await settle(screens.show(await newGame(), { screenId: 'attic' }))).error).toBeUndefined();
+  });
+
+  describe('with two places of its own', () => {
+    // A TV and a desk: the page of each is heard under its own address, and the main one for the device too.
+    const pair = new DeviceScreens({ list: () => [{ deviceId: 'den', screens: [
+      { id: 'tv', name: 'TV', page: 'den', display: 'tv' }, { id: 'desk', name: 'Desk', page: 'den-desk', display: null },
+    ] }] });
+    const says = (page, scene) => home.saysFrom(page, pair.heardAs(page), scene);
+    beforeEach(() => { home.reads.placeOf = id => pair.placeOf(id); home.drops('den'); });
+
+    it('is asked about by the main one, also just after that changed', async () => {
+      pair.setMain('den~tv');
+      says('den', { kind: 'home' });
+      says('den-desk', { kind: 'media' });
+      pair.setMain('den~desk');
+      expect(await refusal(screens.show(await newGame(), { screenId: 'den' }))).toMatchObject({ code: 'screen_busy' });
+      await pass(600 * SECOND);
+      expect(await refusal(screens.show(await newGame(), { screenId: 'den' }))).toMatchObject({ code: 'screen_busy' });
+    });
+
+    it('is free when the new main one is at home, whatever the other shows', async () => {
+      pair.setMain('den~tv');
+      says('den-desk', { kind: 'home' });
+      says('den', { kind: 'media' });
+      pair.setMain('den~desk');
+      await pass(600 * SECOND);
+      expect((await settle(screens.show(await newGame(), { screenId: 'den' }))).error).toBeUndefined();
+    });
   });
 
   it('is free in a house with no reading rooms', async () => {

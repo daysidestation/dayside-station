@@ -5,7 +5,7 @@ import { LIVE_CHESS_RESULT_REASONS } from "../../portable/liveChess.mjs";
 
 /**
  * Live chess between two people: one at the piano (the host, who offers the
- * game) and one on the kids' tablet (the guest, who joins it).
+ * game) and one in any browser (the guest, who joins it).
  *
  * THE SERVER HOLDS THE GAME. Each screen sends what its player did (a move, a
  * presence beat, a resignation); this service checks it against the rules and
@@ -21,11 +21,11 @@ import { LIVE_CHESS_RESULT_REASONS } from "../../portable/liveChess.mjs";
  *
  * What a live game counts toward: the match gate, never the chess ladder (owner,
  * 2026-12-15), and never game time (owner, 2026-12-31). A game that reaches a
- * result is recorded on the board-game day for BOTH players
- * (`boardGameDay.record`).
+ * result is recorded on the board-game day of each player who belongs to the
+ * household (`boardGameDay.record`).
  *
- * A VISITOR (an id starting `visitor-`) is a guest from outside the household:
- * no day record. A visitor never hosts.
+ * The host is always one of the household. The guest may be a VISITOR from
+ * outside it, whose id starts `visitor-`, and who has no day to record.
  *
  * In memory. The deploy gate holds while a piano game is on screen; should the
  * process restart anyway, the piano re-hosts the game from its own move list
@@ -71,7 +71,8 @@ const cleanPlayer = (player) => {
   if (!id || id.length > 64 || /[\s/\\]/.test(id)) return null;
   const name = typeof player?.name === 'string' && player.name.trim() ? player.name.trim().slice(0, 40) : id;
   const visitor = id.startsWith(VISITOR_PREFIX);
-  if (player.visitor === true && !visitor) throw invalidVisitor(`A visitor's id starts with ${VISITOR_PREFIX}`);
+  if (player.visitor !== undefined && typeof player.visitor !== 'boolean') throw invalidVisitor('visitor is true or false');
+  if (player.visitor && !visitor) throw invalidVisitor(`A visitor's id starts with ${VISITOR_PREFIX}`);
   return { id, name, visitor };
 };
 const isSquare = (value) => typeof value === 'string' && /^[a-h][1-8]$/.test(value);

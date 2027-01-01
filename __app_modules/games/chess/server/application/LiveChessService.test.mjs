@@ -306,6 +306,16 @@ describe('LiveChessService', () => {
       expect(h.service.list()).toHaveLength(1);
     });
 
+    it.each(['true', 1, {}, 'false', 0, null])('takes only true or false for the flag, on any seat: %j', async (visitor) => {
+      const h = harness();
+      const offer = await h.service.offer({ host: HOST });
+      for (const player of [{ ...GUEST, visitor }, { ...VISITOR, visitor }]) {
+        expect(await code(h.service.join(offer.id, { player }))).toMatchObject({ code: 'invalid_visitor', status: 400 });
+      }
+      expect(await code(h.service.offer({ host: { id: 'kim', visitor } }))).toMatchObject({ code: 'invalid_visitor', status: 400 });
+      expect((await h.service.join(offer.id, { player: { ...GUEST, visitor: false } })).guest.visitor).toBe(false);
+    });
+
     it('stays a visitor when the game is restored', async () => {
       const h = harness();
       const restored = await h.service.offer({

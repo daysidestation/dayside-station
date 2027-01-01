@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { chessStation } from '../../../../../../games/chess/browser/friends/__fixtures__/chessStation.mjs';
 
@@ -42,9 +42,23 @@ import PianoUserContext from '../../PianoUserContext.jsx';
 import { activitySignal } from '../../activitySignal.js';
 import '../../../PianoChessGame/PianoLiveChess.jsx';
 import { Games } from './Games.jsx';
+import { SupervisionHost } from '../../../../../../household/supervision/browser/index.js';
 
 /** The address decides what a supervised screen's server judges (SupervisionHost `routePath`). */
 const Address = () => <output data-testid="address">{useLocation().pathname}</output>;
+
+/** A screen whose every activity the server allows. As in the app, its host is inside the router and above the piano. */
+let permit;
+const supervision = async (path) => {
+  if (path.endsWith('/bootstrap')) return { enabled: true, deviceId: 'tablet', commandRevision: 1 };
+  if (path.includes('/catalog?')) return { activities: [], learners: [], currentActivityId: `piano:game:${new URLSearchParams(path.split('?')[1]).get('path').split('/').at(-1)}` };
+  if (path.includes('/access?')) await permit;
+  if (path.includes('/access?')) return { allowed: true, epoch: 1, issuedAt: 0, expiresAt: 5000 };
+  return {};
+};
+const nothing = () => () => {};
+const Supervised = ({ children }) => <SupervisionHost routePath={useLocation().pathname} api={supervision} subscribe={nothing}>{children}</SupervisionHost>;
+const Alone = ({ children }) => children;
 
 const GATED = { gameGate: { enabled: true } };
 let station;
@@ -56,19 +70,21 @@ const press = async (name) => { await act(async () => { fireEvent.click(screen.g
 const toComputer = async () => { await press('Play the computer instead'); await act(async () => { await vi.dynamicImportSettled(); }); };
 const asked = (what) => budget.calls.filter(([call]) => call === what);
 
-async function open(config = {}) {
+/** `at: null` is a reload: the same address, with what the browser kept for it. */
+async function open(config = {}, { at = '/games/chess-live', Host = Alone, player = { id: 'alex', name: 'Alex' } } = {}) {
+  if (at) window.history.replaceState(null, '', at);
   const view = render(
-    <MemoryRouter initialEntries={['/games/chess-live']}>
+    <BrowserRouter><Host>
       <ActivePianoProvider pianoId="test" basePath="" config={{
         voices: [], videos: { plexCollection: null }, games: {}, midi: { preferredInputName: null }, inactivityMinutes: 10, label: 'Test', ...config,
       }}>
-        <PianoUserContext.Provider value={{ currentUser: 'alex', currentProfile: { id: 'alex', name: 'Alex' }, users: [{ id: 'alex', name: 'Alex' }] }}>
+        <PianoUserContext.Provider value={{ currentUser: player.id, currentProfile: player, users: [player] }}>
           <PianoMidiProvider><Address /><Routes><Route path="games/*" element={<Games />} /></Routes></PianoMidiProvider>
         </PianoUserContext.Provider>
       </ActivePianoProvider>
-    </MemoryRouter>,
+    </Host></BrowserRouter>,
   );
-  await pass(); await pass();
+  for (let i = 0; i < 5; i += 1) await pass();
   return view;
 }
 const friendJoins = async () => {
@@ -79,6 +95,7 @@ const friendJoins = async () => {
 beforeEach(() => {
   vi.useFakeTimers();
   school.unlocked = true;
+  permit = null;
   budget.calls = []; budget.secondsLeft = 600;
   localStorage.clear();
   station = chessStation();
@@ -146,6 +163,51 @@ describe('chess with a friend', () => {
     await press('rematch');
     expect(asked('close')).toEqual([['close', 10]]);
     expect(screen.getByRole('button', { name: 'gate-pass' })).toBeTruthy();
+  });
+
+  describe('on a supervised screen, which takes the page away while it checks the new game', () => {
+    const toComputerThere = async () => { await toComputer(); for (let i = 0; i < 5; i += 1) await pass(); };
+
+    it('asks for no second exercise at the switch', async () => {
+      await open(GATED, { Host: Supervised });
+      await press('gate-pass');
+      await toComputerThere();
+      expect(screen.getByTestId('address').textContent).toBe('/games/chess');
+      expect(screen.getByText('Against the computer')).toBeTruthy();
+      await press('rematch');
+      expect(screen.getByRole('button', { name: 'gate-pass' })).toBeTruthy();
+    });
+
+    it('asks for one after a reload', async () => {
+      const view = await open(GATED, { Host: Supervised });
+      await press('gate-pass');
+      await toComputerThere();
+      view.unmount();
+      await open(GATED, { at: null, Host: Supervised });
+      expect(screen.getByRole('button', { name: 'gate-pass' })).toBeTruthy();
+    });
+
+    it('asks another player for their own', async () => {
+      const view = await open(GATED, { Host: Supervised });
+      await press('gate-pass');
+      permit = new Promise(() => {});
+      await press('Play the computer instead');
+      expect(screen.queryByText('Against the computer')).toBeNull();
+      // The page goes before the new game has opened, and somebody else picks their picture.
+      view.unmount();
+      permit = null;
+      await open(GATED, { at: null, Host: Supervised, player: { id: 'robin', name: 'Robin' } });
+      expect(screen.getByRole('button', { name: 'gate-pass' })).toBeTruthy();
+    });
+  });
+
+  it('offers the computer only to a player who has the ordinary game', async () => {
+    const view = await open({ gameAccess: { disabledFor: ['alex'], allow: { alex: ['chess-live'] } } });
+    expect(screen.getByText('Waiting for a friend')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Play the computer instead' })).toBeNull();
+    view.unmount();
+    await open({ gameAccess: { disabledFor: ['alex'], allow: { alex: ['chess-live', 'chess'] } } });
+    expect(screen.getByRole('button', { name: 'Play the computer instead' })).toBeTruthy();
   });
 
   it('still asks for school work, and the exercise before a match', async () => {
