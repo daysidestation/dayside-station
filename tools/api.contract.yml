@@ -482,8 +482,32 @@ permissions:
   callerKinds: [service]
   surfaces: [service]
   proof: [service]
+- id: cli.device.checks
+  label: 'Command line: read the checks after a deploy'
+  serviceId: fleet
+  resourceType: operator-command
+  scope: system
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read]
+  callerKinds: [service]
+  surfaces: [service]
+  proof: [service]
 - id: cli.device.screen
   label: 'Command line: turn a display on or off'
+  serviceId: fleet
+  resourceType: operator-command
+  scope: system
+  defaultRoles: []
+  sensitive: true
+  resolver: registered.dispatch
+  effects: [read, write, execute]
+  callerKinds: [service]
+  surfaces: [service]
+  proof: [service]
+- id: cli.device.hold
+  label: 'Command line: restart a device'
   serviceId: fleet
   resourceType: operator-command
   scope: system
@@ -3101,6 +3125,51 @@ operations:
   sandbox:
     support: unavailable
     reason: A local command that reads or changes installation data or a running station; no sandbox adapter runs it.
+- operationId: cli.device.checks
+  surfaceId: local-operator-cli
+  channel: cli
+  operation: 'dscli device checks'
+  variant: ''
+  access: protected
+  action: cli.device.checks
+  registeredDispatch:
+    owner: device
+    kind: data
+    projectionId: cli.device.checks.result
+    workloadAuthority: delegated-cli
+    source: tools/cli/commands/device.mjs
+  documentation:
+    resource: command.device.checks
+    group: 'dscli: device'
+    title: 'Read the checks after a deploy'
+    summary: 'Lists what the station saw on one screen after each deploy, or with a page name saves the newest picture of that page to --out. It works through the station; a scoped installation refuses a DSCLI_BACKEND_URL override. The station requires the device-operator key (DSCLI_KEY_FILE), which is sent only over https or to this computer itself. On a scoped installation the local operator key must authorize this named command, which has no default grant; other installations check no grant here.'
+    cli:
+      arguments:
+      - name: id
+        type: string
+        required: true
+      - name: page
+        type: string
+        required: false
+      - name: --out
+        type: string
+        required: false
+      exits:
+      - code: 0
+        meaning: Result printed.
+      - code: 1
+        meaning: 'There is no such picture, the station refused or could not complete it, or the scoped-access check refused.'
+      - code: 2
+        meaning: 'Usage error: missing or invalid arguments.'
+      - code: 4
+        meaning: Station unreachable.
+  publication:
+    visibility: withheld
+    reason: Withheld until the privacy of its output is reviewed and it is run on a test installation.
+  stability: experimental
+  sandbox:
+    support: unavailable
+    reason: A local command that reads or changes installation data or a running station; no sandbox adapter runs it.
 - operationId: cli.device.open
   surfaceId: local-operator-cli
   channel: cli
@@ -3181,6 +3250,57 @@ operations:
       - name: --allow-write
         type: boolean
         required: true
+      - name: --interrupt
+        type: boolean
+        required: false
+      exits:
+      - code: 0
+        meaning: Result printed.
+      - code: 1
+        meaning: Device not found, the station refused or could not complete it, or the scoped-access check refused.
+      - code: 2
+        meaning: 'Usage error: missing or invalid arguments.'
+      - code: 4
+        meaning: Station unreachable.
+  publication:
+    visibility: withheld
+    reason: Withheld until the privacy of its output is reviewed and it is run on a test installation.
+  stability: experimental
+  sandbox:
+    support: unavailable
+    reason: A local command that reads or changes installation data or a running station; no sandbox adapter runs it.
+- operationId: cli.device.hold
+  surfaceId: local-operator-cli
+  channel: cli
+  operation: 'dscli device hold'
+  variant: ''
+  access: protected
+  action: cli.device.hold
+  registeredDispatch:
+    owner: device
+    kind: command
+    effectTarget: cli.device.hold
+    workloadAuthority: delegated-cli
+    source: tools/cli/commands/device.mjs
+  documentation:
+    resource: command.device.hold
+    group: 'dscli: device'
+    title: 'Hold a page up'
+    summary: 'Keeps the page on a device up for a while, at most an hour: it does not close for being idle, and a home or lock screen that comes over it is answered by bringing the page back. It ends by itself, or when somebody presses Back. It is refused while somebody is using the screen, unless --interrupt is given. Requires --allow-write. It works through the station; a scoped installation refuses a DSCLI_BACKEND_URL override. The station requires the device-operator key (DSCLI_KEY_FILE), which is sent only over https or to this computer itself. On a scoped installation the local operator key must authorize this named command, which has no default grant; other installations check no grant here.'
+    cli:
+      arguments:
+      - name: id
+        type: string
+        required: true
+      - name: --allow-write
+        type: boolean
+        required: true
+      - name: --minutes
+        type: number
+        required: false
+      - name: --end
+        type: boolean
+        required: false
       - name: --interrupt
         type: boolean
         required: false

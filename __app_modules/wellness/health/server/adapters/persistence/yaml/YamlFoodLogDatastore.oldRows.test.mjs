@@ -98,3 +98,24 @@ describe('food log rows written by the first store (L18.8)', () => {
     }
   });
 });
+
+describe('a food log file that cannot be used', () => {
+  it.each([['malformed YAML', 'accept0001: { id: "open\n'], ['a list', '- id: accept0001\n'], ['a date', '2026-01-05\n'], ['binary', '!!binary aGk=\n'], ['nothing', '']])(
+    'is never saved over when it holds %s', async (_name, body) => {
+      const log = await store.findById('alice', 'accept0001');
+      fs.writeFileSync(file, body);
+      await expect(store.save(log)).rejects.toThrow();
+      await expect(store.archiveOldLogs('alice')).rejects.toThrow();
+      expect(fs.readFileSync(file, 'utf8')).toBe(body);
+      expect(fs.readdirSync(path.dirname(file))).toEqual(['nutrilog.yml']);
+    },
+  );
+
+  it('keeps fields it does not know on the rows it only moves to an archive', async () => {
+    fs.writeFileSync(file, yaml.dump({ old: row('accept0001', { laterField: { kept: true } }) }));
+    await store.archiveOldLogs('alice');
+    const archived = yaml.load(fs.readFileSync(path.join(path.dirname(file), 'archives/nutrilog/2026-01.yml'), 'utf8'));
+    expect(archived).toEqual({ old: row('accept0001', { laterField: { kept: true } }) });
+    expect(onDisk()).toEqual({});
+  });
+});

@@ -1,0 +1,9 @@
+version: 1
+id: nutrition.food-catalog
+compatibility: Copy the other foods as text with their unknown fields. A food that is saved is written with the known fields only.
+migration: Read older rows and give a food without an ID a stable one. No bulk conversion is needed.
+recovery: Refuse to replace a malformed catalog or one that is not a list. Restore a verified copy and retry.
+test: __app_modules/wellness/health/server/adapters/persistence/yaml/YamlFoodCatalogDatastore.file.test.mjs
+cases:
+  compatibility: "changes one food and copies the text of the others, unknown fields and all"
+  recovery: "never replaces a damaged file or one that is no list"

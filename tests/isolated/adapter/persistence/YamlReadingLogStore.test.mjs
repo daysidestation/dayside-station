@@ -44,6 +44,17 @@ describe('YamlReadingLogStore', () => {
     expect(rows[0]).toMatchObject({ contentId: 'plex:620681', title: 'The Jungle Book' });
   });
 
+  it('preserves older reads without pick IDs and additional fields on the day and row', async () => {
+    const learnerId = 'child', studyDay = '2026-08-26';
+    const old = { title: 'One', source: { edition: 2 } };
+    const origin = { importedFrom: 'previous-library' };
+    const file = await seed(learnerId, studyDay, yaml.dump({ learnerId, studyDay, origin, reads: [old] }));
+    const store = makeStore();
+    expect(await store.listForDay(learnerId, studyDay)).toEqual([old]);
+    const added = await store.append({ learnerId, studyDay, at: FROZEN, title: 'Two', pickId: 'next' });
+    expect(yaml.load(await readFile(file, 'utf8'))).toEqual({ learnerId, studyDay, origin, reads: [old, added] });
+  });
+
   it('keeps two reads on the same day in append order', async () => {
     const store = makeStore();
     await store.append({ learnerId: 'user_5', studyDay: '2026-08-26', at: '2026-08-26T18:00:00.000Z', contentId: 'plex:1', title: 'One' });

@@ -110,6 +110,7 @@
   },
   "scripts": {
     "governance": "node tools/governance/cli.ts",
+    "governance:examples": "node tools/governance/examples.ts",
     "governance:types": "tsc -p tools/governance",
     "governance:test": "node --test tools/governance/*.test.ts tools/governance/checkers/*.test.ts",
     "registration:generate": "node tools/scripts/registration/cli.mjs",

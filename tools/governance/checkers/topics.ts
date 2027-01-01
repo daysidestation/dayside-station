@@ -1,3 +1,4 @@
+import { posix } from 'node:path';
 import type { CallExpression, Node, OptionalCallExpression } from '@babel/types';
 import type { Context, Outcome } from '../types.ts';
 import { initializer, statements } from './pilot-source.ts';
@@ -117,13 +118,23 @@ function permissions(ctx: Context, out: Outcome) {
 }
 
 type Call = CallExpression | OptionalCallExpression;
-function visit(value: unknown, inspect: (node: Call) => void) {
+function visit(value: unknown, inspect: (node: Call, scope?: Map<string, Node>) => void, scope?: Map<string, Node>) {
   if (!value || typeof value !== 'object') return;
   if (Array.isArray(value)) {
-    for (const item of value) visit(item, inspect);
+    for (const item of value) visit(item, inspect, scope);
   } else if ('type' in value) {
-    if (value.type === 'CallExpression' || value.type === 'OptionalCallExpression') inspect(value as Call);
-    for (const child of Object.values(value)) visit(child, inspect);
+    if (scope && (value.type === 'FunctionDeclaration' || value.type === 'FunctionExpression' ||
+        value.type === 'ArrowFunctionExpression' || value.type === 'ClassMethod' || value.type === 'ObjectMethod')) {
+      const fn = value as Extract<Node, {params: unknown}>;
+      scope = new Map(scope);
+      for (const param of fn.params) if (param.type === 'Identifier') scope.delete(param.name);
+    }
+    if (scope && value.type === 'BlockStatement') {
+      const block = value as Extract<Node, {type: 'BlockStatement'}>;
+      scope = new Map([...scope, ...constants(block.body)]);
+    }
+    if (value.type === 'CallExpression' || value.type === 'OptionalCallExpression') inspect(value as Call, scope);
+    for (const child of Object.values(value)) visit(child, inspect, scope);
   }
 }
 
@@ -163,6 +174,111 @@ const focused = /\/(?:server|browser|src)\/[^/]+$|\/eventbus\/|\/[^/]*EventBus[^
 const server = /\/server\/|^__backend\/src\//;
 const bus = /^#?(?:eventBus|bus)$/i;
 
+// Resolve only named, relative imports of exported constants. Keep the exporting
+// module's bindings separate so an identically named client constant cannot leak in.
+function clientBindings(ctx: Context, path: string, body: ReturnType<typeof statements>, variables: Map<string, Node>) {
+  const imports = new Map<Node, Map<string, Node>>();
+  for (const node of body) {
+    if (node.type !== 'ImportDeclaration' || !node.source.value.startsWith('.')) continue;
+    const target = posix.normalize(posix.join(posix.dirname(path), node.source.value));
+    if (!production.test(target) || omit.test(target) || !ctx.files.has(target)) continue;
+    if (!node.specifiers.some(spec => spec.type === 'ImportSpecifier')) continue;
+    // An optional import may be outside the supported syntax. Leave its uses unresolved.
+    let imported: ReturnType<typeof statements>;
+    try { imported = statements(ctx, target); } catch { continue; }
+    const values = constants(imported);
+    const exported = constants(imported.filter(item => item.type === 'ExportNamedDeclaration'));
+    for (const spec of node.specifiers) {
+      if (spec.type !== 'ImportSpecifier' || spec.imported.type !== 'Identifier') continue;
+      const value = exported.get(spec.imported.name);
+      if (value) {
+        variables.set(spec.local.name, value);
+        imports.set(value, values);
+      }
+    }
+  }
+  return imports;
+}
+
+function clientTopics(arg: Value, scope: Map<string, Node>, imports: Map<Node, Map<string, Node>>,
+  add: (family: string) => void, unknown: () => void, mode: 'filter' | 'exact' | 'command',
+  additions: Map<Node, Node[]>) {
+  const visiting = new Set<Node>();
+  function read(value: Value, bindings: Map<string, Node>, factory = false, nested = false): void {
+    if (!value || visiting.has(value)) return unknown();
+    visiting.add(value);
+    try {
+      if (value.type === 'Identifier') {
+        const next = bindings.get(value.name);
+        return read(next, (next && imports.get(next)) || bindings, factory, nested);
+      }
+      if (value.type === 'ArrayExpression') {
+        if (mode === 'exact' || factory) return unknown();
+        for (const item of value.elements) read(item?.type === 'SpreadElement' ? item.argument : item, bindings, false, true);
+        return;
+      }
+      if (mode === 'command' && value.type === 'NewExpression' && nameOf(value.callee) === 'Set') {
+        for (const item of additions.get(value) ?? []) read(item, bindings, false, true);
+        return unknown(); // Other additions and filtering are runtime-dependent.
+      }
+      if (mode === 'command' && value.type === 'CallExpression' && value.callee.type === 'MemberExpression'
+          && ['filter', 'sort'].includes(nameOf(value.callee) ?? '')) {
+        return read(value.callee.object, bindings, false, nested);
+      }
+      if (value.type === 'LogicalExpression' && ['??', '||'].includes(value.operator)) {
+        if (factory) return unknown();
+        if (value.left.type === 'StringLiteral' && (value.left.value || value.operator === '??')) {
+          return read(value.left, bindings, false, nested);
+        }
+        read(value.left, bindings, false, nested);
+        read(value.right, bindings, false, nested);
+        return;
+      }
+      if (value.type === 'CallExpression' && value.callee.type === 'Identifier') {
+        return read(value.callee, bindings, true, nested);
+      }
+      if (value.type === 'ArrowFunctionExpression' || value.type === 'FunctionExpression') {
+        if (!factory) return mode === 'filter' && !nested ? add('*') : unknown();
+        if (value.body.type === 'BlockStatement') return unknown();
+        const local = new Map(bindings);
+        for (const param of value.params) if (param.type === 'Identifier') local.delete(param.name);
+        return read(value.body, local, false, nested);
+      }
+      if (factory) return unknown();
+      const prefix = value.type === 'BinaryExpression' && value.operator === '+'
+        ? literal(value.left, bindings, true) : undefined;
+      const text = prefix?.includes(':') ? prefix : literal(value, bindings, true);
+      const family = text?.split(':')[0];
+      if (family?.trim() && !(mode === 'exact' && text === '*')) add(family);
+      else unknown();
+    } finally {
+      visiting.delete(value);
+    }
+  }
+  read(arg, scope);
+}
+
+function commandTopics(call: Call, scope: Map<string, Node>, receiver: string | undefined) {
+  let arg: Value = call.arguments[0];
+  if (arg?.type === 'CallExpression' && arg.callee.type === 'MemberExpression'
+      && nameOf(arg.callee.object) === 'JSON' && nameOf(arg.callee) === 'stringify') arg = arg.arguments[0];
+  else if (receiver !== 'wsService' && !(call.callee.type === 'MemberExpression' && call.callee.object.type === 'ThisExpression' && nameOf(call.callee) === 'sendEphemeral')) return;
+  if (arg?.type === 'Identifier') arg = scope.get(arg.name);
+  if (arg?.type !== 'ObjectExpression') return;
+  const fields = new Map<string, Node>();
+  for (const prop of arg.properties) {
+    if (prop.type !== 'ObjectProperty' || prop.computed) return;
+    const key = nameOf(prop.key);
+    if (!key || fields.has(key)) return;
+    fields.set(key, prop.value);
+  }
+  if (literal(fields.get('type'), scope) !== 'bus_command') return;
+  const action = literal(fields.get('action'), scope);
+  if (action === 'unsubscribe') return null;
+  if (action !== 'subscribe') return;
+  return fields.get('topics') ?? fields.get('topic');
+}
+
 function discover(ctx: Context, event: Outcome, topic: Outcome, rules: Rules) {
   const publications = new Map<string, Set<string>>(), subscribers = new Map<string, string>();
   const broadcasts = new Map<string, string>(), families = new Map<string, string>();
@@ -172,7 +288,7 @@ function discover(ctx: Context, event: Outcome, topic: Outcome, rules: Rules) {
     if (!production.test(path) || omit.test(path) || (!ctx.full && !focused.test(path))) continue;
     const source = ctx.read(path);
     const shared = path.startsWith('shared/contracts/') && source.includes('_TOPIC');
-    if (!shared && !/useWebSocketSubscription|subscribeTopic|wsService|(?:eventBus|bus)\??\.\s*(?:broadcast|publish|subscribe)|#(?:publish|broadcast)\b/i.test(source)) continue;
+    if (!shared && !/bus_command|useWebSocketSubscription|subscribeTopic|wsService|(?:eventBus|bus)\??\.\s*(?:broadcast|publish|subscribe)|#(?:publish|broadcast)\b/i.test(source)) continue;
     const body = statements(ctx, path, source);
     const variables = constants(body);
     if (shared) for (const [key, value] of variables) {
@@ -181,26 +297,39 @@ function discover(ctx: Context, event: Outcome, topic: Outcome, rules: Rules) {
       if (family) families.set(family, path);
     }
     const adapter = /eventbus/i.test(path);
-    visit(body, call => {
+    const client = !server.test(path) && !shared;
+    const scope = new Map(variables);
+    const imports = client ? clientBindings(ctx, path, body, scope) : new Map<Node, Map<string, Node>>();
+    const additions = new Map<Node, Node[]>();
+    visit(body, (call, bindings = scope) => {
       const method = nameOf(call.callee);
       const receiver = call.callee.type === 'MemberExpression' || call.callee.type === 'OptionalMemberExpression'
         ? nameOf(call.callee.object) : undefined;
       const arg = call.arguments[0];
+      if (client && method === 'add' && receiver && arg) {
+        const target = bindings.get(receiver);
+        if (target?.type === 'NewExpression' && nameOf(target.callee) === 'Set') {
+          additions.set(target, [...(additions.get(target) ?? []), arg]);
+        }
+      }
+      if (client && (method === 'send' || method === 'sendEphemeral')) {
+        const command = commandTopics(call, bindings, receiver);
+        if (command === null) return;
+        if (command) {
+          clientTopics(command, bindings, imports, family => families.set(family, path), () => unknownLive++, 'command', additions);
+          return;
+        }
+      }
       if (method === 'send' && receiver === 'wsService') {
-        if (!inspectSend(arg, variables, path, topic, rules)) unknownLive++;
+        const message = arg?.type === 'Identifier' ? bindings.get(arg.name) : arg;
+        if (!inspectSend(message, bindings, path, topic, rules)) unknownLive++;
         return;
       }
       if (method === 'useWebSocketSubscription' || method === 'subscribeTopic' || (method === 'subscribe' && receiver === 'wsService')) {
-        const filter = arg?.type === 'Identifier' ? variables.get(arg.name) : arg;
-        if (method !== 'subscribeTopic' && (filter?.type === 'ArrowFunctionExpression' || filter?.type === 'FunctionExpression')) {
-          families.set('*', path);
-          return;
-        }
-        for (const item of filter?.type === 'ArrayExpression' ? filter.elements : [filter]) {
-          const family = literal(item, variables, true)?.split(':')[0];
-          if (family) families.set(family, path);
-          else unknownLive++;
-        }
+        const options = call.arguments[2];
+        if (method === 'subscribe' && options?.type === 'ObjectExpression' && options.properties.some(prop =>
+          prop.type === 'ObjectProperty' && nameOf(prop.key) === 'localOnly' && prop.value.type === 'BooleanLiteral' && prop.value.value)) return;
+        clientTopics(arg, bindings, imports, family => families.set(family, path), () => unknownLive++, method === 'subscribeTopic' ? 'exact' : 'filter', additions);
         return;
       }
       if (!server.test(path)) return;
@@ -252,7 +381,7 @@ function discover(ctx: Context, event: Outcome, topic: Outcome, rules: Rules) {
         if (!call.arguments[bound ? 2 : 1]) event.findings.push({subject, path, code: 'missing-payload',
           message: 'The event publisher supplies no payload.', remedy: eventRepair});
       }
-    });
+    }, client ? scope : undefined);
   }
   for (const subject of broadcasts.keys()) {
     const listener = prefixes.get(subject.split(':')[0] + ':');
@@ -287,7 +416,10 @@ export function check(ctx: Context): Outcome[] {
   for (const [subject, paths] of publications) {
     const [path, other] = paths;
     const issue = (code: string, message: string) => event.findings.push({subject, path, code, message, advisory: true, remedy: eventRepair});
-    if (!event.registered.includes(subject)) issue('missing', 'Check whether this server event crosses owners and needs a contract.');
+    if (!event.registered.includes(subject)) event.findings.push({
+      subject, path, code:'missing', advisory:true, inference:'cross-owner-event',
+      message:'Check whether this server event crosses owners and needs a contract.', remedy:eventRepair,
+    });
     else if (consumers.has(subject) && !subscribers.has(subject)) issue('publisher-only', 'No direct server subscription observed for the declared consumer.');
     if (other) issue('multiple-publishers', 'Confirm publisher ownership with ' + other);
   }

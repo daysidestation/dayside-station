@@ -1,3 +1,4 @@
+import { resolveGameReference } from '#shared/contracts/media/itemFormat.mjs';
 import { ValidationError, EntityNotFoundError } from '#domains/core/errors/index.mjs';
 import { checkSchedule, opensAgain } from "./scheduleCheck.mjs";
 
@@ -77,6 +78,7 @@ export class LaunchService {
    * @param {Object|null} [input.accessContext] - the supervised kiosk's context, for the same device
    */
   async authorizeStart({ contentId, deviceId, senderId = null, accessContext = null }) {
+    contentId = resolveGameReference(contentId);
     if (!deviceId) throw badRequest('No target device specified', { code: 'NO_TARGET_DEVICE' });
     await this.#supervise({ contentId, deviceId, accessContext });
     await this.#checkPlayHours({ contentId, senderId });
@@ -91,6 +93,7 @@ export class LaunchService {
    * @param {string|null} [input.senderId] - the member who asks; null on a shared screen, whoever is signed in there
    */
   async authorizeOpened({ contentId, senderId = null }) {
+    contentId = resolveGameReference(contentId);
     await this.#checkPlayHours({ contentId, senderId });
   }
 
@@ -103,6 +106,7 @@ export class LaunchService {
    * @returns {Promise<{ success: boolean, contentId: string, targetDeviceId: string, title: string }>}
    */
   async launch({ contentId, targetDeviceId, senderId = null, accessContext }) {
+    contentId = resolveGameReference(contentId);
     this.#logger.info?.('launch.service.requested', { contentId, targetDeviceId });
 
     // 1. Resolve content
@@ -163,6 +167,7 @@ export class LaunchService {
    * @returns {Promise<{ target: string, params: Object } | null>}
    */
   async resolveIntent(contentId, accessContext, { deviceId = null, senderId = null, orderId = null } = {}) {
+    contentId = resolveGameReference(contentId);
     const resolved = this.#contentCatalog.resolve(contentId);
     if (!resolved) return null;
 

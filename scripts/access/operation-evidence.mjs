@@ -11,7 +11,7 @@ import { permissionMatrix } from './permission-matrix.mjs';
 import { auditFlags, verifyHistoricalFlags } from './http-contract-review.mjs';
 import registration from './mounted-evidence.json' with { type: 'json' };
 
-const baseline = '6ba6de0438e41ab9dae10a9ecc06aa0c44ba961f';
+export const baseline = '6ba6de0438e41ab9dae10a9ecc06aa0c44ba961f';
 const assemblies = ['disabled', 'starter', 'reviewed', 'configured', 'single'];
 const artifacts = { coverage: 'api-contract-coverage.json', reconciliation: 'api-reconciliation.json',
   links: 'api-reference-links.json', matrix: 'api-permission-matrix.json',

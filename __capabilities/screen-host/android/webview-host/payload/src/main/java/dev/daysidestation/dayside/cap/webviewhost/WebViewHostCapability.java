@@ -174,6 +174,15 @@ public final class WebViewHostCapability implements Capability {
             return load(session.reloadUrl(), wait);
         });
         router.route("POST", "/kiosk/foreground", req -> foreground());
+        // For a game or a test: the page stays up, and the home and lock screens stay away (PageHold).
+        router.route("POST", "/kiosk/hold", req -> {
+            Object seconds = Requests.body(req).opt("seconds");
+            if (!(seconds instanceof Integer)) throw new IllegalArgumentException("body needs 'seconds', a whole number");
+            session.hold((Integer) seconds);
+            ScreenControl screen = core.services().find(ScreenControl.class);
+            if ((Integer) seconds > 0 && screen != null) screen.setOn(true, 3_000);
+            return Router.Response.json(200, Replies.ok().put("heldSec", seconds));
+        });
         router.route("POST", "/kiosk/renderer/reset", req -> {
             LoadTracker.Result r;
             try {

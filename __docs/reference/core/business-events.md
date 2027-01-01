@@ -8,12 +8,13 @@ WebSocket connection. A topic can appear in both.
 
 ## Rules
 
-- Publish the fact after the record is saved. The record is the truth; the event says to read it again.
+- Publish a recorded fact after saving it. The record is the truth. Live observations below are transient,
+  and the OMR relay queues its audit write independently of delivery.
 - The bus lives in memory. It has no replay: a subscriber that is not running misses the fact.
 - Publishing succeeds when nobody listens. Each subscriber therefore names its own recovery below.
 - A subscriber must accept the same fact twice.
-- Subscribers in the server run before the message goes to any screen, so a screen that reads again on the event finds
-  the new answer.
+- Broadcast starts server handlers before sending to screens. It does not wait for asynchronous handlers to finish.
+  A screen can receive the message before a subscriber finishes writing.
 - When you add a topic or a subscriber, add it here in the same change.
 
 ## Topics
@@ -29,14 +30,23 @@ WebSocket connection. A topic can appear in both.
 | `school.language.day-complete` | School | learner and day | School rereads the day; Rewards Board refreshes | The next read of the day |
 | `school.card-ladder.day-complete` | School | learner and day | The same | The next read of the day |
 | `school` (`story-read`, `program-day-bypass-changed`) | School | learner | Economy settles the week | Hourly payout check |
+| `playback.log` | Playback, by server-only publish after recording non-stale, non-ephemeral progress | `contentId`, `type`, `assetId`, `percent`, `playhead`, `storagePath`, `timestamp`. No device ID | DoNow observes playback, but its default per-screen match ignores this unscoped payload. The device transport offers an optional content watcher | DoNow checks the screen activity snapshot. An armed content watcher times out without a match |
+| `midi` | Piano recorder or simulator through client ingress | Piano source, type, timestamp, session ID and MIDI data | DoNow treats each arrival as piano activity, including session end | The next message refreshes activity. Five minutes of silence clears it by default |
+| `omr` | OMR relay and School | Reader and timestamp with sheet marks or an NFC tap. School also announces print and scan outcomes on this topic | School processes sheets and refreshes day evidence on `scan-*` outcomes. NFC ingress handles taps | Read saved results again. A missed input has no bus replay. A tap must be made again |
+| `fitness` (`ble_device_status`) | Fitness controller through client ingress | Bridge status, configuration state and device reports | Fitness watches the bridge and expected devices. It accepts only this type from source `fitness` | The bridge reports every five seconds by default. The watch checks for silence after a first report |
 | `piano.lesson.completed` | Playback, when a piano lesson video is finished | person | Economy settles the week; School rereads the day | Hourly payout check |
 | `piano.school-challenge.completed` | Piano | learner | School rereads the day; Rewards Board refreshes | The next read of the day |
 | `economy.coins-changed` | Economy | `userId` (one trimmed person ID, never blank) and `reason` | School and Fitness update the balance they show | The next read of the balance |
 | `state-gates` | State Gates | gate, subject and revision | School, Economy and Home Assistant react to the new state | Read the current state; see [State Gates events](../state-gates/api-and-events.md) |
 | `trigger:<location>:<modality>` | Device Dispatch | trigger, `receipt`, `effect` and a public code; never the person or an error message | Home Assistant bridge forwards a confirmed effect of an exposed trigger | Nothing: the tap is over. See [Trigger events](../trigger/events.md) |
 | `fitness.identity.detected` | Fitness, for the fingerprint reader | person and the time of the scan | Emulator opens that player's 10-minute window, measured from the scan | The player scans again |
-| `location` | Location | person and batch, never coordinates | Nobody in this repository today | The next read of the timeline |
+| `location` | Location | person, batch, point and event counts and newest point time, never coordinates | Nobody in this repository today | The next read of the timeline |
 | `donow` | DoNow | the dispatched job | School follows a job it asked for | The job's own record |
+
+The `omr` relay can use a reader-specific topic. School's print listener includes configured reader topics.
+The assessment and NFC inputs shown here subscribe to the default `omr` topic. Relay diagnostics and print notices
+share that channel. The `fitness` channel also carries live samples, launch commands and balance notices.
+The status row describes only the bridge report.
 
 The hourly payout check settles the current week for every learner, and last week's until Wednesday. The Rewards Board
 also drops its kept answer after 60 seconds.

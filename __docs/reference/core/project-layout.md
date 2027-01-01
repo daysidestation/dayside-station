@@ -1,6 +1,6 @@
 # Contributor map
 
-See the [API contributor reference](../api/README.md) for permission design, tested examples and the exit checklist.
+Start with the [contributor rules](./governance.md) for contracts, examples and enforcement. Use this map to find the files and their owners.
 
 Most feature work belongs in `__app_modules/<category>/<app>/`. Each application owns the
 surfaces it needs: `server/`, `browser/`, `cli/`, `portable/`, and `services/`.

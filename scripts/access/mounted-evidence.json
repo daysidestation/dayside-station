@@ -1,6 +1,40 @@
 {
   "tests": [
     {
+      "id": "fleet.screen-checks",
+      "dimensions": [
+        [
+          "get",
+          "head",
+          "picture.get",
+          "picture.head"
+        ]
+      ],
+      "file": "tests/isolated/composition/backendContract.hardware.test.mjs",
+      "fullName": "shows fleet and shutdown state only to an installation owner",
+      "assembly": "Fleet router with the installation access policy and synthetic screen checks",
+      "cases": {
+        "positive": [
+          200
+        ],
+        "denied": [
+          403
+        ],
+        "invalid-context": [
+          401
+        ],
+        "unavailable": [
+          503
+        ]
+      },
+      "descriptions": {
+        "positive": "Installation owner reads the report or picture with the fleet read grant.",
+        "denied": "A member cannot read the report or picture. Neither service runs.",
+        "invalid-context": "No session. Neither service runs.",
+        "unavailable": "Screen checks are unavailable to an authorized reader."
+      }
+    },
+    {
       "id": "cli.device",
       "dimensions": [
         [
@@ -20,7 +54,8 @@
           "eval",
           "measure",
           "load",
-          "watch"
+          "watch",
+          "checks"
         ]
       ],
       "file": "tests/isolated/api/access/scopedCli.test.mjs",
@@ -471,6 +506,28 @@
         "denied": "another account with its own write grant",
         "invalid-context": "no signed-in account",
         "unavailable": "Notes is unconfigured"
+      }
+    },
+    {
+      "id": "browser.content.splat",
+      "file": "frontend/api.contract.test.mjs",
+      "fullName": "checks the shared screen grant for the standalone content window",
+      "assembly": "Built browser routes and the compiled shared page permission with a synthetic household",
+      "cases": {
+        "positive": [
+          "allow"
+        ],
+        "denied": [
+          "deny"
+        ],
+        "invalid-context": [
+          "deny"
+        ]
+      },
+      "descriptions": {
+        "positive": "A member with the household shared screen grant may open the content window.",
+        "denied": "A signed-in member without that grant is forbidden from opening the content window.",
+        "invalid-context": "An anonymous visitor cannot open the content window without proof."
       }
     },
     {

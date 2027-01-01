@@ -289,6 +289,10 @@ On other architectures, build the image from a checkout under the same name firs
 
 **Built by developers and IoT tinkerers.** Build and flash ESP32 firmware, build Android APKs and desktop companions from source for your chosen profiles, and build Docker images for extensions you run as containers. The core Dayside Station server image, published to GitHub's container registry nightly on the beta channel and with each release, is the only prebuilt artifact we distribute. [ESP32 relay build](__platforms/esp32/targets/kitchen-relay/README.md) · [Android builds](__platforms/android/README.md) · [Server image](__docs/runbooks/releasing.md)
 
+## Contributing
+
+Start with the [contributor rules](__docs/reference/core/governance.md) for the contract, working example and checks for each kind of change. The guide covers API operations, YAML settings, browser UI, shared capabilities and device integrations.
+
 ## Project links
 
 [Development setup](.github/CONTRIBUTING.md) · [API contributor reference](__docs/reference/api/README.md) · [Repository layout](__docs/reference/core/project-layout.md) · [Module reference](__app_modules/README.md) · [Releases](https://github.com/daysidestation/dayside-station/releases) · [Report an issue](https://github.com/daysidestation/dayside-station/issues) · [MIT license](LICENSE)

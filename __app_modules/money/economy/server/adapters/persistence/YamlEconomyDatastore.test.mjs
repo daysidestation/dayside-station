@@ -172,3 +172,37 @@ describe('readAllTransactions strict', () => {
     expect(ds.readAllTransactions(USER, { strict: true, fromDay: '2026-10-02' }).map((t) => t.id)).toEqual(['txn_ok']);
   });
 });
+
+describe('what an append keeps', () => {
+  const file = () => path.join(USER_DIR, 'apps', 'economy', 'ledger', '2026-10-19.yml');
+  const seed = (body) => {
+    fs.mkdirSync(path.dirname(file()), { recursive: true });
+    fs.writeFileSync(file(), body);
+  };
+
+  it('leaves earlier rows as they were, with fields and kinds it does not know', async () => {
+    const earlier = [
+      { id: 'txn_old', at: '2026-10-19T08:00:00.000Z', delta: 2, note: 'written before currencies' },
+      txn('odd', { kind: 'retired-kind', extra: { nested: [1, 2] } }),
+    ];
+    seed(yaml.dump(earlier));
+    await makeStore().appendTransaction(USER, txn('new'));
+    expect(yaml.load(fs.readFileSync(file(), 'utf8'))).toEqual([...earlier, txn('new')]);
+  });
+
+  it.each([['a mapping', 'id: txn_old\n'], ['a date', '2026-10-19\n'], ['binary', '!!binary aGk=\n']])(
+    'refuses a shard that holds %s, and leaves it as it was', async (_name, body) => {
+      seed(body);
+      await expect(makeStore().appendTransaction(USER, txn('new'))).rejects.toMatchObject({ code: 'CORRUPT_LEDGER' });
+      expect(fs.readFileSync(file(), 'utf8')).toBe(body);
+    },
+  );
+
+  it.skipIf(process.getuid?.() === 0)('refuses a shard it is not allowed to read, and leaves it as it was', async () => {
+    seed('- id: txn_old\n');
+    fs.chmodSync(file(), 0);
+    await expect(makeStore().appendTransaction(USER, txn('new'))).rejects.toMatchObject({ code: 'CORRUPT_LEDGER' });
+    fs.chmodSync(file(), 0o600);
+    expect(fs.readFileSync(file(), 'utf8')).toBe('- id: txn_old\n');
+  });
+});

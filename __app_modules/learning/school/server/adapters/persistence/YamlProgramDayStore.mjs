@@ -38,7 +38,7 @@ export class YamlProgramDayStore extends IProgramDayStore {
       if (text.trim() && doc && Array.isArray(doc.events)
         && (!this.#strict || (doc.learnerId === learnerId && doc.studyDay === day
           && this.#validateEvents?.(doc.events, { learnerId, studyDay: day })))) {
-        return { status: 'ok', events: doc.events, file, text };
+        return { status: 'ok', document: doc, events: doc.events, file, text };
       }
     } catch { /* answered below */ }
     let text;
@@ -54,7 +54,7 @@ export class YamlProgramDayStore extends IProgramDayStore {
       const doc = yaml.load(text);
       if (!doc || !Array.isArray(doc.events)) return { status: 'corrupt', events: [], file, text, reason: 'no events[]' };
       if(this.#strict && (doc.learnerId!==learnerId || doc.studyDay!==day || !this.#validateEvents?.(doc.events,{learnerId,studyDay:day})))return {status:'corrupt',events:[],file,text,reason:'invalid identity or event chain'};
-      return { status: 'ok', events: doc.events, file, text };
+      return { status: 'ok', document: doc, events: doc.events, file, text };
     } catch (err) {
       return { status: 'corrupt', events: [], file, text, reason: err.message };
     }
@@ -76,7 +76,7 @@ export class YamlProgramDayStore extends IProgramDayStore {
       if (loaded.status === 'corrupt') { this.#sideFile(learnerId, studyDay, loaded); if (this.#corruptPolicy === 'refuse') throw new Error('program shard corrupt'); }
       const events = [...(loaded.status === 'ok' ? loaded.events : []), event];
       if(this.#validateEvents && !this.#validateEvents(events,{learnerId,studyDay}))throw new Error('Invalid program evidence event chain');
-      saveYamlToPathAtomic(loaded.file, { learnerId, studyDay, events }, DUMP_OPTIONS);
+      saveYamlToPathAtomic(loaded.file, { ...loaded.document, learnerId, studyDay, events }, DUMP_OPTIONS);
       return events;
     });
     this.#writeChain = queued.catch(() => {});

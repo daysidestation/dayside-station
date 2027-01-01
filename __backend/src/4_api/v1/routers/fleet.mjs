@@ -12,15 +12,18 @@ import express from 'express';
  *   POST /api/v1/fleet/:id/commands   tell a screen to do something and wait for its answer (DeviceCommandService).
  *                                   Needs an administrator or the operator key: a screenshot or a log is not for
  *                                   everyone on the home network
+ *   GET /api/v1/fleet/:id/screen-checks   what the checks after each deploy saw on a screen (ScreenChecks), and
+ *   GET /api/v1/fleet/:id/screen-checks/:build/:page   the picture of one page
  *   GET /api/v1/fleet/:id?q=&hours=  one member's drill-down: what it is, and its
  *                                   newest log events, narrowed by the words in q
  * The log events come from the household log store through this server; the
  * phone never reaches the store itself.
  */
 // Not 502 or 504: a proxy in front may put its own page in place of the answer, and the reason with it.
+const DEVICE_ID = /^[a-z0-9][a-z0-9_-]{0,99}$/i;
 const STATUS = { in_use: 409, offline: 409, unsupported: 422, failed: 424, no_answer: 424 };
 
-export function createFleetRouter({ deviceRegistry, hardwareChecks, deviceCommands = null, hardwareManifests = null, operatorOf = async () => null }) {
+export function createFleetRouter({ deviceRegistry, hardwareChecks, deviceCommands = null, hardwareManifests = null, screenChecks = () => null, operatorOf = async () => null }) {
   const router = express.Router();
   router.get('/status', async (req, res, next) => {
     try { res.json({ ok: true, ...(await deviceRegistry.status()) }); } catch (err) { next(err); }
@@ -59,6 +62,24 @@ export function createFleetRouter({ deviceRegistry, hardwareChecks, deviceComman
       if (typeof action !== 'string') return res.status(400).json({ ok: false, error: 'action_required' });
       const answer = await deviceCommands.run({ deviceId: req.params.id, action, params, interrupt: interrupt === true, by });
       return res.status(STATUS[answer.state] ?? 200).json({ ok: answer.state === 'done', ...answer });
+    } catch (err) { return next(err); }
+  });
+  router.get('/:id/screen-checks', (req, res, next) => {
+    res.set('Cache-Control', 'private, no-store');
+    try {
+      if (!screenChecks()) return res.status(503).json({ ok: false, error: 'not_set_up' });
+      if (!DEVICE_ID.test(req.params.id)) return res.status(404).json({ ok: false, error: 'not_found' });
+      return res.json({ ok: true, runs: screenChecks().results(req.params.id) });
+    } catch (err) { return next(err); }
+  });
+  router.get('/:id/screen-checks/:build/:page', (req, res, next) => {
+    res.set('Cache-Control', 'private, no-store');
+    try {
+      if (!screenChecks()) return res.status(503).json({ ok: false, error: 'not_set_up' });
+      const { id, build, page } = req.params;
+      const picture = [id, build, page].every(part => DEVICE_ID.test(part)) ? screenChecks().picture(id, build, page) : null;
+      if (!picture) return res.status(404).json({ ok: false, error: 'not_found' });
+      return res.type(picture[0] === 0xff ? 'image/jpeg' : 'image/png').send(picture);
     } catch (err) { return next(err); }
   });
   router.get('/:id', async (req, res, next) => {

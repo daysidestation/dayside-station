@@ -9,7 +9,7 @@ import {JournalKnowledgeEvidence} from '../../../../../__app_modules/personal/li
 function setup(){
  let journal={messages:[]},calls=0,models=0;const now=Date.now(),secret='synthetic-secret',identity={username:'sample',senderId:'101',conversationId:'telegram:b42_c101'};
  const authority=createKnowledgePrincipalAuthority({identityForSender:id=>id==='101'?identity:null,webhookSecret:secret,clock:()=>now});
- const repo=new YamlJournalEntryRepository({dataService:{user:{read:()=>structuredClone(journal),write:(_,data)=>{journal=structuredClone(data);return true;}}},userResolver:{resolveUser:()=> 'sample'},logger:{debug(){},error(){}}});
+ const repo=new YamlJournalEntryRepository({dataService:{user:{read:()=>structuredClone(journal),readStrictEntry:()=>({found:true,value:structuredClone(journal)}),write:(_,data)=>{journal=structuredClone(data);return true;}}},userResolver:{resolveUser:()=> 'sample'},logger:{debug(){},error(){}}});
  const companion=new KnowledgeFollowUpAdapter({runtime:{companion:{verifyPrincipal:authority.verify,onEntrySaved:async()=>{calls++;return {scheduled:true,suppressFollowUp:true};}}},clock:()=>now});
  const gateway={sendMessage:async()=>({messageId:'200'}),transcribeVoice:async()=> 'I will contact Sample on Monday. '.padEnd(601,'x')};
  const text=new ProcessTextEntry({knowledgeCompanion:companion,journalEntryRepository:repo,messagingGateway:gateway,aiGateway:{chat:async()=>{models++;return '{}';}},logger:{debug(){},info(){},warn(){},error(){}}});

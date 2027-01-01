@@ -36,7 +36,9 @@ This is a **rehearsal**, which the terminal itself keeps:
 
 - It is muted.
 - HTTP requests that could change something (all but GET, HEAD and OPTIONS) are stopped and listed under `stopped`. A
-  page that asks for data with a POST will miss it. Messages over a WebSocket, and a GET that has an effect, are not stopped.
+  page that asks for data with a POST will miss it. A GET that has an effect is not stopped.
+- Messages the page sends over a WebSocket are stopped too, and listed as `LIVE` with their topic. Only what it needs to
+  receive gets through: subscribing and keep-alive. A kind that is not known is stopped.
 - It ends at once when somebody touches the screen or presses a key, and they get the real page.
 - It ends after three minutes without a command, so a lost connection leaves nothing behind.
 - It is refused with `in_use` while somebody is using the screen.
@@ -143,3 +145,24 @@ when the device had a problem or was out of touch at any time, so it can follow 
   [Linux devices](../../../__platforms/linux/README.md#install).
 - A terminal takes one command at a time.
 - The picture is the display's. It does not show whether a television is switched on.
+
+## Checks after each deploy
+
+The station looks at the screens by itself (`ScreenChecks`). It does so on each device with this in `devices.yml`:
+
+```yaml
+    screen_checks: fitness   # the list of pages, from screenCheckPages.mjs
+```
+
+- It reloads the screen, then opens each page as a rehearsal: real pages, and some with made-up data and people.
+- A page is broken when it did not open, has an uncaught error, lacks what it should show, is empty or wider than the
+  screen, or has text that is cut off or lies over other text. It fails when that is so twice, five minutes apart.
+  This finds broken pages, not ugly ones.
+- A screen that is in use is left alone and asked again every five minutes. Whoever touches it halfway gets it back. A
+  newer deploy replaces checks that wait.
+- A failure sends one notification to the head of the household, between 7:00 and 22:00. So does a screen that could not
+  be checked for 12 hours. Nothing is rolled back.
+- `dscli device checks ID` lists the results, and `dscli device checks ID PAGE --out FILE` saves a picture. The last 20
+  deploys are kept in the household's `hardware/screen-checks`.
+
+It runs in the production container only.

@@ -1,6 +1,27 @@
-// `retroarch:<console>/<game>` is a catalog game, `arcade:<system>/<game>` one in an arcade. The rest of
-// `arcade:` is not: `arcade:menu` is the menu, `arcade:<effect>` a hold on the lights.
-const GAME_ID = /^(retroarch|arcade):[^\s/:]+\/[^\s/:]+$/;
+// Game and console references are independent of the runtime. Existing
+// catalog keys and activity reports remain valid at storage boundaries.
+export const gameCatalogSource = 'retroarch';
+const GAME_ID = /^(game|retroarch|arcade):([^\s/:]+\/[^\s/:]+)$/;
+const CONSOLE_ID = /^(console|retroarch):([^\s/:]+)$/;
+
+export function gameReference(id) {
+  if (typeof id !== 'string') return null;
+  const game = GAME_ID.exec(id);
+  if (game) return 'game:' + game[2];
+  const system = CONSOLE_ID.exec(id);
+  return system ? 'console:' + system[2] : null;
+}
+
+// Only translate explicit portable IDs at lookup boundaries. An arcade
+// observation or effect must never turn into a launch as a side effect.
+export function resolveGameReference(id) {
+  return typeof id === 'string' && /^(game|console):/.test(id) ? catalogReference(id) : id;
+}
+
+export function catalogReference(id) {
+  const ref = gameReference(id);
+  return ref ? gameCatalogSource + ref.slice(ref.indexOf(':')) : id;
+}
 
 /** Whether a content id is a game's. The one place a game is known by its id. */
 export function isGameId(id) {

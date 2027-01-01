@@ -84,6 +84,7 @@ type Result = Policy & {
   discovered:number;
   registered:number;
   findings:Diagnostic[];
+  reviewedAbsent?:string[];
   limits:string[];
 };
 export type Report = {blocked:boolean;results:Result[]};
@@ -107,11 +108,27 @@ function reconcile(policy:Policy, out:Outcome): Finding[] {
   }
   const found = index(out.discovered,'discovered');
   const declared = index(out.registered,'registered');
-  for (const subject of found) if (!declared.has(subject) && !findings.some(f=>f.subject===subject &&
-    f.code==='missing' && (!f.advisory || policy.mode==='warn'))) findings.push({
+  // A publication is observable, but only its owners can confirm that a
+  // business-event contract is needed. Live permissions still require a row.
+  const missing = new Set(findings.filter(f => f.code === 'missing' && (
+    !f.advisory || policy.mode === 'warn' ||
+    (policy.kind === 'event' && policy.checker === 'topics' && f.inference === 'cross-owner-event')
+  )).map(f => f.subject));
+  for (const subject of found) if (!declared.has(subject) && !missing.has(subject)) findings.push({
     subject,path:policy.registry,code:'missing',message:'Discovered without a matching registration.',
     remedy:'Review the owner declaration and regenerate the registry if applicable.'});
-  for (const subject of declared) if (!found.has(subject)) findings.push({
+  const reviewed = new Set(out.reviewedAbsent);
+  if (reviewed.size) {
+    if (policy.kind !== 'configuration' || policy.checker !== 'configuration' || !out.staleAdvisory)
+      throw new Error('Only configuration can report reviewed setup omissions.');
+    for (const id of reviewed) if (!declared.has(id) || found.has(id))
+      throw new Error('Invalid reviewed setup omission for ' + id);
+  }
+  // An advisory inventory can explain a missing match in its own terms.
+  // A blocking inventory still requires every declared subject to be found.
+  for (const subject of declared) if (!found.has(subject) && !reviewed.has(subject) && !(out.staleAdvisory &&
+    out.findings.some(f=>f.subject===subject && ((f.code==='stale' && f.advisory) ||
+      (policy.kind==='configuration' && f.code==='setup' && !f.advisory))))) findings.push({
     subject,path:policy.registry,code:'stale',message:'Registration has no discovered implementation.',
     advisory:out.staleAdvisory,
     remedy:out.staleAdvisory ? 'Review dynamic references and run full checks before removal.' :
@@ -149,6 +166,7 @@ export function evaluate(ctx:Context, catalog:Catalog, readers:Record<string,Che
       result.discovered=outcome.discovered.length;
       result.registered=outcome.registered.length;
       result.limits=outcome.limits ?? [];
+      if (outcome.reviewedAbsent) result.reviewedAbsent = outcome.reviewedAbsent;
       const remaining = new Map<string,{entry:Exception;disposition:'baseline'|'waiver'}>();
       for (const [list, disposition] of [[catalog.baseline,'baseline'],[catalog.waivers,'waiver']] as const) {
         for (const entry of list) if (entry.policy===policy.id) remaining.set(exceptionId(entry),{entry,disposition});

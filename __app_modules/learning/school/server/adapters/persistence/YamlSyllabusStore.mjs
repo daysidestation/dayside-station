@@ -13,21 +13,19 @@
  * name where an enrollment came from after the syllabus stops being offered.
  */
 import path from 'path';
-import yaml from 'js-yaml';
+import { isRecord } from '#system/utils/canonicalJson.mjs';
 import { DomainInvariantError } from '#domains/core/errors/index.mjs';
-import { readDirectory, readTextFromPath, writeFileAtomic } from '#system/utils/FileIO.mjs';
+import { loadYamlForUpdate, readDirectory, resolveYamlPath, saveYamlToPathAtomic } from '#system/utils/FileIO.mjs';
 
 const SLUG = /^[a-z0-9][a-z0-9-]*$/;
 const YAML_FILE_RE = /\.(yml|yaml)$/;
 
-const dumpYaml = (value) => yaml.dump(value, { indent: 2, lineWidth: -1, noRefs: true });
 const isSafeId = (id) => typeof id === 'string' && SLUG.test(id);
 
 export class YamlSyllabusStore {
   #configService;
   #logger;
   #writeChain = Promise.resolve();
-  #corrupt = new Set();
 
   constructor(config = {}) {
     if (!config.configService || typeof config.configService.getHouseholdPath !== 'function') {
@@ -39,41 +37,30 @@ export class YamlSyllabusStore {
 
   #root() { return this.#configService.getHouseholdPath('school/plans/syllabi'); }
 
-  #fileFor(syllabusId) { return path.join(this.#root(), `${syllabusId}.yml`); }
-
-  async #read(syllabusId) {
-    let text;
+  #read(syllabusId, forUpdate = false) {
+    const base = path.join(this.#root(), syllabusId);
     try {
-      text = readTextFromPath(this.#fileFor(syllabusId));
-    } catch (err) {
-      if (err?.code === 'ENOENT') { this.#corrupt.delete(syllabusId); return null; }
-      this.#markCorrupt(syllabusId);
-      return null;
+      const { file, value } = loadYamlForUpdate(base, raw => isRecord(raw) && raw.syllabusId === syllabusId);
+      if (file?.endsWith('.yml') && resolveYamlPath(base + '.yaml')) {
+        throw new Error('Multiple files for this syllabus');
+      }
+      return { file: file ?? base + '.yml', value: value ?? null };
+    } catch (error) {
+      const file = error.file ?? error.path ?? base;
+      this.#logger.error?.('school.syllabus.file-corrupt', { syllabusId, file });
+      if (forUpdate) {
+        throw new DomainInvariantError(
+          `syllabus file '${syllabusId}' is corrupt — refusing to overwrite it`,
+          { code: 'SYLLABUS_CORRUPT', details: { syllabusId, file } },
+        );
+      }
+      return { value: null };
     }
-    let raw;
-    try {
-      raw = yaml.load(text);
-    } catch {
-      this.#markCorrupt(syllabusId);
-      return null;
-    }
-    this.#corrupt.delete(syllabusId);
-    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-    return raw;
-  }
-
-  #markCorrupt(syllabusId) {
-    this.#corrupt.add(syllabusId);
-    this.#logger.error?.('school.syllabus.file-corrupt', { syllabusId, file: this.#fileFor(syllabusId) });
-  }
-
-  async #writeYamlAtomic(filePath, content) {
-    writeFileAtomic(filePath, dumpYaml(content));
   }
 
   async get(syllabusId) {
     if (!isSafeId(syllabusId)) return null;
-    return this.#read(syllabusId);
+    return this.#read(syllabusId).value;
   }
 
   async list() {
@@ -88,34 +75,31 @@ export class YamlSyllabusStore {
       .map((n) => n.replace(YAML_FILE_RE, ''))
       .filter(isSafeId)
       .sort();
-    const records = await Promise.all(ids.map((id) => this.#read(id)));
+    const records = ids.map((id) => this.#read(id).value);
     return records.filter((r) => r && !r.archivedAt);
   }
 
-  async put(record) {
-    const { syllabusId } = record ?? {};
-    if (!isSafeId(syllabusId)) throw new Error(`YamlSyllabusStore: unsafe syllabusId: ${syllabusId}`);
-    const stored = { ...record, updatedAt: record.updatedAt ?? new Date().toISOString() };
-    const queued = this.#writeChain.then(async () => {
-      await this.#read(syllabusId); // for its side effect on #corrupt
-      if (this.#corrupt.has(syllabusId)) {
-        throw new DomainInvariantError(
-          `syllabus file '${syllabusId}' is corrupt — refusing to overwrite it`,
-          { code: 'SYLLABUS_CORRUPT', details: { syllabusId, file: this.#fileFor(syllabusId) } },
-        );
-      }
-      await this.#writeYamlAtomic(this.#fileFor(syllabusId), stored);
-      this.#corrupt.delete(syllabusId);
+  #change(syllabusId, update) {
+    const queued = this.#writeChain.then(() => {
+      const { file, value } = this.#read(syllabusId, true);
+      const stored = update(value);
+      if (stored) saveYamlToPathAtomic(file, stored, { noRefs: true, preserveMode: true });
       return stored;
     });
     this.#writeChain = queued.catch(() => {});
     return queued;
   }
 
+  async put(record) {
+    const { syllabusId } = record ?? {};
+    if (!isSafeId(syllabusId)) throw new Error(`YamlSyllabusStore: unsafe syllabusId: ${syllabusId}`);
+    const stored = { ...record, updatedAt: record.updatedAt ?? new Date().toISOString() };
+    return this.#change(syllabusId, () => stored);
+  }
+
   async archive(syllabusId, { archivedBy = null, at = new Date().toISOString() } = {}) {
-    const current = await this.get(syllabusId);
-    if (!current) return null;
-    return this.put({ ...current, archivedAt: at, archivedBy, updatedAt: at });
+    if (!isSafeId(syllabusId)) return null;
+    return this.#change(syllabusId, current => current && { ...current, archivedAt: at, archivedBy, updatedAt: at });
   }
 }
 

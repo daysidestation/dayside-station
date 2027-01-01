@@ -60,9 +60,16 @@ Work it as a person would, and test it:
                                          Open a page of the station on it. With --test that page does not
                                          stop at school first, curfew, game time or the exercise before a game
   dscli device screen ID on|off --allow-write
+  dscli device hold ID --allow-write [--minutes N | --end]
+                                         Keep its page up, 10 minutes unless told: the home and lock screens and
+                                         the idle timer stay away. Back on the device ends it. 60 is the most
   dscli device reboot ID --allow-write
   dscli device test FILE --allow-write [--set NAME=VALUE,…] [--out FOLDER] [--headed]
                                          Run a test on the real devices. See tests/devices
+
+After each deploy the station looks at the screens by itself:
+  dscli device checks ID                 What it saw, newest first
+  dscli device checks ID PAGE --out FILE   The newest picture of one page, such as home
 
 Look at any page on the real screen, in any state. It is muted, saves nothing over HTTP, and the screen goes back after:
   dscli device see ID PATH|VIEW --out FILE --allow-write [--answers FILE] [--wait SELECTOR] [--press WORDS,WORDS] [--keep]
@@ -127,6 +134,13 @@ async function get(deps, path, { body: sent, timeoutMs = 30_000 } = {}) {
   if (sent && body && Object.hasOwn(body, 'state')) return body;
   if (!response.ok || !body) return { status: response.status, error: body?.error ?? body?.code ?? 'request_failed' };
   return body;
+}
+
+async function getPicture(deps, path) {
+  const url = (process.env.DSCLI_BACKEND_URL || 'http://localhost:3111') + path, key = keyFor(url, deps);
+  const response = await deps.fetch(url, { signal: AbortSignal.timeout(30_000), headers: key ? { Authorization: `Bearer ${key}` } : {} });
+  if (!response.ok) throw new Error(`The station answered ${response.status}`);
+  return Buffer.from(await response.arrayBuffer());
 }
 
 const KEY_NEEDED = 'The station needs the device-operator key. Set DSCLI_KEY_FILE, and an https DSCLI_BACKEND_URL.';
@@ -279,6 +293,7 @@ const ACTIONS = {
   type: async ([id, text], deps, { interrupt }) => ({ id, ...await command(deps, id, 'key', { params: { text }, interrupt: interrupt === true }) }),
   notes: async ([id, played], deps, { interrupt }) => ({ id, ...await command(deps, id, 'notes', { params: { notes: notesOf(played) }, interrupt: interrupt === true }) }),
   open: async ([id, path], deps, { interrupt, test }) => ({ id, ...await command(deps, id, 'open', { params: { path, ...(test === true && { test }) }, interrupt: interrupt === true }) }),
+  hold: async ([id], deps, { minutes, end, interrupt }) => ({ id, ...await command(deps, id, 'hold', { params: { seconds: end === true ? 0 : (Number(minutes) || 10) * 60 }, interrupt: interrupt === true }) }),
   screen: async ([id, on], deps, { interrupt }) => ({ id, screen: on, result: await command(deps, id, `screen-${on}`, { interrupt: interrupt === true }) }),
   async see([id, given], deps, { out, answers, wait, press, keep, interrupt }) {
     const path = await addressOf(given, route => read(deps, route));
@@ -304,6 +319,15 @@ const ACTIONS = {
       if (!device) throw new Error(`There is no device ${id}`);
       return condition(device);
     } }),
+  async checks([id, page], deps, { out }) {
+    const { runs } = await read(deps, `/api/v1/fleet/${id}/screen-checks`);
+    if (!page) return { id, runs };
+    const run = runs.find(({ pages }) => pages[page]?.picture);
+    if (!run) throw new Error(`There is no picture of "${page}". Pages: ${Object.keys(runs[0]?.pages ?? {}).join(', ') || 'none yet'}`);
+    const bytes = await getPicture(deps, `/api/v1/fleet/${id}/screen-checks/${run.build}/${page}`);
+    (deps.writeFile ?? writeFileSync)(out, bytes, { flag: 'wx' });
+    return { id, page, build: run.build, ...run.pages[page], out, bytes: bytes.length };
+  },
   reboot: async ([id], deps, { interrupt }) => ({ id, done: 'reboot', result: await command(deps, id, 'reboot', { interrupt: interrupt === true }) }),
   async test([file], deps, { out = '_deleteme/device-tests', headed, interrupt, set }) {
     const settings = Object.fromEntries((typeof set === 'string' ? set.split(',') : []).map(row => row.split('=')));
@@ -351,8 +375,8 @@ const notesOf = played => played.split(',').flatMap((chord, at) => chord.split('
 
 /** Actions that take one more word after the device. */
 const SECOND = { volume: 'invalid_level', do: 'missing_control', touch: 'missing_target', key: 'missing_key', type: 'missing_text', notes: 'missing_notes', open: 'missing_path', screen: 'missing_state', see: 'missing_path', eval: 'missing_code', load: 'missing_path', state: 'invalid_machine', move: 'missing_move' };
-const WRITES = new Set(['reload', 'restart', 'show-page', 'volume', 'on', 'off', 'do', 'touch', 'key', 'type', 'notes', 'open', 'screen', 'reboot', 'test', 'see', 'home', 'move', 'eval', 'load']);
-const NEEDS_ID = new Set(['show', 'logs', 'screenshot', 'sound', 'equipment', 'controls', 'page', 'state', 'measure', 'watch', ...WRITES].filter(name => name !== 'test'));
+const WRITES = new Set(['reload', 'restart', 'show-page', 'volume', 'on', 'off', 'do', 'touch', 'key', 'type', 'notes', 'open', 'hold', 'screen', 'reboot', 'test', 'see', 'home', 'move', 'eval', 'load']);
+const NEEDS_ID = new Set(['show', 'logs', 'screenshot', 'sound', 'equipment', 'controls', 'page', 'state', 'measure', 'watch', 'checks', ...WRITES].filter(name => name !== 'test'));
 const TAKES_ID = new Set([...NEEDS_ID, 'status', 'hardware', 'keys', 'audit']);
 
 async function run(parsed, deps) {
@@ -365,7 +389,7 @@ async function run(parsed, deps) {
     return { exitCode: EXIT_USAGE };
   };
   const [name, ...given] = parsed.positional;
-  const args = Object.hasOwn(SECOND, name) ? given.slice(0, 1) : given;
+  const args = Object.hasOwn(SECOND, name) || name === 'checks' ? given.slice(0, 1) : given;
   if (!name || !Object.hasOwn(ACTIONS, name)) return usage('unknown_action', `Choose ${Object.keys(ACTIONS).join(', ')}.`);
   if (name === 'test') {
     const { set } = parsed.flags;
@@ -397,9 +421,10 @@ async function run(parsed, deps) {
     }
     args.push(given[1]);
   }
-  if (['screenshot', 'see'].includes(name) && typeof parsed.flags.out !== 'string') return usage('missing_out', 'Say where to put the picture: --out FILE.');
+  if (name === 'checks' && given.length > 1) args.splice(1, 1, given[1]);
+  if ((['screenshot', 'see'].includes(name) || (name === 'checks' && args[1])) && typeof parsed.flags.out !== 'string') return usage('missing_out', 'Say where to put the picture: --out FILE.');
   if (WRITES.has(name) && !deps.allowWrite) return usage('allow_write_required', 'This changes what the screen does. Add --allow-write.');
-  for (const [flag, most] of [['for', 20], ['times', 200], ['minutes', 600]]) {
+  for (const [flag, most] of [['for', 20], ['times', 200], ['minutes', name === 'hold' ? 60 : 600]]) {
     const given = parsed.flags[flag];
     if (given !== undefined && !(/^[1-9]\d{0,2}$/.test(given) && Number(given) <= most)) return usage('invalid_number', `Give --${flag} a number from 1 to ${most}.`);
   }

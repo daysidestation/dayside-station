@@ -1,0 +1,16 @@
+version: 1
+id: nutrition.saved-meals
+compatibility: >-
+  Keep the user's apps/health/meals.yml as an ordered list of meal snapshots keyed by ID.
+  Retain unknown meal fields on updates. Removing a meal keeps the other meals and their items.
+migration: >-
+  No conversion. Create a list on the first save if the file is missing.
+  Older meals need no usage count or last-used date.
+recovery: >-
+  The list view may be empty on a failed read. Saving or removing a meal refuses an unreadable,
+  malformed, blank or non-list file with MEALS_WRITE_FAILED. Repair file access or restore a
+  verified list before retrying. Check the nutrition log before repeating a meal log request.
+test: __app_modules/wellness/health/server/adapters/persistence/yaml/YamlSavedMealsDatastore.test.mjs
+cases:
+  compatibility: keeps older meals and unknown fields on an update and a removal
+  recovery: refuses to save or remove meals when the existing list is damaged

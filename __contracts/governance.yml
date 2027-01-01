@@ -1,9 +1,11 @@
+# Start at __docs/reference/core/governance.md. Each kind is its section anchor.
+# Block applies to verified defects. Inferences remain advisory in every mode.
 policies:
   - id: experience.conformance
     version: 1
     kind: experience
     owner: Experience registration
-    reason: Keep discoverable launches and widgets loadable with consistent data states.
+    reason: Declare each mounted experience, its public entry and its loading behavior in the owner manifest.
     registry: shared/registration/generated/catalog.mjs
     checker: registration
     mode: block
@@ -11,7 +13,7 @@ policies:
     version: 1
     kind: feature
     owner: Feature registration
-    reason: Keep feature switches aligned with the manifest and generated table.
+    reason: Keep each switch ID and its experience references aligned with the generated feature table.
     registry: __backend/src/5_composition/generated/features.mjs
     checker: registration
     mode: block
@@ -19,7 +21,7 @@ policies:
     version: 1
     kind: capability
     owner: Capability owners
-    reason: Import cross-owner services through reviewed entries.
+    reason: Import another owner through a reviewed public entry. Keep applications out of capabilities.
     registry: tools/scripts/owner-entry-policy.mjs
     checker: capabilities
     mode: block
@@ -27,7 +29,7 @@ policies:
     version: 1
     kind: shared-ui
     owner: Browser owners
-    reason: Publish reusable UI through its declared browser boundary.
+    reason: Expose shared browser behavior through reviewed entries and use the shared controls and data states.
     registry: tools/scripts/owner-entry-policy.mjs
     checker: capabilities
     mode: block
@@ -35,7 +37,7 @@ policies:
     version: 1
     kind: operation
     owner: API owners
-    reason: Every API contract belongs to a registered owner.
+    reason: Register each owner contract. Describe the mounted operation, access and effects and verify the installed behavior.
     registry: __contracts/api.manifest.yml
     checker: operations
     mode: block
@@ -43,7 +45,7 @@ policies:
     version: 1
     kind: configuration
     owner: Configuration
-    reason: Review file location and Admin eligibility independently.
+    reason: Register each household setting path and its exact Admin decision. Validate input without losing other settings.
     registry: shared/contracts/householdConfig.mjs
     checker: configuration
     mode: block
@@ -51,7 +53,7 @@ policies:
     version: 1
     kind: record
     owner: Persistence owners
-    reason: Identify durable writers and require a compatible recovery test.
+    reason: Declare durable writers with compatibility, migration, recovery and a preservation test.
     registry: __contracts/records.yml
     checker: records
     mode: block
@@ -59,33 +61,33 @@ policies:
     version: 1
     kind: device
     owner: Device tooling
-    reason: Align adapters, discovery and hardware profiles.
+    reason: Match profile identity, platform adapter and discovery entry to the module that ships.
     registry: tools/device/registry.mjs
     checker: devices
-    mode: warn
+    mode: block
   - id: screen.conformance
     version: 1
     kind: screen
     owner: Station shell
-    reason: Reconcile station and launch identities with their browser tables.
+    reason: Reconcile station IDs and launch keys with the generated portable and browser tables.
     registry: shared/registration/generated/catalog.mjs
     checker: devices
-    mode: warn
+    mode: block
   - id: event.conformance
     version: 1
     kind: event
     owner: Event producers
-    reason: Publish stable facts with payload, consumer and recovery guidance.
+    reason: Identify each published fact, its producer, payload, consumers and recovery if delivery fails.
     registry: __docs/reference/core/business-events.md
     checker: topics
-    mode: warn
+    mode: block
   - id: topic.conformance
     version: 1
     kind: topic
     owner: Live access
-    reason: Check static subscription and send rules against live callers.
+    reason: Declare receive families, send rules, sources and service grants for live traffic.
     registry: __backend/src/3_applications/auth/liveTopics.mjs
     checker: topics
-    mode: warn
+    mode: block
 baseline: []
 waivers: []

@@ -1,0 +1,9 @@
+version: 1
+id: nutrition.food-log
+compatibility: Preserve every other log, including rows that cannot be read. A log that is saved is written with the known fields only.
+migration: Read rows from the first store and keep them in place. Archiving moves rows unchanged into month files.
+recovery: Refuse to save over an unreadable, empty or malformed log file. Restore a verified copy and retry.
+test: __app_modules/wellness/health/server/adapters/persistence/yaml/YamlFoodLogDatastore.oldRows.test.mjs
+cases:
+  compatibility: "keeps fields it does not know on the rows it only moves to an archive"
+  recovery: "rejects a save that could not be written, instead of answering with the log"

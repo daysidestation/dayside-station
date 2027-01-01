@@ -5,12 +5,8 @@
  * list, the agenda's "Notes for you" window) — one delivery path, two
  * sources. Corrupt-file posture per the M3 rule.
  */
-import yaml from 'js-yaml';
-import { readTextFromPath, writeFileAtomic } from '#system/utils/FileIO.mjs';
-
-const dumpYaml = (value) => yaml.dump(value, { indent: 2, lineWidth: -1, noRefs: true });
-
-async function atomicWrite(file, text) { writeFileAtomic(file, text); }
+import { saveYamlToPathAtomic } from '#system/utils/FileIO.mjs';
+import { assertLogEntry, readSchoolLog } from './schoolLogDocument.mjs';
 
 export class YamlTeacherNotes {
   #configService; #logger; #writeChain = Promise.resolve();
@@ -23,19 +19,14 @@ export class YamlTeacherNotes {
 
   #file() { return this.#configService.getHouseholdPath('school/records/teacher-notes.yml'); }
 
-  #readState() {
-    let text;
-    try { text = readTextFromPath(this.#file()); } catch { return { state: 'missing', entries: [] }; }
-    try {
-      const raw = yaml.load(text);
-      if (Array.isArray(raw?.entries)) return { state: 'ok', entries: raw.entries };
-    } catch { /* fall through */ }
-    this.#logger.error?.('school.teacher-notes.file-corrupt', { file: this.#file() });
-    return { state: 'corrupt', entries: [] };
+  #read(file) {
+    const document = readSchoolLog(file);
+    if (!document) this.#logger.error?.('school.teacher-notes.file-corrupt', { file });
+    return document;
   }
 
   list({ learnerId = null, includeRetracted = false } = {}) {
-    const entries = this.#readState().entries;
+    const entries = this.#read(this.#file())?.entries ?? [];
     if (includeRetracted) {
       // The withdrawn record, visible (admin advocacy #13): every non-retraction
       // row, annotated with who withdrew it and when — 'what was retracted'
@@ -67,12 +58,14 @@ export class YamlTeacherNotes {
     // The stored chain swallows prior failures (final-review F2): one
     // rejected append must not wedge every later one for the process
     // lifetime. Each caller still awaits `run` and sees its own failure.
-    const run = this.#writeChain.catch(() => {}).then(async () => {
-      const current = this.#readState();
-      if (current.state === 'corrupt') {
-        throw new Error(`teacher-notes.yml exists but cannot be read — fix or move it before writing (${this.#file()})`);
+    const run = this.#writeChain.catch(() => {}).then(() => {
+      assertLogEntry(entry);
+      const file = this.#file();
+      const current = this.#read(file);
+      if (!current) {
+        throw new Error(`teacher-notes.yml exists but cannot be read — restore it before writing (${file})`);
       }
-      await atomicWrite(this.#file(), dumpYaml({ entries: [...current.entries, entry] }));
+      saveYamlToPathAtomic(file, { ...current, entries: [...current.entries, entry] }, { noRefs: true });
       this.#logger.info?.('school.teacher-note.recorded', { id: entry.id, learnerId: entry.learnerId });
     });
     this.#writeChain = run;

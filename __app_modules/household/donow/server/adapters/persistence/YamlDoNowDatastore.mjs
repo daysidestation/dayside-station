@@ -38,13 +38,27 @@
  */
 import path from 'path';
 import yaml from 'js-yaml';
-import { readTextFromPathAsync, writeTextFileAsync } from '#system/utils/FileIO.mjs';
+import { readTextFromPathAsync, saveYaml } from '#system/utils/FileIO.mjs';
 
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 const PENDING_FILE = 'pending.yml';
 
-const dumpYaml = (value) => yaml.dump(value, { indent: 2, lineWidth: -1, noRefs: true });
 const isSafeDayStamp = (day) => typeof day === 'string' && DAY_RE.test(day);
+
+async function readList(file) {
+  let rows;
+  try {
+    rows = yaml.load(await readTextFromPathAsync(file));
+  } catch (error) {
+    if (error.code === 'ENOENT') return [];
+    if (error.name !== 'YAMLException') throw error;
+    throw new Error(`Invalid YAML in DoNow ${path.basename(file)}`);
+  }
+  if (!Array.isArray(rows) || !rows.every(row => Object.prototype.toString.call(row) === '[object Object]')) {
+    throw new Error(`Expected a list of records in DoNow ${path.basename(file)}`);
+  }
+  return rows;
+}
 
 /** UTC calendar date (YYYY-MM-DD) of an ISO-8601 timestamp. */
 function utcDayOf(at) {
@@ -103,30 +117,10 @@ export class YamlDoNowDatastore {
 
   #logFile(dayStamp) { return path.join(this.#root(), 'log', `${dayStamp}.yml`); }
 
-  async #readYaml(file) {
-    try {
-      return yaml.load(await readTextFromPathAsync(file));
-    } catch {
-      // Missing OR unparseable, deliberately the same answer: one corrupt
-      // file must not take down dispatch for the whole household.
-      return null;
-    }
-  }
-
-  async #readPendingRaw() {
-    const raw = await this.#readYaml(this.#pendingFile());
-    return Array.isArray(raw) ? raw : [];
-  }
-
-  async #writePendingRaw(rows) {
-    await writeTextFileAsync(this.#pendingFile(), dumpYaml(rows));
-  }
-
   /** Unexpired rows as of `nowIso` (expiresAt strictly after now survives). */
   #unexpired(rows, nowIso) {
     const now = Date.parse(nowIso);
     return rows.filter((row) => {
-      if (!row || typeof row !== 'object') return false;
       const expires = Date.parse(row.expiresAt);
       // No usable expiresAt: fail open on the side of keeping the row rather
       // than silently discarding a malformed-but-real pending request.
@@ -146,9 +140,10 @@ export class YamlDoNowDatastore {
    * a concurrent upsert can never interleave into a lost update.
    */
   async #loadPrunedPending(nowIso) {
-    const rows = await this.#readPendingRaw();
+    const file = this.#pendingFile();
+    const rows = await readList(file);
     const kept = this.#unexpired(rows, nowIso);
-    if (kept.length !== rows.length) await this.#writePendingRaw(kept);
+    if (kept.length !== rows.length) saveYaml(file, kept, { noRefs: true });
     return kept;
   }
 
@@ -163,11 +158,12 @@ export class YamlDoNowDatastore {
       throw new Error('YamlDoNowDatastore: putPending requires a record with a string id');
     }
     return this.#enqueue(async () => {
-      const rows = await this.#readPendingRaw();
-      const idx = rows.findIndex((row) => row && row.id === record.id);
-      if (idx >= 0) rows[idx] = record;
+      const file = this.#pendingFile();
+      const rows = await readList(file);
+      const idx = rows.findIndex((row) => row.id === record.id);
+      if (idx >= 0) rows[idx] = { ...rows[idx], ...record };
       else rows.push(record);
-      await this.#writePendingRaw(rows);
+      saveYaml(file, rows, { noRefs: true });
       return record;
     });
   }
@@ -175,10 +171,11 @@ export class YamlDoNowDatastore {
   /** Remove a pending row by id. No-op if the id is not present. */
   async removePending(id) {
     return this.#enqueue(async () => {
-      const rows = await this.#readPendingRaw();
-      const next = rows.filter((row) => !(row && row.id === id));
+      const file = this.#pendingFile();
+      const rows = await readList(file);
+      const next = rows.filter((row) => row.id !== id);
       if (next.length === rows.length) return;
-      await this.#writePendingRaw(next);
+      saveYaml(file, next, { noRefs: true });
     });
   }
 
@@ -235,10 +232,9 @@ export class YamlDoNowDatastore {
 
     return this.#enqueue(async () => {
       const file = this.#logFile(dayStamp);
-      const rows = await this.#readYaml(file);
-      const list = Array.isArray(rows) ? rows : [];
+      const list = await readList(file);
       list.push(stored);
-      await writeTextFileAsync(file, dumpYaml(list));
+      saveYaml(file, list, { noRefs: true });
       this.#logger.debug?.('donow.dispatch.appended', { dayStamp, surface, decision, ref });
       return stored;
     });
@@ -252,8 +248,9 @@ export class YamlDoNowDatastore {
    */
   async listDispatches({ dayStamp } = {}) {
     if (!isSafeDayStamp(dayStamp)) return [];
-    const rows = await this.#readYaml(this.#logFile(dayStamp));
-    return Array.isArray(rows) ? rows : [];
+    // Only the read-only log view may fall back to an empty list. Pending
+    // lookups also prune expired requests, so they require the actual list.
+    return readList(this.#logFile(dayStamp)).catch(() => []);
   }
 }
 

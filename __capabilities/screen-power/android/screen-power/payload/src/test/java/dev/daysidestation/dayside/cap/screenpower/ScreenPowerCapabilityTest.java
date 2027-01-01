@@ -17,6 +17,7 @@ import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
+import dev.daysidestation.dayside.core.spi.KioskSurface;
 import java.io.File;
 
 public class ScreenPowerCapabilityTest {
@@ -98,6 +99,19 @@ public class ScreenPowerCapabilityTest {
         // No display exists here, so its state reads off: ok is what the display says, not what was asked.
         assertTrue(r.getBoolean("ok"));
         assertFalse(r.getBoolean("screenOn"));
+    }
+
+    @Test public void aHeldPageKeepsItsScreenOn() throws Exception {
+        FakeAdmin admin = new FakeAdmin();
+        admin.active = true;
+        core.services().provide(DeviceAdminAccess.class, admin);
+        core.services().provide(KioskSurface.class, (KioskSurface) java.lang.reflect.Proxy.newProxyInstance(
+                KioskSurface.class.getClassLoader(), new Class<?>[] { KioskSurface.class },
+                (self, method, args) -> "held".equals(method.getName()) ? Boolean.TRUE : method.getReturnType() == boolean.class ? false : null));
+        JSONObject r = post("/screen", "{\"on\":false}");
+        assertEquals(409, r.getInt("_status"));
+        assertEquals("held", r.getString("error"));
+        assertEquals(0, admin.locks);
     }
 
     @Test public void screenOnThatTheDisplayDoesNotConfirmIsNotOk() throws Exception {

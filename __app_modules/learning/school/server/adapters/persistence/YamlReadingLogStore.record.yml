@@ -1,0 +1,17 @@
+version: 1
+id: school.reading-log
+compatibility: >-
+  Keep reading order, existing rows and extra document fields for each learner and study day.
+  Retain unrecognized entries on append. Count only object rows and deduplicate only nonempty pick IDs within the day.
+migration: >-
+  No conversion is required. Reads without a pick ID remain separate entries.
+  Append to reads in the existing school/records/reading/<learnerId>/<studyDay>.yml file.
+recovery: >-
+  Reads return an empty list for a missing, unreadable or corrupt day. Append refuses unreadable files.
+  For corrupt YAML or a missing reads array, append saves the original text to a .corrupt-<stamp> sibling
+  before restarting the day. Review that copy and merge recovered entries with newer reads.
+  Blank files are replaced with a warning.
+test: tests/isolated/adapter/persistence/YamlReadingLogStore.test.mjs
+cases:
+  compatibility: preserves older reads without pick IDs and additional fields on the day and row
+  recovery: append throws rather than replace what it could not read

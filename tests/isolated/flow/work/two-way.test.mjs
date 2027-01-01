@@ -49,6 +49,9 @@ async function setup() {
   const dataService = {
     user: {
       read: (key, user) => structuredClone(documents.get(user + ':' + key) ?? null),
+      readStrictEntry(key, user) {
+        return { found: documents.has(user + ':' + key), value: structuredClone(this.read(key, user)) };
+      },
       write: (key, value, user) => {
         documents.set(user + ':' + key, structuredClone(value));
         return true;

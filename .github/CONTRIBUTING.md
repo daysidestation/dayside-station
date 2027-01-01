@@ -1,6 +1,8 @@
 # Contributing to DaysideStation
 
-See the [API contributor reference](../__docs/reference/api/README.md) for permission design, tested examples and the exit checklist.
+**Start with the [contributor rules](../__docs/reference/core/governance.md).**
+Pick what you are changing to find the owner, contract, worked example and checks.
+Use this page for local setup and the [first widget walkthrough](#add-a-widget-and-a-shared-capability).
 
 ## Development Setup
 
@@ -188,11 +190,14 @@ fixture loader without changing records or checksums.
 
 ## Code Style
 
-- ES modules (`.mjs` for backend, `.jsx` for React components)
+- Follow the [language and boundary rules](../__docs/reference/core/governance.md#rules-for-every-change). Existing JavaScript modules and React components remain supported.
 - Functional components with hooks
 - Structured logging via DaysideLogger
 
 ## Submitting Changes
+
+Agents working in this checkout follow the [publishing instructions](../AGENTS.md).
+For external contributors working from a fork, the workflow is
 
 1. Fork the repository
 2. Create a feature branch (`git checkout -b feature/my-feature`)
