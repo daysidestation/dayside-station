@@ -18,7 +18,7 @@ export default function ChessResignSheet({ plies = 0, live = false, onConfirm, o
   // Against a friend, giving up is a resignation: the friend wins it.
   const title = live ? 'Resign this game?' : 'Start a new game?';
   const body = live
-    ? 'Your friend on the tablet wins this game.'
+    ? 'Your friend wins this game.'
     : (moves > 0
       ? `This game stops here, after ${moves} ${moves === 1 ? 'move' : 'moves'}. It won't count as a win or a loss.`
       : "This game stops here. It won't count as a win or a loss.");

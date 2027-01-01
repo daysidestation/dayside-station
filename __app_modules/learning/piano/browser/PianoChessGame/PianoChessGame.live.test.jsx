@@ -122,7 +122,7 @@ describe('chess with a friend on the tablet', () => {
     const live = liveWith(snapshot());
     render(<PianoChessGame live={live} currentUser="kid-a" gameConfig={{ addressing: { shuffle: 'never' } }} />);
     await act(async () => {});
-    expect(screen.getByText('Playing on the tablet')).toBeTruthy();
+    expect(screen.getByText('Playing with you')).toBeTruthy();
     expect(screen.getAllByText('Kid B').length).toBeGreaterThan(0);
     expect(screen.getByText('Waiting for you')).toBeTruthy();
     expect(screen.queryByText('Best move')).toBeNull();
@@ -136,6 +136,7 @@ describe('chess with a friend on the tablet', () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
     fireEvent.click(screen.getByRole('button', { name: 'Resign' }));
     expect(screen.getByText('Resign this game?')).toBeTruthy();
+    expect(screen.getByText('Your friend wins this game.')).toBeTruthy();
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Yes, resign' })); });
     expect(live.resign).toHaveBeenCalledTimes(1);
     expect(archiveGame).not.toHaveBeenCalled();

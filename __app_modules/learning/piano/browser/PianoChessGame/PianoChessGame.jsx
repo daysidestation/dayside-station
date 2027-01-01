@@ -1425,7 +1425,7 @@ export function PianoChessGame({
               (a guest, or before it resolves) the rail still has to say what
               strength is on the other side of the board, so it falls back to
               the rung the settings panel sets. */}
-          <GameSlot label={live ? 'Playing on the tablet' : 'Opponent'} className="piano-chess__opponent">
+          <GameSlot label={live ? 'Playing with you' : 'Opponent'} className="piano-chess__opponent">
             {live ? (
               <p className="piano-chess__partner">
                 <ProfileAvatar id={live.partner?.id} name={live.partner?.name} size={64} />

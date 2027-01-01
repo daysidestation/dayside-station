@@ -214,7 +214,7 @@ function PianoLiveLobby({ hostId, hostName, game, offerError, onAskAgain, onPlay
     title = 'Who is playing?';
     body = 'Pick your picture first, then come back to play a friend.';
   } else if (offerError) {
-    title = "Couldn't ask the tablet";
+    title = "Couldn't offer the game";
     body = onPlayComputer ? 'Try again, or play the computer.' : 'Try again.';
     askAgain = true;
   } else if (game?.state === 'ended') {
@@ -223,7 +223,7 @@ function PianoLiveLobby({ hostId, hostName, game, offerError, onAskAgain, onPlay
     askAgain = true;
   } else {
     title = 'Waiting for a friend';
-    body = 'On the tablet: tap your picture, then Join.';
+    body = 'Your friend can join on the tablet or in a browser.';
   }
   return (
     <div className="piano-live-chess">
