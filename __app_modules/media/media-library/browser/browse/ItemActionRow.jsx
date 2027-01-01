@@ -7,7 +7,9 @@ import { ChapterList, useChapters } from '../../../../../__capabilities/playback
 // "Resume on … · 42:10") and whose ▾ opens the destination list
 // (search/DestinationList.jsx) for this one play; the header's destination
 // stays. "Play here" and "Play on…" are rows of that list, not buttons.
-import React, { useEffect, useRef, useState } from 'react';
+import { reportingLabel } from '../fleet/reportingLabel.js';
+import { FleetContext } from '../fleet/FleetProvider.jsx';
+import React, { useContext, useEffect, useRef, useState } from 'react';
 import { Text, Button, Group, Loader, Menu, Switch } from '@mantine/core';
 import { IconChevronDown, IconPlayerPlayFilled, IconRowInsertTop, IconCast, IconRotate, IconDots } from '@tabler/icons-react';
 import { ActionMenu } from '@/lib/ui/ActionMenu.jsx';
@@ -182,6 +184,7 @@ function PlayActionRow({
   const on = playingOnFor(contentId);
   const playNextHold = usePressHoldOffer({ onOffered: () => mediaLog.playNextHoldOffered({ surface }) });
   const ids = { ...DEFAULT_TEST_IDS, ...testIds, menu: { ...MORE_TEST_ID, ...(testIds.menu ?? {}) } };
+  const fleet = useContext(FleetContext);
   const where = destinationFor(item);
   const elsewhere = where.targetIds.length > 0;
   const whereName = elsewhere ? itemLabels(item, where).short : null;
@@ -228,7 +231,7 @@ function PlayActionRow({
   const plainLabel = cont ? `${cont.label}${elsewhere ? ` on ${whereName}` : where.source === 'ask' ? ' on…' : ' here'}`
     : resume ? resume.words : sentence;
   const shuffleLabel = shuffles ? destinationLabels(where, { verb: 'Shuffle' }).sentence : null;
-  const playLabel = on ? `Start over on ${on.name}` : shuffled ? shuffleLabel : plainLabel;
+  const playLabel = on ? `Start over on ${on.name}` : reportingLabel(shuffled ? shuffleLabel : plainLabel, fleet, where.targetIds);
   // The saved time is drawn whole, on a second line when the first has no room.
   const playTime = on || shuffled ? null : resume?.time ?? null;
   // The Shuffle switch flips the label; the other one is laid in the same

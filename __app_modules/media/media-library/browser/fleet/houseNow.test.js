@@ -72,3 +72,19 @@ describe('what is on in the house', () => {
     expect(houseNow([{ id: 'den', state: 'unknown' }], { entryOf: () => null, asked: false }).unknown).toBeNull();
   });
 });
+
+describe('a screen ending its queue between activity reads', () => {
+  const player = { id: 'p', schema: 'media.playback', version: 1, primary: true, payload: film };
+  const idle = { snapshot: { state: 'idle' }, receivedAt: new Date(2000).toISOString() };
+
+  it('drops the earlier player immediately but retains another open activity', () => {
+    expect(house([['den', 'idle', idle, read([player], { readAt: 1000 })]]).total).toBe(0);
+    expect(house([['den', 'idle', idle, read([player, lesson], { readAt: 1000 })]]))
+      .toMatchObject({ inUse: 1, playing: 0, title: 'Fractions' });
+  });
+
+  it('keeps playback reported after idle, or when only a stale idle report is available', () => {
+    expect(house([['den', 'idle', idle, read([player], { readAt: 3000 })]]).playing).toBe(1);
+    expect(house([['den', 'idle', { ...idle, isStale: true }, read([player], { readAt: 1000 })]]).playing).toBe(1);
+  });
+});

@@ -20,6 +20,8 @@ import {
 import { ArtFrame } from "../shared/ArtFrame.jsx";
 import { useSessionController } from "../controller/useSessionController.js";
 import { usePlaybackPosition } from "../controller/usePlaybackPosition.js";
+import { ownTitle } from '../../../../../shared/contracts/media/itemName.mjs';
+import { useContentInfo } from '../browse/useContentInfo.js';
 import { useNav } from "./NavProvider.jsx";
 import { usePlayerHost } from "../session/usePlayerHost.js";
 import { useDisplayClock } from '@/lib/hooks/useDisplayClock.js';
@@ -100,6 +102,10 @@ export function MiniPlayer() {
   const queueItems = Array.isArray(snapshot?.queue?.items) ? snapshot.queue.items : [];
   const queueCount = queueItems.length;
   const displayItem = item ?? queueItems[0] ?? null;
+  // A link can seed the queue with only an id. Waiting for playback would
+  // leave a queued item nameless until somebody pressed Play.
+  const unnamedId = ownTitle(displayItem) ? null : displayItem?.contentId;
+  const { info, loading } = useContentInfo(unnamedId);
   // One status (Now Playing ruling 2026-11-27): the handle never repeats the
   // hero, so it hides on Now Playing whatever the session holds.
   const isNowPlayingOpen = view === 'now-playing';
@@ -131,7 +137,8 @@ export function MiniPlayer() {
   const toggleLabel = isPlaying ? 'Pause' : endedItemCanReplay ? `${verbsOf(item).verb} again` : item ? 'Resume' : 'Play';
   // The handle names what is there: the item, and in words what it is doing —
   // "Ready to play", "Paused", "Playing on <this browser>". Never a bare count.
-  const shownTitle = readableTitle(displayItem);
+  const shownTitle = unnamedId && loading ? 'Loading title…'
+    : readableTitle(unnamedId && info ? { ...displayItem, ...info } : displayItem);
   const stateLine = handleStateLabel(snapshot.state, {
     hasItem: !!item,
     where: displayDeviceName(identity?.displayName ?? identity?.name ?? null, { fallback: null }),

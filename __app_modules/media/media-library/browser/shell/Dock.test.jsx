@@ -12,7 +12,11 @@ import { useCastTarget } from "../cast/useCastTarget.js";
 const { lifecycleReset } = vi.hoisted(() => ({ lifecycleReset: vi.fn() }));
 
 // Settings leads to screen admin / routine history through the nav stack.
-vi.mock("./NavProvider.jsx", () => ({ useNav: () => ({ push: () => {} }) }));
+const page = { view: 'today', params: {}, push() {} };
+vi.mock("./NavProvider.jsx", () => ({ useNav: () => page }));
+vi.mock("../browse/useContentInfo.js", () => ({
+  useContentInfo: id => ({ info: id === 'plex:42' ? { type: 'book' } : null }),
+}));
 vi.mock("../search/MediaContentSearch.jsx", () => ({
   MediaContentSearch: () => <div data-testid="media-content-search-stub" />,
 }));
@@ -22,7 +26,8 @@ vi.mock("./FleetIndicator.jsx", () => ({
   FleetIndicator: () => <div data-testid="fleet-indicator-stub" />,
 }));
 vi.mock("../search/DestinationControl.jsx", () => ({
-  DestinationControl: ({ stacked }) => <div data-testid="destination-control-stub" data-stacked={stacked ? 'yes' : 'no'} />,
+  DestinationControl: ({ stacked, pageItem, onOpenChange }) => <button onClick={() => onOpenChange(true)}
+    data-page-kind={pageItem?.type} data-testid="destination-control-stub" data-stacked={stacked ? 'yes' : 'no'} />,
 }));
 vi.mock("../controller/useSessionController.js", () => ({
   useSessionController: () => ({ lifecycle: { reset: lifecycleReset } }),
@@ -53,6 +58,8 @@ function renderDock(props = {}) {
 }
 
 beforeEach(() => {
+  page.view = 'today';
+  page.params = {};
   compact.value = false;
   vi.clearAllMocks();
   localStorage.clear();
@@ -133,4 +140,15 @@ describe('Dock', () => {
     expect(lifecycleReset).not.toHaveBeenCalled();
     expect(screen.getByTestId('aim-probe')).toHaveTextContent('office');
   });
+});
+
+it.each([
+  ['item', { contentId: 'plex:42' }, 'book'],
+  ['catalog', { path: '/plex/81', containerItem: { type: 'album' } }, 'album'],
+])('supplies the %s page to the header picker', (view, params, kind) => {
+  Object.assign(page, { view, params });
+  renderDock();
+  const control = screen.getByTestId('destination-control-stub');
+  fireEvent.click(control);
+  expect(control).toHaveAttribute('data-page-kind', kind);
 });

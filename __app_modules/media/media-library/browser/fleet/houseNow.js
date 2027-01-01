@@ -55,7 +55,11 @@ export const kindOf = (state) => (state === 'paused' ? 'paused' : 'playing');
 export function deviceNow(device, { entry = null, activity = null, lost = false } = {}) {
   const snap = entry?.snapshot;
   const state = stateOf(device, entry);
-  const rows = shownActivities(activity);
+  // A queue can finish between polls. Compare the two observations on
+  // this browser's clock and discard only the superseded player.
+  const ended = snap?.state === 'idle' && !entry.isStale && !entry.offline
+    && Date.parse(entry.receivedAt) > activity?.readAt;
+  const rows = shownActivities(activity).filter(row => !ended || row.schema !== 'media.playback');
   const linked = !lost || device.isLocal === true;
   const reachable = !!activity && activity.status?.reachable !== false;
   const read = reachable && !activity.stale && activity.revision !== 0 && activity.contactOnly !== true;
@@ -78,7 +82,7 @@ export function deviceNow(device, { entry = null, activity = null, lost = false 
   if (!now.sure && (entry?.offline || state === 'off')) return null;
 
   const main = rows.find((row) => row.primary && !ONLY_OPEN.has(row.schema)) ?? null;
-  const item = playingItem(snap, activity);
+  const item = ended ? null : playingItem(snap, activity);
   const title = main && main.schema !== 'media.playback' ? activityTitle(main) : item?.title ? readableTitle(item) : null;
   return { ...now, title };
 }

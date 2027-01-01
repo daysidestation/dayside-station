@@ -5,6 +5,9 @@
 // house indicator, settings. Phone: brand, where ▶ plays (stacked), settings.
 // Its search is the bottom bar's Search button and what is on in the house is
 // a mark on the bottom bar's Devices (both PrimaryNav.jsx).
+import { useNav } from './NavProvider.jsx';
+import { contentIdFromPath } from '../browse/browseHeaderModel.js';
+import { useContentInfo } from '../browse/useContentInfo.js';
 import { PlaybackHeader } from '@/lib/ui/AppChrome.jsx';
 import React, { useState, useCallback, useMemo } from 'react';
 import { useCompactViewport } from '@/lib/ui/useCompactViewport.js';
@@ -27,6 +30,10 @@ export function Dock({ searchInputRef, destinationControlRef }) {
   const [openedFromBox, setOpenedFromBox] = useState(false);
   const setDestListOpen = useCallback((open) => { if (!open) setOpenedFromBox(false); setDestListOpenRaw(open); }, []);
   const openList = useCallback(() => { setDestinationActive(true); setOpenedFromBox(true); setDestListOpenRaw(true); }, []);
+  const { view, params } = useNav();
+  const pageId = view === 'item' ? params?.contentId : view === 'catalog' ? contentIdFromPath(params?.path) : null;
+  const { info } = useContentInfo(destListOpen ? pageId : null);
+  const pageItem = pageId ? info ?? params?.containerItem : null;
   const destinationInteraction = useMemo(
     () => ({ active: destinationActive, setActive: setDestinationActive, openList }),
     [destinationActive, openList],
@@ -47,7 +54,7 @@ export function Dock({ searchInputRef, destinationControlRef }) {
       <MediaContentSearch inputRef={searchInputRef} />
       {/* Beside the search box, outside its border: where ▶ plays. */}
       <span className="media-destination-anchor">
-        <DestinationControl stacked={isPhone} controlRef={destinationControlRef} open={destListOpen} onOpenChange={setDestListOpen}
+        <DestinationControl pageItem={pageItem} stacked={isPhone} controlRef={destinationControlRef} open={destListOpen} onOpenChange={setDestListOpen}
           returnFocusRef={openedFromBox ? searchInputRef : null} />
       </span>
       <NameDeviceLine place="header" />
