@@ -361,3 +361,24 @@ it('revokes peers on an independent refusal and retires the older cache read for
     expect(peekApiResource(other)).toBe('other');
   } finally { unsubscribe(); }
 });
+
+it('supersedes independent reads only on the same path and keeps the latest owner through settlement', async () => {
+  const { beginIndependentApiRead } = await import('./useApiResource.js');
+  resetApiResourceCache();
+  const first = beginIndependentApiRead(path);
+  const peer = beginIndependentApiRead(other);
+  const next = beginIndependentApiRead(path);
+  expect(first.current()).toBe(false);
+  first.release();
+  expect(prefetchApiResources([path, other])).toBe(0);
+  expect(next.current()).toBe(true);
+  DaysideAPI.mockResolvedValueOnce('new');
+  const reader = renderHook(() => useApiResource(path, { swr: true }));
+  expect(next.current()).toBe(false);
+  await act(async () => {});
+  expect(reader.result.current.data).toBe('new');
+  expect(next.current()).toBe(false);
+  expect(peer.current()).toBe(true);
+  resetApiResourceCache(other);
+  expect(peer.current()).toBe(false);
+});

@@ -5,7 +5,7 @@ import { foodOperationScope } from "./foodOperationScope.js";
 import { createHealthOperations } from './healthOperations.js';
 import { createHealthReconciliation } from './healthReconciliation.js';
 import { normalizeFoodOperationResult } from './healthOperationResults.js';
-import { peekApiResource, patchApiResource, onApiResourceRefused, reportApiResourceRefusal } from '../../../../../frontend/src/lib/hooks/useApiResource.js';
+import { beginIndependentApiRead, peekApiResource, patchApiResource, onApiResourceRefused, reportApiResourceRefusal } from '../../../../../frontend/src/lib/hooks/useApiResource.js';
 import { createAppLogger } from "../../../../../frontend/src/lib/ui/createAppLogger.js";
 import { healthDayPath, refreshHealthResources } from '../healthResources.js';
 
@@ -80,21 +80,25 @@ function Session({ userId, children, send }) {
   }, [store, reconciliation]);
   const value = useMemo(() => {
     // A conflict rebase and a cross-day move also read the dated log outside SWR.
-    const readDay = async (date, readToken = reconciliation.beginRead()) => {
+    const readDay = async (date, apply = fresh => fresh) => {
       const owner = lease.current;
       const path = healthDayPath(date);
-      let fresh;
+      const readToken = reconciliation.beginRead();
+      const read = beginIndependentApiRead(path);
       try {
-        fresh = await send(path);
+        const fresh = await send(path);
+        if (!owner?.active || store.disposed) return;
+        if (!read.current()) throw new Error('Saved changes need a fresh read. Retry refresh.');
         if (fresh?.ok === false) throw Object.assign(new Error('Refresh failed'), { status: fresh.status, body: fresh });
+        // Validate and publish in this turn, before another read can start.
+        return apply(fresh, readToken, path);
       } catch (error) {
         if (!owner?.active || store.disposed) return;
-        if (!reconciliation.revoked(date, readToken)) reportApiResourceRefusal(path, error);
+        if (read.current()) reportApiResourceRefusal(path, error);
         throw error;
+      } finally {
+        read.release();
       }
-      if (!owner?.active || store.disposed) return;
-      if (reconciliation.revoked(date, readToken)) throw new Error('Saved changes need a fresh read. Retry refresh.');
-      return fresh;
     };
     const accept = async (response, op, owner) => {
       if (!op.date || !op.request.path.startsWith('api/v1/health/')) return;
@@ -108,20 +112,18 @@ function Session({ userId, children, send }) {
         const dates = result.affectedDates.length ? result.affectedDates : [op.date];
         const rows = [];
         for (const date of dates) {
-          const readToken = reconciliation.beginRead();
-          const path = healthDayPath(date);
-          const fresh = await readDay(date, readToken);
+          await readDay(date, (fresh, readToken, path) => {
+            const current = fresh.items || fresh.data || [];
+            if (Object.entries(result.versions).some(([id, version]) => {
+              const row = current.find(row => String(row.uuid ?? row.id) === String(id));
+              return row?.date === date && (row.version ?? 0) < version;
+            })) throw new Error('Saved changes are still refreshing. Retry refresh.');
+            const projected = reconciliation.reconcile({ date, rows: current, budget: fresh.budget, readToken });
+            const snapshot = { ...fresh, items: projected.rows, budget: projected.budget };
+            patchApiResource(path, () => snapshot, { create: true });
+            rows.push(...current);
+          });
           if (!owner?.active || store.disposed) return;
-          if (reconciliation.revoked(date, readToken)) throw new Error('Saved changes need a fresh read. Retry refresh.');
-          const current = fresh.items || fresh.data || [];
-          if (Object.entries(result.versions).some(([id, version]) => {
-            const row = current.find(row => String(row.uuid ?? row.id) === String(id));
-            return row?.date === date && (row.version ?? 0) < version;
-          })) throw new Error('Saved changes are still refreshing. Retry refresh.');
-          const projected = reconciliation.reconcile({ date, rows: current, budget: fresh.budget, readToken });
-          const snapshot = { ...fresh, items: projected.rows, budget: projected.budget };
-          patchApiResource(path, () => snapshot, { create: true });
-          rows.push(...current);
         }
         result = { ...result, rows, removedIds: (op.targetIds || []).filter(id => !rows.some(row => String(row.uuid ?? row.id) === id)) };
         reconciliation.acknowledge(op, result);

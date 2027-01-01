@@ -1062,6 +1062,25 @@ describe('TodayView — fixing the day from the capture toast', () => {
     expect(screen.queryByRole('button', { name: 'Move to Yesterday' })).toBeNull();
   });
 
+  it('keeps denied names out of the entire DOM after a held move is rejected', async () => {
+    const held = Promise.withResolvers();
+    const byDate = {};
+    apiMock.mockImplementation(dayApi({ items: [eggs], byDate, move: () => held.promise }));
+    r(<HealthOperationsProvider userId="fixture"><TodayView /></HealthOperationsProvider>);
+    await screen.findByText('Eggs');
+    fireEvent.click(await screen.findByRole('button', { name: 'Breakfast actions' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Move all of Breakfast to Dinner' }));
+    await waitFor(() => expect(moveCalls()).toHaveLength(1));
+    byDate[today] = Object.assign(new Error('Denied'), { status: 403 });
+    await act(async () => window.dispatchEvent(new Event('focus')));
+    expect(await screen.findByText('Food log failed to load')).toBeTruthy();
+    // A second denial would clear a leaked error again and mask the bug.
+    byDate[today] = [row('new', 'New food')];
+    await act(async () => held.reject(Object.assign(new Error('Changed'), { status: 409 })));
+    expect(document.body.outerHTML).not.toMatch(/Eggs|Couldn't move|Undo move/);
+    expect(moveCalls()).toHaveLength(1);
+  });
+
   it('a refused move keeps the capture Undo and the day buttons', async () => {
     apiMock.mockImplementation(dayApi({ move: () => { throw Object.assign(new Error('This entry changed.'), { status: 409 }); } }));
     await captureFood();
@@ -1833,4 +1852,37 @@ it('settles one food log clock for a delayed read, a refused refresh and an empt
   expect(document.querySelector('[aria-label="Food log"] .ds-slot--loading .ds-skeleton')).toBeTruthy();
   await act(async () => retry.resolve({ items: [], budget: BUDGET }));
   expect(complete()).toEqual([['api', 'loaded'], ['refresh', 'failed'], ['api', 'empty']]);
+});
+
+it('reports a long food log wait once and excludes hidden time from visible milliseconds', async () => {
+  resetApiResourceCache();
+  loggedEvents.length = 0;
+  const held = Promise.withResolvers();
+  apiMock.mockReset().mockImplementation(path => path === 'api/v1/health/day?date=' + localTodayISO()
+    ? held.promise : baseApi()(path));
+  vi.useFakeTimers();
+  const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+  try {
+    const { container } = r(<TodayView />);
+    const events = event => loggedEvents.filter(([name, data]) => name === event
+      && data.componentId === 'DiarySession' && data.regionId === 'foodLog').map(([, data]) => data);
+    const tick = ms => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+    await tick(140);
+    const start = new Event('animationstart', { bubbles: true });
+    Object.defineProperty(start, 'animationName', { value: 'ds-slot-appear' });
+    fireEvent(container.querySelector('[aria-label="Food log"] .ds-slot__body'), start);
+    await tick(60);
+    hidden.mockReturnValue(true);
+    fireEvent(document, new Event('visibilitychange'));
+    await tick(250);
+    hidden.mockReturnValue(false);
+    fireEvent(document, new Event('visibilitychange'));
+    await tick(10050);
+    expect(events('ui.loading.pending')).toHaveLength(1);
+    await act(async () => held.resolve({ items: [], budget: BUDGET }));
+    expect(events('ui.loading.complete')).toMatchObject([{ outcome: 'empty', elapsedMs: 10500, visibleMs: 10110 }]);
+  } finally {
+    hidden.mockRestore();
+    vi.useRealTimers();
+  }
 });

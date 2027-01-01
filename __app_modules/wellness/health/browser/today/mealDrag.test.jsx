@@ -5,6 +5,8 @@ import { MantineProvider } from '@mantine/core';
 const apiMock = vi.fn();
 vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaysideAPI: (...a) => apiMock(...a) }));
 
+import { reportApiResourceRefusal } from '#frontend/lib/hooks/useApiResource.js';
+import { healthDayPath } from '../healthResources.js';
 import { LogTable } from "./LogTable.jsx";
 import { isDragDeadZone, useMealMoves, MOVED_HIGHLIGHT_MS, dayEntries } from "./mealDrag.jsx";
 import { HealthOperationsProvider, useHealthOperations } from "../operations/HealthOperationsProvider.jsx";
@@ -353,6 +355,36 @@ describe('useMealMoves — moving to another day', () => {
       await act(async () => { expect(await retry()).toBe('moved'); });
       expect(apiMock.mock.calls[1][1].operationId).toBe(apiMock.mock.calls[0][1].operationId);
       expect(result.current.moves.undo.moved).toEqual({ ids: ['dish', 'part'], logIds: ['log-1'], toDate: '2026-09-29', toMeal: null });
+      expect(result.current.moves.error).toBeNull();
+    });
+
+    it('retires captured retry callbacks when the original day is denied', async () => {
+      apiMock.mockRejectedValueOnce(down());
+      const { result } = hook();
+      const onRetryable = vi.fn();
+      await act(async () => { await result.current.moves.moveFromDay([dish], '2026-09-29', [dish, part], { onRetryable }); });
+      const retry = onRetryable.mock.calls.at(-1)[0];
+      const unresolved = result.current.moves.unresolved[0];
+      act(() => { reportApiResourceRefusal(healthDayPath(dish.date), { status: 401 }); });
+      await act(async () => { await retry(); await unresolved.retry(); });
+      expect(apiMock).toHaveBeenCalledTimes(1);
+      expect(result.current.moves.unresolved).toEqual([]);
+      expect(result.current.moves.error).toBeNull();
+    });
+
+    it('does not report a late cross-day refusal to the original caller after denial', async () => {
+      const held = Promise.withResolvers();
+      apiMock.mockReturnValueOnce(held.promise);
+      const { result } = hook();
+      const onRefused = vi.fn();
+      let outcome;
+      act(() => { outcome = result.current.moves.moveFromDay([dish], '2026-09-29', [dish, part], { onRefused }); });
+      act(() => { reportApiResourceRefusal(healthDayPath(dish.date), { status: 403 }); });
+      await act(async () => {
+        held.reject(Object.assign(new Error('changed'), { status: 409 }));
+        expect(await outcome).toBe('not-moved');
+      });
+      expect(onRefused).not.toHaveBeenCalled();
       expect(result.current.moves.error).toBeNull();
     });
 

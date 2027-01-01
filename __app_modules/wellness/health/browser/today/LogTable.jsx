@@ -479,6 +479,10 @@ export function LogTable({
     (!op.revoked || (!unavailable && op.response && op.error)) && op.date === date && hasFoodOperationStatus(op) && !operations.snapshot.operations.get(op.parentId)?.resumable
     && !OWN_REPORTING.test(op.request?.path || '')
     && (op.kind === 'sentence' || (['mutation', 'quickadd'].includes(op.kind) && op.error)));
+  // Refusal discarded the numeric draft, including its original meal.
+  // Recover the saved receipt at day level, even for ungrouped foods.
+  const numericReceipts = unavailable ? [] : [...(operations?.snapshot.operations.values() || [])]
+    .filter(op => op.kind === 'numeric' && op.date === date && op.revoked && op.response && op.error);
   const [skips] = useMealField(mealDrafts, 'skipRequests', new Map());
   const [revealed, setRevealed] = useMealField(mealDrafts, 'revealed', NO_IDS);
   const [drafts, setDrafts] = useMealField(mealDrafts, 'typedMeals', initialDraftBuckets);
@@ -559,6 +563,7 @@ export function LogTable({
     }} />;
   const log = <div className="health-log-frame" ref={frameRef}>
     {controls}
+    {numericReceipts.map(operation => <FoodOperationStatus key={operation.id} operation={operation} active={active} />)}
     {selecting ? <DaySelectionBar barRef={barRef} byBucket={byBucket} date={date} selection={selection} moving={moving} setMoving={setMoving}
       onMoveToDay={onMoveToDay} onMoveMeal={onMoveMeal} onDone={selectionMoved} onNotice={onNotice} /> : null}
     <div className="health-log" data-columns={groups.length || 1} ref={logRef}>

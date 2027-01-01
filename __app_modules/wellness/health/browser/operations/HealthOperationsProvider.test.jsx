@@ -303,3 +303,40 @@ it('does not reapply a late write or its continuation to a newly authorized day'
   expect(complete).not.toHaveBeenCalled();
   expect(result.current.operations.store.isReserved(['eggs'])).toBe(false);
 });
+
+it.each([[200, true], [200, false], [403, true], [403, false]])(
+  'keeps the newer day read when reconciliation returns %i (older settles first %s)', async (status, olderFirst) => {
+    const older = Promise.withResolvers();
+    const newer = Promise.withResolvers();
+    const replies = [Response.json(BEFORE), older.promise, newer.promise];
+    const latest = { ...SAVED, revision: 3 };
+    let writes = 0;
+    vi.stubGlobal('fetch', async (url, { method }) => {
+      if (method === 'PUT') {
+        writes++;
+        return Response.json(ACKNOWLEDGEMENT);
+      }
+      return replies.shift() ?? Response.json(latest);
+    });
+    const { result } = renderHook(() => ({
+      operations: useHealthOperations(), day: useApiResource(DAY_PATH, { swr: true }),
+    }), { wrapper: Operations });
+    await waitFor(() => expect(result.current.day.data).toEqual(BEFORE));
+    let request;
+    await act(async () => { request = adjustGroup(result.current.operations).catch(error => error); });
+    expect(replies).toHaveLength(1);
+    await act(async () => { result.current.day.reload(); });
+    expect(replies).toHaveLength(0);
+    const settleOlder = () => older.resolve(status === 200 ? Response.json(SAVED) : new Response(null, { status }));
+    const settleNewer = () => newer.resolve(status === 403 ? Response.json(latest) : new Response(null, { status: 403 }));
+    await act(async () => (olderFirst ? settleOlder : settleNewer)());
+    if (olderFirst) expect(result.current.day.data).toEqual(BEFORE);
+    await act(async () => (olderFirst ? settleNewer : settleOlder)());
+    expect(await request).toBeInstanceOf(Error);
+    expect(peekApiResource(DAY_PATH)).toEqual(status === 403 ? latest : undefined);
+    expect(result.current.day.data).toEqual(status === 403 ? latest : null);
+    if (status === 200) expect(result.current.day.error.status).toBe(403);
+    await act(() => result.current.operations.retry('edit-group'));
+    expect(writes).toBe(1);
+    expect(result.current.day.data).toEqual(latest);
+  });

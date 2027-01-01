@@ -33,6 +33,26 @@ const MAX_CACHE_ENTRIES = 100;
 const swrCache = new Map();
 
 const activeCacheReads = new Map();
+const independentReads = new Map();
+
+// A reconciliation GET has its own transport but competes for the same
+// snapshot. Only the newest admitted read may patch or revoke that path.
+// Hold tokens only while requests are pending, even for unregistered paths.
+export function beginIndependentApiRead(path) {
+  const token = {};
+  const scope = registrationFor(path);
+  const epoch = scope?.epoch;
+  independentReads.set(path, token);
+  // Speculative warming must not displace an explicit read.
+  if (prefetchBatch) prefetchBatch.queue = prefetchBatch.queue.filter(key => key !== path);
+  inFlight.delete(path);
+  if (retireCachedRead(path)) publishToReaders(path, 'reset');
+  return {
+    current: () => independentReads.get(path) === token && scope === registrationFor(path) && scope?.epoch === epoch,
+    release() { if (independentReads.get(path) === token) independentReads.delete(path); },
+  };
+}
+
 const cacheReaders = new Map();
 const refreshListeners = new Set();
 const inactiveReaders = new Set();
@@ -47,6 +67,7 @@ export function onApiResourceRefused(clear) {
 // persistence as a mounted GET. Call only for a still-current request.
 export function reportApiResourceRefusal(path, error) {
   if (!accessDenied(error)) return false;
+  independentReads.delete(path);
   inFlight.delete(path);
   retireCachedRead(path);
   revokeSnapshot(path);
@@ -206,6 +227,7 @@ export function forgetApiResources(matches) {
     dropped = true;
     swrCache.delete(path);
   }
+  for (const path of independentReads.keys()) if (matches(path)) independentReads.delete(path);
   for (const path of inFlight.keys()) if (matches(path)) inFlight.delete(path);
   retirePrefetches(matches);
   for (const path of activeCacheReads.keys()) if (matches(path)) retireCachedRead(path);
@@ -501,6 +523,7 @@ function readCachedResource(path, { join, dedupe, attach, prefetch, warm = false
     },
   };
   retireCachedRead(path);
+  independentReads.delete(path);
   activeCacheReads.set(path, read);
   first.cacheRead = read;
   attach?.(read);
@@ -682,6 +705,7 @@ export function patchApiResource(path, update, { create = false } = {}) {
   if (!cached && !create) return false;
   const next = update(cached?.value);
   if (next === undefined) return false;
+  independentReads.delete(path);
   inFlight.delete(path);
   retireCachedRead(path);
   cacheSet(path, next, { fetchedAt: cached?.fetchedAt });
@@ -700,7 +724,7 @@ export function patchApiResource(path, update, { create = false } = {}) {
 export function prefetchApiResources(paths, { onDone, onIdle, signal, timeoutMsForPath } = {}) {
   if (signal?.aborted) return 0;
   discardPrefetchBatch();
-  const queue = [...new Set(paths)].filter(path => path && !isApiResourceFresh(path) && !prefetchInFlight.has(path));
+  const queue = [...new Set(paths)].filter(path => path && !isApiResourceFresh(path) && !prefetchInFlight.has(path) && !independentReads.has(path));
   const batch = {
     queue, onDone, onIdle: typeof onIdle === 'function' ? onIdle : null, signal, timeoutMsForPath,
     cancel: () => { if (prefetchBatch === batch) discardPrefetchBatch(); },
@@ -725,6 +749,7 @@ export function resetApiResourceCache(path) {
     swrCache.clear();
     retirePrefetches(() => true);
     for (const key of activeCacheReads.keys()) retireCachedRead(key);
+    independentReads.clear();
     inFlight.clear();
     for (const scope of registrations) {
       scope.pending.clear();
@@ -734,6 +759,7 @@ export function resetApiResourceCache(path) {
     Object.assign(prefetchStats, { queued: 0, completed: 0, failed: 0 });
     return;
   }
+  independentReads.delete(path);
   registrationFor(path)?.restored.delete(path);
   swrCache.delete(path);
   if (retireCachedRead(path)) publishToReaders(path, 'reset');

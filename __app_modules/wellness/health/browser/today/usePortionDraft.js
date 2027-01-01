@@ -28,7 +28,10 @@ export function usePortionDraft(day, date) {
     for (const [key, state] of states.current) {
       if (healthDayPath(state.date) !== path) continue;
       states.current.delete(key);
-      if (state.status === 'editing' || state.status === 'error') session?.store.discard(state.operationId);
+      // A rebase owns no write. Keep only pending writes and acknowledged
+      // receipts, which can still finish or retry the read without this draft.
+      const operation = session?.store.getSnapshot().operations.get(state.operationId);
+      if (operation && !operation.response && state.status !== 'saving') session.store.discard(state.operationId);
       setDrafts(new Map(states.current));
     }
   }), [session?.store]);
@@ -141,6 +144,11 @@ export function usePortionDraft(day, date) {
         logger.info('saved', { id: entryId(state.row), ...(state.numericEdit ? { numericEdit: state.numericEdit } : { portion: state.portion }) });
       } catch (error) {
         if (current.current?.operationId === state.operationId) write({ ...state, status: 'error', conflict: isEntryConflict(error), error: entryError(error) });
+        const operation = session?.store.getSnapshot().operations.get(state.operationId);
+        if (operation?.revoked) {
+          if (!operation.response) session.store.discard(state.operationId);
+          return;
+        }
         day.reload();
         logger.warn('failed', { id: entryId(state.row), field: state.numericEdit?.field || 'portion', error: error.message });
       }
