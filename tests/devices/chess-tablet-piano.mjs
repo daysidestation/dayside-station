@@ -85,8 +85,9 @@ export default async ({ screen, step, picture, until, after, settings }) => {
       if (byKeys) {
         // Twice picks a piece up, once puts it down. The map may be dealt again between looking and playing. A player
         // then looks again, and so does this; the answer says how often (`again`).
-        const play = async (at, twice, landed) => {
+        const play = async (at, twice, landed, before = () => {}) => {
           for (let tries = 1; ; tries += 1) {
+            await before();
             const notes = await keys(at);
             await piano.notes(twice ? [...press(notes), ...press(notes, HOLD + 150)] : press(notes));
             if (await until(landed, { within: 4_000, every: 250 }).catch(() => false)) return;
@@ -94,8 +95,10 @@ export default async ({ screen, step, picture, until, after, settings }) => {
             again.push(`${at} (${notes.join('+')})`);
           }
         };
-        await play(from, true, async () => (await texts(piano, '.chess-board__square--held')).some(name => name.startsWith(from)));
-        await play(to, false, async () => (await texts(piano, square(to))).some(name => name.includes(piece)));
+        const held = async () => (await texts(piano, '.chess-board__square--held')).some(name => name.startsWith(from));
+        const landed = async () => (await texts(piano, square(to))).some(name => name.includes(piece));
+        await play(from, true, held);
+        await play(to, false, landed, async () => { if (!await held()) await play(from, true, held); });
       } else {
         await tablet.touch({ css: square(from) });
         await tablet.touch({ css: square(to) });
