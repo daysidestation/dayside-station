@@ -94,7 +94,7 @@ it('gives a quick retry its own appearance delay without restarting it on rerend
   const start = performance.now() + 2e6;
   const clock = vi.spyOn(performance, 'now').mockReturnValue(start);
   const Shape = () => <i />;
-  const slot = outcome => <DataSlot name="rows" outcome={outcome} placeholder={Shape} />;
+  const slot = (outcome, key = 'initial') => <DataSlot key={key} name="rows" outcome={outcome} placeholder={Shape} />;
   try {
     const view = render(slot('loading'));
     clock.mockReturnValue(start + 400);
@@ -103,9 +103,12 @@ it('gives a quick retry its own appearance delay without restarting it on rerend
     view.rerender(slot('loading'));
     const body = view.container.querySelector('.ds-slot__body');
     expect(body.style.animationDelay).toBe('140ms');
-    clock.mockReturnValue(start + 500);
+    clock.mockReturnValue(start + 440);
     view.rerender(slot('loading'));
     expect(view.container.querySelector('.ds-slot__body')).toBe(body);
     expect(body.style.animationDelay).toBe('140ms');
+    clock.mockReturnValue(start + 450);
+    view.rerender(slot('loading', 'handoff'));
+    expect(view.container.querySelector('.ds-slot__body').style.animationDelay).toBe('110ms');
   } finally { clock.mockRestore(); }
 });

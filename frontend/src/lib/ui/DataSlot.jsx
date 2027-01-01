@@ -20,7 +20,7 @@ function useAppearDelay(outcome) {
   if (previous !== outcome) setPrevious(outcome);
   if (loading && previous !== outcome) {
     const now = performance.now();
-    if (!wait.slots && now - wait.ended > 100) wait.since = now;
+    if (!wait.slots && (previous === 'failed' || now - wait.ended > 100)) wait.since = now;
     // A retry after failure starts a new wait even if the failed shape
     // disappeared within the handoff window for access, code and data.
     setSince(previous === 'failed' ? 0 : now - wait.since);
