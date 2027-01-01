@@ -510,6 +510,11 @@ describe('DaysideAndroidRemoteAdministrationAdapter', () => {
       });
     });
 
+    it('says when the app on the device is too old for a command', async () => {
+      const { adapter } = build({ 'POST /debug/rehearse/end': { status: 404, data: { ok: false, error: 'unknown_route' } } });
+      await expect(adapter.useHands('tablet', 'home', {})).rejects.toMatchObject({ code: 'DAYSIDE_ANDROID_UNSUPPORTED', message: 'The app on this device is too old for that' });
+    });
+
     it('says that a dark screen draws nothing', async () => {
       const { adapter } = build({ 'POST /debug/eval': { status: 408, data: { ok: false, error: 'timeout' } } });
       await expect(adapter.useHands('tablet', 'measure', { seconds: 2 })).rejects.toThrow(/screen is off/);

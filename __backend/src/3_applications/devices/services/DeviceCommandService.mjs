@@ -213,7 +213,7 @@ export class DeviceCommandService {
       if (action === 'home' || Object.hasOwn(HANDS, action)) return { state: 'done', result: await this.#remote.useHands(deviceId, action, given) };
       return { state: 'done', result: (await this.#remote.performAction(deviceId, action, {}, by)).result ?? null };
     } catch (error) {
-      return { state: 'failed', error: error.message };
+      return { state: /_UNSUPPORTED$/.test(error.code) ? 'unsupported' : 'failed', error: error.message };
     }
   }
 }

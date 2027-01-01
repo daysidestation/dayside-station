@@ -191,6 +191,8 @@ it('works the page of a terminal that runs code for the station, and refuses a r
     expect((await service.run({ deviceId: 'tablet', action, params })).state).toBe('done');
     expect(remote.useHands).toHaveBeenLastCalledWith('tablet', action, params);
   }
+  remote.useHands.mockRejectedValue(Object.assign(new Error('too old'), { code: 'SCREEN_UNSUPPORTED' }));
+  expect(await service.run({ deviceId: 'tablet', action: 'home' })).toEqual({ state: 'unsupported', error: 'too old' });
 });
 
 it('does not take the music of an empty menu for somebody using the screen', async () => {
