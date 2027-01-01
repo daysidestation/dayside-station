@@ -1,8 +1,16 @@
 version: 1
 records:
+  - __app_modules/games/arcade/server/adapters/persistence/YamlArcadeGameGrantLedger.record.yml
+  - __app_modules/games/arcade/server/adapters/persistence/YamlArcadeGameSessionDatastore.record.yml
+  - __app_modules/games/arcade/server/adapters/persistence/YamlArcadeGameSessionIntentDatastore.record.yml
   - __app_modules/household/donow/server/adapters/persistence/YamlDoNowDatastore.record.yml
+  - __app_modules/learning/piano/server/adapters/JsonLessonExpectationStore.record.yml
+  - __app_modules/learning/piano/server/adapters/bridge/plugCycleJournal.record.yml
+  - __app_modules/learning/piano/server/adapters/game-platform/DataServicePianoGameRepository.record.yml
+  - __app_modules/learning/piano/server/adapters/persistence/DataServicePianoRungLogStore.record.yml
   - __app_modules/learning/piano/server/adapters/persistence/YamlPianoLearningStore.record.yml
   - __app_modules/learning/piano/server/adapters/persistence/YamlPianoMedallionLogStore.record.yml
+  - __app_modules/learning/school/cli/barcode-workflows.record.yml
   - __app_modules/learning/school/server/adapters/persistence/YamlAcademicPeriodStore.record.yml
   - __app_modules/learning/school/server/adapters/persistence/YamlAttestationLog.record.yml
   - __app_modules/learning/school/server/adapters/persistence/YamlBookLogStore.record.yml

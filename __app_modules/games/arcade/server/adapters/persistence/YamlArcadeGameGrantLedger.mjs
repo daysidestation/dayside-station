@@ -10,7 +10,7 @@
  * history shows the grant AND the revocation rather than neither.
  */
 import path from 'path';
-import { loadYaml, saveYaml, ensureDir } from '#system/utils/FileIO.mjs';
+import { loadYaml, loadYamlForUpdate, saveYaml, ensureDir } from '#system/utils/FileIO.mjs';
 import { InfrastructureError } from '#system/utils/errors/index.mjs';
 import { IArcadeGameGrantLedger } from "../../application/ports/IArcadeGameGrantLedger.mjs";
 
@@ -51,8 +51,9 @@ export class YamlArcadeGameGrantLedger extends IArcadeGameGrantLedger {
 
   async append(userId, isoDate, entry) {
     const file = this.#path(userId, isoDate);
+    // The zero balance returned for a failed lookup cannot start a new ledger.
+    const { file: resolved, value: entries = [] } = loadYamlForUpdate(file, Array.isArray);
     ensureDir(path.dirname(file));
-    const entries = loadYaml(file) || [];
     const row = {
       at: entry.at || new Date().toISOString(),
       deltaMs: Number(entry.deltaMs) || 0,
@@ -60,7 +61,7 @@ export class YamlArcadeGameGrantLedger extends IArcadeGameGrantLedger {
       reason: entry.reason || null,
     };
     entries.push(row);
-    saveYaml(file, entries, { noRefs: true });
+    saveYaml(resolved ?? file, entries, { noRefs: true });
     return row;
   }
 }

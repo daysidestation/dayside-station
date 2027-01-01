@@ -1,0 +1,9 @@
+version: 1
+id: piano.game-records
+compatibility: Preserve existing player and archive filenames, all record fields and timestamp stamps. A same-tick collision adds a numeric suffix before .yml.
+migration: None. Existing documents stay in place.
+recovery: Keep occupied files intact even when unreadable. Restore a verified copy of damaged records separately.
+test: __app_modules/learning/piano/server/adapters/game-platform/DataServicePianoGameRepository.records.test.mjs
+cases:
+  compatibility: "keeps the first filenames and all fields when games share a millisecond"
+  recovery: "never replaces an occupied game filename even when its YAML cannot be read"

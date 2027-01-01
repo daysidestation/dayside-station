@@ -50,9 +50,9 @@ beforeEach(() => {
   path = root + '/system/config/auth.yml';
   authentication = { createJwtSecret: vi.fn(() => 'sample'), verifySecret: vi.fn(),
     hashSecret: vi.fn(async () => 'sample'), createInviteToken: vi.fn() };
-  logger = { info: vi.fn() };
+  logger = { info: vi.fn(), warn: vi.fn() };
   service = new AuthService({ authentication, logger,
-    accounts: new DataServiceAuthAccountRepository({ dataService, configService: {} }) });
+    accounts: new DataServiceAuthAccountRepository({ dataService, configService: {}, logger }) });
 });
 const put = (document, file = path) => files.set(file, { text: yaml.dump(document), mode: 0o600, ino: 1 });
 
@@ -78,6 +78,30 @@ it('uses the canonical .yml path and preserves a private mode and existing insta
   const saved = yaml.load(files.get(path).text);
   expect(saved).toMatchObject(existing);
   expect(saved.app_routes).toEqual(configuration.createDefaultAuthenticationConfiguration('').app_routes);
+});
+
+it.each(['roles','household_roles','app_routes','jwt','secret'])('repairs a blank %s block and preserves the other settings', key => {
+  const existing = configuration.createDefaultAuthenticationConfiguration('invented');
+  if (key === 'secret') existing.jwt.secret = null;
+  else existing[key] = null;
+  put({ ...existing, extra: 'retained' });
+  expect(boot()).toMatchObject({ extra: 'retained', jwt: { secret: ['jwt','secret'].includes(key) ? 'sample' : 'invented' } });
+  expect(yaml.load(files.get(path).text)[key === 'secret' ? 'jwt' : key]).toBeTruthy();
+});
+
+it('boots from a complete canonical file without touching a stray alternate file', () => {
+  put(configuration.createDefaultAuthenticationConfiguration('invented'));
+  put({}, root + '/system/config/auth.yaml');
+  const before = structuredClone(files);
+  expect(boot().jwt.secret).toBe('invented');
+  expect(logger.warn).toHaveBeenCalledWith('auth.configuration.ignored-alternate', { file: 'system/config/auth.yaml' });
+  expect(files).toEqual(before);
+});
+
+it('names the malformed field without exposing its contents', () => {
+  put({ roles: ['sentinel'] });
+  expect(boot).toThrow(/auth\.yml.*roles/);
+  expect(boot).not.toThrow(/sentinel/);
 });
 
 it.each([false, true])('refuses to shadow an alternate auth.yaml file with a fresh or repaired auth.yml (%s)', canonical => {

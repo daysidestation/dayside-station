@@ -1,0 +1,21 @@
+version: 1
+id: arcade.sessions
+compatibility: >-
+  Preserve played time across restarts. Rebuild older snapshots without
+  controller and load metadata. Publish ended sessions to the day of closing
+  by session ID, keeping other history rows. Keep the latest current snapshot
+  per device and deduplicate reconciliation evidence by evidenceId.
+migration: >-
+  Under household gaming/arcade-game-sessions keep current/<device>.yml,
+  history/<day>.yml and reconciliation/<device>.yml. Direct updates retain
+  an existing .yaml suffix. Device discovery lists .yml files only.
+recovery: >-
+  Save refuses a damaged current snapshot or a matching history entry that
+  cannot be rebuilt for that device. Restore access and verified snapshots.
+  Retry an interrupted close with the same ID and end time. History is saved
+  before closing current, so replay updates the same row. Restore damaged
+  evidence lists before retrying reconciliation.
+test: __app_modules/games/arcade/server/adapters/persistence/arcadeRecordPreservation.test.mjs
+cases:
+  compatibility: preserves the running meter and previous history across restart and a repeated close
+  recovery: protects unreadable current and matching history snapshots before a replacement

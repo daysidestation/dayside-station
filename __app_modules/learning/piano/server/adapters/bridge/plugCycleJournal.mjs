@@ -1,4 +1,5 @@
-import { readFile, writeFileAtomic } from '#system/utils/FileIO.mjs';
+import { getLinkStatsIfPresent, readTextFromPath, writeFileAtomic } from '#system/utils/FileIO.mjs';
+import { isRecord } from '#system/utils/canonicalJson.mjs';
 
 /**
  * A plug cycle in flight, written down before the plug goes off and cleared once it
@@ -11,26 +12,48 @@ import { readFile, writeFileAtomic } from '#system/utils/FileIO.mjs';
  */
 export function createPlugCycleJournal({ file, logger = console } = {}) {
   if (!file) throw new Error('createPlugCycleJournal requires file');
-  const read = () => {
-    try { return JSON.parse(readFile(file)) || {}; } catch { return {}; }
+  const warn = (event, error) => {
+    try { logger.warn?.(event, { code: error?.code ?? 'invalid-journal' }); }
+    catch { /* A logging failure must not interrupt recovery either. */ }
+  };
+  const read = ({ recovery = false } = {}) => {
+    try {
+      if (!getLinkStatsIfPresent(file)) return {};
+      const data = JSON.parse(readTextFromPath(file));
+      if (!isRecord(data)) throw new Error('Invalid journal');
+      const entries = Object.entries(data);
+      const valid = entries.filter(([id, row]) => id && isRecord(row)
+        && Number.isFinite(row.offAt) && Number.isFinite(row.offMs));
+      if (valid.length === entries.length) return data;
+      // An intact pending entry still needs recovery. Do not reserialize a
+      // partially damaged journal when the caller records the result.
+      warn('piano.plug-journal.read-failed');
+      return recovery ? Object.fromEntries(valid) : null;
+    } catch (error) {
+      warn('piano.plug-journal.read-failed', error);
+      return null;
+    }
   };
   const write = (data) => {
     try {
-      writeFileAtomic(file, JSON.stringify(data));
+      writeFileAtomic(file, JSON.stringify(data), { preserveMode: true });
     } catch (err) {
-      logger.warn?.('piano.plug-journal.write-failed', { error: String(err?.message ?? err) });
+      warn('piano.plug-journal.write-failed', err);
     }
   };
   return {
-    begin(entityId, offMs, now = Date.now()) { write({ ...read(), [entityId]: { offAt: now, offMs } }); },
+    begin(entityId, offMs, now = Date.now()) {
+      const data = read();
+      if (data) write({ ...data, [entityId]: { offAt: now, offMs } });
+    },
     end(entityId) {
       const data = read();
-      if (!(entityId in data)) return;
+      if (!data || !Object.hasOwn(data, entityId)) return;
       delete data[entityId];
       write(data);
     },
     /** @returns {Array<{entityId:string, offAt:number, offMs:number}>} */
-    pending() { return Object.entries(read()).map(([entityId, v]) => ({ entityId, ...v })); },
+    pending() { return Object.entries(read({ recovery: true }) ?? {}).map(([entityId, v]) => ({ ...v, entityId })); },
   };
 }
 

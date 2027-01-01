@@ -236,11 +236,11 @@ Any browser on the LAN can show a Dayside Station screen at a room route such as
 
 ### Recover authentication settings
 
-Startup stops if it cannot read or verify the authentication settings, or if it finds `auth.yaml` alone or alongside `auth.yml`. **Do not delete or empty the file to force a restart.** A missing file triggers fresh defaults and a new signing secret.
+Startup stops if it cannot read or verify the authentication settings, or if an alternate `auth.yaml` would make creation or repair ambiguous. If `auth.yml` is complete, startup uses it, warns about the extra file and leaves both untouched. **Do not delete or empty the file to force a restart.** A missing file triggers fresh defaults and a new signing secret.
 
 1. Run `docker compose stop dayside-station`. Verify the data mount and privately back up both versions if present. Keep their contents out of logs, tickets and Git.
 2. In `data/system/config/`, identify this station’s last working settings. If both files exist, compare them privately against a known good backup. Keep the station stopped if you cannot identify the correct version. Restore or rename the verified file to `auth.yml` and move any extra copy outside the data folder.
-3. Check that the file contains a YAML mapping. When present, `roles`, `household_roles`, `app_routes` and `jwt` must be mappings, and `jwt.secret` must be a string. Startup fills missing blocks and generates a secret if it is absent or the empty string. Preserve the original secret and access settings.
+3. Check that the file contains a YAML mapping. When present, `roles`, `household_roles`, `app_routes` and `jwt` must be mappings, and `jwt.secret` must be a string. Startup fills missing or null blocks and generates a secret if it is absent, null or the empty string. Quote numeric-looking secrets so YAML keeps them as strings. Preserve the original secret and access settings.
 4. Check that the service can read the file and save any repairs without widening permissions. Run `docker compose start dayside-station`, then [check health and the API](#5-start-and-wait-for-it-to-be-healthy).
 
 ## Help

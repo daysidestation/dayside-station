@@ -106,14 +106,28 @@ export class MarketJobs {
     const done = this.#ledger.store.readState('statements');
     const key = new Date(close).toISOString().slice(0, 10);
     if (done[key]) return 0;
-    let n = 0;
+    const statements = [];
     const people = new Set();
     for (const t of this.#ledger.transactions()) for (const l of t.lines) if (l.account.startsWith('acct:')) people.add(l.account.split(':')[1]);
     for (const person of people) {
       if (this.#isParent?.(person)) continue;
       const st = this.#bank.statementFor(person, close - 7 * 86400000, close);
       if (!st.lines.length) continue;
-      try { await this.#money.printStatement({ person, statement: st }); n++; } catch (e) { this.#logger?.warn?.('economy.statement.print-failed', { person, error: e.message }); }
+      statements.push({ person, statement: st });
+    }
+
+    // Reserve the week under the collection lock before sending any physical job.
+    // A failed read or write must not turn the minute sweep into a print loop.
+    let reserved = false;
+    await this.#ledger.store.updateState('statements', state => {
+      if (state[key]) return state;
+      reserved = true;
+      return { ...state, [key]: { startedAt: new Date(this.#ledger.now()).toISOString() } };
+    });
+    if (!reserved) return 0;
+    let n = 0;
+    for (const { person, statement } of statements) {
+      try { await this.#money.printStatement({ person, statement }); n++; } catch (e) { this.#logger?.warn?.('economy.statement.print-failed', { person, error: e.message }); }
     }
     await this.#ledger.store.updateState('statements', (s) => ({ ...s, [key]: { printed: n, at: new Date(this.#ledger.now()).toISOString() } }));
     return n;

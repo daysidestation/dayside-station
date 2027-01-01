@@ -507,7 +507,7 @@ permissions:
   surfaces: [service]
   proof: [service]
 - id: cli.device.hold
-  label: 'Command line: restart a device'
+  label: 'Command line: keep a device page on screen'
   serviceId: fleet
   resourceType: operator-command
   scope: system

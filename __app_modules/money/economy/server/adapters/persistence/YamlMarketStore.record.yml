@@ -17,6 +17,9 @@ recovery: >-
   An unreadable, malformed, blank or non-list journal stops an append before any
   requested day is written. If a disk write fails mid-batch, verify the affected
   transaction IDs across all days before retrying.
+  Weekly printing reserves the close date before sending. A startedAt entry without
+  a printed count means delivery is uncertain. Check the printer and reprint only missing
+  statements by hand. The next sweep will skip the reserved week.
 test: __app_modules/money/economy/server/adapters/persistence/YamlMarketStore.test.mjs
 cases:
   compatibility: keeps older savings terms, unknown fields and neighboring accounts on an in-place update

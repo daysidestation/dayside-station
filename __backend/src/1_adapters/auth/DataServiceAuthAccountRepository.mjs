@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
-import { IAuthAccountRepository, isAuthenticationConfiguration } from '#apps/auth/ports/IAuthAccountRepository.mjs';
+import { IAuthAccountRepository, authenticationConfigurationIssue, isAuthenticationConfiguration } from '#apps/auth/ports/IAuthAccountRepository.mjs';
 import { InfrastructureError } from '#system/utils/errors/index.mjs';
 import { getFileStats, getLinkStatsIfPresent } from '#system/utils/FileIO.mjs';
 import { isAccessIdentifier } from '#domains/access/value-objects/Membership.mjs';
@@ -17,11 +17,14 @@ export class DataServiceAuthAccountRepository extends IAuthAccountRepository {
   #dataService;
   #configService;
 
-  constructor({ dataService, configService }) {
+  #logger;
+
+  constructor({ dataService, configService, logger }) {
     super();
     if (!dataService || !configService) throw new Error('DataServiceAuthAccountRepository requires dataService and configService');
     this.#dataService = dataService;
     this.#configService = configService;
+    this.#logger = logger;
   }
 
   #profile(username) { return this.#dataService.user.read('profile', username); }
@@ -186,17 +189,25 @@ export class DataServiceAuthAccountRepository extends IAuthAccountRepository {
 
   getAuthenticationConfiguration() {
     const system = this.#dataService.system;
+    let issue;
     try {
-      // DataService uses exactly auth.yml. Some tools also recognize auth.yaml.
-      // Never create or repair one while the other could hold settings.
-      if (system.resolvePath && getLinkStatsIfPresent(system.resolvePath(configurationPath + '.yaml'))) {
-        throw new Error('Ambiguous authentication configuration');
-      }
+      const alternate = system.resolvePath && getLinkStatsIfPresent(system.resolvePath(configurationPath + '.yaml'));
       const { found, value } = system.readStrictEntry(configurationPath);
-      if (found === false && value == null) return null;
-      if (found === true && isAuthenticationConfiguration(value)) return value;
-    } catch { /* YAML exceptions can include the source containing secrets. */ }
-    throw new InfrastructureError('Authentication configuration unavailable', { code: 'store_unreadable' });
+      if (alternate) {
+        // Startup has always read auth.yml. Keep a working station online,
+        // but do not create or repair either file while both could hold settings.
+        if (found && isAuthenticationConfiguration(value, { complete: true })) {
+          this.#logger?.warn?.('auth.configuration.ignored-alternate', { file: 'system/config/auth.yaml' });
+          return value;
+        }
+        issue = 'move the extra auth.yaml aside after verifying the correct settings';
+      } else {
+        if (found === false && value == null) return null;
+        issue = authenticationConfigurationIssue(value);
+        if (found === true && !issue) return value;
+      }
+    } catch { /* YAML errors may contain source text. Never include it in diagnostics. */ }
+    throw new InfrastructureError('Check system/config/auth.yml. ' + (issue ?? 'Check read access and YAML syntax'), { code: 'store_unreadable' });
   }
 }
 

@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -8,6 +8,7 @@ vi.mock('#system/utils/FileIO.mjs', async (importOriginal) => {
 });
 import { listFiles } from '#system/utils/FileIO.mjs';
 import { JsonLessonExpectationStore, lessonExpectationDirFor } from './JsonLessonExpectationStore.mjs';
+import { BuildLessonExpectations } from '../application/BuildLessonExpectations.mjs';
 
 const logger = () => { const calls = []; return { calls, warn: (e, d) => calls.push([e, d]), info() {}, debug() {} }; };
 const rec = (plexId, extra = {}) => ({ plexId, source: 'ai', targetNpm: 13, level: 2, ...extra });
@@ -15,6 +16,70 @@ const rec = (plexId, extra = {}) => ({ plexId, source: 'ai', targetNpm: 13, leve
 describe('JsonLessonExpectationStore', () => {
   let dir;
   beforeEach(() => { dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lexp-')); });
+  afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+  it('keeps legacy show and lesson metadata while updating a batch by bare key', () => {
+    const store = new JsonLessonExpectationStore({ dir, logger: logger() });
+    const file = path.join(dir, 'show.json');
+    const original = { show: { key: 'plex:show', title: 'Original', extra: 4 }, marker: 1,
+      lessons: { a: rec('a', { extra: 'keep' }), b: rec('b') } };
+    fs.writeFileSync(file, JSON.stringify(original), { mode: 0o600 });
+    store.writeLessons({ key: 'plex:show' }, [rec('plex:a', { targetNpm: 17 }), rec('c')]);
+    const saved = JSON.parse(fs.readFileSync(file, 'utf8'));
+    expect(saved).toMatchObject({ schemaVersion: 1, marker: 1, show: { key: 'show', title: 'Original', extra: 4 },
+      lessons: { a: { targetNpm: 17, extra: 'keep' }, b: original.lessons.b, c: { plexId: 'c' } } });
+    expect(store.get('plex:a').targetNpm).toBe(17);
+    expect(fs.statSync(file).mode & 0o777).toBe(0o600);
+  });
+
+  it('leaves malformed, incompatible and wrong-show files intact on batch writes', () => {
+    const store = new JsonLessonExpectationStore({ dir, logger: logger() });
+    const file = path.join(dir, 'show.json');
+    for (const source of ['{', '', 'null', '[]', '{}', '{"lessons":[]}', '{"schemaVersion":5,"lessons":{}}',
+      '{"show":{"key":"other"},"lessons":{}}', '{"lessons":{"a":false}}']) {
+      fs.writeFileSync(file, source);
+      expect(() => store.writeLessons({ key: 'show' }, [rec('abc'), rec('a')]), source).toThrow();
+      expect(fs.readFileSync(file, 'utf8')).toBe(source);
+    }
+  });
+
+  it('cannot report a keyed write to a lessons array as saved', () => {
+    const store = new JsonLessonExpectationStore({ dir, logger: logger() });
+    const file = path.join(dir, 'show.json');
+    fs.writeFileSync(file, '{"lessons":[]}');
+    expect(() => store.writeLesson({ key: 'show' }, rec('abc'))).toThrow();
+    expect(store.get('abc')).toBeNull();
+    expect(fs.readFileSync(file, 'utf8')).toBe('{"lessons":[]}');
+  });
+
+  it('reports a failed show to the builder while continuing with a healthy show', async () => {
+    const file = path.join(dir, 'bad.json');
+    fs.writeFileSync(file, '{"lessons":[]}');
+    const store = new JsonLessonExpectationStore({ dir, logger: logger() });
+    const job = new BuildLessonExpectations({
+      store, logger: logger(),
+      lessonSource: { listLessons: async () => [{ showKey: 'bad', plexId: 'a' }, { showKey: 'good', plexId: 'b' }] },
+    });
+    expect(await job.execute()).toMatchObject({ computed: 1, failed: 1 });
+    expect(store.get('b')).toMatchObject({ source: 'default' });
+    expect(fs.readFileSync(file, 'utf8')).toBe('{"lessons":[]}');
+  });
+
+  it('does not initialize a new show over an unavailable link', () => {
+    const file = path.join(dir, 'show.json');
+    fs.symlinkSync('missing.json', file);
+    const store = new JsonLessonExpectationStore({ dir, logger: logger() });
+    expect(() => store.writeLesson({ key: 'show' }, rec('abc'))).toThrow();
+    expect(fs.readlinkSync(file)).toBe('missing.json');
+  });
+
+  it('keeps the measured seed separate and stores every accepted lesson id as an own key', () => {
+    const store = new JsonLessonExpectationStore({ dir, logger: logger() });
+    expect(() => store.writeLesson({ key: '_measured' }, rec('abc'))).toThrow();
+    expect(fs.existsSync(path.join(dir, '_measured.json'))).toBe(false);
+    store.writeLesson({ key: 'show' }, rec('__proto__'));
+    expect(store.get('__proto__')).toMatchObject({ targetNpm: 13 });
+  });
 
   it('a missing dir resolves to null', () => {
     const s = new JsonLessonExpectationStore({ dir: path.join(dir, 'nope'), logger: logger() });

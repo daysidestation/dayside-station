@@ -1,0 +1,18 @@
+version: 1
+id: arcade.time-grants
+compatibility: >-
+  Append signed deltaMs entries to each user's daily list, retaining earlier
+  rows and attribution. Revocation adds a negative entry. The balance sums
+  numeric deltas, including numeric strings, with a minimum of zero.
+migration: >-
+  Continue users/<userId>/apps/gaming/grants/<day>.yml without conversion.
+  Append to the existing .yaml file when that is the only extension present.
+recovery: >-
+  A failed lookup or a non-list document gives no time. Only an absent day
+  starts a new ledger. Append refuses unreadable, blank, malformed and non-list
+  files. Restore access or a verified list including revocations. Check the last
+  entry before retrying because each successful append counts separately.
+test: __app_modules/games/arcade/server/adapters/persistence/arcadeRecordPreservation.test.mjs
+cases:
+  compatibility: keeps earlier grants and their attribution in the original daily file when revoking time
+  recovery: refuses an append when a damaged daily ledger reads as zero time

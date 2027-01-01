@@ -7,7 +7,7 @@
  * a record of what was last attempted on that device.
  */
 import path from 'path';
-import { loadYamlSafe, saveYaml, ensureDir } from '#system/utils/FileIO.mjs';
+import { loadYamlSafe, loadYamlForUpdate, saveYaml, ensureDir } from '#system/utils/FileIO.mjs';
 import { InfrastructureError } from '#system/utils/errors/index.mjs';
 import { IArcadeGameSessionIntentRepository } from "../../application/ports/IArcadeGameSessionIntentRepository.mjs";
 import { ArcadeGameSessionIntent } from "../../domain/value-objects/ArcadeGameSessionIntent.mjs";
@@ -35,8 +35,12 @@ export class YamlArcadeGameSessionIntentDatastore extends IArcadeGameSessionInte
 
   async record(intent, { householdId = null } = {}) {
     const file = this.#intentPath(intent.deviceId, householdId);
+    const existing = loadYamlForUpdate(file, row => {
+      try { return ArcadeGameSessionIntent.fromSnapshot(row).deviceId === intent.deviceId; }
+      catch { return false; }
+    });
     ensureDir(path.dirname(file));
-    saveYaml(file, intent.toSnapshot(), { noRefs: true });
+    saveYaml(existing.file ?? file, intent.toSnapshot(), { noRefs: true });
     return intent;
   }
 

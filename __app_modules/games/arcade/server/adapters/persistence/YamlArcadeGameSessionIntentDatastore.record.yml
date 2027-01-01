@@ -1,0 +1,18 @@
+version: 1
+id: arcade.session-intents
+compatibility: >-
+  One launch intent per device. A new launch supersedes the entire previous
+  intent. Keep the selected content, device, user, grant reference and expiry
+  together. Older snapshots without a grant reference read it as null.
+migration: >-
+  Keep household gaming/arcade-game-sessions/intents/<device>.yml.
+  Update an existing .yaml in place when that is the only extension present.
+recovery: >-
+  Missing or malformed snapshots give no intent. Storage errors can propagate.
+  Recording refuses unreadable, malformed or wrong-device snapshots.
+  Restore access or the verified intent with its original expiry and scope.
+  Request a fresh launch through the usual flow if it has expired.
+test: __app_modules/games/arcade/server/adapters/persistence/arcadeRecordPreservation.test.mjs
+cases:
+  compatibility: supersedes only the previous intent for the same device and retains scope and expiry
+  recovery: refuses to overwrite a damaged or misplaced intent during the next launch

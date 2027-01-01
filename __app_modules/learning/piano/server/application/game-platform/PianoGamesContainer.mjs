@@ -137,8 +137,10 @@ export class PianoGamesContainer {
 
   async recordGame(gameId, userId, record) {
     const { solo } = this.game(gameId);
-    const saved = await this.#repository.saveRecord(gameId, userId, record);
+    let replay = false;
+    const saved = await this.#repository.saveRecord(gameId, userId, record, { onReplay: () => { replay = true; } });
     if (!saved) return { saved: false, ladder: null };
+    if (replay) return { saved: true, ladder: solo ? null : (await this.ladderAggregate(gameId, userId)).ladder.snapshot() };
     if (solo) {
       const boardGameDay = this.#countDay(gameId, userId, record, { moveCount: record.moves?.length ?? 0 });
       // A finished game closes its resume slot: it must never come back.
@@ -191,7 +193,9 @@ export class PianoGamesContainer {
 
   async archiveGame(gameId, userSegment, record) {
     this.game(gameId);
-    const archived = await this.#repository.saveArchive(gameId, userSegment, record);
+    let replay = false;
+    const archived = await this.#repository.saveArchive(gameId, userSegment, record, { onReplay: () => { replay = true; } });
+    if (replay) return true;
     if (archived && record?.completed && record?.user_id) await this.#rivalries?.recordArchive?.(gameId, record);
     // Ending a game (`resigned`) closes it for good; leaving (`left`) keeps it.
     // A failed archive write must not stop that bookkeeping.

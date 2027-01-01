@@ -47,12 +47,19 @@ export class YamlArcadeGameSessionDatastore extends IArcadeGameSessionRepository
     const currentFile = this.#currentPath(snapshot.deviceId, householdId);
     // Publish the ended snapshot to history first. Replay upserts by id
     // before closing the current session, even after an interrupted write.
-    const current = loadYamlForUpdate(currentFile, row => row?.deviceId === snapshot.deviceId && !!row.id);
+    // A failed reconstruction during lookup can look like no active game.
+    // Verify every snapshot this save would replace before publishing either.
+    const restorable = row => {
+      try { return ArcadeGameSession.fromSnapshot(row).deviceId === snapshot.deviceId; }
+      catch { return false; }
+    };
+    const current = loadYamlForUpdate(currentFile, restorable);
     if (session.isEnded()) {
       const day = snapshot.endedAt.slice(0, 10);
       const historyFile = this.#historyPath(day, householdId);
       const { file, value: list = [] } = loadYamlForUpdate(historyFile,
-        rows => Array.isArray(rows) && rows.every(row => row?.id && row.deviceId));
+        rows => Array.isArray(rows) && rows.every(row => row?.id && row.deviceId
+          && (row.id !== snapshot.id || restorable(row))));
       const existing = list.findIndex(row => row.id === snapshot.id);
       if (existing < 0 || JSON.stringify(list[existing]) !== JSON.stringify(snapshot)) {
         if (existing >= 0) list[existing] = snapshot;
@@ -90,7 +97,7 @@ export class YamlArcadeGameSessionDatastore extends IArcadeGameSessionRepository
     try {
       return ArcadeGameSession.fromSnapshot(snapshot);
     } catch (error) {
-      // A corrupt file must not wedge every future session on this device.
+      // Lookup can skip a damaged record. Saving still requires a readable one.
       this.#logger.warn?.('arcade.session.current_unreadable', { deviceId, error: error.message });
       return null;
     }

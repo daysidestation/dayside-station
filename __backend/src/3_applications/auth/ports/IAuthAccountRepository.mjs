@@ -2,14 +2,21 @@ import { isRecord } from '#system/utils/canonicalJson.mjs';
 
 // Only check the containers completed by startup. Missing blocks and an
 // empty signing secret may be repaired before the settings are used.
-export function isAuthenticationConfiguration(value, { complete = false } = {}) {
-  if (!isRecord(value)) return false;
+export function authenticationConfigurationIssue(value, { complete = false } = {}) {
+  if (!isRecord(value)) return 'expected a YAML mapping';
   for (const key of ['roles', 'household_roles', 'app_routes', 'jwt']) {
-    if (!Object.hasOwn(value, key) && !complete) continue;
-    if (!isRecord(value[key])) return false;
+    if (value[key] == null && !complete) continue;
+    if (!isRecord(value[key])) return key + ' must be a mapping';
   }
-  if (!value.jwt || !Object.hasOwn(value.jwt, 'secret')) return !complete;
-  return typeof value.jwt.secret === 'string' && (!complete || value.jwt.secret.length > 0);
+  if (value.jwt?.secret == null && !complete) return null;
+  if (typeof value.jwt.secret !== 'string' || (complete && !value.jwt.secret.length)) {
+    return 'jwt.secret must be a nonempty string';
+  }
+  return null;
+}
+
+export function isAuthenticationConfiguration(value, options) {
+  return authenticationConfigurationIssue(value, options) === null;
 }
 
 export class IAuthAccountRepository {

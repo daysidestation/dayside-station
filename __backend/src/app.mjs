@@ -795,7 +795,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   // ==========================================================================
 
   const authService = new AuthService({
-    accounts: new DataServiceAuthAccountRepository({ dataService, configService }),
+    accounts: new DataServiceAuthAccountRepository({ dataService, configService, logger: rootLogger }),
     authentication: new NodeAuthenticationPrimitives(),
     setupClaims: new SetupClaims({ store: new YamlSetupClaimStore({ dataService }), authentication: new NodeAuthenticationPrimitives() }),
     logger: rootLogger.child({ module: 'auth' }),

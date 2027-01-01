@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { deepMerge } from "#system/utils/deepMerge.mjs";
 import yaml from 'js-yaml';
-import { fileSignature, listSubdirectories, listYamlFiles, readTextFromPathAsync } from "#system/utils/FileIO.mjs";
+import { fileSignature, listSubdirectories, listYamlFiles, readTextFromPath, readTextFromPathAsync, writeFileExclusive } from "#system/utils/FileIO.mjs";
 import { createRecentFiles } from "#system/utils/recentFiles.mjs";
 import { IPianoGameRepository } from "../../application/game-platform/ports/IPianoGameRepository.mjs";
 
@@ -75,10 +75,35 @@ function stamp(record, field) {
   return { ...record, [field]: new Date().toISOString() };
 }
 
+// Keep the original timestamp name unless another writer already claimed it.
+// Only EEXIST is a collision: never retry an interrupted write as a new game.
+function createGameFile(dir, stem, record) {
+  try {
+    const content = yaml.dump(record, { lineWidth: -1, quotingType: '"' });
+    for (let collision = 0; collision < 100; collision++) {
+      const suffix = collision ? `.${collision}` : '';
+      try {
+        const file = path.join(dir, `${stem}${suffix}.yml`);
+        writeFileExclusive(file, content);
+        return file;
+      } catch (error) {
+        if (error.code !== 'EEXIST') throw error;
+      }
+    }
+  } catch {
+    return false;
+  }
+  return false;
+}
+
 export class DataServicePianoGameRepository extends IPianoGameRepository {
   // file -> { signature, summary, whole }. Game files are written once, so after the
   // first full read a listing costs one stat per file.
   #summaries = new Map();
+
+  // Keep replay checks separate for the player's history and each archive day.
+  #savedGames = new Map();
+  #indexedFiles = new Map();
 
   #recent;
 
@@ -94,6 +119,7 @@ export class DataServicePianoGameRepository extends IPianoGameRepository {
   }
 
   #told(written) {
+    if (!written) return false;
     try { this.#onEvidenceChanged?.('piano.board-game'); } catch { /* never fails the save */ }
     return written;
   }
@@ -180,18 +206,59 @@ export class DataServicePianoGameRepository extends IPianoGameRepository {
     return this.dataService.user.write(`apps/${gameId}/resume`, slot, userId);
   }
 
-  saveRecord(gameId, userId, record) {
-    return this.#told(this.dataService.user.write(
-      `apps/${gameId}/games/${Date.now()}.yml`, stamp({ ...record, user_id: userId }, 'created_at'), userId,
-    ));
+  #indexGame(file, signature, record) {
+    if (!signature) return;
+    this.#indexedFiles.set(file, signature);
+    if (!isWhole(record) || typeof record.game_id !== 'string' || !record.game_id.trim()) return;
+    const key = JSON.stringify([path.dirname(file), record.user_id ?? null, record.game_id]);
+    this.#savedGames.set(key, { file, signature });
   }
 
-  saveArchive(gameId, userSegment, record) {
+  // Older files have timestamp names, so a retry after restart must also
+  // recognise the identity in the original document. Never infer an ID for
+  // an anonymous game. Only completed writes establish a replay.
+  #saveGame(dir, stem, record, onReplay) {
+    const id = record.game_id;
+    if (typeof id !== 'string' || !id.trim()) return this.#told(Boolean(createGameFile(dir, stem, record)));
+    const key = JSON.stringify([dir, record.user_id ?? null, id]);
+    const saved = this.#savedGames.get(key);
+    if (saved && fileSignature(saved.file) === saved.signature) {
+      onReplay?.();
+      return true;
+    }
+    try {
+      for (const name of listYamlFiles(dir, { stripExtension: false })) {
+        const file = path.join(dir, name);
+        const signature = fileSignature(file);
+        if (signature && this.#indexedFiles.get(file) === signature) continue;
+        const text = readTextFromPath(file);
+        let previous;
+        try { previous = yaml.load(text); } catch { continue; }
+        this.#indexGame(file, signature, previous);
+        if (previous?.game_id === id && (previous.user_id ?? null) === (record.user_id ?? null) && isWhole(previous)) {
+          onReplay?.();
+          return true;
+        }
+      }
+    } catch {
+      return false;
+    }
+    const file = createGameFile(dir, stem, record);
+    if (!file) return false;
+    this.#indexGame(file, fileSignature(file), record);
+    return this.#told(true);
+  }
+
+  saveRecord(gameId, userId, record, { onReplay } = {}) {
+    const dir = this.dataService.user.resolveDir(`apps/${gameId}/games`, userId);
+    return this.#saveGame(dir, Date.now(), stamp({ ...record, user_id: userId }, 'created_at'), onReplay);
+  }
+
+  saveArchive(gameId, userSegment, record, { onReplay } = {}) {
     const day = /^\d{4}-\d{2}-\d{2}$/.test(record.played_on || '')
       ? record.played_on : new Date().toISOString().slice(0, 10);
-    return this.#told(this.dataService.household.write(
-      `gaming/log/${gameId}/${day}/${userSegment}-${Date.now()}.yml`, stamp(record, 'archived_at'),
-    ));
+    const dir = this.dataService.household.resolveDir(`gaming/log/${gameId}/${day}`);
+    return this.#saveGame(dir, `${userSegment}-${Date.now()}`, stamp(record, 'archived_at'), onReplay);
   }
 
   // Async on purpose: a cold read is ~2000 files with full move lists (about
@@ -209,6 +276,7 @@ export class DataServicePianoGameRepository extends IPianoGameRepository {
       const record = yaml.load(text);
       read.summary = summarizeGame(gameId, record, fallbackUser);
       read.whole = isWhole(record);
+      this.#indexGame(file, signature, record);
     } catch { /* a torn or hand-mangled file is not a game */ }
     if (signature) this.#summaries.set(file, read);
     return read;
@@ -263,7 +331,7 @@ export class DataServicePianoGameRepository extends IPianoGameRepository {
     const unreadOf = new Set();
     const cannotRead = (name, owner) => {
       unread.push(name);
-      const player = owner ?? /^(.+)-\d+\.ya?ml$/.exec(name)?.[1];
+      const player = owner ?? /^(.+)-\d+(?:\.\d+)?\.ya?ml$/.exec(name)?.[1];
       for (const id of player ? [String(player)] : wanted) if (wanted.has(id)) unreadOf.add(id);
     };
     let fresh = false;

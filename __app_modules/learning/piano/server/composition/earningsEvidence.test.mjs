@@ -27,7 +27,9 @@ function tree() {
   const write = (p, v) => { fs.mkdirSync(path.dirname(file(p)), { recursive: true }); fs.writeFileSync(file(p), YAML.stringify(v)); return true; };
   const userPath = (rel, id) => path.join(root, 'users', id, rel);
   const dataService = {
-    user: { read: (rel, id) => read(userPath(rel, id)), write: (rel, v, id) => write(userPath(rel, id), v), resolveDir: (rel, id) => userPath(rel, id) },
+    user: { read: (rel, id) => read(userPath(rel, id)),
+      readStrictEntry: (rel, id) => ({ found: fs.existsSync(file(userPath(rel, id))), value: read(userPath(rel, id)) }),
+      write: (rel, v, id) => write(userPath(rel, id), v), resolveDir: (rel, id) => userPath(rel, id) },
     household: { read: (rel) => read(path.join(root, 'household', rel)), write: (rel, v) => write(path.join(root, 'household', rel), v), resolveDir: (rel) => path.join(root, 'household', rel) },
   };
   const configService = { getDataDir: () => root, getHouseholdAppConfig: () => ({}) };

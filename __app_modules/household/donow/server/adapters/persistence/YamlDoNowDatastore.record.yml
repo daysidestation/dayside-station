@@ -9,6 +9,7 @@ migration: >-
   Updates replace one file atomically, including a prune during a pending lookup.
 recovery: >-
   Appends and pending changes refuse unreadable, malformed, blank or wrongly shaped lists.
+  A failed duplicate lookup logs a warning and continues to occupancy and approval checks.
   A dispatch history view may return no rows after a failed read. Repair access or restore
   a verified copy for that household. Check whether the device has already started before
   retrying a dispatch whose log append failed.
