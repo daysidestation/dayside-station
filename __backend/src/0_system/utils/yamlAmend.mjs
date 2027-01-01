@@ -22,7 +22,7 @@ function read(text, name) {
 }
 
 /** Writes `next` into nodes that are there wherever they can hold it. */
-function writer(doc, said) {
+function writer(doc, said, identity) {
   const make = (value, { quoted = false, inFlow = false } = {}) => {
     const node = doc.createNode(value, { aliasDuplicateObjects: false });
     visit(node, {
@@ -59,7 +59,7 @@ function writer(doc, said) {
     return make(value);
   };
 
-  /** Each new entry in the node of the same entry before: the same id, the same value, else the same place and type. */
+  /** Each new entry in the node of the same entry before: the same id (see `identity`), the same value, else the same place and type. */
   const placed = (node, value) => {
     const free = node.items.map((item) => ({ item, value: item.toJS(doc) }));
     const take = (found) => { if (found) free.splice(free.indexOf(found), 1); return found?.item; };
@@ -69,7 +69,7 @@ function writer(doc, said) {
     const alike = (old, held) => plain(held) && plain(old.value) && old.value.type === held.type;
     for (const match of [
       (old, held) => isDeepStrictEqual(old.value, held),
-      (old, held) => alike(old, held) && held.id !== undefined && old.value.id === held.id,
+      (old, held) => alike(old, held) && identity.some((key) => held[key] !== undefined && old.value[key] === held[key]),
       (old, held, i) => alike(old, held) && held.type !== undefined && old.item === node.items[i],
     ]) items = value.map(find(match));
     return value.map((held, i) => (items[i] ? into(items[i], held) : make(held, { quoted, inFlow: node.flow })));
@@ -89,16 +89,17 @@ function asWritten(before, after) {
 /**
  * @param {string} text - the file as it is
  * @param {any} next - what it shall hold
- * @param {{comments?: Object<string, string>, name?: string}} [how] - `comments`: what to say beside a text that is new in a list
+ * @param {{comments?: Object<string, string>, name?: string, identity?: string[]}} [how] - `comments`: what to say beside a text that is new in a list;
+ *   `identity`: the keys that name a list entry, so a changed one keeps its node
  * @returns {string} throws rather than write anything that would not read back as `next`
  */
-export function amendYamlText(text, next, { comments = {}, name = 'the file' } = {}) {
+export function amendYamlText(text, next, { comments = {}, name = 'the file', identity = ['id'] } = {}) {
   const doc = read(text, name);
   const was = doc.toJS() ?? null;
   if (isDeepStrictEqual(was, next)) return text;
   const said = new Map(Object.entries(comments).filter(([, words]) => words).map(([key, words]) => [key, ` ${String(words).replace(/\s+/g, ' ')}`]));
   visit(doc, { Scalar(_, node) { if (typeof node.value === 'string' && node.value.includes(':') && node.comment) said.set(node.value, node.comment); } });
-  const into = writer(doc, said);
+  const into = writer(doc, said, identity);
   doc.contents = doc.contents ? into(doc.contents, next) : doc.createNode(next);
   const written = doc.toString({ lineWidth: 0 });
   for (const candidate of [asWritten(text, written), written]) {

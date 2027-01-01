@@ -240,12 +240,37 @@ and both HTTP and private stream isolation in an isolated installation first.
   `instruct.participant.write`. Use **My assignments** in the corresponding native
   app. Child accounts, anonymous guests and unbound shared screens cannot consent.
 - Calls require separate media read and write grants on both endpoints, an eligible
-  relationship and acceptance. Listening, watching and presenting have distinct
-  permissions. Camera, microphone and screen sharing each require an explicit action.
+  relationship and, by default, acceptance on every call. Listening, watching and
+  presenting have distinct permissions. Camera, microphone and screen sharing each require an explicit action.
   Canceling screen selection leaves voice and the lesson intact. An authorized guardian
   can join the lesson or stop access from **People**. No new recording store is provided.
   If a revoke or stop does not go through, **People** says the access is still active
   and keeps the confirm step for another try.
+
+### Joining a signed lesson
+
+An instructor with standing course access still sends an invitation. For automatic
+connection, the guardian must also authorize the literal action `dropIn` in the
+instruction relationship for that account, learner, discipline and run. Use a
+separate allowed row in `instruct/relationships.json` with its own ID so the
+guardian can revoke it independently in **People**. The conditions are:
+
+| Relationship for `dropIn` | What happens when the instructor calls |
+| --- | --- |
+| Missing, denied, expired or revoked | The learner must accept |
+| `scheduled` | Connect automatically from `window.startsAt` up to, excluding, `window.expiresAt` |
+| `standing` | Connect automatically for the lifetime of this grant |
+
+Existing call permissions and the signed learner endpoint are still required.
+The station records a drop-in separately from a learner accepting. The learner
+can leave and must still switch on each local device. Revoking access tears
+down the active connection. A household screen with a selected profile still
+requires acceptance for an assignment call. Device visits have their own policy.
+
+**Guardian present** appears on the next lesson update for other participants
+when an owner or administrator has the lesson open. The indicator discloses no
+identity. It disappears on refresh after the last guardian disconnects.
+It grants no access to media, recordings, finances or private work.
 
 ### Rollback
 

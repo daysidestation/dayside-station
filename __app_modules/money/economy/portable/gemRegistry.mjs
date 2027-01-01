@@ -87,7 +87,16 @@ export function scheduleGems(doc, date, changes, policy) {
       tie: { silver: typeof base.tie === 'string' ? base.tie : base.tie?.silver ?? 'all', gems: 'split' },
       reward: { ...base.reward, gems: changes[key] ? 1 : 0 },
     };
+    // A disabled prize cannot carry approval. Restore the parent's last
+    // enabled rule, including an explicit choice to allow unsigned scores.
     if (!changes[key]) delete next.requiresApproval;
+    else {
+      const prior = doc.rules.filter(r => r.kind === template.kind && source(r) === key
+        && r.reward.gems && r.effective?.to < date)
+        .sort((a, b) => b.effective.to.localeCompare(a.effective.to))[0];
+      if ((prior ?? template).requiresApproval) next.requiresApproval = true;
+      else delete next.requiresApproval;
+    }
     const index = rules.indexOf(rule);
     if (rule) {
       rules[index] = pending ? next : { ...rule, effective: { ...rule.effective, to } };

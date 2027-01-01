@@ -60,3 +60,11 @@ it('keeps the list and an armed confirm step when a background refresh fails', a
     vi.useRealTimers();
   }
 });
+
+it('shows a separate drop-in grant as conditional on an eligible call', async () => {
+  const row = { ...grant, actions: ['dropIn'], effective: ['dropIn'] };
+  const api = { relationships: async () => ({ relationships: [row] }) };
+  render(<MemoryRouter><Relationships api={api} participantId="a" /></MemoryRouter>);
+  expect((await screen.findByLabelText('Effective permissions')).textContent).toBe('Automatic connection for eligible calls');
+  expect(screen.queryByText('Inactive')).toBeNull();
+});

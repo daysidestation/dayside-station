@@ -3,7 +3,7 @@ import { boundAdministrator, boundInstructor, boundParticipant, conversationScop
 const deny = Object.freeze({ effect: 'deny' });
 // No standing authority for person records, controls, media or native writes.
 // Grade eligibility discloses no submissions and cannot dispatch a grade.
-const mediaActions = ['invite', 'call', 'listen', 'watch', 'present'];
+const mediaActions = ['invite', 'call', 'dropIn', 'listen', 'watch', 'present'];
 const operations = new Map([
   ...mediaActions.map(action => [action, 'instruct.media.write']),
   ...['identify', 'enrollment', 'schedule', 'progress'].map(action => [action, 'instruct.assigned.read']),
@@ -159,6 +159,7 @@ export class ResolveInstructionAccess {
     const actor = { householdId: row.householdId, actor: { id: row.accountId }, membership: { personId: row.personId } };
     const candidates = grants.filter(item => item === row || item.effect === 'deny');
     return permissions.filter(action => {
+      if (action === 'dropIn') return instructionScope(actor, candidates, [action], row, this.clock());
       if (mediaActions.includes(action)) return false; // Call eligibility is endpoint-specific.
       const required = action === 'grade' ? ['grade'] : ['identify', 'enrollment', action];
       if (action === 'direct') {
@@ -226,7 +227,7 @@ export class ResolveInstructionAccess {
     const read = required.filter(name => !mediaActions.includes(name));
     if (!snapshot || !this.#permits(identity, snapshot.grants, read, target, session)) return deny;
     const conversation = media.length && conversationScope(identity, snapshot.grants, target, this.clock());
-    if (media.length && (!conversation || media.some(name => conversation[name] === false))) return deny;
+    if (media.length && (!conversation || media.some(name => name !== 'invite' && name !== 'call' && conversation[name] !== true))) return deny;
     return { effect: 'allow', policyRevision: snapshot.policyRevision, revision: snapshot.revision,
       ...(conversation && { conversation }) };
   }

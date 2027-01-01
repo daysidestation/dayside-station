@@ -1071,3 +1071,21 @@ it.each(['sendrecv upgrade', 'video upgrade', 'revoked present'])('rejects %s be
   for (const event of closed) expect((await event)[0]).toBe(1008);
   expect(frames).toEqual([]);
 });
+
+it('connects a designated lesson on explicit drop-in and disconnects both peers on revocation', async () => {
+  const { authorize, change, grant, media, join, headers, observe, participant, learner, app, parent } = await callFixture('enforce');
+  authorize();
+  change([grant, media, { ...grant, id: 'drop', actions: ['dropIn'] }]);
+  const tutor = await join(headers, (await observe()).media);
+  const member = await join(participant, (await learner()).media);
+  const received = [];
+  member.on('message', raw => received.push(JSON.parse(raw)));
+  const { callId } = await ask(tutor, { type: 'invite' });
+  await vi.waitFor(() => expect(received.map(frame => frame.type)).toEqual(['incoming', 'accepted']));
+  expect(received[0]).toMatchObject({ callId, name: 'person' });
+  const oversight = await request(app).get(endpoint + '?participantId=a').set(parent).expect(200);
+  expect(oversight.body.relationships.find(row => row.id === 'drop')).toMatchObject({ effective: ['dropIn'], calling: true });
+  const closed = [once(member, 'close'), once(tutor, 'close')];
+  await request(app).post(endpoint + '/revoke').set(parent).send({ grantId: 'drop' }).expect(200);
+  for (const event of closed) expect((await event)[0]).toBe(1008);
+});

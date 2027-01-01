@@ -105,3 +105,11 @@ it('counts reviews for the selected learner and draws a cover for a course whose
   view('/instruct?courseLearner=sam');
   expect(await screen.findByRole('link', { name: /Needs review\s*2/ })).toBeTruthy();
 });
+
+it('tells a designated instructor when a guardian joins and leaves without a revision change', async () => {
+  const { socket, frame } = await observed();
+  socket.receive({ ...frame, guardianPresent: true });
+  expect(screen.getByText(/Guardian present/)).toBeTruthy();
+  socket.receive(frame);
+  expect(screen.queryByText(/Guardian present/)).toBeNull();
+});
