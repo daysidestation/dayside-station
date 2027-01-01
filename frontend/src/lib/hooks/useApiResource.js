@@ -94,7 +94,7 @@ const refusalCodes = new Set([
   'authorization_denied', 'access_denied', 'permission_denied', 'unauthorized',
 ]);
 
-function accessDenied(error) {
+export function accessDenied(error) {
   return error?.status === 401 || error?.status === 403 ||
     refusalCodes.has(error?.code) || refusalCodes.has(error?.body?.code) ||
     refusalCodes.has(error?.error) || refusalCodes.has(error?.body?.error);

@@ -232,3 +232,86 @@ it('cancels only the still-pending document when the editor closes', async () =>
   await act(async () => goalsRead.resolve({ parsed: goals }));
   expect(completions('ConfigDocument').map(c => c.outcome)).toEqual(['loaded', 'cancelled']);
 });
+
+it.each(['default', 'existing'])('retains edited %s goals through a held recheck, failure and recovery', async source => {
+  const { pollApiResources } = await import('#frontend/lib/hooks/useApiResource.js');
+  const next = Promise.withResolvers();
+  const retry = Promise.withResolvers();
+  let reads = 0;
+  DaysideAPI.mockImplementation(async path => {
+    if (path.endsWith('/health/context')) return { units: { mass: 'lb' } };
+    if (path.endsWith('/program-state')) return { parsed: program };
+    if (++reads === 1) {
+      if (source === 'default') throw missing;
+      return { parsed: goals };
+    }
+    return reads === 2 ? next.promise : retry.promise;
+  });
+  info.mockClear();
+  mount();
+  const calories = await screen.findByLabelText('Daily calorie target');
+  fireEvent.change(calories, { target: { value: '2000' } });
+  const check = () => {
+    expect(screen.getByLabelText('Daily calorie target')).toBe(calories);
+    expect(calories).toHaveValue('2000');
+    expect(screen.getByRole('button', { name: 'Save Goals' })).toBeEnabled();
+  };
+  await act(async () => pollApiResources(path => path.endsWith('/goals')));
+  expect(reads).toBe(2);
+  check();
+  await act(async () => {
+    if (source === 'default') next.reject(Object.assign(new Error('Offline'), { status: 500 }));
+    else next.resolve({ parsed: [] });
+  });
+  expect(screen.getByRole('status')).toHaveTextContent(/refresh/);
+  check();
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Retry' })));
+  expect(reads).toBe(3);
+  check();
+  await act(async () => retry.resolve({ parsed: goals }));
+  expect(screen.queryByRole('status')).toBeNull();
+  check();
+  expect(completions('ConfigDocument').filter(c => c.waitType === 'refresh').map(c => c.outcome))
+    .toEqual(['failed', 'loaded']);
+});
+
+it('discards the confirmed default and its edits on a coded refusal, including through retry', async () => {
+  const { pollApiResources } = await import('#frontend/lib/hooks/useApiResource.js');
+  let reads = 0;
+  DaysideAPI.mockImplementation(async path => {
+    if (path.endsWith('/health/context')) return { units: { mass: 'lb' } };
+    if (path.endsWith('/program-state')) return { parsed: program };
+    if (++reads === 2) throw Object.assign(new Error('Denied'), { body: { code: 'authorization_denied' } });
+    throw missing;
+  });
+  mount();
+  fireEvent.change(await screen.findByLabelText('Daily calorie target'), { target: { value: '2000' } });
+  await act(async () => pollApiResources(path => path.endsWith('/goals')));
+  expect(screen.queryByLabelText('Daily calorie target')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+  expect(await screen.findByLabelText('Daily calorie target')).toHaveValue('');
+});
+
+it('retires an edited default and a late refresh when changing members', async () => {
+  const { pollApiResources } = await import('#frontend/lib/hooks/useApiResource.js');
+  const old = Promise.withResolvers(), next = Promise.withResolvers();
+  let reads = 0;
+  DaysideAPI.mockImplementation(async path => {
+    if (path.endsWith('/health/context')) return { units: { mass: 'lb' } };
+    if (path.endsWith('/program-state')) return { parsed: program };
+    if (path.includes('/second/')) return next.promise;
+    if (++reads === 1) throw missing;
+    return old.promise;
+  });
+  const editor = userId => <MantineProvider><HealthCoachConfigTab userId={userId} /></MantineProvider>;
+  const view = render(editor('first'));
+  fireEvent.change(await screen.findByLabelText('Daily calorie target'), { target: { value: '2000' } });
+  await act(async () => pollApiResources(path => path.endsWith('/goals')));
+  expect(reads).toBe(2);
+  view.rerender(editor('second'));
+  expect(screen.queryByLabelText('Daily calorie target')).toBeNull();
+  await act(async () => old.resolve({ parsed: goals }));
+  expect(screen.queryByLabelText('Daily calorie target')).toBeNull();
+  await act(async () => next.resolve({ parsed: { nutrition: { daily_calories: 1800 } } }));
+  expect(screen.getByLabelText('Daily calorie target')).toHaveValue('1800');
+});

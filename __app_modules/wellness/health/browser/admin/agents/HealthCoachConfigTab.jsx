@@ -10,7 +10,7 @@ import {
   TagsInput,
 } from '@mantine/core';
 import { IconDeviceFloppy, IconAlertCircle } from '@tabler/icons-react';
-import { useApiResource } from "../../../../../../frontend/src/lib/hooks/useApiResource.js";
+import { accessDenied, useApiResource } from "../../../../../../frontend/src/lib/hooks/useApiResource.js";
 import { DaysideAPI } from "../../../../../../frontend/src/lib/api.mjs";
 import { fromPounds, toPounds, massLabel, massUnit } from "../../../portable/contracts/health/mass.mjs";
 
@@ -42,7 +42,13 @@ function ConfigDocument({ path, label, fallback, Form, Shape }) {
   const missing = error?.status === 404 && error?.body?.code === 'NOT_FOUND';
   const parsed = missing ? fallback : data?.parsed;
   const valid = parsed != null && typeof parsed === 'object' && !Array.isArray(parsed);
-  const outcome = dataOutcome({ data: valid ? parsed : null, loading, error: error || !loading });
+  // The keyed draft owns its edits, even if the next read clears a NOT_FOUND
+  // error or supplies a malformed document. A refusal must retire it immediately.
+  const [confirmed, setConfirmed] = useState(null);
+  const accepted = !loading && (!error || missing) && valid;
+  const initial = accessDenied(error) ? null : accepted ? parsed : confirmed;
+  if (initial !== confirmed) setConfirmed(initial);
+  const outcome = dataOutcome({ data: initial, loading, error: error || !loading });
   const problem = error ? error.message : 'The file does not contain a configuration object.';
   return <DataSlot componentId="ConfigDocument" regionId="content"
     name={label}
@@ -52,10 +58,10 @@ function ConfigDocument({ path, label, fallback, Form, Shape }) {
       <Button size="xs" onClick={reload}>Retry</Button>
     </> : null}
     className="coach-config__document" outcome={outcome} placeholder={Shape} onRetry={reload}
-    refreshing={valid && loading} refreshFailed={Boolean(valid && error && !missing)}
+    refreshing={Boolean(initial && loading)} refreshFailed={Boolean(initial && !loading && !accepted)}
     role={outcome === 'loading' ? 'status' : undefined}
     aria-label={outcome === 'loading' ? 'Loading configuration' : undefined}>
-    <DocumentDraft path={path} initial={parsed} Form={Form} />
+    <DocumentDraft path={path} initial={initial} Form={Form} />
   </DataSlot>;
 }
 
