@@ -21,7 +21,8 @@ dscli device do den-tv next --allow-write       # one of those. --confirm for on
 ```
 
 `commands` in `status` lists what a device takes. A Linux terminal takes `logs`, `screenshot`, `sound`, `reload`,
-`restart` and `show-page` (listed as `show`). An Android screen takes `reload`, `restart`, `show-page` and `screenshot`.
+`restart` and `show-page` (listed as `show`). An Android screen takes `reload`, `restart`, `show-page`,
+`screenshot` and everything under [Working it as a person would](#working-it-as-a-person-would).
 `equipment` comes from the station's last [hardware report](hardware-names.md), so it works for any device that sends one.
 `volume`, `on` and `off` are not in that list: they use the controls set for the device in `hardware/devices.yml`.
 
@@ -41,6 +42,46 @@ and timer in its package, and whatever the package's parts found, such as `tv-li
 - the station cannot tell
 
 `--interrupt` does it anyway.
+
+## Working it as a person would
+
+```sh
+dscli device page den-tablet                                # what it says, and what can be pressed
+dscli device touch den-tablet "Play chess" --allow-write     # by its words
+dscli device touch den-tablet --css '[data-square="e2"]' --allow-write
+dscli device touch den-tablet --at 0.5,0.9 --hold 800 --allow-write
+dscli device touch den-tablet --at 0.5,0.9 --to 0.5,0.2 --allow-write   # a swipe
+dscli device key den-tablet back --allow-write
+dscli device type den-tablet "a few words" --allow-write
+dscli device notes den-piano 60+64+67,72 --allow-write       # a chord, then a note
+dscli device open den-tablet /tablet/kid/member --allow-write
+dscli device screen den-tablet off --allow-write             # or on
+dscli device reboot den-tablet --allow-write
+```
+
+- A touch is a finger on the glass as far as the app can tell, and a note is a key pressed at the piano. They reach the
+  Dayside screen in front and nothing else: no other app, and none of Android's own settings or questions. A lock, a
+  curfew and game time hold as they do for a person.
+- Words name a control by its whole name first, then by its beginning, then by any part. When two fit equally well
+  nothing is pressed and both are named. A control that is switched off or covered is not pressed either.
+- `--at` is a place on the whole screen, so it also works on a native home, which has no page to read.
+- These are refused with `in_use` like `reload`. After the first one goes through, the same operator keeps the controls
+  while less than five minutes pass between two commands, because those touches now count as use themselves.
+- They need an app with `POST /debug/touch`. An older one answers `failed`.
+
+### Testing on the real devices
+
+`dscli device test FILE --allow-write` runs a file of [`tests/devices`](../../../tests/devices) on real devices, prints each step,
+and answers with all of them. What fails leaves pictures of every screen in `--out`. `--set` gives the names of people and
+devices, which do not belong in the file.
+
+| File | Does |
+|---|---|
+| `call-tablet.mjs` | Calls the tablet from a browser on this computer, measures the sound that arrives from each end, mutes and leaves by touch |
+| `chess-tablet-piano.mjs` | Plays an opening between a tablet, by touch, and a piano, by chord |
+
+The browser has a made-up camera and a microphone that beeps. It is signed in with the token in `DSCLI_TOKEN_FILE`. A test
+does things in the real household: what a member plays is their play. Each file says what it leaves behind.
 
 ## What an answer means
 

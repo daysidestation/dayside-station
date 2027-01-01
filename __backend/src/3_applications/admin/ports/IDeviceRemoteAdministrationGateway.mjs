@@ -18,6 +18,13 @@ export class IDeviceRemoteAdministrationGateway {
    */
   async readLockdown(_deviceId) { throw new Error('Not implemented'); }
   async captureScreenshot(_deviceId) { throw new Error('Not implemented'); }
+  /** What is on the page in front: `{ path, title, text, controls: [{ name, x, y, off?, covered? }] }`, and `has`: the words of each thing a selector shows. */
+  async readPage(_deviceId, _what) { throw new Error('Not implemented'); }
+  /**
+   * A person's hands at the device: `touch` ({ name | css | at, to?, ms? }), `key` ({ key | text }), `notes`
+   * ({ notes }) or `open` ({ path }, a page of this station). Only ever on the app's own screen.
+   */
+  async useHands(_deviceId, _what, _params) { throw new Error('Not implemented'); }
   async executeAction(_deviceId, _action, _params) { throw new Error('Not implemented'); }
   async writeSetting(_deviceId, _key, _value) { throw new Error('Not implemented'); }
   /**

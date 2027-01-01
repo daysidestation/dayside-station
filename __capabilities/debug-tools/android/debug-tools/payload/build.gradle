@@ -6,4 +6,7 @@ android {
 
 dependencies {
     implementation project(':core')
+    // Which of the app's screens is in front. The installed shell holds it; it is not dexed here.
+    compileOnly project(':shell-kit')
+    testImplementation project(':shell-kit')
 }

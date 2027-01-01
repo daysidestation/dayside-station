@@ -16,6 +16,8 @@ import { createLogStoreQuery, logStoreBaseFromSinkUrl } from '#adapters/logging/
 import { abilitiesOf, listPeripherals, roleOf } from '../_deviceInventory.mjs';
 import { auditDevices, parseKeys, parseScreens } from '../_deviceAudit.mjs';
 import { printJson, printError, EXIT_OK, EXIT_FAIL, EXIT_USAGE, EXIT_BACKEND } from '../_output.mjs';
+import { runDeviceTest } from '../_deviceTest.mjs';
+import { createStationBrowser } from '../_stationBrowser.mjs';
 
 const HELP = `
 dscli device — the household's devices
@@ -45,7 +47,21 @@ Work a screen, through the station:
   dscli device do ID CONTROL --allow-write [--confirm]
                                          Do one of those. One that ends something needs --confirm
 
-Reload and restart are refused while somebody is using the screen, and say what is on. To do it
+Work it as a person would, and test it:
+  dscli device page ID [--has SELECTOR]  What its page says, and what can be pressed on it
+  dscli device touch ID WORDS --allow-write [--hold MS]
+                                         Press what has those words. Or --css SELECTOR, or --at X,Y with
+                                         parts of the screen from 0 to 1. --to X,Y makes it a swipe
+  dscli device key ID KEY --allow-write  enter, escape, back, tab, space, backspace, up, down, left, right, ok
+  dscli device type ID TEXT --allow-write
+  dscli device notes ID NOTES --allow-write  Play the piano into it: 60+64+67,72 is a chord, then a note
+  dscli device open ID PATH --allow-write    Open a page of the station on it
+  dscli device screen ID on|off --allow-write
+  dscli device reboot ID --allow-write
+  dscli device test FILE --allow-write [--set NAME=VALUE,…] [--out FOLDER] [--headed]
+                                         Run a test on the real devices. See tests/devices
+
+These, reload and restart are refused while somebody is using the screen, and say what is on. To do it
 anyway add --interrupt. "no_answer" means it may or may not have happened; nothing is sent again.
 
 Audit passes a device when it runs one of our builds, holds a key this server knows, and is
@@ -56,6 +72,7 @@ Environment:
   DSCLI_SERVER          How to run a command on the server, when this is another computer:
                         "ssh server.example docker exec -u node dayside-station"
   DSCLI_LOG_STORE_URL   The log store. On the server it comes from the settings
+  DSCLI_TOKEN_FILE      A signed-in person's token, for the browser that a test opens
   DSCLI_KEY_FILE        The device-operator key (default: ~/.config/dayside/keys/device-operator.key).
                         Only sent over https, or to this computer itself. The commands above need it
 `.trimStart();
@@ -236,6 +253,30 @@ const ACTIONS = {
   volume: async ([id, level], deps) => ({ id, result: await read(deps, `/api/v1/device/${id}/volume/${level}`) }),
   on: async ([id], deps) => ({ id, result: await read(deps, `/api/v1/device/${id}/on`) }),
   off: async ([id], deps) => ({ id, result: await read(deps, `/api/v1/device/${id}/off`) }),
+  page: async ([id], deps, { has }) => ({ id, ...await command(deps, id, 'page', { params: typeof has === 'string' ? { has } : {} }) }),
+  async touch([id, words], deps, { css, at, to, hold, interrupt }) {
+    const params = { ...(words && { name: words }), ...(typeof css === 'string' && { css }), ...(at && { at: spot(at) }), ...(to && { to: spot(to) }), ...(hold && { ms: Number(hold) }) };
+    return { id, ...await command(deps, id, 'touch', { params, interrupt: interrupt === true }) };
+  },
+  key: async ([id, key], deps, { interrupt }) => ({ id, ...await command(deps, id, 'key', { params: { key }, interrupt: interrupt === true }) }),
+  type: async ([id, text], deps, { interrupt }) => ({ id, ...await command(deps, id, 'key', { params: { text }, interrupt: interrupt === true }) }),
+  notes: async ([id, played], deps, { interrupt }) => ({ id, ...await command(deps, id, 'notes', { params: { notes: notesOf(played) }, interrupt: interrupt === true }) }),
+  open: async ([id, path], deps, { interrupt }) => ({ id, ...await command(deps, id, 'open', { params: { path }, interrupt: interrupt === true }) }),
+  screen: async ([id, on], deps, { interrupt }) => ({ id, screen: on, result: await command(deps, id, `screen-${on}`, { interrupt: interrupt === true }) }),
+  reboot: async ([id], deps, { interrupt }) => ({ id, done: 'reboot', result: await command(deps, id, 'reboot', { interrupt: interrupt === true }) }),
+  async test([file], deps, { out = '_deleteme/device-tests', headed, interrupt, set }) {
+    const settings = Object.fromEntries((typeof set === 'string' ? set.split(',') : []).map(row => row.split('=')));
+    const browser = (deps.stationBrowser ?? createStationBrowser)({ station: process.env.DSCLI_BACKEND_URL || 'http://localhost:3111', headed: headed === true });
+    try {
+      return await (deps.runDeviceTest ?? runDeviceTest)({ file, out, settings, interrupt: interrupt === true, browser: browser.open, say: line => deps.stderr.write(line + '\n'),
+        send: (id, action, options) => command(deps, id, action, options).catch(error => { throw Object.assign(error, { cause: error.answer?.error ?? error.answer?.reason }); }),
+        read: async id => {
+          const device = (await read(deps, '/api/v1/fleet/devices')).devices.find(row => row.id === id);
+          if (!device) throw new Error(`There is no device ${id}`);
+          return condition(device);
+        } });
+    } finally { await browser.close(); }
+  },
   equipment: async ([id], deps) => command(deps, id, 'equipment'),
   async hardware([id], deps) {
     const { devices } = await read(deps, '/api/v1/fleet/hardware');
@@ -261,8 +302,16 @@ const ACTIONS = {
     return { at, ...auditDevices({ devices: id ? devices.filter(device => device.id === id) : devices, config, flags, ...facts }), unread };
   },
 };
-const WRITES = new Set(['reload', 'restart', 'show-page', 'volume', 'on', 'off', 'do']);
-const NEEDS_ID = new Set(['show', 'logs', 'screenshot', 'sound', 'equipment', 'controls', ...WRITES]);
+/** `0.5,0.25`, parts of the screen's width and height. */
+const spot = given => { const [x, y, ...more] = String(given).split(',').map(Number); return more.length ? null : { x, y }; };
+
+/** `60+64+67,72`: notes together, then the next. Each is held for 450 ms, and 150 ms pass before the next. */
+const notesOf = played => played.split(',').flatMap((chord, at) => chord.split('+').map(note => ({ note: Number(note), ...(at && { at: at * 600 }), ms: 450 })));
+
+/** Actions that take one more word after the device. */
+const SECOND = { volume: 'invalid_level', do: 'missing_control', touch: 'missing_target', key: 'missing_key', type: 'missing_text', notes: 'missing_notes', open: 'missing_path', screen: 'missing_state' };
+const WRITES = new Set(['reload', 'restart', 'show-page', 'volume', 'on', 'off', 'do', 'touch', 'key', 'type', 'notes', 'open', 'screen', 'reboot', 'test']);
+const NEEDS_ID = new Set(['show', 'logs', 'screenshot', 'sound', 'equipment', 'controls', 'page', ...WRITES].filter(name => name !== 'test'));
 const TAKES_ID = new Set([...NEEDS_ID, 'status', 'hardware', 'keys', 'audit']);
 
 async function run(parsed, deps) {
@@ -275,9 +324,13 @@ async function run(parsed, deps) {
     return { exitCode: EXIT_USAGE };
   };
   const [name, ...given] = parsed.positional;
-  const args = ['volume', 'do'].includes(name) ? given.slice(0, 1) : given;
+  const args = Object.hasOwn(SECOND, name) ? given.slice(0, 1) : given;
   if (!name || !Object.hasOwn(ACTIONS, name)) return usage('unknown_action', `Choose ${Object.keys(ACTIONS).join(', ')}.`);
-  if (args.length > (TAKES_ID.has(name) ? 1 : 0) || (NEEDS_ID.has(name) && !args.length) || !args.every(id => ID.test(id))) {
+  if (name === 'test') {
+    const { set } = parsed.flags;
+    if (set !== undefined && !/^\w+=[\w-]+(,\w+=[\w-]+)*$/.test(set)) return usage('invalid_setting', 'Give --set NAME=VALUE, with a comma between two.');
+    if (given.length !== 1) return usage('missing_test', 'Give one test file, such as tests/devices/call-tablet.mjs.');
+  } else if (args.length > (TAKES_ID.has(name) ? 1 : 0) || (NEEDS_ID.has(name) && !args.length) || !args.every(id => ID.test(id))) {
     return usage('invalid_device_id', 'Give one device id shown by `dscli device list`, before any flags.');
   }
   if (name === 'volume') {
@@ -286,6 +339,18 @@ async function run(parsed, deps) {
   }
   if (name === 'do') {
     if (given.length !== 2) return usage('missing_control', 'Give one control shown by `dscli device controls ID`, after the device id.');
+    args.push(given[1]);
+  }
+  if (name === 'touch') {
+    const { css, at, to, hold } = parsed.flags;
+    if (given.length > 2 || [given[1], css, at].filter(Boolean).length !== 1) return usage('missing_target', 'Give the words on what to press, or --css SELECTOR, or --at X,Y.');
+    if ([at, to].some(place => place !== undefined && !/^(0|1|0?\.\d+),(0|1|0?\.\d+)$/.test(place))) return usage('invalid_place', 'Give a place as X,Y, each from 0 to 1.');
+    if (hold !== undefined && !/^[1-9]\d{0,4}$/.test(hold)) return usage('invalid_hold', 'Give --hold in milliseconds.');
+    if (given[1]) args.push(given[1]);
+  } else if (Object.hasOwn(SECOND, name) && !['volume', 'do'].includes(name)) {
+    if (given.length !== 2 || (name === 'screen' && !['on', 'off'].includes(given[1])) || (name === 'notes' && !/^\d{1,3}([+,]\d{1,3})*$/.test(given[1]))) {
+      return usage(SECOND[name], 'See `dscli device --help` for what goes after the device id.');
+    }
     args.push(given[1]);
   }
   if (name === 'screenshot' && typeof parsed.flags.out !== 'string') return usage('missing_out', 'Say where to put the picture: --out FILE.');
@@ -300,7 +365,7 @@ async function run(parsed, deps) {
       return { exitCode: EXIT_FAIL };
     }
     printJson(deps.stdout, result);
-    return { exitCode: EXIT_OK };
+    return { exitCode: name === 'test' && !result.ok ? EXIT_FAIL : EXIT_OK };
   } catch (error) {
     if (error instanceof CannotReach) {
       printError(deps.stderr, { error: 'backend_unreachable', message: error.message });

@@ -15,17 +15,50 @@
  *
  * `equipment` is what is attached to a station, by the household's names, from its last report. Nothing is sent.
  *
+ * `page`, `touch`, `key`, `notes` and `open` stand in for a person's eyes and hands, for tests. The first of them waits
+ * until nobody is using the screen. After that the same operator keeps the controls while less than five minutes pass
+ * between two commands, because their own touches now count as use.
+ *
  * `controls` and `do` are for the app that is on, not the machine: what it offers to have done, and one of those.
  */
 const IN_USE_MS = 5 * 60_000;
 
 /** `interrupts` breaks into what is on. `remote` is the same thing as a screen the station calls knows it. */
+const part = value => typeof value === 'number' && value >= 0 && value <= 1;
+const spot = at => (at && part(at.x) && part(at.y) ? { x: at.x, y: at.y } : null);
+const words = (value, most) => (typeof value === 'string' && value.trim() && value.length <= most ? value : null);
+const time = (value, most) => (Number.isInteger(value) && value >= 1 && value <= most ? value : undefined);
+
+/** What each needs to be told, or null when that makes no sense. */
+const HANDS = {
+  page: ({ has }) => (has === undefined ? {} : words(has, 200) ? { has } : null),
+  touch({ name, css, at, to, ms }) {
+    const [target, more] = [[['name', words(name, 200)], ['css', words(css, 200)], ['at', spot(at)]].filter(([, value]) => value), to === undefined ? null : spot(to)];
+    if (target.length !== 1 || (to !== undefined && !more) || (ms !== undefined && !time(ms, 10_000))) return null;
+    return { ...Object.fromEntries(target), ...(more && { to: more }), ...(ms && { ms }) };
+  },
+  key({ key, text }) { return words(key, 20) && !text ? { key } : words(text, 500) && !key ? { text } : null; },
+  notes({ notes }) {
+    const fits = Array.isArray(notes) && notes.length > 0 && notes.length <= 64 && notes.every(row => Number.isInteger(row?.note) && row.note >= 0 && row.note <= 127);
+    return fits ? { notes: notes.map(({ note, at, ms, velocity }) => ({ note, ...(time(at, 30_000) && { at }), ...(time(ms, 30_000) && { ms }), ...(time(velocity, 127) && { velocity }) })) } : null;
+  },
+  open({ path }) { return words(path, 500) && /^\/(?!\/)/.test(path) ? { path } : null; },
+};
+
 export const DEVICE_COMMANDS = Object.freeze({
   reload: { interrupts: true, timeoutMs: 75_000, remote: 'refresh' },
   restart: { interrupts: true, timeoutMs: 75_000, remote: 'restart-app' },
   show: { timeoutMs: 20_000, remote: 'foreground' },
   sound: { timeoutMs: 20_000 },
   screenshot: { timeoutMs: 30_000, remote: 'screenshot' },
+  page: { timeoutMs: 20_000, remote: 'page' },
+  touch: { interrupts: true, hands: true, timeoutMs: 30_000, remote: 'touch' },
+  key: { interrupts: true, hands: true, timeoutMs: 20_000, remote: 'key' },
+  notes: { interrupts: true, hands: true, timeoutMs: 45_000, remote: 'notes' },
+  open: { interrupts: true, hands: true, timeoutMs: 40_000, remote: 'open' },
+  'screen-on': { timeoutMs: 20_000, remote: 'screen-on' },
+  'screen-off': { interrupts: true, hands: true, timeoutMs: 20_000, remote: 'screen-off' },
+  reboot: { interrupts: true, timeoutMs: 20_000, remote: 'reboot' },
   logs: { timeoutMs: 20_000, params: ({ lines }) => ({ lines: Math.max(1, Math.min(500, Math.trunc(Number(lines)) || 100)) }) },
 });
 
@@ -39,11 +72,13 @@ export class DeviceCommandService {
   #equipment;
   #clock;
   #logger;
+  /** Who has the controls of a device, and since which command: deviceId → { by, at }. */
+  #hands = new Map();
 
   /**
    * @param {object} deps
    * @param {object} deps.reports DeviceReportService
-   * @param {{ performAction(id, action, params, by), getScreenshot(id) }} [deps.remote]
+   * @param {{ performAction(id, action, params, by), getScreenshot(id), readPage(id, what), useHands(id, what, params) }} [deps.remote]
    * @param {(deviceId: string) => boolean} [deps.isRemote]
    * @param {(deviceId: string) => { state: string, title: string|null }|null} [deps.nowPlaying] what is on that
    *   somebody would lose: `showing` is a document, a game or a picture that is open. Null for an app merely running
@@ -104,17 +139,22 @@ export class DeviceCommandService {
     if (!command || !this.commands(deviceId).includes(action)) return { state: 'unsupported', commands: this.commands(deviceId) };
     const latest = this.#reports.latest(deviceId);
     if (latest && !latest.online) return { state: 'offline', lastSeenAt: new Date(latest.at).toISOString() };
-    if (command.interrupts && !interrupt) {
+    const given = Object.hasOwn(HANDS, action) ? HANDS[action](params ?? {}) : {};
+    if (!given) return { state: 'failed', error: `That is not something to ${action}` };
+    const held = this.#hands.get(deviceId);
+    const mine = command.hands && held?.by === by && this.#clock.now() - held.at < IN_USE_MS;
+    if (command.interrupts && !interrupt && !mine) {
       const reason = await this.inUse(deviceId);
       if (reason) {
         this.#logger?.info?.('device.command.refused', { deviceId, action, by, reason });
         return { state: 'in_use', reason };
       }
     }
+    if (command.hands) this.#hands.set(deviceId, { by, at: this.#clock.now() });
     const startedAt = this.#clock.now();
     const answer = latest
       ? await this.#reports.send(deviceId, action, command.params?.(params ?? {}) ?? {}, { timeoutMs: command.timeoutMs })
-      : await this.#onRemote(deviceId, command.remote, by);
+      : await this.#onRemote(deviceId, command.remote, by, given);
     this.#logger?.[answer.state === 'done' ? 'info' : 'warn']?.('device.command.answered', { deviceId, action, by, interrupt,
       state: answer.state, error: answer.error ?? null, tookMs: this.#clock.now() - startedAt });
     return answer;
@@ -128,12 +168,14 @@ export class DeviceCommandService {
     return answer?.ok ? { state: 'done', result: { done: control.id, ...(answer.note && { note: answer.note }) } } : { state: 'failed', error: answer?.error ?? 'The screen did not do it' };
   }
 
-  async #onRemote(deviceId, action, by) {
+  async #onRemote(deviceId, action, by, given) {
     try {
       if (action === 'screenshot') {
         const { buffer, contentType } = await this.#remote.getScreenshot(deviceId);
         return { state: 'done', result: { type: contentType || 'image/png', data: Buffer.from(buffer).toString('base64') } };
       }
+      if (action === 'page') return { state: 'done', result: await this.#remote.readPage(deviceId, given) };
+      if (Object.hasOwn(HANDS, action)) return { state: 'done', result: await this.#remote.useHands(deviceId, action, given) };
       return { state: 'done', result: (await this.#remote.performAction(deviceId, action, {}, by)).result ?? null };
     } catch (error) {
       return { state: 'failed', error: error.message };
