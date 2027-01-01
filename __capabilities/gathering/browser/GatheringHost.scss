@@ -19,6 +19,9 @@
   &__people { flex: 1; min-width: 0; display: flex; gap: var(--ds-space-md); overflow-x: auto; list-style: none; scrollbar-width: none; }
   &__people li { display: flex; flex: none; align-items: center; gap: var(--ds-space-sm); font-size: 1.1rem; font-weight: 700; }
   &__people img { width: 2.5rem; height: 2.5rem; }
+  &__people [data-away] { display: grid; grid-template-columns: auto auto; gap: 0 var(--ds-space-sm); line-height: 1.15; }
+  &__people [data-away] img { grid-row: span 2; opacity: .5; filter: grayscale(1); }
+  &__people small { font-size: 1rem; font-weight: 400; color: var(--ds-text-mid); }
 
   &__close { min-width: 2.75rem; min-height: 2.75rem; }
   &__notice { padding: var(--ds-space-sm) var(--ds-space-md); border-radius: .75rem; background: var(--ds-text-high); color: var(--ds-surface); font-size: 1.1rem; font-weight: 700; }
@@ -41,6 +44,7 @@
   .gathering > .gathering__bar { grid-area: 1 / 2 / -1 / 2; min-height: 0; flex-direction: column-reverse; }
   .gathering > .gathering__stage { grid-row: -2; }
   .gathering__people { min-height: 0; flex-direction: column; overflow: hidden auto; }
+  .gathering__people li, .gathering__people [data-away] { display: flex; flex-direction: column; gap: 0; }
   .gathering__people span { position: absolute; clip-path: inset(50%); }
   .gathering__notice { padding-block: .25rem; }
   .gathering__notice, .gathering__choices { margin-bottom: .25rem; }

@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { useGathering, useGatheringOf } from '../../../../../__capabilities/gathering/browser/public.mjs';
+import { GATHERING_POLL_MS, useGathering, useGatheringOf } from '../../../../../__capabilities/gathering/browser/public.mjs';
 import { useLivePresence } from '../../../../games/chess/browser/live.mjs';
 import getLogger from '../../../../../frontend/src/lib/logging/Logger.js';
-import { isNewScreen, letGo, nameGame, useBoard, useDoor } from './gatheringGame.js';
+import { forgetGathering, isNewScreen, nameGame, useBoard, useDoor } from './gatheringGame.js';
 import { usePianoKioskConfig } from './PianoConfig.jsx';
 import { openPianoContent } from './pianoContentOpen.js';
 import { usePianoMidi } from './PianoMidiContext.jsx';
@@ -15,6 +15,8 @@ const logger = () => (cachedLogger ||= getLogger().child({ component: 'piano-gat
 
 /** The live chess game as the piano's own games know it. */
 const LIVE_CHESS = 'chess-live';
+/** The result of a game that is over stays open until somebody puts it away. Nobody is playing any more. */
+const goesOn = ({ activity }) => activity.view.state !== 'over';
 
 /**
  * Sends the piano where its gathering wants it: to the game, or to the score of a lesson.
@@ -24,11 +26,11 @@ const LIVE_CHESS = 'chess-live';
  */
 export default function GatheringScreenListener({ deviceId }) {
   const { currentUser: person } = usePianoUser();
-  const { id, lookAgain } = useGatheringOf({ person, screenId: deviceId });
-  return id ? <InGathering key={`${id} ${person}`} id={id} person={person} deviceId={deviceId} onOver={lookAgain} /> : null;
+  const { id, read, lookAgain } = useGatheringOf({ person, screenId: deviceId, goesOn });
+  return id ? <InGathering key={`${id} ${person}`} id={id} person={person} deviceId={deviceId} onRead={read} onOver={lookAgain} /> : null;
 }
 
-function InGathering({ id, person, deviceId, onOver }) {
+function InGathering({ id, person, deviceId, onRead, onOver }) {
   const { gathering, status, act, seen } = useGathering({ id, as: { person }, screenId: deviceId });
   const open = useOpenScreen();
   const door = useDoor();
@@ -36,11 +38,12 @@ function InGathering({ id, person, deviceId, onOver }) {
   const screen = gathering?.screen ?? null;
   const chess = screen?.open === LIVE_CHESS ? screen : null;
   // A game that is over is not opened again. Its result stays where it is on the screen now.
-  const over = Boolean(chess) && gathering.activity.view.state === 'over';
+  const over = Boolean(chess) && !goesOn(gathering);
+  useEffect(() => { if (gathering) onRead(gathering); }, [gathering, onRead]);
 
   const { gameId = null, learnerId = null, paid = false } = (!over && chess) || {};
-  useEffect(() => { nameGame(gameId ? { gameId, learnerId, paid } : null); }, [gameId, learnerId, paid]);
-  useEffect(() => letGo, []);
+  useEffect(() => { nameGame(gameId ? { gameId, learnerId, paid } : null, id); }, [id, gameId, learnerId, paid]);
+  useEffect(() => () => nameGame(null), []);
 
   // Each time an activity comes to the screen it has a new number. Whoever has gone somewhere else since stays there.
   useEffect(() => {
@@ -50,7 +53,9 @@ function InGathering({ id, person, deviceId, onOver }) {
   }, [id, screen, over, open]);
 
   // What the station does not know yet is said again with every read, so a message that got lost is no harm.
+  // Another piano with the same player may say the opposite, so this one does not repeat itself faster than it reads.
   const saying = useRef(false);
+  const said = useRef({ ready: null, at: 0 });
   useEffect(() => {
     const say = (ask) => {
       if (saying.current) return;
@@ -60,8 +65,11 @@ function InGathering({ id, person, deviceId, onOver }) {
     if (!screen) return;
     const mine = gathering.attendees.find((each) => each.id === gathering.you.attendeeId);
     const ready = !chess || { open: true, locked: false }[door];
-    if (ready !== undefined && mine.ready !== ready) say(() => seen({ ready }));
-    else if (chess && !chess.paid && board === chess.gameId) say(() => act({ type: 'paid' }));
+    const repeats = said.current.ready === ready && Date.now() - said.current.at < GATHERING_POLL_MS;
+    if (ready !== undefined && mine.ready !== ready && !repeats && !saying.current) {
+      said.current = { ready, at: Date.now() };
+      say(() => seen({ ready }));
+    } else if (chess && !chess.paid && board === chess.gameId) say(() => act({ type: 'paid' }));
   }, [gathering, screen, chess, door, board, act, seen]);
 
   // The board says itself that its player is there. Before it, at the lock or the exercise, this does, or chess would end the
@@ -70,7 +78,11 @@ function InGathering({ id, person, deviceId, onOver }) {
   const held = Boolean(gameId) && door !== null && board !== gameId && gathering.activity.view.state === 'playing';
   useLivePresence({ gameId, by: learnerId, active: held, act: beat });
 
-  useEffect(() => { if (status === 'over') onOver(); }, [status, onOver]);
+  useEffect(() => {
+    if (status !== 'over') return;
+    forgetGathering(id);
+    onOver();
+  }, [id, status, onOver]);
   return null;
 }
 

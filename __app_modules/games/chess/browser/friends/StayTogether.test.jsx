@@ -69,7 +69,7 @@ it('leaves no gathering behind when somebody else was first, and says so', async
   await press('Stay together');
   expect(address()).toBe('/chess/friends');
   expect(station.service.listOpen()).toEqual([]);
-  expect(screen.getByRole('alert').textContent).toBe('This player is in another game');
+  expect(screen.getByRole('alert').textContent).toBe('That game has already started.');
 });
 
 it('asks once on a double press', async () => {
@@ -96,4 +96,43 @@ it('is not offered before school is done, nor for a game that is under way', asy
   await station.chess.join(id, { player: { id: 'kim', name: 'Kim' } });
   await open('/chess/friends');
   expect(screen.queryByRole('button', { name: 'Stay together' })).toBeNull();
+});
+
+const ENDED = 'The game was called off.';
+const GONE = 'That game is not there any more.';
+it.each([['the list', 'robin'], ["the game's own page", null]])('starts nothing when the offer was withdrawn, and says so on %s', async (_where, me) => {
+  const { id } = await offer();
+  if (me) signIn(me);
+  await open(me ? '/chess/friends' : `/chess/friends/${id}`);
+  if (!me) fireEvent.change(screen.getByLabelText('What is your name?'), { target: { value: 'Jo' } });
+  // The child takes it back at the moment it is taken up.
+  station.live.deaf = true;
+  await station.chess.leave(id, { by: 'alex' });
+  await press('Stay together');
+  expect(station.chess.list().filter(({ state }) => state !== 'ended')).toEqual([]);
+  expect(station.service.listOpen()).toEqual([]);
+  expect(station.gatherings.writes().filter(({ path }) => path.endsWith('/join'))).toEqual([]);
+  expect(screen.getByText(GONE)).toBeTruthy();
+  await pass(6_000);
+  // The game's own page then tells how it ended.
+  expect(screen.getByText(me ? GONE : ENDED)).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Stay together' })).toBeNull();
+});
+
+it('puts the gathering away in the end, also when the connection is lost halfway', async () => {
+  await offer();
+  signIn('robin');
+  await open('/chess/friends');
+  const { fetch } = station;
+  let lost = false;
+  vi.stubGlobal('fetch', async (url, init) => {
+    if (String(url).endsWith('/activities')) { lost = true; setTimeout(() => { lost = false; }, 12_000); }
+    if (lost) throw new TypeError('Failed to fetch');
+    return fetch(url, init);
+  });
+  await press('Stay together');
+  expect(screen.getByRole('alert').textContent).toBe("Couldn't start. Try again.");
+  expect(station.service.listOpen()).toHaveLength(1);
+  await pass(60_000);
+  expect(station.service.listOpen()).toEqual([]);
 });

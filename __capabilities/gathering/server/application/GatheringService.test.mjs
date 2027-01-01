@@ -118,6 +118,34 @@ describe('activities', () => {
   });
 });
 
+describe('who is there', () => {
+  const away = (here, visit = here.robin) => on.service.viewFor(here.id, visit).attendees.map(row => [row.name, row.away]);
+
+  it('says that somebody is away when none of their screens was seen for 30 seconds', async () => {
+    const here = await together();
+    const activityId = await openOne(here);
+    await on.service.takePart(here.id, { visit: here.alex, activityId, part: 'actor' });
+    on.now.at += 29_999;
+    expect(away(here)).toEqual([['Alex', false], ['Robin', false]]);
+    on.now.at += 1;
+    expect(away(here)).toEqual([['Alex', true], ['Robin', false]]);
+    // The seat stays theirs, and they come back to it.
+    expect(on.service.viewFor(here.id, here.robin).activities[0].holders).toMatchObject([{ part: 'actor' }]);
+    expect(on.service.viewFor(here.id, here.alex).activity.part).toBe('actor');
+    expect(away(here)).toEqual([['Alex', false], ['Robin', false]]);
+  });
+
+  it('lists the newest gathering first', async () => {
+    const first = await together();
+    on.now.at += 1000;
+    const second = await together();
+    expect(on.service.listOpen().map(({ id }) => id)).toEqual([second.id, first.id]);
+    const later = station({ files: on.files, now: { at: on.now.at } });
+    await later.service.restore();
+    expect(later.service.listOpen().map(({ id }) => id)).toEqual([second.id, first.id]);
+  });
+});
+
 describe('parts', () => {
   it('a view never includes another part\'s secret', async () => {
     const here = await together();

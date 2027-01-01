@@ -176,7 +176,8 @@ activity. The page is `/gathering/:id`. Lessons and calls keep their own people 
 
 `/chess/friends` starts one. Somebody who waits for a player at the piano can be asked to play, or to **Stay together**:
 then both come into a gathering, with that game open. A game that is already being played stays outside, because its
-players cannot change.
+players cannot change. When the offer is withdrawn or taken first, the page says so, and no gathering and no other game stays
+behind.
 
 `/gathering/:id` shows who is here, what is open and what can be started. Whoever is signed in comes in as themselves, and
 anybody else gives a name. It never asks for a sign-in. The page remembers its place for as long as the browser tab is open.
@@ -184,23 +185,30 @@ anybody else gives a name. It never asks for a sign-in. The page remembers its p
 - The app that is open draws itself in the page's stage. Chess shows its seats until both are taken, and then the same board
   as `/chess/friends`, to play on or to watch.
 - It says when a player who has a seat is not ready, and when the connection is lost. What was on the screen stays there.
+- Somebody with no screen seen for 30 seconds is marked as away. A seat they have stays theirs, and they are not offered a
+  new one.
+- Somebody who cannot come in is told why, and can try again. After a lost connection the page tries by itself.
 - **Finish** puts away what is open, or ends the gathering for everybody.
 
 To add an activity to the page, write its view in the app that owns it and add a line to `gatheringActivities.js`.
 
 ### The piano
 
-The piano finds its gathering by itself. The list of open gatherings has no names, so it comes in to each one as a screen
-without a person, and stays in the one that has its player in it. It does this with its own device id, so only the piano
-itself follows a gathering, and never a browser that shows the piano's page.
+The piano finds its gathering by itself. The list of open gatherings has no names, so it comes in to each one as a
+screen without a person, to see who is there. It follows the one where its player has a seat in what is open, or else
+the newest one they are in. It keeps looking at the others, but it never leaves a game that its player is in the middle
+of. It does this with its own device id, so only the piano itself follows a gathering, and never a browser that shows
+the piano's page.
 
-- It opens what `screen` names, silencing whatever was playing. A child who goes somewhere else afterwards is left alone.
+- It opens what `screen` names, silencing whatever was playing. A child who goes somewhere else afterwards is left alone,
+  also when the page is loaded again. A fresh start of the app may go back to the game.
 - The school lock and the exercise before a match stay in front of the game. The piano says that its player is not ready while
   the lock is up. When the exercise has been played it says so, and the gathering remembers it, so the same game never asks
   for a second one. The next game does.
 - While its player is at the lock or the exercise, the piano keeps their place, so the game does not end for a player who
   stays away.
-- Leaving the game's screen does not leave the game. Outside a gathering it does.
+- Leaving the game's screen does not leave the game, and neither does another child who chooses their name on the piano.
+  Outside a gathering it does.
 - An early pass is for one game on the screen. It ends when its game is left for a lesson.
 
 ### How long it lasts

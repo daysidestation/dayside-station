@@ -1,5 +1,6 @@
 import { GatheringError } from './GatheringError.mjs';
 
+const isThere = (visit, at) => at - visit.usedAt < THERE_MS;
 const isText = (value, shape) => typeof value === 'string' && shape.test(value);
 const isId = value => isText(value, /^[\w-]{1,64}$/);
 /** A person's or a screen's id, as the household names them. */
@@ -7,8 +8,8 @@ const isNamedId = value => isText(value, /^[^\s/\\]{1,64}$/);
 const FROM = ['home', 'outside'];
 /** How many screens and people one gathering holds, and after how long an unused screen may be dropped. */
 export const GATHERING_LIMITS = Object.freeze({ visits: 40, attendees: 20, staleMs: 5 * 60 * 1000 });
-/** What a screen said of being ready counts for this long after it was last seen. A page reads every few seconds. */
-const READY_COUNTS_MS = 30_000;
+/** A screen that was not seen for this long is not there any more. A page reads every few seconds. */
+const THERE_MS = 30_000;
 
 const invalid = (code, message) => new GatheringError(code, message, 'invalid');
 const missing = (code, message) => new GatheringError(code, message, 'missing');
@@ -127,7 +128,7 @@ export class Gathering {
       if (!outside) break;
       drop(row => row === outside);
     }
-    if (isFull()) throw new GatheringError('gathering_full', 'This gathering has no room for more screens or people');
+    if (isFull()) throw new GatheringError('gathering_full', 'There is no room for more people here.');
     return { visits, attendees };
   }
 
@@ -156,9 +157,12 @@ export class Gathering {
   /** Who a visit belongs to, or null for a screen without a person. */
   attendeeOf(visit) { return visit.attendeeId === null ? null : this.attendee(visit.attendeeId); }
 
+  /** True when none of this person's screens is there any more. Their part stays theirs. */
+  isAway(attendeeId, at) { return !this.#visits.some(row => row.attendeeId === attendeeId && isThere(row, at)); }
+
   /** False when, of this person's screens that are still there, the last one to say so cannot show what is open. */
   isReady(attendeeId, at) {
-    const said = this.#visits.filter(row => row.attendeeId === attendeeId && row.ready !== null && at - row.usedAt < READY_COUNTS_MS);
+    const said = this.#visits.filter(row => row.attendeeId === attendeeId && row.ready !== null && isThere(row, at));
     return said.length === 0 || said.reduce((last, row) => (row.said > last.said ? row : last)).ready;
   }
 

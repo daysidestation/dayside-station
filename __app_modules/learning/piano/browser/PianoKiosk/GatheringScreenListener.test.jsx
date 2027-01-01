@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import { StrictMode, useContext, useEffect, useSyncExternalStore } from 'react';
+import { StrictMode, useContext, useEffect, useState, useSyncExternalStore } from 'react';
 import { BrowserRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { gatheringActivity } from '../../../../../__capabilities/gathering/server/public.mjs';
@@ -12,7 +12,7 @@ import { chessGatheringStation } from '../../../../../tests/_lib/chessGatheringS
 const school = vi.hoisted(() => {
   const listeners = new Set();
   const open = { status: 'ready', state: 'complete', unlocked: true, pass: null, offers: [], refresh() {} };
-  const state = { open, access: open, posts: [],
+  const state = { open, access: open, posts: [], real: false,
     set(next) { state.access = next; for (const listener of listeners) listener(); },
     subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); } };
   return state;
@@ -24,23 +24,36 @@ vi.mock('../../../../../frontend/src/lib/api.mjs', () => ({
 vi.mock('../../../../../frontend/src/hooks/useWebSocket.js', () => ({
   useWebSocketSubscription: (topic, listener) => { useEffect(() => (typeof topic === 'string' ? station.subscribe(topic, listener) : undefined), [topic, listener]); },
 }));
-vi.mock('./useSchoolGameAccess.js', () => ({ default: () => useSyncExternalStore(school.subscribe, () => school.access) }));
+/** Like the real one, it knows nothing of a player it has just been asked about. */
+vi.mock('./useSchoolGameAccess.js', () => ({ default: learnerId => {
+  const access = useSyncExternalStore(school.subscribe, () => school.access);
+  const [known, setKnown] = useState(learnerId);
+  useEffect(() => { const timer = setTimeout(() => setKnown(learnerId)); return () => clearTimeout(timer); }, [learnerId]);
+  return known === learnerId ? access : { ...school.open, status: 'loading', state: 'indeterminate', unlocked: false };
+} }));
 vi.mock('../ask/usePianoChallengeProfile.js', () => ({ default: () => ({ loading: false, startLevel: null }) }));
 vi.mock('./modes/Games/GameGate.jsx', async () => {
   const { useMatchOfGathering } = await import('./gatheringGame.js');
+  const { default: RealGate } = await vi.importActual('./modes/Games/GameGate.jsx');
   function Gate({ gameId, learnerId, onPassed }) {
     useMatchOfGathering({ gameId, learnerId, onPassed });
     return <button type="button" onClick={() => onPassed({ score: 1 })}>gate-pass</button>;
   }
-  return { default: Gate };
+  return { default: props => (school.real ? <RealGate {...props} /> : <Gate {...props} />) };
 });
+/** The exercise itself, which needs a piano to be played on. */
+vi.mock('../ask/AskSession.jsx', () => ({
+  default: function Exercise({ onPassed }) { return <button type="button" onClick={() => onPassed({ score: 1 })}>play the exercise</button>; },
+}));
 vi.mock('../PianoChessGame/PianoChessGame.jsx', async () => {
   const { default: MatchGateContext } = await import('./modes/Games/MatchGateContext.js');
+  const { PianoChessGame: RealBoard } = await vi.importActual('../PianoChessGame/PianoChessGame.jsx');
   function Board({ live }) {
     useContext(MatchGateContext);
     return <p>{`Board of ${live?.game.id ?? 'the computer'}, ${live?.game.state}`}</p>;
   }
-  return { PianoChessGame: Board, default: Board };
+  const Chess = props => (school.real ? <RealBoard {...props} /> : <Board {...props} />);
+  return { PianoChessGame: Chess, default: Chess };
 });
 
 const { PianoMidiProvider } = await import('./PianoMidiContext.jsx');
@@ -61,9 +74,9 @@ const pass = async (ms = 0) => { await act(async () => { await vi.advanceTimersB
 const settle = async () => { for (let i = 0; i < 6; i += 1) { await pass(); await act(async () => { await vi.dynamicImportSettled(); }); } };
 const press = async name => { await act(async () => { fireEvent.click(screen.getByRole('button', { name })); }); await settle(); };
 const address = () => window.location.pathname;
-let go;
+let go, choose;
 const board = () => screen.queryByText(/^Board of/)?.textContent ?? null;
-const alex = { id: 'alex', name: 'Alex' };
+const alex = { id: 'alex', name: 'Alex' }, kim = { id: 'kim', name: 'Kim' };
 const GATED = { gameGate: { enabled: true } };
 
 function Home() {
@@ -73,22 +86,29 @@ function Home() {
   return <><button type="button" onClick={() => setPlaying(true)}>listen</button><output data-testid="playing">{String(playing)}</output><i>{pathname}</i></>;
 }
 
-/** The piano's page. `at: null` is a reload: the same address, with what the browser kept for it. */
+/** Who is at the piano, as they choose their name on it. */
+function Players({ children }) {
+  const [player, setPlayer] = useState(alex);
+  choose = setPlayer;
+  return <PianoUserContext.Provider value={{ currentUser: player.id, currentProfile: player, users: [alex, kim] }}>{children}</PianoUserContext.Provider>;
+}
+
+/** The piano's page, as the app starts it. `at: null` is a reload: the same address, with what the browser tab kept. */
 async function piano(config = {}, { at = '/' } = {}) {
   forgetGatheringGame();
-  if (at) window.history.replaceState(null, '', at);
+  if (at) { sessionStorage.clear(); window.history.replaceState(null, '', at); }
   const view = render(
     <StrictMode><BrowserRouter>
       <ActivePianoProvider pianoId="test" basePath="" config={{
         voices: [], videos: { plexCollection: null }, games: {}, midi: { preferredInputName: null }, inactivityMinutes: 10, label: 'Test', ...config,
       }}>
-        <PianoUserContext.Provider value={{ currentUser: 'alex', currentProfile: alex, users: [alex] }}>
+        <Players>
           <PianoMidiProvider><PianoPlaybackProvider>
             <GatheringScreenListener deviceId="piano-1" />
             <Home />
             <Routes><Route path="games/*" element={<Games />} /><Route path="*" element={null} /></Routes>
           </PianoPlaybackProvider></PianoMidiProvider>
-        </PianoUserContext.Provider>
+        </Players>
       </ActivePianoProvider>
     </BrowserRouter></StrictMode>,
   );
@@ -137,6 +157,7 @@ beforeEach(() => {
   sessionStorage.clear();
   school.access = school.open;
   school.posts = [];
+  school.real = false;
   station = chessGatheringStation({ others: [lesson()], people: [alex, { id: 'robin', name: 'Robin' }] });
   vi.stubGlobal('fetch', station.fetch);
 });
@@ -306,4 +327,149 @@ it('does not open a game that is over, and lets go of it when the gathering ends
   const next = await start();
   await next.chess();
   expect(board()).toBe(`Board of ${next.game().id}, playing`);
+});
+
+const playsAt = (at, id) => { expect(address()).toBe(at); expect(board()).toBe(id && `Board of ${id}, playing`); };
+const switchTo = async player => { act(() => choose(player)); await settle(); };
+
+it('an abandoned gathering does not keep the piano from the next one', async () => {
+  await piano();
+  await start();
+  await settle();
+  const second = await start();
+  await second.chess();
+  playsAt('/games/chess-live', second.game().id);
+});
+
+it('goes to the newest gathering when nothing is open in any', async () => {
+  await piano();
+  const first = await start();
+  await settle();
+  const second = await start();
+  await settle();
+  // Somebody may still start a game in either one. The piano is known to be there in the second.
+  await pass(40_000);
+  expect(first.view().attendees.find(({ person }) => person === 'alex').away).toBe(true);
+  expect(second.view().attendees.find(({ person }) => person === 'alex').away).toBe(false);
+});
+
+it('stays in its game whatever another gathering opens, and goes there when the game is over', async () => {
+  await piano();
+  const first = await start();
+  await first.chess();
+  const { id } = first.game();
+  const second = await start();
+  await second.lesson();
+  await pass(30_000);
+  await settle();
+  playsAt('/games/chess-live', id);
+  await first.act({ type: 'resign' });
+  await pass(5_000);
+  await settle();
+  expect(address()).toBe('/sheetmusic/view/files:song.mxl');
+});
+
+it('a reload leaves a child who has moved on where they are', async () => {
+  const first = await piano();
+  const together = await start();
+  await together.chess();
+  act(() => go('/listen'));
+  await settle();
+  station.lose(true); first.unmount(); station.lose(false);
+  await piano({}, { at: null });
+  await pass(10_000);
+  expect(address()).toBe('/listen');
+  expect(together.game().state).toBe('playing');
+});
+
+it('another child who chooses their name does not end the game, and the player comes back to it', async () => {
+  await piano();
+  const together = await start();
+  await together.chess();
+  const { id } = together.game();
+  await switchTo(kim);
+  expect(together.game()).toMatchObject({ id, state: 'playing' });
+  act(() => go('/'));
+  await settle();
+  expect(together.game()).toMatchObject({ id, state: 'playing' });
+  await switchTo(alex);
+  await pass(5_000);
+  act(() => go('/games/chess-live'));
+  await settle();
+  playsAt('/games/chess-live', id);
+  act(() => go('/'));
+  await settle();
+  expect(together.game().state).toBe('playing');
+});
+
+it('a child who comes back to the game by themselves plays no second exercise', async () => {
+  await piano(GATED);
+  const together = await start();
+  await together.chess();
+  await press('gate-pass');
+  act(() => go('/listen'));
+  await settle();
+  act(() => go('/games/chess-live'));
+  await settle();
+  expect(screen.queryByText('gate-pass')).toBeNull();
+  playsAt('/games/chess-live', together.game().id);
+});
+
+it('two pianos with the same player do not keep correcting each other', async () => {
+  await piano();
+  const together = await start();
+  const { service, gatherings } = station;
+  const { visit } = await service.join(together.id, { attendee: { person: 'alex' }, screen: { id: 'piano-2' } });
+  await together.chess();
+  let answers = 0;
+  const stop = gatherings.onMessage(({ id }) => {
+    if (answers >= 200 || !together.isAlexReady()) return;
+    answers += 1;
+    void service.seen(id, { visit, ready: false });
+  });
+  const said = () => gatherings.writes().filter(({ path }) => path.endsWith('/seen')).length;
+  const before = said();
+  await service.seen(together.id, { visit, ready: false });
+  // The other piano reads too, so what it says keeps counting.
+  for (let second = 0; second < 30; second += 1) { await pass(1_000); service.viewFor(together.id, visit); }
+  stop();
+  expect(said() - before).toBeGreaterThan(0);
+  expect(said() - before).toBeLessThanOrEqual(7);
+});
+
+it('the exercise of another game says nothing of the player being ready', async () => {
+  await piano(GATED);
+  const together = await start();
+  await together.chess();
+  await station.service.seen(together.id, { visit: together.view().you.visit, ready: true });
+  act(() => go('/listen'));
+  await settle();
+  const before = station.gatherings.writes().length;
+  act(() => go('/games/checkers'));
+  await settle();
+  await pass(20_000);
+  const after = station.gatherings.writes().slice(before);
+  expect(screen.getByText('gate-pass')).toBeTruthy();
+  expect(after.filter(({ body }) => body.ready === true || body.action?.type === 'presence')).toEqual([]);
+});
+
+it('goes through the real exercise screen to the real board, and a reload comes back to it', async () => {
+  school.real = true;
+  const config = { gameGate: { enabled: true, repertoire: [{ id: 'L1', tier: 2, material: [{ kind: 'exercise', collection: 'scales', roots: ['C'], hands: 'right' }] }] } };
+  const first = await piano(config);
+  const together = await start();
+  await together.chess();
+  expect(document.querySelector('[data-square="e2"]')).toBeNull();
+  await press('play the exercise');
+  await pass(5_000);
+  await settle();
+  expect(document.querySelector('[data-square="e2"]')).toBeTruthy();
+  expect(together.isPaid()).toBe(true);
+  expect(together.isAlexReady()).toBe(true);
+  station.lose(true); first.unmount(); station.lose(false);
+  await piano(config, { at: null });
+  await settle();
+  expect(screen.queryByText('play the exercise')).toBeNull();
+  expect(document.querySelector('[data-square="e2"]')).toBeTruthy();
+  expect(together.game().state).toBe('playing');
 });

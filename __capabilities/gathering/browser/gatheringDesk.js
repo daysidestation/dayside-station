@@ -32,8 +32,14 @@ async function ask(path, body) {
   }
 }
 
-/** Before the first answer. `status`: 'looking', 'new' for a screen that has not joined, 'here', or 'over'. */
-export const START = Object.freeze({ gathering: null, status: 'looking', connected: true });
+/**
+ * Before the first answer. `status`: 'looking', 'new' for a screen that has not joined, 'here', or 'over'. `refused` is what
+ * the station said when this screen could not come in.
+ */
+export const START = Object.freeze({ gathering: null, status: 'looking', connected: true, refused: null });
+
+/** True when the station did not answer, or could not. Asking again later may help. */
+export const isLost = ({ status }) => status === 0 || status >= 500;
 
 /** A page that loses its visit comes back as another screen, or two windows with one visit would put each other out. */
 const newScreen = () => `page-${mintToken()}`;
@@ -45,7 +51,7 @@ const newScreen = () => `page-${mintToken()}`;
  * @param {string} options.id
  * @param {{person?: string, name?: string}|null} [options.as]  joins at once as this person, and keeps nothing for a reload
  * @param {string|null} [options.screenId]  a screen that is always the same one
- * @param {(state: Object) => void} options.tell  hears `{ gathering, status, connected }` whenever it changes
+ * @param {(state: Object) => void} options.tell  hears `{ gathering, status, connected, refused }` whenever it changes
  */
 export function createGatheringDesk({ id, as = null, screenId = null, place = as ? null : readPlace(id), tell = () => {} }) {
   const path = `/${encodeURIComponent(id)}`;
@@ -72,14 +78,18 @@ export function createGatheringDesk({ id, as = null, screenId = null, place = as
   }
   async function send(tail, body) {
     const answer = await ask(tail, body);
-    set({ connected: answer.status > 0 && answer.status < 500 });
+    set({ connected: !isLost(answer) });
     if (answer.error === 'no_such_gathering') over();
     return answer;
   }
 
   async function enter(attendee) {
     const answer = await send(`${path}/join`, { attendee, screen: { id: screenId ?? newScreen() } });
-    if (answer.error) return answer;
+    if (answer.error) {
+      if (!isLost(answer) && answer.error !== 'no_such_attendee') set({ refused: answer.message ?? 'You cannot come in now.' });
+      return answer;
+    }
+    set({ refused: null });
     settle({ visit: answer.visit, attendeeId: answer.gathering.you.attendeeId, attendee: place?.attendee ?? attendee });
     take(answer.gathering);
     return answer;
@@ -163,10 +173,18 @@ export async function startGathering(attendee) {
   return { ...createGatheringDesk({ id: gathering.id, place }), gathering };
 }
 
-/** The ids of every open gathering, or null without an answer. */
+/** The ids of every open gathering, the newest first, or null without an answer. */
 export async function openGatherings() {
   const { gatherings } = await ask('/open');
   return gatherings?.map(({ id }) => id) ?? null;
+}
+
+/** Ends one that came to nothing. It is asked again for some minutes when the station does not answer, and then left to run out. */
+export async function dissolveGathering(desk) {
+  for (let wait = 1_000; isLost(await desk.end()); wait *= 2) {
+    if (wait > 120_000) { logger().warn('gathering.not-dissolved', { gatheringId: desk.id }); return; }
+    await new Promise(resolve => { setTimeout(resolve, wait); });
+  }
 }
 
 /** What a screen without a person sees of a gathering. It comes in once, and then reads with the `visit` it got. */

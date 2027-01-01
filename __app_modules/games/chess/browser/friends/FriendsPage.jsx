@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { TextInput } from '@mantine/core';
 import { IconChevronLeft } from '@tabler/icons-react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
@@ -86,21 +86,24 @@ function Games({ live: { games, ready }, player: { signedIn, visitor }, joins })
   // The offer last pressed, and its place and height in the list. When it turns out to be gone, its row stays there to say so,
   // and the other rows do not move up under the finger.
   const [pressed, setPressed] = useState(null);
-  const gone = Boolean(pressed && joins.refusalFor(pressed.game.id)?.gone);
-  const { clear } = joins;
+  const refusalFor = id => together.refusalFor(id) ?? joins.refusalFor(id);
+  const gone = Boolean(pressed && refusalFor(pressed.game.id)?.gone);
+  const { clear: clearJoin } = joins, { clear: clearStay } = together;
+  const clear = useCallback(() => { clearJoin(); clearStay(); }, [clearJoin, clearStay]);
   useEffect(() => clear, [clear]);
   useEffect(() => {
     if (!gone) return undefined;
     const timer = setTimeout(clear, GONE_SHOWN_MS);
     return () => clearTimeout(timer);
   }, [gone, clear]);
-  const play = async (game, place, height) => {
-    setPressed({ game, place, height });
+  /** Notes which row was pressed, before anything happens to it. */
+  const press = (game, place, event) => { clear(); setPressed({ game, place, height: event.currentTarget.closest('li').offsetHeight }); };
+  const play = async game => {
     if (await joins.join(game, me) && open.current) navigate(addressOf(game.id));
   };
   const seated = game => seatOf(game, signedIn?.id) ?? seatOf(game, visitor?.id);
   // An offer is for anybody but the one who made it. A game under way is played by its two players only.
-  const rows = [...games.filter(({ state }) => state === 'open'), ...games.filter(isUnderWay)]
+  const rows = [...games.filter(({ id, state }) => state === 'open' && !(gone && id === pressed.game.id)), ...games.filter(isUnderWay)]
     .map(game => ({ game, plays: Boolean(seated(game)) === isUnderWay(game) }));
   if (gone) rows.splice(pressed.place, 0, { game: pressed.game, gone });
   return (
@@ -110,8 +113,7 @@ function Games({ live: { games, ready }, player: { signedIn, visitor }, joins })
       {ready && !rows.length && <p role="status">Nobody is waiting. Open Chess with a friend at the piano.</p>}
       {rows.length > 0 && <ul>{rows.map(({ game, plays, gone: isGone }, place) => {
         const { id, host, guest } = game;
-        const problem = game.state === 'open' && together.problemFor(id);
-        const refusal = seated(game) ? null : problem ? { text: problem, retry: true } : refusalOver(game, joins.refusalFor(id));
+        const refusal = seated(game) ? null : refusalOver(game, refusalFor(id));
         // Somebody the page knows joins from here. Anybody else says their name first, on the game's own page.
         const joinsHere = game.state === 'open' && plays && me;
         const reason = joinsHere && locked && !access.checking && access.reason;
@@ -125,9 +127,9 @@ function Games({ live: { games, ready }, player: { signedIn, visitor }, joins })
           {joinsHere
             ? !reason && (!refusal || refusal.retry) && <div className="chess-friends__ways">
               <Button density="compact" aria-describedby={`game-${id}`} disabled={!me.name || joins.joining || together.starting || locked}
-                onClick={event => play(game, place, event.currentTarget.closest('li').offsetHeight)}>Play</Button>
+                onClick={event => { press(game, place, event); void play(game); }}>Play</Button>
               <Button variant="secondary" density="compact" aria-describedby={`game-${id} stay-together`}
-                disabled={!me.name || joins.joining || together.starting || locked} onClick={() => together.stay(game, me)}>Stay together</Button>
+                disabled={!me.name || joins.joining || together.starting || locked} onClick={event => { press(game, place, event); void together.stay(game, me); }}>Stay together</Button>
             </div>
             : <Link className={`ds-touch ds-touch--${plays ? 'primary' : 'secondary'}`} data-density="compact"
               aria-describedby={`game-${id}`} to={addressOf(id)}>{plays ? 'Play' : 'Watch'}</Link>}
@@ -157,13 +159,13 @@ function OneGame({ gameId, live, player: { signedIn, visitor, visitAs }, joins }
     setNaming(false);
   };
 
-  const refusal = refusalOver(game, joins.refusalFor(gameId));
+  const refusal = refusalOver(game, together.refusalFor(gameId) ?? joins.refusalFor(gameId));
   // An offer that ended says itself how. One the station no longer knows is still held here as an offer.
   if (refusal?.gone && game?.state !== 'ended') {
     return <div className="chess-friends"><p role="status">{refusal.text}</p></div>;
   }
   if (offered && (!me || naming)) return <NameQuestion host={game.host.name} waiting={naming || together.starting}
-    problem={together.problemFor(gameId)} onPlay={playAs} onStay={name => together.stay(game, { name, visitor: true })} />;
+    problem={together.refusalFor(gameId)?.text} onPlay={playAs} onStay={name => together.stay(game, { name, visitor: true })} />;
   if (offered || (seated && game.state !== 'open')) {
     return (
       <div className="chess-friends-table">

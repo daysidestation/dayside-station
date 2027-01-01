@@ -9,7 +9,7 @@ export const GATHERING_TOPIC = 'gathering';
 export const GATHERING_POLL_MS = 5_000;
 
 /**
- * Follows one gathering: `{ gathering, view, act, connected, status }`, and what else a screen may ask of it (see
+ * Follows one gathering: `{ gathering, view, act, connected, status, refused }`, and what else a screen may ask of it (see
  * gatheringDesk.js). `gathering` is the whole snapshot as this screen may see it, and `view` is what is open in it, as
  * its app describes it. Nothing here throws: an answer has `error` and `message` after a refusal.
  *

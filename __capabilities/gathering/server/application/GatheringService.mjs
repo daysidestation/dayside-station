@@ -196,7 +196,7 @@ export class GatheringService {
       number: gathering.number,
       state: 'open',
       you: { visit: visit.id, attendeeId: visit.attendeeId, shared: visit.shared },
-      attendees: gathering.attendees.map(row => ({ ...asPerson(row), ready: gathering.isReady(row.id, now) })),
+      attendees: gathering.attendees.map(row => ({ ...asPerson(row), ready: gathering.isReady(row.id, now), away: gathering.isAway(row.id, now) })),
       activities: gathering.activities.map(row => ({
         id: row.id, kind: row.kind, state: row.state,
         parts: this.#providers.get(row.kind).parts.map(spec => ({ ...spec })),
@@ -215,9 +215,9 @@ export class GatheringService {
     });
   }
 
-  /** Who is open, for whoever must not interrupt them. Counts, never names. */
+  /** Who is open, the newest first, for whoever must not interrupt them. Counts, never names. */
   listOpen() {
-    return [...this.#gatherings.values()].map(gathering => ({
+    return [...this.#gatherings.values()].reverse().sort((a, b) => b.openedAt - a.openedAt).map(gathering => ({
       id: gathering.id, lastInputAt: new Date(gathering.lastInputAt).toISOString(),
       callLive: false, people: gathering.attendees.length,
     }));

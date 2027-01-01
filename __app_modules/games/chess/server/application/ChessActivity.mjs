@@ -35,11 +35,14 @@ async function asked(work) {
  * The host's screen is told which game to open, and whether its exercise was already played (`paid`). Nobody else is told
  * that. The host's screen says so with the action `{ type: 'paid' }`.
  *
+ * It makes the game itself, or takes up an offer that is there already: `setup: { gameId }`. When that offer is withdrawn or
+ * taken, no other game begins in its place.
+ *
  * @param {{liveChess: import('./LiveChessService.mjs').LiveChessService}} deps
  * @returns {{activity: Object, changed: (event: string, game: Object) => void}}  `changed` takes what live chess announces
  */
 export function createChessActivity({ liveChess }) {
-  /** ref → { ref, players: { host, guest }, gameId, paid, waits, over } */
+  /** ref → { ref, players: { host, guest }, offerId, gameId, paid, waits, over } */
   const tables = new Map();
   const listeners = [];
   const tell = (table, input) => { for (const listener of listeners) listener({ ref: table.ref, input }); };
@@ -58,10 +61,19 @@ export function createChessActivity({ liveChess }) {
     }
   }
 
+  /** The offer of this id while it can still be taken up. */
+  function offerOf(id) {
+    const game = liveChess.list().find(row => row.id === id);
+    if (isUnderWay(game)) refuse('offer_taken', 'That game has already started.');
+    if (game?.state !== 'open') refuse('offer_gone', 'That game is not there any more.');
+    return game;
+  }
+
   async function begin(table, { host, guest }) {
     if (table.gameId || table.over || table.waits || !host || !guest) return;
     const hadOffer = liveChess.list().some(game => game.state === 'open' && game.host.id === host.id);
-    const offer = await liveChess.offer({ host });
+    const offer = table.offerId ? offerOf(table.offerId) : await liveChess.offer({ host });
+    if (offer.host.id !== host.id) refuse('not_the_host', 'Somebody else offered this game');
     // A host has one game at a time, so chess gives back the one they are in.
     if (offer.state !== 'open') refuse('in_another_game', 'This player is in another game');
     // Known before anybody joins, so that what chess then announces is heard.
@@ -79,10 +91,11 @@ export function createChessActivity({ liveChess }) {
     kind: 'chess',
     parts: PARTS,
 
-    open: ({ activityId, holders, saved }) => asked(async () => {
+    open: ({ activityId, setup, holders, saved }) => asked(async () => {
       const player = part => { const held = holders.find(row => row.part === part); return held ? playerOf(held.attendee) : null; };
       const table = { ref: activityId, players: { host: player('host'), guest: player('guest') },
-        gameId: null, paid: saved?.paid === true, waits: false, over: saved?.over === true };
+        offerId: setup?.gameId ?? null, gameId: null, paid: saved?.paid === true, waits: false, over: saved?.over === true };
+      if (table.offerId) offerOf(table.offerId);
       if (saved?.game) {
         const check = ({ host, guest }) => {
           if (!host || host.id !== table.players.host?.id || !guest || guest.id !== table.players.guest?.id) {

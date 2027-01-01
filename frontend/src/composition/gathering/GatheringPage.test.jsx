@@ -39,8 +39,8 @@ async function playing() {
   signIn('robin');
   const view = await open(piano.id);
   await press('Play chess');
-  await press('Robin plays');
   await press('Alex sits at the piano');
+  await press('Robin plays');
   return { ...piano, view };
 }
 const snapshot = ({ id, visit }) => station.service.viewFor(id, visit);
@@ -108,6 +108,8 @@ it('does not offer a visitor the seat at the piano', async () => {
   await open(id);
   await sayName('Jo');
   await press('Play chess');
+  // One seat after the other, so nobody is offered for both.
+  expect(button('Jo plays')).toBeNull();
   expect(button('Jo sits at the piano')).toBeNull();
   expect(button('Alex sits at the piano')).toBeTruthy();
   await press('Alex sits at the piano');
@@ -161,7 +163,7 @@ it('plays again with the same people in the same seats', async () => {
   const second = snapshot(piano).activity;
   expect(second.view.state).toBe('playing');
   expect(second.view.game.id).not.toBe(first.view.game.id);
-  expect(snapshot(piano).activities).toMatchObject([{ id: second.id, holders: [{ part: 'guest' }, { part: 'host' }] }]);
+  expect(snapshot(piano).activities).toMatchObject([{ id: second.id, holders: [{ part: 'host' }, { part: 'guest' }] }]);
   expect(second.part).toBe('host');
 });
 
@@ -184,8 +186,8 @@ it('says what the station answers when something cannot be done', async () => {
   signIn('robin');
   await open(piano.id);
   await press('Play chess');
-  await press('Robin plays');
   await press('Alex sits at the piano');
+  await press('Robin plays');
   expect(screen.getByRole('alert').textContent).toBe('This player is in another game');
 });
 
@@ -199,4 +201,48 @@ it('tells the station that somebody is using the page, now and then', async () =
   fireEvent.pointerDown(document.body);
   await pass(0);
   expect(used()).toBe(before + 1);
+});
+
+it('comes in once the connection is back, when the first try was lost', async () => {
+  const piano = await atThePiano();
+  signIn('robin');
+  const { fetch } = station;
+  let lost = true;
+  vi.stubGlobal('fetch', async (url, init) => { if (lost && String(url).endsWith('/join')) throw new TypeError('Failed to fetch'); return fetch(url, init); });
+  await open(piano.id);
+  expect(snapshot(piano).attendees).toHaveLength(1);
+  lost = false;
+  await pass(10_000);
+  expect(snapshot(piano).attendees).toMatchObject([{ person: 'alex' }, { person: 'robin' }]);
+  expect(button('Play chess')).toBeTruthy();
+});
+
+it.each([['signed in', 'robin'], ['with a name', null]])('says why somebody %s cannot come in, and lets them try again', async (_who, me) => {
+  const piano = await atThePiano();
+  for (let i = 1; i < 20; i += 1) await station.service.join(piano.id, { attendee: { name: `Guest ${i}` }, screen: { id: `s${i}` } });
+  if (me) signIn(me);
+  await open(piano.id);
+  if (!me) await sayName('Jo');
+  expect(screen.getByRole('alert').textContent).toBe('There is no room for more people here.');
+  // Those who left make room after a while.
+  await pass(5 * 60_000);
+  await press(me ? 'Try again' : 'Come in');
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(button('Play chess')).toBeTruthy();
+});
+
+it('says who is away, and offers them no seat', async () => {
+  const piano = await atThePiano();
+  const { visit } = await station.service.join(piano.id, { attendee: { person: 'kim', name: 'Kim' }, screen: { id: 'page' } });
+  signIn('robin');
+  await open(piano.id);
+  await press('Play chess');
+  expect(button('Alex sits at the piano')).toBeTruthy();
+  expect(screen.queryByText('away')).toBeNull();
+  for (let i = 0; i < 4; i += 1) { await pass(10_000); station.service.viewFor(piano.id, visit); }
+  await pass(5_000);
+  expect(screen.getAllByText('away')).toHaveLength(1);
+  expect(screen.getByText('away').closest('li').textContent).toContain('Alex');
+  expect(button('Alex sits at the piano')).toBeNull();
+  expect(button('Kim sits at the piano')).toBeTruthy();
 });

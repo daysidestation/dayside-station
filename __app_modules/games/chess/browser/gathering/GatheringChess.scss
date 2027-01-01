@@ -13,5 +13,6 @@
 // A phone on its side. The captured piece is in the words already, and its picture would take a line of its own.
 @media (max-height: 30rem) {
   .gathering-chess .chess-partner__taken { display: none; }
+  .gathering-chess .chess-partner__table { --chess-partner-board: min(calc(100cqh - 2.5rem), calc(100cqw - 17.5rem)); }
   .gathering-chess__seats { gap: var(--ds-space-md); padding-block: 0; }
 }

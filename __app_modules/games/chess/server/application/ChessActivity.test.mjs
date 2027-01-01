@@ -99,6 +99,35 @@ describe('chess in a gathering', () => {
     expect(view(ref).game.id).toBe(id);
   });
 
+  it('takes up the offer it is opened with, and no other', async () => {
+    const offer = await chess.service.offer({ host: { id: 'alex', name: 'Alex' } });
+    const ref = await chess.activity.open({ activityId: 'act-1', setup: { gameId: offer.id }, holders: [], saved: null });
+    await chess.activity.assign({ ref, part: 'guest', attendee: robin, credit: robin });
+    // Withdrawn between the two seats. No game begins in its place.
+    await chess.service.leave(offer.id, { by: 'alex' });
+    await expect(chess.activity.assign({ ref, part: 'host', attendee: alex, credit: alex })).rejects.toMatchObject({ code: 'offer_gone', kind: 'conflict' });
+    expect(chess.service.list().map(({ state }) => state)).toEqual(['ended']);
+  });
+
+  it.each([
+    ['withdrawn', 'offer_gone', (service, id) => service.leave(id, { by: 'alex' })],
+    ['taken', 'offer_taken', (service, id) => service.join(id, { player: { id: 'sam', name: 'Sam' } })],
+    ['unknown', 'offer_gone', null],
+  ])('does not open for an offer that is %s', async (_what, code, change) => {
+    const { id } = await chess.service.offer({ host: { id: 'alex', name: 'Alex' } });
+    await change?.(chess.service, id);
+    await expect(chess.activity.open({ activityId: 'act-1', setup: { gameId: change ? id : 'nothing' }, holders: [], saved: null }))
+      .rejects.toMatchObject({ code, kind: 'conflict' });
+  });
+
+  it('never has one person in both seats', async () => {
+    const ref = await open();
+    await chess.activity.assign({ ref, part: 'guest', attendee: alex, credit: alex });
+    expect(chess.service.list()).toEqual([]);
+    await chess.activity.assign({ ref, part: 'host', attendee: sam, credit: sam });
+    expect(view(ref).game).toMatchObject({ host: { id: 'sam' }, guest: { id: 'alex' } });
+  });
+
   it('starts when it resumes, if the second player came while it waited', async () => {
     const ref = await open();
     await chess.activity.pause(ref);

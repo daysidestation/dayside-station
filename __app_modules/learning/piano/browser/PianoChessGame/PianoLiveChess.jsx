@@ -198,7 +198,7 @@ export function PianoLiveChess(props) {
   }, [act, game, hostId, offer]);
 
   useDoorIs('open');
-  useBoardIs(liveProps && game.id);
+  useBoardIs(liveProps && game.id, game?.state === 'ended');
 
   if (liveProps) {
     return (

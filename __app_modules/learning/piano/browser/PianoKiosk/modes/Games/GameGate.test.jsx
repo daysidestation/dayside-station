@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom';
 import { CEREMONY_MS } from './GateCeremony.jsx';
-import { forgetGatheringGame, nameGame } from '../../gatheringGame.js';
+import { forgetGatheringGame, nameGame, useBoardIs } from '../../gatheringGame.js';
 
 // ── Doubles ─────────────────────────────────────────────────────────────────
 // `AskSession` is the boundary this gate now speaks across, so it is what is
@@ -1704,6 +1704,20 @@ describe("GameGate — in a gathering's game", () => {
     act(() => nameGame(game));
     act(() => nameGame({ ...game }));
     expect(onPassed).toHaveBeenCalledTimes(1);
+  });
+
+  it('opens again for the same unfinished game, and not for one that is known to be over', async () => {
+    nameGame(game);
+    function Result({ ended }) { useBoardIs('live-1', ended); return null; }
+    const shown = render(<Result ended={false} />);
+    shown.unmount();
+    const first = renderGate(gate);
+    await waitFor(() => expect(first.onPassed).toHaveBeenCalledTimes(1));
+    first.unmount();
+    render(<Result ended />).unmount();
+    const second = renderGate(gate);
+    await screen.findByTestId('ask-session');
+    expect(second.onPassed).not.toHaveBeenCalled();
   });
 
   it.each([['another player', { ...gate, learnerId: 'kid2' }], ['another game', { ...gate, gameId: 'chess' }]])('does not open it for %s', async (_who, props) => {

@@ -7,7 +7,7 @@ const STATUS = { invalid: 400, missing: 404, conflict: 409 };
 /**
  * The gatherings, mounted at `/api/v1/gatherings`.
  *
- *   GET  /open                              → { gatherings: [{ id, lastInputAt, callLive, people }] }, counts and no names
+ *   GET  /open                              → { gatherings: [{ id, lastInputAt, callLive, people }] }, the newest first, counts and no names
  *   POST /                                  → { gathering, visit }   { attendee, screen } starts one
  *   GET  /:id?visit=                        → { gathering }          as this screen may see it
  *   POST /:id/join                          → { gathering, visit }   { attendee, screen }
