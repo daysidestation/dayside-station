@@ -41,7 +41,8 @@ vi.mock('../../../../../frontend/src/lib/logging/Logger.js', () => ({
 }));
 
 import { DaysideAPI } from '../../../../../frontend/src/lib/api.mjs';
-import useSchoolGameAccess, { completionAllowsGames, activePianoGamesDecision } from './useSchoolGameAccess.js';
+import { activePianoGamesDecision } from '../../../../../frontend/src/lib/pianoGamesAccess.js';
+import useSchoolGameAccess, { completionAllowsGames } from './useSchoolGameAccess.js';
 
 beforeEach(() => {
   h.response = entitlement();

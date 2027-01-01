@@ -238,6 +238,92 @@ describe('an offer that is gone when it is joined at its address', () => {
   });
 });
 
+const SCHOOL_FIRST = "Finish today's school work first.";
+const CANNOT_CHECK = "Can't check right now. Try again soon.";
+
+describe('school work comes first for a child who is signed in', () => {
+  const robin = () => station.people.find(({ id }) => id === 'robin');
+  let id;
+  beforeEach(async () => { ({ id } = await station.chess.offer({ host: { id: 'alex', name: 'Alex' } })); });
+
+  it.each([['left', SCHOOL_FIRST], ['unknown', CANNOT_CHECK]])('says so on the list, with no Play: %s', async (school, words) => {
+    robin().school = school;
+    signIn('robin');
+    await open('/chess/friends');
+    expect(screen.getByRole('listitem').textContent).toBe(`Alex is waiting for a player${words}`);
+    expect(screen.queryByRole('button', { name: 'Play' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Play' })).toBeNull();
+  });
+
+  it.each([['left', SCHOOL_FIRST], ['unknown', CANNOT_CHECK]])('says so on the offer at its address, with no Join: %s', async (school, words) => {
+    robin().school = school;
+    signIn('robin');
+    await open(`/chess/friends/${id}`);
+    expect(screen.getByText('Alex wants to play chess')).toBeTruthy();
+    expect(screen.getByText(words)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Join|Play/ })).toBeNull();
+  });
+
+  it('takes the name question away from a child who signs in while it is up', async () => {
+    robin().school = 'left';
+    await open(`/chess/friends/${id}`);
+    fireEvent.change(screen.getByLabelText('What is your name?'), { target: { value: 'Jo' } });
+    signIn('robin');
+    await pass(0);
+    expect(screen.queryByLabelText('What is your name?')).toBeNull();
+    expect(screen.getByText(SCHOOL_FIRST)).toBeTruthy();
+    expect(joins()).toEqual([]);
+  });
+
+  it('holds also for a child who gave a visitor name before', async () => {
+    robin().school = 'left';
+    sessionStorage.setItem('chess-friends:visitor', JSON.stringify({ id: 'visitor-1', name: 'Jo' }));
+    signIn('robin');
+    await open('/chess/friends');
+    expect(screen.getByText(SCHOOL_FIRST)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Play' })).toBeNull();
+  });
+
+  it('offers Play on its own once the work is done', async () => {
+    robin().school = 'left';
+    signIn('robin');
+    await open('/chess/friends');
+    robin().school = 'done';
+    await pass(15_000);
+    await press('Play');
+    expect(station.chess.get(id).guest).toMatchObject({ id: 'robin' });
+  });
+
+  it('still lets them watch, and finish a game they are in', async () => {
+    await station.chess.join(id, { player: { id: 'robin', name: 'Robin' } });
+    await gameUnderWay(station.chess, { host: { id: 'sam', name: 'Sam' }, guest: { id: 'kim', name: 'Kim' } });
+    robin().school = 'left';
+    signIn('robin');
+    await open('/chess/friends');
+    expect(screen.getAllByRole('listitem').map(row => row.textContent)).toEqual(['Alex and RobinPlay', 'Sam and KimWatch']);
+    await follow('Play');
+    expect(screen.getByRole('button', { name: 'Resign' })).toBeTruthy();
+  });
+
+  it('does not hold a visitor', async () => {
+    for (const person of station.people) person.school = 'left';
+    await open(`/chess/friends/${id}`);
+    await sayName('Jo');
+    expect(station.chess.get(id).guest).toMatchObject({ name: 'Jo', visitor: true });
+  });
+
+  it.each([
+    ['from the list', '/chess/friends', 'Play'],
+    ['at the address', null, 'Join'],
+  ])('does not hold an adult, who has no school plan, %s', async (_where, path, button) => {
+    station.people.push({ id: 'pat', name: 'Pat', adult: true });
+    signIn('pat');
+    await open(path ?? `/chess/friends/${id}`);
+    await press(button);
+    expect(station.chess.get(id).guest).toMatchObject({ id: 'pat', name: 'Pat', visitor: false });
+  });
+});
+
 describe('a game in the address', () => {
   it('asks a visitor for a name, seats them as a visitor, and a reload returns to the same seat', async () => {
     const { id } = await station.chess.offer({ host: { id: 'alex', name: 'Alex' } });

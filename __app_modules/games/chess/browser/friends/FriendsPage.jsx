@@ -3,9 +3,10 @@ import { TextInput } from '@mantine/core';
 import { IconChevronLeft } from '@tabler/icons-react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import useDocumentTitle from '../../../../../frontend/src/hooks/useDocumentTitle.js';
+import { usePianoGamesAccess } from '../../../../../frontend/src/lib/pianoGamesAccess.js';
 import { AppChrome, AppThemeProvider, Button } from '../../../../../frontend/src/lib/ui/index.js';
 import ChessPartner from '../ChessPartner.jsx';
-import { seatOf } from '../liveChessView.js';
+import { offersFor, seatOf } from '../liveChessView.js';
 import { useJoinGame } from '../useJoinGame.js';
 import { liveChessLogger, useLiveChessGames } from '../useLiveChess.js';
 import ShowOnScreen from './ShowOnScreen.jsx';
@@ -19,6 +20,11 @@ const LIST = '/chess/friends';
 const GONE_SHOWN_MS = 30_000;
 /** A game under way cannot be joined again, so what would only ask for another try is no longer true of it. */
 const refusalOver = (game, refusal) => (game?.state === 'playing' && refusal?.retry ? null : refusal);
+/**
+ * School work comes first for a child who is signed in, as on the tablet. An adult has no school day to finish, and
+ * neither has a visitor, whom this is never asked for.
+ */
+const SCHOOL_FIRST = Object.freeze({ adults: true, recheckMs: 15_000 });
 const addressOf = id => `${LIST}/${encodeURIComponent(id)}`;
 
 // The game's own words and buttons are drawn for a light page (ChessPartner.scss), so this page is always light.
@@ -71,6 +77,8 @@ function Games({ live: { games, ready }, player: { signedIn, visitor }, joins })
     return () => { open.current = false; };
   }, []);
   const me = signedIn ?? visitor;
+  const access = usePianoGamesAccess(offersFor(games, signedIn?.id).length ? signedIn?.id : null, SCHOOL_FIRST);
+  const locked = Boolean(signedIn) && !access.allowed;
   // The offer last pressed, and its place and height in the list. When it turns out to be gone, its row stays there to say so,
   // and the other rows do not move up under the finger.
   const [pressed, setPressed] = useState(null);
@@ -101,16 +109,17 @@ function Games({ live: { games, ready }, player: { signedIn, visitor }, joins })
         const refusal = seated(game) ? null : refusalOver(game, joins.refusalFor(id));
         // Somebody the page knows joins from here. Anybody else says their name first, on the game's own page.
         const joinsHere = game.state === 'open' && plays && me;
+        const reason = joinsHere && locked && !access.checking && access.reason;
         if (isGone) return <li key={id} className="is-gone" style={{ minHeight: pressed.height }}><p role="alert">{refusal.text}</p></li>;
         return <li key={id}>
           <span className="chess-friends__faces">{[host, guest].filter(Boolean).map(seat => <SeatPicture key={seat.id} seat={seat} />)}</span>
           <div>
             <span id={`game-${id}`}>{guest ? `${host.name} and ${guest.name}` : `${host.name} is waiting for a player`}</span>
-            {refusal && <p role="alert">{refusal.text}</p>}
+            {refusal ? <p role="alert">{refusal.text}</p> : reason && <p className="chess-friends__lock">{reason}</p>}
           </div>
           {joinsHere
-            ? (!refusal || refusal.retry) && <Button density="compact" aria-describedby={`game-${id}`}
-              disabled={!me.name || joins.joining} onClick={event => play(game, place, event.currentTarget.closest('li').offsetHeight)}>Play</Button>
+            ? !reason && (!refusal || refusal.retry) && <Button density="compact" aria-describedby={`game-${id}`}
+              disabled={!me.name || joins.joining || locked} onClick={event => play(game, place, event.currentTarget.closest('li').offsetHeight)}>Play</Button>
             : <Link className={`ds-touch ds-touch--${plays ? 'primary' : 'secondary'}`} data-density="compact"
               aria-describedby={`game-${id}`} to={addressOf(id)}>{plays ? 'Play' : 'Watch'}</Link>}
         </li>;
@@ -128,6 +137,7 @@ function OneGame({ gameId, live, player: { signedIn, visitor, visitAs }, joins }
   const me = seatOf(game, visitor?.id) ? visitor : signedIn ?? visitor;
   const seated = Boolean(seatOf(game, me?.id));
   const offered = game?.state === 'open' && !seated;
+  const access = usePianoGamesAccess(offered && me && !me.visitor ? me.id : null, SCHOOL_FIRST);
 
   const playAs = async name => {
     if (joins.joining) return;
@@ -151,8 +161,8 @@ function OneGame({ gameId, live, player: { signedIn, visitor, visitAs }, joins }
           visitor={me.visitor}
           live={{ games: [game], act: live.act }}
           joins={joins}
-          canJoin={Boolean(me.name)}
-          lockedReason="Checking..."
+          canJoin={Boolean(me.name) && (me.visitor || access.allowed)}
+          lockedReason={access.reason ?? 'Checking...'}
           // Whoever offered the game sits at the piano. Their guest may be anywhere.
           where={game.host.id === me.id ? null : undefined}
           movesInWords

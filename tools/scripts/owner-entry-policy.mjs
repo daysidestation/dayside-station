@@ -910,7 +910,6 @@ export const OWNER_ENTRY_POLICY = Object.freeze({
   '__app_modules/learning/piano/browser/tokens-style.mjs': null,
   '__app_modules/learning/piano/browser/skeleton-style.mjs': null,
   '__app_modules/learning/piano/browser/learning.mjs': null,
-  '__app_modules/learning/piano/browser/gameAccess.mjs': null,
   '__capabilities/playback/browser/public.mjs': null,
   '__capabilities/playback/browser/sessions.mjs': null,
   '__capabilities/playback/browser/play-context.mjs': null,

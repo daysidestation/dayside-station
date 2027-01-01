@@ -1,9 +1,24 @@
 import { LiveChessService } from '../../../server/application/LiveChessService.mjs';
 
+/** What the station answers about one person's school day: nothing at all for somebody School does not track. */
+function schoolDay(people, query) {
+  const id = query.get('subjectId');
+  const person = people.find((row) => row.id === id);
+  if (query.get('capabilityId') !== 'piano.games' || !person || person.adult || person.school === 'unknown') return [];
+  const done = person.school !== 'left';
+  return [{
+    capabilityId: 'piano.games', gateId: 'school.day-complete', subject: { kind: 'learner', id },
+    period: { kind: 'interval', id: 'school-day:2026-12-15', startsAt: Date.now() - 1000, endsAt: Date.now() + 86_400_000 },
+    decision: done ? 'granted' : 'denied', basisState: done ? 'satisfied' : 'unsatisfied', degraded: false,
+  }];
+}
+
 /**
  * A station for the page tests: the real referee behind the live chess routes. `restart()` loses every game, as a
  * restart does, `restore()` is the piano handing its game back, and `down` makes every request fail.
  * `slowScreens` holds back the answers to reads of the screens, each with what was true when it was asked.
+ * `people` are the household: `{ id, name, adult, school }`. An adult has no school day. A child's is done unless `school`
+ * says `'left'` or `'unknown'`.
  * `tvs` are the screens of the house: `{ id, name, state, busy }`, with the state the station reports for the game.
  */
 export function chessStation({ people = [] } = {}) {
@@ -15,7 +30,7 @@ export function chessStation({ people = [] } = {}) {
     announcer: { changed: (event, game) => tell({ topic: 'chess-live', event, game: JSON.parse(JSON.stringify(game)) }) },
   });
   const station = {
-    requests, down: false, slowScreens: null, tvs: [], chess: referee(),
+    requests, people, down: false, slowScreens: null, tvs: [], chess: referee(),
     /** Answers whoever was listening before. */
     onMessage(listener) { const before = tell; tell = listener; return before; },
     writes: () => requests.filter(({ method }) => method !== 'GET'),
@@ -27,7 +42,9 @@ export function chessStation({ people = [] } = {}) {
   const answer = (status, body) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
   station.fetch = async (url, { method = 'GET', body } = {}) => {
     const path = String(url);
-    if (path.startsWith('/api/v1/household/roster')) return answer(200, { users: people });
+    if (path.startsWith('/api/v1/household/roster')) return answer(200, { users: station.people });
+    if (path === '/api/v1/piano/users') return answer(200, { users: station.people.map(({ id, name, adult }) => ({ id, name, schoolLearner: !adult })) });
+    if (path.startsWith('/api/v1/entitlements?')) return answer(200, { items: schoolDay(station.people, new URLSearchParams(path.split('?')[1])) });
     const live = path.match(/^\/api\/v1\/piano-games\/chess\/live(?:\/([^/]+)(?:\/(\w+))?)?$/);
     if (!live) return answer(404, {});
     requests.push({ method, path, body: body ? JSON.parse(body) : null });

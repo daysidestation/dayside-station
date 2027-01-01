@@ -26,6 +26,7 @@
   &__faces { display: flex; > :nth-child(2) { margin-inline-start: -.75rem; } }
   li.is-gone { grid-template-columns: 1fr; box-sizing: border-box; }
   li p { font-size: 1.05rem; font-weight: 700; color: var(--ds-danger); }
+  li p.chess-friends__lock { color: var(--ds-text-mid); }
   li .ds-touch { min-width: 5.5rem; font-size: 1.15rem; text-decoration: none; }
   .mantine-TextInput-root { width: min(100%, 22rem); }
   .mantine-TextInput-input { background: var(--ds-surface); border-color: var(--ds-border); }
