@@ -1,0 +1,16 @@
+version: 1
+id: piano.jamcorder-archive
+compatibility: >-
+  Preserve the device path to relative recording path map, including old .yaml files
+  and existing permissions. Distinct artifacts in one second take numbered paths.
+migration: >-
+  None. Earlier index entries remain authoritative for discovery. Reconcile old
+  duplicate paths or missing binaries manually against the source recorder.
+recovery: >-
+  Restore an unreadable or conflicting index before retrying the harvest. A failed
+  index write leaves the artifact in place. A retry reuses an identical file and
+  retains any different or incomplete bytes. Requires the system writer lock.
+test: tests/isolated/adapter/jamcorder/FsJamCorderArchive.test.mjs
+cases:
+  compatibility: "preserves earlier entries and distinct bytes from the same second across archive instances"
+  recovery: "refuses a damaged index and safely resumes after repair without adopting partial bytes"

@@ -293,3 +293,57 @@ test('shadowed bindings and non-topic filters do not invent subscriptions', () =
   `});
   assert.deepEqual(topic.discovered, ['quiz']);
 });
+
+const firmware = '__app_modules/learning/quiz/esp32/pad/Receiver.h';
+const subscription = String.raw`String request = String("{\"type\":\"bus_command\",\"action\":\"subscribe\",\"topic\":\"pad:")
+  + DEVICE_ID + "\"}";
+  ws.sendTXT(request);`;
+
+test('full scope identifies an ESP32 subscription request, independently of access or delivery', () => {
+  const [, result] = inspect({[firmware]: subscription}, true);
+  assert.deepEqual(result.discovered, ['pad', 'quiz', 'screen']);
+  assert.ok(result.findings.some(f => f.code === 'missing' && f.path === firmware && f.subject === 'pad'));
+  assert.ok(result.limits?.some(line => line.includes('1 firmware subscription')));
+  const fixed = String.raw`String request = String("{\"type\":\"bus_command\",\"action\":\"subscribe\",\"topic\":\"pad:7\"}");
+    ws.sendTXT(request);`;
+  assert.deepEqual(inspect({[firmware]: fixed}, true)[1].discovered, result.discovered);
+  assert.deepEqual(inspect({[firmware]: subscription})[1].discovered, ['quiz', 'screen']);
+});
+
+test('unresolved firmware expressions and unused frames supply no named receiver', () => {
+  const [, result] = inspect({
+    [firmware]: [
+      '/* ' + subscription + ' */',
+      subscription.split('\n').map(line => '// ' + line).join('\n'),
+      subscription.replace('ws.sendTXT(request)', 'ws.sendTXT(other)'),
+      subscription.replace('ws.sendTXT', 'request = other; ws.sendTXT'),
+      subscription.replace('subscribe', 'unsubscribe'),
+      subscription.replace('pad:', ''),
+    ].join('\n'),
+    [firmware.replace('/pad/', '/fixtures/')]: subscription,
+  }, true);
+  assert.deepEqual(result.discovered, ['quiz', 'screen']);
+  assert.ok(result.limits?.some(line => line.includes('1 unresolved firmware')));
+});
+
+test('full mode counts named adapter broadcasts outside EventBus modules without exposing private publications', () => {
+  const path = '__capabilities/requests/server/adapters/OutcomeNotifier.mjs';
+  const source = `
+    export const OUTCOME_TOPIC = 'result:posted';
+    export const UNUSED_TOPIC = 'unused';
+    export class Notifier {
+      #broadcast; #publish;
+      announce(payload) {
+        this.#broadcast(OUTCOME_TOPIC, payload);
+        this.#publish('private', payload);
+      }
+    }
+  `;
+  const [event, topic] = inspect({[path]: source}, true);
+  assert.ok(topic.discovered.includes('result'));
+  assert.ok(!topic.discovered.includes('private') && !topic.discovered.includes('unused'));
+  assert.ok(!event.discovered.includes('result:posted'));
+  assert.ok(topic.findings.some(f => f.subject === 'result' && f.path === path));
+  const [, covered] = inspect({[path]: source, [live]: rules.replace('quiz: family', "result: family('parent'), quiz: family")}, true);
+  assert.ok(!covered.findings.some(f => f.subject === 'result'));
+});

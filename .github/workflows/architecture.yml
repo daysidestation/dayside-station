@@ -176,6 +176,7 @@ jobs:
         run: >-
           npm run test:file --
           scripts/access/operation-evidence.test.mjs
+          tests/isolated/api/access/observeAccountRefusals.test.mjs
           scripts/access/operation-evidence-report.test.mjs
           scripts/access/decision-parity.test.mjs
           scripts/access/permission-matrix.test.mjs

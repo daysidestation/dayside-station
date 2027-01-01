@@ -146,7 +146,12 @@ export function createChessRouter({
     const userId = resolveUser(req, res);
     if (userId === undefined) return;
     if (!userId) return res.status(400).json({ error: 'user_required' });
-    await configService.writeUserLayer(userId, req.body || {});
+    try {
+      await configService.writeUserLayer(userId, req.body || {});
+    } catch (error) {
+      logger?.warn?.('chess.config.save-failed', { userId, error: error.message });
+      return sendInternalError(res, { error: 'save_failed' });
+    }
     return res.json(await configService.read(userId));
   }));
 

@@ -4,7 +4,7 @@ import path from 'path';
 import { commitHouseholdAuthFile } from './commitHouseholdAuth.mjs';
 import { ISecretsProvider } from '#system/secrets/ISecretsProvider.mjs';
 import yaml from 'js-yaml';
-import { fileExists, readTextFromPath, saveYamlToPathAtomic } from '#system/utils/FileIO.mjs';
+import { fileExists, getLinkStatsIfPresent, readTextFromPath, saveYamlToPathAtomic } from '#system/utils/FileIO.mjs';
 import { loadAuthTree, authFilePath } from './authTree.mjs';
 import { decryptValue, encryptDocument, isEncrypted, keyId, ENCRYPTION_META } from './encryptedValues.mjs';
 import { resolveKey } from './keySources.mjs';
@@ -79,9 +79,9 @@ export class EncryptedYamlSecretsProvider extends ISecretsProvider {
     this.#logger?.info?.('secrets.encrypted.loaded', { files: tree.files.length, keyId: keyId(this.#key) });
   }
 
-  #readFile(rel) {
+  #readFile(rel, { forUpdate = false } = {}) {
     const full = path.join(this.#dataDir, rel);
-    if (!fileExists(full)) return null;
+    if (!forUpdate && !fileExists(full)) return null;
     let text;
     try {
       text = readTextFromPath(full);
@@ -95,7 +95,8 @@ export class EncryptedYamlSecretsProvider extends ISecretsProvider {
       // js-yaml messages quote the offending line: name the file only.
       throw new EncryptedSecretsError(`${rel} is not valid YAML`, { code: 'malformed', file: rel });
     }
-    if (!doc || typeof doc !== 'object' || Array.isArray(doc)) {
+    if (!doc || typeof doc !== 'object' || Array.isArray(doc) ||
+        (forUpdate && Object.getPrototypeOf(doc) !== Object.prototype)) {
       throw new EncryptedSecretsError(`${rel} is empty or not a mapping`, { code: 'malformed', file: rel });
     }
     const meta = doc[META];
@@ -122,10 +123,36 @@ export class EncryptedYamlSecretsProvider extends ISecretsProvider {
     return out;
   }
 
-  #writeFile(rel, fields) {
+  #writeFile(rel, update) {
     if (!this.#key) throw new Error('EncryptedYamlSecretsProvider not initialized');
-    const doc = encryptDocument(rel, fields, this.#key);
-    saveYamlToPathAtomic(path.join(this.#dataDir, rel), doc, { lineWidth: -1, preserveMode: true, newFileMode: 0o600 });
+    const file = path.join(this.#dataDir, rel);
+    try {
+      // Discovery accepts either suffix. Never shadow an existing service
+      // or atomically rename over a link. Only ENOENT means a new file.
+      const entry = getLinkStatsIfPresent(file);
+      if ((entry && !entry.isFile()) || getLinkStatsIfPresent(file.replace(/\.yml$/, '.yaml'))) {
+        throw Object.assign(new Error('Conflicting YAML path'), { code: 'YAML_CONFLICT' });
+      }
+      const current = entry ? this.#readFile(rel, { forUpdate: true }) : {};
+      const fields = update(current);
+      if (!fields || Object.getPrototypeOf(fields) !== Object.prototype) {
+        throw Object.assign(new Error('Expected a mapping'), { code: 'malformed' });
+      }
+      const doc = encryptDocument(rel, fields, this.#key);
+      // Match the JSON representation of nested values on reload. A caller
+      // cannot publish a field the document omitted or reserved for metadata.
+      const saved = JSON.parse(JSON.stringify(fields));
+      if (Object.keys(fields).some(name => name === META || !Object.hasOwn(doc, name) || !Object.hasOwn(saved, name))) {
+        throw Object.assign(new Error('Unstored field'), { code: 'malformed' });
+      }
+      saveYamlToPathAtomic(file, doc, { lineWidth: -1, preserveMode: true, newFileMode: 0o600 });
+      return saved;
+    } catch (error) {
+      // Filesystem and serialization errors may contain document values.
+      throw new EncryptedSecretsError(
+        'Cannot update ' + rel + '. Restore one regular, readable mapping at the canonical .yml path, check storage and retry.',
+        { code: error?.code ?? 'write_failed', file: rel });
+    }
   }
 
   // ─── Reads ──────────────────────────────────────────
@@ -186,20 +213,17 @@ export class EncryptedYamlSecretsProvider extends ISecretsProvider {
   // ─── Writes (file first, then memory: a failed write leaves memory as on disk) ──
 
   setSecret(key, value) {
-    const next = { ...this.#secrets, [key]: value };
-    this.#writeFile(authFilePath('secrets'), next);
-    this.#secrets = next;
+    this.#secrets = this.#writeFile(authFilePath('secrets'), current => ({ ...current, [key]: value }));
   }
 
   setSystemAuth(platform, key, value) {
-    const next = { ...(this.#system[platform] ?? {}), [key]: value };
-    this.#writeFile(authFilePath('system', { service: platform }), next);
-    this.#system[platform] = next;
+    const rel = authFilePath('system', { service: platform });
+    this.#system[platform] = this.#writeFile(rel, current => ({ ...current, [key]: value }));
   }
 
   setUserAuth(username, service, value) {
-    this.#writeFile(authFilePath('user', { username, service }), value);
-    (this.#users[username] ??= {})[service] = value;
+    const saved = this.#writeFile(authFilePath('user', { username, service }), () => value);
+    (this.#users[username] ??= {})[service] = saved;
   }
 
   commitHouseholdAuth(householdId, service, expected, value) {
@@ -216,8 +240,8 @@ export class EncryptedYamlSecretsProvider extends ISecretsProvider {
   }
 
   setHouseholdAuth(householdId, service, value) {
-    this.#writeFile(authFilePath('household', { householdId, service }), value);
-    (this.#households[householdId] ??= {})[service] = value;
+    const saved = this.#writeFile(authFilePath('household', { householdId, service }), () => value);
+    (this.#households[householdId] ??= {})[service] = saved;
   }
 }
 

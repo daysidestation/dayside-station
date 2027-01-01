@@ -1,6 +1,69 @@
 {
   "tests": [
     {
+      "id": "fleet.package",
+      "dimensions": [
+        [
+          "put"
+        ]
+      ],
+      "file": "tests/isolated/composition/backendContract.hardware.test.mjs",
+      "fullName": "shows fleet and shutdown state only to an installation owner",
+      "assembly": "Fleet router with the installation access policy and a synthetic package store",
+      "cases": {
+        "positive": [
+          200
+        ],
+        "denied": [
+          403
+        ],
+        "invalid-context": [
+          401
+        ],
+        "unavailable": [
+          503
+        ]
+      },
+      "descriptions": {
+        "positive": "Installation owner sends the first part of a package with the fleet write grant.",
+        "denied": "A member cannot send a package. Nothing is kept.",
+        "invalid-context": "No session. Nothing is kept.",
+        "unavailable": "Packages are unavailable to an authorized owner."
+      }
+    },
+    {
+      "id": "device.station.package",
+      "file": "__backend/api.contract.test.mjs",
+      "fullName": "serves an update only to the station that owns it under the mounted package contract",
+      "assembly": "Mounted station ingress and router with synthetic station sessions, temporary DevicePackages storage and observed operation IDs",
+      "verifySelector": true,
+      "cases": {
+        "positive": [
+          200
+        ],
+        "denied": [
+          404
+        ],
+        "invalid-context": [
+          401
+        ],
+        "unavailable": [
+          503
+        ],
+        "conditional": [
+          401,
+          200
+        ]
+      },
+      "descriptions": {
+        "positive": "The enrolled screen receives the exact package bytes addressed to it.",
+        "denied": "A different enrolled screen cannot use the request body to claim the package.",
+        "invalid-context": "The station session is invalid in a different household. Storage is untouched.",
+        "unavailable": "An authenticated station cannot fetch an update when the store is unavailable.",
+        "conditional": "The station session cookie is refused. The same session as a bearer succeeds."
+      }
+    },
+    {
       "id": "fleet.screen-checks",
       "dimensions": [
         [
@@ -56,7 +119,8 @@
           "measure",
           "load",
           "watch",
-          "checks"
+          "checks",
+          "update"
         ]
       ],
       "file": "tests/isolated/api/access/scopedCli.test.mjs",
@@ -1014,6 +1078,126 @@
       }
     },
     {
+      "id": "health",
+      "dimensions": [
+        [
+          "context.get",
+          "dashboard-layout.put"
+        ]
+      ],
+      "file": "__app_modules/wellness/health/api.contract.test.mjs",
+      "fullName": "reconciles Health mounts and enforces personal and administrator access before health effects",
+      "assembly": "Mounted Health routers with person and administrator checks, synthetic household records and selected handler IDs",
+      "verifySelector": true,
+      "cases": {
+        "positive": [
+          200,
+          200
+        ]
+      },
+      "descriptions": {
+        "positive": "Read default and customized settings, save the layout and then reset it."
+      }
+    },
+    {
+      "id": "health",
+      "dimensions": [
+        [
+          "status.get",
+          "medical.post",
+          "medical.get",
+          "nutrition.day-status.post",
+          "goals.put",
+          "goals.get",
+          "daily.get",
+          "nutrition.observations.id.pair.post",
+          "nutrition.observations.id.dismiss.post",
+          "nutrition.restore.post"
+        ]
+      ],
+      "file": "__app_modules/wellness/health/api.contract.test.mjs",
+      "fullName": "reconciles Health mounts and enforces personal and administrator access before health effects",
+      "assembly": "Mounted Health routers with person and administrator checks, synthetic household records and selected handler IDs",
+      "verifySelector": true,
+      "cases": {
+        "positive": [
+          200
+        ]
+      },
+      "descriptions": {
+        "positive": "The member reads or updates personal data with the required grant. Validate the response against the selected operation."
+      }
+    },
+    {
+      "id": "health.nutrition.pending.id.review.post",
+      "file": "__app_modules/wellness/health/api.contract.test.mjs",
+      "fullName": "reconciles Health mounts and enforces personal and administrator access before health effects",
+      "assembly": "Mounted Health routers with person and administrator checks, synthetic household records and selected handler IDs",
+      "verifySelector": true,
+      "cases": {
+        "positive": [
+          200,
+          200,
+          200
+        ]
+      },
+      "descriptions": {
+        "positive": "Review a pending item, replay the same decision and submit it again after processing."
+      }
+    },
+    {
+      "id": "health.nutrition.receipts.reconcile.post",
+      "file": "__app_modules/wellness/health/api.contract.test.mjs",
+      "fullName": "reconciles Health mounts and enforces personal and administrator access before health effects",
+      "assembly": "Mounted Health routers with person and administrator checks, synthetic household records and selected handler IDs",
+      "verifySelector": true,
+      "cases": {
+        "positive": [
+          200,
+          200
+        ]
+      },
+      "descriptions": {
+        "positive": "Preview receipt reconciliation and apply it against the current revision."
+      }
+    },
+    {
+      "id": "admin.health-coach.members.username.config.document",
+      "dimensions": [
+        [
+          "put",
+          "get"
+        ]
+      ],
+      "file": "__app_modules/wellness/health/api.contract.test.mjs",
+      "fullName": "reconciles Health mounts and enforces personal and administrator access before health effects",
+      "assembly": "Mounted Health routers with person and administrator checks, synthetic household records and selected handler IDs",
+      "verifySelector": true,
+      "cases": {
+        "positive": [
+          200
+        ]
+      },
+      "descriptions": {
+        "positive": "The administrator saves and reads a coaching document for the selected member."
+      }
+    },
+    {
+      "id": "health.dashboard-layout.put",
+      "file": "__app_modules/wellness/health/api.contract.test.mjs",
+      "fullName": "reconciles Health mounts and enforces personal and administrator access before health effects",
+      "assembly": "Mounted Health routers with person and administrator checks, synthetic household records and selected handler IDs",
+      "verifySelector": true,
+      "cases": {
+        "unavailable": [
+          503
+        ]
+      },
+      "descriptions": {
+        "unavailable": "An unavailable layout store prevents an authorized save."
+      }
+    },
+    {
       "id": "health.nutrition.meal-suggestions.post",
       "file": "__app_modules/wellness/health/api.contract.test.mjs",
       "fullName": "reconciles Health mounts and enforces personal and administrator access before health effects",
@@ -1119,6 +1303,931 @@
       },
       "descriptions": {
         "unavailable": "The source cannot be reached, HTTP 503"
+      }
+    },
+    {
+      "id": "cli",
+      "dimensions": [
+        [
+          "concierge.satellites",
+          "concierge.transcript",
+          "concierge.transcripts",
+          "connections.connect",
+          "connections.disconnect",
+          "connections.status",
+          "connections.test",
+          "content.list-libraries",
+          "content.play",
+          "content.resolve",
+          "content.search",
+          "device.audit",
+          "device.keys",
+          "device.list",
+          "device.logs",
+          "device.peripherals",
+          "device.show",
+          "device.controls",
+          "device.equipment",
+          "device.hardware",
+          "device.do",
+          "device.off",
+          "device.on",
+          "device.reload",
+          "device.restart",
+          "device.screenshot",
+          "device.show-page",
+          "device.sound",
+          "device.status",
+          "device.volume",
+          "finance.accounts",
+          "finance.balance",
+          "finance.refresh",
+          "finance.transactions",
+          "ha.call-service",
+          "ha.list-areas",
+          "ha.list-devices",
+          "ha.resolve",
+          "ha.state",
+          "ha.toggle",
+          "health.aggregate",
+          "health.analyze",
+          "health.anomalies",
+          "health.compare",
+          "health.conditional",
+          "health.correlate",
+          "health.periods",
+          "health.regime-change",
+          "health.summarize-change",
+          "health.sustained",
+          "health.trajectory",
+          "life.context",
+          "life.journal",
+          "life.log",
+          "life.photos",
+          "life.plan",
+          "life.record",
+          "life.reflect",
+          "life.reviews",
+          "memory.delete",
+          "memory.get",
+          "memory.list",
+          "memory.write",
+          "packs.disable",
+          "packs.install",
+          "packs.list",
+          "packs.preview",
+          "packs.rollback",
+          "packs.status",
+          "system.config",
+          "system.health",
+          "system.reload"
+        ]
+      ],
+      "file": "tests/isolated/api/access/scopedCli.test.mjs",
+      "fullName": "requires operator authentication and a live exact grant for each installed dscli action",
+      "assembly": "Installed CLI operator authorization with synthetic workload credentials",
+      "cases": {
+        "positive": [
+          "allow"
+        ],
+        "denied": [
+          "forbidden"
+        ],
+        "invalid-context": [
+          "unauthenticated"
+        ],
+        "unavailable": [
+          "Job grant unavailable"
+        ]
+      },
+      "descriptions": {
+        "positive": "Valid operator proof and an active workload grant for the exact household command authorize dispatch.",
+        "denied": "A signed-in operator without the CLI grant is refused before checking the workload credential.",
+        "invalid-context": "An expired operator proof is rejected before checking the workload credential.",
+        "unavailable": "The operator has the CLI grant but the command's delegated workload credential has been revoked."
+      }
+    },
+    {
+      "id": "donow",
+      "dimensions": [
+        [
+          "dispatch.post",
+          "surfaces.get",
+          "surfaces.head",
+          "portal-pending.get",
+          "portal-pending.head",
+          "portal-ack.post",
+          "approvals.get",
+          "approvals.head",
+          "approve.post",
+          "deny.post"
+        ]
+      ],
+      "file": "__app_modules/household/donow/api.contract.test.mjs",
+      "fullName": "starts activities only for a caller holding the matching household grant",
+      "assembly": "Do Now router with a synthetic launch, screen and approval token",
+      "verifySelector": true,
+      "cases": {
+        "positive": [
+          200
+        ],
+        "denied": [
+          403
+        ],
+        "invalid-context": [
+          401
+        ]
+      },
+      "descriptions": {
+        "positive": "The authorized account receives the declared HTTP 200 response.",
+        "denied": "A signed-in account without the required grant receives HTTP 403 before the operation runs.",
+        "invalid-context": "A request without a session receives HTTP 401."
+      }
+    },
+    {
+      "id": "eink",
+      "dimensions": [
+        [
+          "config.get",
+          "config.head",
+          "panel.get",
+          "panel.head",
+          "status.get",
+          "status.head",
+          "action.get",
+          "action.head"
+        ]
+      ],
+      "file": "__app_modules/household/screens/api.contract.test.mjs",
+      "fullName": "serves and turns paper panels only for a caller holding the household grant",
+      "assembly": "Paper panel router with synthetic telemetry and view state",
+      "verifySelector": true,
+      "cases": {
+        "positive": [
+          200
+        ],
+        "denied": [
+          403
+        ],
+        "invalid-context": [
+          401
+        ]
+      },
+      "descriptions": {
+        "positive": "The authorized account receives the declared HTTP 200 response.",
+        "denied": "A signed-in account without the required grant receives HTTP 403 before the operation runs.",
+        "invalid-context": "A request without a session receives HTTP 401."
+      }
+    },
+    {
+      "id": "share",
+      "dimensions": [
+        [
+          "preview.get",
+          "preview.head",
+          "preview.post",
+          "sort.post",
+          "targets.get",
+          "targets.head",
+          "link.post",
+          "text.post",
+          "to-text.post",
+          "job.get",
+          "job.head",
+          "job-retry.post",
+          "job-thumbnail.get",
+          "job-thumbnail.head",
+          "job-media.get",
+          "job-media.head",
+          "playlist.get",
+          "playlist.head",
+          "playlist-item-job.post",
+          "playlist-item-media.get",
+          "playlist-item-media.head",
+          "playlist-item-thumbnail.get",
+          "playlist-item-thumbnail.head"
+        ]
+      ],
+      "file": "__app_modules/household/share/api.contract.test.mjs",
+      "fullName": "takes and shows shares only for a caller holding the matching household grant",
+      "assembly": "Share router with household access, text delivery and playlist fixtures",
+      "verifySelector": true,
+      "cases": {
+        "positive": [
+          200
+        ],
+        "denied": [
+          403
+        ],
+        "invalid-context": [
+          401
+        ]
+      },
+      "descriptions": {
+        "positive": "The authorized account receives the declared HTTP 200 response.",
+        "denied": "A signed-in account without the required grant receives HTTP 403 before the operation runs.",
+        "invalid-context": "A request without a session receives HTTP 401."
+      }
+    },
+    {
+      "id": "share",
+      "dimensions": [
+        [
+          "text.options",
+          "to-text.options"
+        ]
+      ],
+      "file": "__app_modules/household/share/api.contract.test.mjs",
+      "fullName": "takes and shows shares only for a caller holding the matching household grant",
+      "assembly": "Share router with household access, text delivery and playlist fixtures",
+      "verifySelector": true,
+      "cases": {
+        "denied": [
+          403
+        ],
+        "invalid-context": [
+          401
+        ]
+      },
+      "descriptions": {
+        "denied": "A signed-in account without the required grant receives HTTP 403 before the operation runs.",
+        "invalid-context": "A request without a session receives HTTP 401."
+      }
+    },
+    {
+      "id": "share.to-text.post",
+      "file": "__app_modules/household/share/api.contract.test.mjs",
+      "fullName": "answers refused and unusable shares as declared",
+      "assembly": "Share router with household access, text delivery and playlist fixtures",
+      "verifySelector": true,
+      "cases": {
+        "unavailable": [
+          503
+        ]
+      },
+      "descriptions": {
+        "unavailable": "An authorized share to the unavailable notes target returns HTTP 503."
+      }
+    },
+    {
+      "id": "newsreporter",
+      "dimensions": [
+        [
+          "list.get",
+          "list.head",
+          "run.post",
+          "editions.get",
+          "editions.head",
+          "edition.get",
+          "edition.head",
+          "edition-image.get",
+          "edition-image.head",
+          "compose.post",
+          "deliver.post",
+          "printers.get",
+          "printers.head"
+        ]
+      ],
+      "file": "__app_modules/media/newsreporter/api.contract.test.mjs",
+      "fullName": "writes and prints papers only for a caller holding the matching household grant",
+      "assembly": "News Reporter router with a sample edition, delivery sink and test printer",
+      "verifySelector": true,
+      "cases": {
+        "positive": [
+          200
+        ],
+        "denied": [
+          403
+        ],
+        "invalid-context": [
+          401
+        ]
+      },
+      "descriptions": {
+        "positive": "The authorized account receives the declared HTTP 200 response.",
+        "denied": "A signed-in account without the required grant receives HTTP 403 before the operation runs.",
+        "invalid-context": "A request without a session receives HTTP 401."
+      }
+    },
+    {
+      "id": "livestream",
+      "dimensions": [
+        [
+          "channels.get",
+          "channels.head",
+          "channel.get",
+          "channel.head",
+          "channel.put",
+          "channel.delete",
+          "listen.get",
+          "listen.head",
+          "queue.post",
+          "queue-item.delete",
+          "skip.post",
+          "force.post",
+          "stop.post",
+          "program-start.post",
+          "program-stop.post",
+          "input.post"
+        ]
+      ],
+      "file": "__app_modules/media/livestream/api.contract.test.mjs",
+      "fullName": "controls audio channels only for a caller holding the matching household grant",
+      "assembly": "Livestream router with synthetic channels and a local queue",
+      "verifySelector": true,
+      "cases": {
+        "positive": [
+          200
+        ],
+        "denied": [
+          403
+        ],
+        "invalid-context": [
+          401
+        ]
+      },
+      "descriptions": {
+        "positive": "The authorized account receives the declared HTTP 200 response.",
+        "denied": "A signed-in account without the required grant receives HTTP 403 before the operation runs.",
+        "invalid-context": "A request without a session receives HTTP 401."
+      }
+    },
+    {
+      "id": "livestream.channel-create.post",
+      "file": "__app_modules/media/livestream/api.contract.test.mjs",
+      "fullName": "controls audio channels only for a caller holding the matching household grant",
+      "assembly": "Livestream router with synthetic channels and a local queue",
+      "verifySelector": true,
+      "cases": {
+        "positive": [
+          201
+        ],
+        "denied": [
+          403
+        ],
+        "invalid-context": [
+          401
+        ]
+      },
+      "descriptions": {
+        "positive": "The authorized account receives the declared HTTP 201 response.",
+        "denied": "A signed-in account without the required grant receives HTTP 403 before the operation runs.",
+        "invalid-context": "A request without a session receives HTTP 401."
+      }
+    },
+    {
+      "id": "art",
+      "dimensions": [
+        [
+          "featured.get",
+          "featured.head",
+          "preset.get",
+          "preset.head",
+          "ambiance-tracks.get",
+          "ambiance-tracks.head",
+          "ambiance-match.post",
+          "ambiance-featured.get",
+          "ambiance-featured.head"
+        ]
+      ],
+      "file": "__app_modules/media/art/api.contract.test.mjs",
+      "fullName": "shows and curates art only for a caller holding the matching household grant",
+      "assembly": "Art, canvas and curation routers with local sample images and a synthetic catalog",
+      "verifySelector": true,
+      "cases": {
+        "positive": [
+          200
+        ],
+        "denied": [
+          403
+        ],
+        "invalid-context": [
+          401
+        ]
+      },
+      "descriptions": {
+        "positive": "The authorized account receives the declared HTTP 200 response.",
+        "denied": "An ordinary member cannot perform this operation. The fixture checks the separate administrator gate for curation.",
+        "invalid-context": "A request without a session receives HTTP 401."
+      }
+    },
+    {
+      "id": "canvas",
+      "dimensions": [
+        [
+          "current.get",
+          "current.head",
+          "next.post",
+          "rotation-start.post",
+          "rotation-stop.post",
+          "image.get",
+          "image.head"
+        ]
+      ],
+      "file": "__app_modules/media/art/api.contract.test.mjs",
+      "fullName": "shows and curates art only for a caller holding the matching household grant",
+      "assembly": "Art, canvas and curation routers with local sample images and a synthetic catalog",
+      "verifySelector": true,
+      "cases": {
+        "positive": [
+          200
+        ],
+        "denied": [
+          403
+        ],
+        "invalid-context": [
+          401
+        ]
+      },
+      "descriptions": {
+        "positive": "The authorized account receives the declared HTTP 200 response.",
+        "denied": "An ordinary member cannot perform this operation. The fixture checks the separate administrator gate for curation.",
+        "invalid-context": "A request without a session receives HTTP 401."
+      }
+    },
+    {
+      "id": "admin.art",
+      "dimensions": [
+        [
+          "works.get",
+          "works.head",
+          "work.patch"
+        ]
+      ],
+      "file": "__app_modules/media/art/api.contract.test.mjs",
+      "fullName": "shows and curates art only for a caller holding the matching household grant",
+      "assembly": "Art, canvas and curation routers with local sample images and a synthetic catalog",
+      "verifySelector": true,
+      "cases": {
+        "positive": [
+          200
+        ],
+        "denied": [
+          403
+        ],
+        "invalid-context": [
+          401
+        ]
+      },
+      "descriptions": {
+        "positive": "The authorized account receives the declared HTTP 200 response.",
+        "denied": "An ordinary member cannot perform this operation. The fixture checks the separate administrator gate for curation.",
+        "invalid-context": "A request without a session receives HTTP 401."
+      }
+    },
+    {
+      "id": "art",
+      "dimensions": [
+        [
+          "featured.get",
+          "ambiance-tracks.get"
+        ]
+      ],
+      "file": "__app_modules/media/art/api.contract.test.mjs",
+      "fullName": "shows and curates art only for a caller holding the matching household grant",
+      "assembly": "Art, canvas and curation routers with local sample images and a synthetic catalog",
+      "verifySelector": true,
+      "cases": {
+        "unavailable": [
+          503
+        ]
+      },
+      "descriptions": {
+        "unavailable": "The collection has no featured picture or the track catalog cannot be read. The granted request returns HTTP 503."
+      }
+    },
+    {
+      "id": "homeline.call.post",
+      "file": "__app_modules/household/homeline/api.contract.test.mjs",
+      "fullName": "places and controls video calls only for a caller holding the household grant",
+      "assembly": "Homeline router with a call lease service and simulated screens",
+      "verifySelector": true,
+      "cases": {
+        "positive": [
+          201
+        ],
+        "denied": [
+          403
+        ],
+        "invalid-context": [
+          401
+        ]
+      },
+      "descriptions": {
+        "positive": "The authorized account receives the declared HTTP 201 response.",
+        "denied": "A signed-in account without the required grant receives HTTP 403 before the operation runs.",
+        "invalid-context": "A request without a session receives HTTP 401."
+      }
+    },
+    {
+      "id": "homeline",
+      "dimensions": [
+        [
+          "wake.post",
+          "join.post",
+          "resume.post",
+          "recover.post",
+          "end.post"
+        ]
+      ],
+      "file": "__app_modules/household/homeline/api.contract.test.mjs",
+      "fullName": "places and controls video calls only for a caller holding the household grant",
+      "assembly": "Homeline router with a call lease service and simulated screens",
+      "verifySelector": true,
+      "cases": {
+        "positive": [
+          200
+        ],
+        "denied": [
+          403
+        ],
+        "invalid-context": [
+          401
+        ]
+      },
+      "descriptions": {
+        "positive": "The authorized account receives the declared HTTP 200 response.",
+        "denied": "A signed-in account without the required grant receives HTTP 403 before the operation runs.",
+        "invalid-context": "A request without a session receives HTTP 401."
+      }
+    },
+    {
+      "id": "homeline",
+      "dimensions": [
+        [
+          "wake.post",
+          "recover.post"
+        ]
+      ],
+      "file": "__app_modules/household/homeline/api.contract.test.mjs",
+      "fullName": "places and controls video calls only for a caller holding the household grant",
+      "assembly": "Homeline router with a call lease service and simulated screens",
+      "verifySelector": true,
+      "cases": {
+        "unavailable": [
+          502
+        ]
+      },
+      "descriptions": {
+        "unavailable": "The screen cannot be awakened or reloaded. The caller receives HTTP 502."
+      }
+    },
+    {
+      "id": "feed",
+      "dimensions": [
+        [
+          "reader-categories.get",
+          "reader-categories.head",
+          "reader-feeds.get",
+          "reader-feeds.head",
+          "reader-items.get",
+          "reader-items.head",
+          "reader-mark.post",
+          "reader-stream.get",
+          "reader-stream.head",
+          "headline-pages.get",
+          "headline-pages.head",
+          "headline-harvest.post",
+          "headline-harvest-source.post",
+          "headlines.get",
+          "headlines.head",
+          "headline-source.get",
+          "headline-source.head",
+          "item-state.patch",
+          "item-summary.get",
+          "item-summary.head",
+          "item-state-retry.post",
+          "item.get",
+          "item.head",
+          "workspace.get",
+          "workspace.head",
+          "workspace-preferences.patch",
+          "workspace-checkpoint.put",
+          "workspace-source.put",
+          "annotations.get",
+          "annotations.head",
+          "annotation-update.patch",
+          "annotation-delete.delete",
+          "data-export.get",
+          "data-export.head",
+          "data-import.post",
+          "search.get",
+          "search.head",
+          "scroll-session.get",
+          "scroll-session.head",
+          "scroll.get",
+          "scroll.head",
+          "scroll-item.get",
+          "scroll-item.head",
+          "scroll-dismiss.post",
+          "detail.get",
+          "detail.head",
+          "icon.get",
+          "icon.head",
+          "image.get",
+          "image.head",
+          "readable.get",
+          "readable.head"
+        ]
+      ],
+      "file": "__app_modules/media/feed/api.contract.test.mjs",
+      "fullName": "opens and changes a feed only for its own person holding the matching grant",
+      "assembly": "Feed router with personal access, synthetic reader services and a session store",
+      "verifySelector": true,
+      "cases": {
+        "positive": [
+          200
+        ],
+        "denied": [
+          403
+        ],
+        "invalid-context": [
+          401
+        ]
+      },
+      "descriptions": {
+        "positive": "The authorized account receives the declared HTTP 200 response.",
+        "denied": "A signed-in account without the required grant receives HTTP 403 before the operation runs.",
+        "invalid-context": "A request without a session receives HTTP 401."
+      }
+    },
+    {
+      "id": "feed",
+      "dimensions": [
+        [
+          "annotation-create.post",
+          "scroll-session-create.post"
+        ]
+      ],
+      "file": "__app_modules/media/feed/api.contract.test.mjs",
+      "fullName": "opens and changes a feed only for its own person holding the matching grant",
+      "assembly": "Feed router with personal access, synthetic reader services and a session store",
+      "verifySelector": true,
+      "cases": {
+        "positive": [
+          201
+        ],
+        "denied": [
+          403
+        ],
+        "invalid-context": [
+          401
+        ]
+      },
+      "descriptions": {
+        "positive": "The authorized account receives the declared HTTP 201 response.",
+        "denied": "A signed-in account without the required grant receives HTTP 403 before the operation runs.",
+        "invalid-context": "A request without a session receives HTTP 401."
+      }
+    },
+    {
+      "id": "feed",
+      "dimensions": [
+        [
+          "scroll-dismiss.post",
+          "readable.get"
+        ]
+      ],
+      "file": "__app_modules/media/feed/api.contract.test.mjs",
+      "fullName": "answers invalid and missing feed requests as declared",
+      "assembly": "Feed router with personal access, synthetic reader services and a session store",
+      "verifySelector": true,
+      "cases": {
+        "unavailable": [
+          502
+        ]
+      },
+      "descriptions": {
+        "unavailable": "An authorized dismissal fails upstream or the requested article cannot be fetched. Both return HTTP 502."
+      }
+    },
+    {
+      "id": "showrunner",
+      "dimensions": [
+        [
+          "shows.get",
+          "shows.head",
+          "live.get",
+          "live.head",
+          "open.post",
+          "end.post",
+          "scene.post",
+          "trigger.post",
+          "control.post"
+        ]
+      ],
+      "file": "__app_modules/household/showrunner/api.contract.test.mjs",
+      "fullName": "needs a signed-in caller with the grant, who may also run shows",
+      "assembly": "Showrunner router with operator restrictions and a simulated command target",
+      "verifySelector": true,
+      "cases": {
+        "positive": [
+          200
+        ],
+        "denied": [
+          403
+        ],
+        "invalid-context": [
+          401
+        ]
+      },
+      "descriptions": {
+        "positive": "The authorized account receives the declared HTTP 200 response.",
+        "denied": "A signed-in account without the required grant receives HTTP 403 before the operation runs.",
+        "invalid-context": "A request without a session receives HTTP 401."
+      }
+    },
+    {
+      "id": "gratitude",
+      "dimensions": [
+        [
+          "bootstrap.get",
+          "users.get",
+          "options.all.get",
+          "options.get",
+          "selections.get",
+          "discarded.get",
+          "snapshot.list.get",
+          "publish.get",
+          "print.list.get",
+          "card.get",
+          "options.post",
+          "selections.post",
+          "discarded.post",
+          "snapshot.save",
+          "selection.delete",
+          "snapshot.restore",
+          "print.mark"
+        ]
+      ],
+      "file": "__app_modules/personal/gratitude/api.contract.test.mjs",
+      "fullName": "refuses every board, print and administrator route without a session or a grant, and touches nothing",
+      "assembly": "Gratitude router with account grants, a synthetic board and a test printer",
+      "verifySelector": true,
+      "cases": {
+        "denied": [
+          403
+        ],
+        "invalid-context": [
+          401
+        ]
+      },
+      "descriptions": {
+        "denied": "A signed-in account without the required grant receives HTTP 403 before the operation runs.",
+        "invalid-context": "A request without a session receives HTTP 401."
+      }
+    },
+    {
+      "id": "gratitude",
+      "dimensions": [
+        [
+          "bootstrap.head",
+          "users.head",
+          "options.all.head",
+          "options.head",
+          "selections.head",
+          "discarded.head",
+          "snapshot.list.head",
+          "publish.head",
+          "print.list.head",
+          "card.head"
+        ]
+      ],
+      "file": "__app_modules/personal/gratitude/api.contract.test.mjs",
+      "fullName": "refuses every board, print and administrator route without a session or a grant, and touches nothing",
+      "assembly": "Gratitude router with account grants, a synthetic board and a test printer",
+      "verifySelector": true,
+      "cases": {
+        "denied": [
+          403
+        ]
+      },
+      "descriptions": {
+        "denied": "A signed-in account without the required grant receives HTTP 403 before the operation runs."
+      }
+    },
+    {
+      "id": "gratitude.card.print.at.get",
+      "file": "__app_modules/personal/gratitude/api.contract.test.mjs",
+      "fullName": "refuses every board, print and administrator route without a session or a grant, and touches nothing",
+      "assembly": "Gratitude router with account grants, a synthetic board and a test printer",
+      "verifySelector": true,
+      "cases": {
+        "denied": [
+          403,
+          403
+        ],
+        "invalid-context": [
+          401,
+          401
+        ]
+      },
+      "descriptions": {
+        "denied": "A signed-in account without the required grant receives HTTP 403 before the operation runs.",
+        "invalid-context": "A request without a session receives HTTP 401."
+      }
+    },
+    {
+      "id": "gratitude.card.print.at.head",
+      "file": "__app_modules/personal/gratitude/api.contract.test.mjs",
+      "fullName": "refuses every board, print and administrator route without a session or a grant, and touches nothing",
+      "assembly": "Gratitude router with account grants, a synthetic board and a test printer",
+      "verifySelector": true,
+      "cases": {
+        "denied": [
+          403,
+          403
+        ]
+      },
+      "descriptions": {
+        "denied": "A signed-in account without the required grant receives HTTP 403 before the operation runs."
+      }
+    },
+    {
+      "id": "gratitude",
+      "dimensions": [
+        [
+          "bootstrap.get",
+          "users.get",
+          "options.all.get",
+          "options.get",
+          "selections.get",
+          "discarded.get",
+          "snapshot.list.get",
+          "publish.get",
+          "print.list.get",
+          "card.get",
+          "bootstrap.head",
+          "users.head",
+          "options.all.head",
+          "options.head",
+          "selections.head",
+          "discarded.head",
+          "snapshot.list.head",
+          "publish.head",
+          "print.list.head",
+          "card.head",
+          "selection.delete",
+          "snapshot.restore",
+          "print.mark"
+        ]
+      ],
+      "file": "__app_modules/personal/gratitude/api.contract.test.mjs",
+      "fullName": "answers every granted route as declared, and one grant never opens another",
+      "assembly": "Gratitude router with account grants, a synthetic board and a test printer",
+      "verifySelector": true,
+      "cases": {
+        "positive": [
+          200
+        ]
+      },
+      "descriptions": {
+        "positive": "The authorized account receives the declared HTTP 200 response."
+      }
+    },
+    {
+      "id": "gratitude",
+      "dimensions": [
+        [
+          "options.post",
+          "selections.post",
+          "discarded.post",
+          "snapshot.save"
+        ]
+      ],
+      "file": "__app_modules/personal/gratitude/api.contract.test.mjs",
+      "fullName": "answers every granted route as declared, and one grant never opens another",
+      "assembly": "Gratitude router with account grants, a synthetic board and a test printer",
+      "verifySelector": true,
+      "cases": {
+        "positive": [
+          201
+        ]
+      },
+      "descriptions": {
+        "positive": "The authorized account receives the declared HTTP 201 response."
+      }
+    },
+    {
+      "id": "gratitude",
+      "dimensions": [
+        [
+          "card.print.at.get",
+          "card.print.at.head"
+        ]
+      ],
+      "file": "__app_modules/personal/gratitude/api.contract.test.mjs",
+      "fullName": "answers every granted route as declared, and one grant never opens another",
+      "assembly": "Gratitude router with account grants, a synthetic board and a test printer",
+      "verifySelector": true,
+      "cases": {
+        "positive": [
+          200,
+          200
+        ]
+      },
+      "descriptions": {
+        "positive": "The same optional printer route answers with and without a location."
       }
     }
   ],
@@ -1551,5 +2660,8 @@
     "starter-library.admin.review.refresh.post/member",
     "trigger.fire.get/screen-credential",
     "trigger.fire.get/screen-missing-credential-grant"
+  ],
+  "testFiles": [
+    "account-selectors.json"
   ]
 }

@@ -362,6 +362,30 @@ describe('one game saved here and on the server', () => {
     expect(next.result.current.closedGames.unsent()).toEqual([{ archive: null, result: { game_id: 'g1', result: 'win' } }]);
   });
 
+  it('waiting results go oldest first, one at a time, up to the first that fails, and the open game does not wait', async () => {
+    const first = await open();
+    act(() => { for (const id of ['r1', 'r2', 'r3', 'r4']) first.result.current.closedGames.noteResult({ game_id: id, result: 'win' }); });
+    first.unmount();
+    const answers = [];
+    const sendResult = vi.fn(() => new Promise((resolve) => { answers.push(resolve); }));
+    const sent = () => sendResult.mock.calls.map(([, result]) => result.game_id);
+    const next = await open(serves(copy([{ from: 'd2', to: 'd4' }], { game_id: 'other' })), { sendResult });
+    expect(line(next)).toEqual(['d2d4']); // open, with the first result still unanswered
+    expect(sent()).toEqual(['r1']);
+    await act(async () => { answers[0]({ ladder: {} }); });
+    expect(sent()).toEqual(['r1', 'r2']);
+    await act(async () => { answers[1](null); });
+    expect(sent()).toEqual(['r1', 'r2']);
+    const waiting = () => next.result.current.closedGames.unsent().map(({ result }) => result.game_id);
+    expect(waiting()).toEqual(['r2', 'r3', 'r4']);
+    next.unmount();
+    // The next launch takes up where that one stopped.
+    const again = vi.fn(async () => ({ ladder: {} }));
+    const last = await open(undefined, { sendResult: again });
+    await waitFor(() => expect(last.result.current.closedGames.unsent()).toEqual([]));
+    expect(again.mock.calls.map(([, result]) => result.game_id)).toEqual(['r2', 'r3', 'r4']);
+  });
+
   it('a new game with the same opening, begun on another screen, is not the one finished or left here', async () => {
     const first = await played();
     first.unmount();

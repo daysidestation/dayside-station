@@ -3,16 +3,23 @@ records:
   - __app_modules/games/arcade/server/adapters/persistence/YamlArcadeGameGrantLedger.record.yml
   - __app_modules/games/arcade/server/adapters/persistence/YamlArcadeGameSessionDatastore.record.yml
   - __app_modules/games/arcade/server/adapters/persistence/YamlArcadeGameSessionIntentDatastore.record.yml
+  - __app_modules/games/chess/cli/chess-resume-pin.cli.record.yml
+  - __app_modules/games/chess/server/adapters/persistence/ChessResumeStore.record.yml
   - __app_modules/household/agenda/server/adapters/yaml/YamlOccurrenceRepository.record.yml
   - __app_modules/household/agenda/server/adapters/yaml/YamlSeriesRepository.record.yml
   - __app_modules/household/donow/server/adapters/persistence/YamlDoNowDatastore.record.yml
+  - __app_modules/household/screens/server/adapters/ambient/YamlAmbientStateStore.record.yml
   - __app_modules/learning/piano/server/adapters/JsonLessonExpectationStore.record.yml
   - __app_modules/learning/piano/server/adapters/bridge/plugCycleJournal.record.yml
   - __app_modules/learning/piano/server/adapters/game-platform/DataServicePianoGameRepository.record.yml
+  - __app_modules/learning/piano/server/adapters/jamcorder/FsJamCorderArchive.record.yml
   - __app_modules/learning/piano/server/adapters/persistence/DataServicePianoRungLogStore.record.yml
   - __app_modules/learning/piano/server/adapters/persistence/YamlPianoLearningStore.record.yml
   - __app_modules/learning/piano/server/adapters/persistence/YamlPianoMedallionLogStore.record.yml
+  - __app_modules/learning/piano/server/adapters/persistence/yaml/YamlComposerSongStore.record.yml
   - __app_modules/learning/school/cli/barcode-workflows.record.yml
+  - __app_modules/learning/school/server/adapters/documents/YamlAllocationStore.record.yml
+  - __app_modules/learning/school/server/adapters/documents/YamlHeldCardScanStore.record.yml
   - __app_modules/learning/school/server/adapters/persistence/YamlAcademicPeriodStore.record.yml
   - __app_modules/learning/school/server/adapters/persistence/YamlAttestationLog.record.yml
   - __app_modules/learning/school/server/adapters/persistence/YamlBookLogStore.record.yml
@@ -33,6 +40,11 @@ records:
   - __app_modules/learning/school/server/adapters/persistence/YamlSyllabusStore.record.yml
   - __app_modules/learning/school/server/adapters/persistence/YamlTeacherNotes.record.yml
   - __app_modules/learning/school/server/adapters/persistence/YamlTokenRegistry.record.yml
+  - __app_modules/learning/school/server/adapters/schoolcalc/persistence/YamlSchoolCalcDeviceRepository.record.yml
+  - __app_modules/learning/school/server/adapters/schoolcalc/persistence/YamlSchoolCalcProgressRepository.record.yml
+  - __app_modules/learning/school/server/adapters/schoolcalc/persistence/YamlSchoolCalcResultLedger.record.yml
+  - __app_modules/learning/school/server/adapters/schoolcalc/persistence/YamlSchoolCalcStudySessionRepository.record.yml
+  - __app_modules/money/economy/server/adapters/persistence/YamlEarnRulesStore.record.yml
   - __app_modules/money/economy/server/adapters/persistence/YamlEconomyDatastore.record.yml
   - __app_modules/money/economy/server/adapters/persistence/YamlMarketStore.record.yml
   - __app_modules/money/finance/server/adapters/persistence/YamlFinanceDatastore.record.yml
@@ -46,19 +58,31 @@ records:
   - __app_modules/wellness/fitness/server/adapters/persistence/YamlSkylineInvadersProgressDatastore.record.yml
   - __app_modules/wellness/health/server/adapters/persistence/yaml/YamlFoodCatalogDatastore.record.yml
   - __app_modules/wellness/health/server/adapters/persistence/yaml/YamlFoodLogDatastore.record.yml
+  - __app_modules/wellness/health/server/adapters/persistence/yaml/YamlHealthGoalsDatastore.record.yml
   - __app_modules/wellness/health/server/adapters/persistence/yaml/YamlNutriListDatastore.record.yml
   - __app_modules/wellness/health/server/adapters/persistence/yaml/YamlObservationStore.record.yml
   - __app_modules/wellness/health/server/adapters/persistence/yaml/YamlSavedMealsDatastore.record.yml
   - __backend/src/0_system/utils/demoStart.record.yml
   - __backend/src/1_adapters/ai/AiUsageLedger.record.yml
+  - __backend/src/1_adapters/cost/YamlCostDatastore.record.yml
   - __backend/src/1_adapters/persistence/yaml/YamlDismissedItemsStore.record.yml
+  - __backend/src/1_adapters/persistence/yaml/YamlKioskLockStore.record.yml
   - __backend/src/1_adapters/persistence/yaml/YamlNotificationLedgerStore.record.yml
   - __backend/src/1_adapters/persistence/yaml/YamlObservedStateStore.record.yml
   - __backend/src/1_adapters/persistence/yaml/YamlScreenCheckStore.record.yml
   - __backend/src/1_adapters/persistence/yaml/YamlSelectionTrackingStore.record.yml
   - __backend/src/1_adapters/persistence/yaml/YamlUserProfileDatastore.record.yml
   - __backend/src/1_adapters/persistence/yaml/YamlWeatherDatastore.record.yml
+  - __backend/src/1_adapters/scheduling/YamlStateDatastore.record.yml
+  - __backend/src/1_adapters/secrets/EncryptedYamlSecretsProvider.record.yml
+  - __backend/src/1_adapters/secrets/YamlSecretsProvider.record.yml
   - __capabilities/agent-runtime/server/adapters/AgentTranscriptFileStore.record.yml
+  - __capabilities/agent-runtime/server/adapters/YamlConversationStore.record.yml
+  - __capabilities/approvals/server/adapters/YamlApprovalAuditLog.record.yml
+  - __capabilities/approvals/server/adapters/YamlApprovalStore.record.yml
   - __capabilities/connectivity/services/relay/container/fileStore.record.yml
   - __capabilities/content-catalog/server/adapters/persistence/YamlListDatastore.record.yml
+  - __capabilities/device-dispatch/server/adapters/YamlNfcUsageStore.record.yml
+  - __capabilities/device-dispatch/server/adapters/YamlTriggerConfigRepository.record.yml
   - __capabilities/playback/server/adapters/persistence/YamlMediaProgressMemory.record.yml
+  - __capabilities/speech/server/adapters/YamlSpeechSpendLedger.record.yml

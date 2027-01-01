@@ -16,6 +16,7 @@ import { createLogStoreQuery, logStoreBaseFromSinkUrl } from '#adapters/logging/
 import { abilitiesOf, listPeripherals, roleOf } from '../_deviceInventory.mjs';
 import { auditDevices, parseKeys, parseScreens } from '../_deviceAudit.mjs';
 import { printJson, printError, EXIT_OK, EXIT_FAIL, EXIT_USAGE, EXIT_BACKEND } from '../_output.mjs';
+import { buildPackage, pushedCommit, signed, signingKey, update } from '../_deviceUpdate.mjs';
 import { runDeviceTest } from '../_deviceTest.mjs';
 import { createStationBrowser } from '../_stationBrowser.mjs';
 import { addressOf, answersFrom, load, see, watch } from '../_deviceLook.mjs';
@@ -64,6 +65,9 @@ Work it as a person would, and test it:
                                          Keep its page up, 10 minutes unless told: the home and lock screens and
                                          the idle timer stay away. Back on the device ends it. 60 is the most
   dscli device reboot ID --allow-write
+  dscli device update ID --allow-write   Build its package from pushed code, sign it and install it. Linux devices only.
+                                         It goes back by itself when its page or the station is not reached in 5 minutes.
+                                         --back returns it to the release it had before
   dscli device test FILE --allow-write [--set NAME=VALUE,…] [--out FOLDER] [--headed]
                                          Run a test on the real devices. See tests/devices
 
@@ -134,6 +138,13 @@ async function get(deps, path, { body: sent, timeoutMs = 30_000 } = {}) {
   if (sent && body && Object.hasOwn(body, 'state')) return body;
   if (!response.ok || !body) return { status: response.status, error: body?.error ?? body?.code ?? 'request_failed' };
   return body;
+}
+
+async function putPart(deps, path, part) {
+  const url = (process.env.DSCLI_BACKEND_URL || 'http://localhost:3111') + path, key = keyFor(url, deps);
+  const response = await deps.fetch(url, { method: 'PUT', signal: AbortSignal.timeout(95_000), body: part,
+    headers: { 'Content-Type': 'application/octet-stream', ...(key && { Authorization: `Bearer ${key}` }) } });
+  return await response.json().catch(() => null) ?? { ok: false, error: 'status ' + response.status };
 }
 
 async function getPicture(deps, path) {
@@ -328,6 +339,27 @@ const ACTIONS = {
     (deps.writeFile ?? writeFileSync)(out, bytes, { flag: 'wx' });
     return { id, page, build: run.build, ...run.pages[page], out, bytes: bytes.length };
   },
+  async update([id], deps, { back, interrupt }) {
+    const deviceOf = async () => {
+      const device = (await read(deps, '/api/v1/fleet/devices')).devices.find(row => row.id === id);
+      if (!device) throw new Error(`There is no device ${id}`);
+      return device;
+    };
+    const { build } = (await deviceOf()).software ?? {};
+    if (build?.form !== 'linux' || !build.target) throw new Error(`${id} does not run a Linux package`);
+    return (deps.update ?? update)({ id, back: back === true, say: line => deps.stderr.write(line + '\n'),
+      async prepare() {
+        const commit = pushedCommit(ROOT), key = signingKey();
+        deps.stderr.write(`building ${build.target} from ${commit.slice(0, 10)}\n`);
+        const base = process.env.DAYSIDE_BASE_PATH;
+        if (!base) throw new Error('Set DAYSIDE_BASE_PATH, where the household\'s device files are');
+        const { bytes } = buildPackage({ root: ROOT, target: build.target, devices: join(base, 'data/household/linux') });
+        return { bytes, ...signed({ bytes, target: build.target, key }) };
+      },
+      put: (digest, at, part) => putPart(deps, `/api/v1/fleet/${id}/package/${digest}?at=${at}`, part),
+      send: (action, params) => command(deps, id, action, { params, interrupt: interrupt === true }).then(result => ({ state: 'done', result }), error => { if (error.answer) return error.answer; throw error; }),
+      last: async () => (await deviceOf()).update });
+  },
   reboot: async ([id], deps, { interrupt }) => ({ id, done: 'reboot', result: await command(deps, id, 'reboot', { interrupt: interrupt === true }) }),
   async test([file], deps, { out = '_deleteme/device-tests', headed, interrupt, set }) {
     const settings = Object.fromEntries((typeof set === 'string' ? set.split(',') : []).map(row => row.split('=')));
@@ -375,7 +407,7 @@ const notesOf = played => played.split(',').flatMap((chord, at) => chord.split('
 
 /** Actions that take one more word after the device. */
 const SECOND = { volume: 'invalid_level', do: 'missing_control', touch: 'missing_target', key: 'missing_key', type: 'missing_text', notes: 'missing_notes', open: 'missing_path', screen: 'missing_state', see: 'missing_path', eval: 'missing_code', load: 'missing_path', state: 'invalid_machine', move: 'missing_move' };
-const WRITES = new Set(['reload', 'restart', 'show-page', 'volume', 'on', 'off', 'do', 'touch', 'key', 'type', 'notes', 'open', 'hold', 'screen', 'reboot', 'test', 'see', 'home', 'move', 'eval', 'load']);
+const WRITES = new Set(['reload', 'restart', 'show-page', 'volume', 'on', 'off', 'do', 'touch', 'key', 'type', 'notes', 'open', 'hold', 'screen', 'reboot', 'update', 'test', 'see', 'home', 'move', 'eval', 'load']);
 const NEEDS_ID = new Set(['show', 'logs', 'screenshot', 'sound', 'equipment', 'controls', 'page', 'state', 'measure', 'watch', 'checks', ...WRITES].filter(name => name !== 'test'));
 const TAKES_ID = new Set([...NEEDS_ID, 'status', 'hardware', 'keys', 'audit']);
 
@@ -439,7 +471,7 @@ async function run(parsed, deps) {
       return { exitCode: EXIT_FAIL };
     }
     printJson(deps.stdout, result);
-    return { exitCode: ['test', 'load', 'watch'].includes(name) && !result.ok ? EXIT_FAIL : EXIT_OK };
+    return { exitCode: ['test', 'load', 'watch', 'update'].includes(name) && !result.ok ? EXIT_FAIL : EXIT_OK };
   } catch (error) {
     if (error instanceof CannotReach) {
       printError(deps.stderr, { error: 'backend_unreachable', message: error.message });

@@ -15,6 +15,7 @@ const WAIT_S = 25
 export function reporter({ origin, fetch, bearer, read, commands, heard = () => {}, log = () => {}, pause = sleep }) {
   let results = []
   let failures = 0
+  let reportedAt = null
   // Sent back each time, so a change while no call was open is answered at once.
   let seen = { lead: null, displays: [] }
 
@@ -33,6 +34,7 @@ export function reporter({ origin, fetch, bearer, read, commands, heard = () => 
     if (!response.ok) throw new Error('report refused: ' + response.status)
     const answer = await response.json()
     results = results.slice(sent.length)
+    reportedAt = Date.now()
     seen = { lead: answer.lead ?? null, displays: answer.displays ?? [] }
     heard(seen)
     for (const { id, action, params } of answer.commands ?? []) {
@@ -47,6 +49,8 @@ export function reporter({ origin, fetch, bearer, read, commands, heard = () => 
 
   return {
     turn,
+    /** When the station last answered, or null. */
+    get reportedAt() { return reportedAt },
     /** An answer to a command that was given before this program started again. */
     answer(result) { results.push(result) },
     async keep() {

@@ -1,5 +1,5 @@
 import {
-  DEFAULT_RESUME_MAX_DAYS, markAbandoned, normalizeSlot, recordIntoSlot, selectResumable,
+  DEFAULT_RESUME_MAX_DAYS, markAbandoned, recordIntoSlot, selectResumable,
 } from '../../portable/resumeSlot.mjs';
 
 /**
@@ -15,7 +15,7 @@ import {
  * on one file would otherwise lose the later of the two.
  */
 export function createChessResumeService({
-  readSlot, writeSlot, readConfig = async () => ({}), logger = null, now = () => new Date(),
+  readSlot, writeSlot, updateSlot, readConfig = async () => ({}), logger = null, now = () => new Date(),
 }) {
   const queues = new Map();
   const serial = (userId, work) => {
@@ -23,6 +23,14 @@ export function createChessResumeService({
     queues.set(userId, run);
     return run;
   };
+
+  // The file store separates display reads from strict updates. Keep the
+  // original pair of hooks for callers with an in-memory slot.
+  const update = updateSlot ?? (async (userId, change) => {
+    const result = change(await readSlot(userId));
+    if (result.applied && await writeSlot(userId, result.slot) === false) throw new Error('Chess resume save failed');
+    return result;
+  });
 
   const maxDaysFor = async (userId) => {
     const config = await readConfig(userId);
@@ -38,10 +46,8 @@ export function createChessResumeService({
       const userId = record?.user_id;
       if (!userId) return Promise.resolve({ applied: false, reason: 'guest' });
       return serial(userId, async () => {
-        const slot = normalizeSlot(await readSlot(userId));
-        const result = recordIntoSlot(slot, record, now());
+        const result = await update(userId, slot => recordIntoSlot(slot, record, now()));
         if (!result.applied) return { applied: false, reason: result.reason, state: result.state };
-        await writeSlot(userId, result.slot);
         logger?.debug?.('chess.resume.recorded', {
           userId, gameId: record.game_id, state: result.state, plies: record.move_count ?? null,
         });
@@ -51,9 +57,8 @@ export function createChessResumeService({
 
     abandon(userId, gameId) {
       return serial(userId, async () => {
-        const result = markAbandoned(await readSlot(userId), gameId);
+        const result = await update(userId, slot => markAbandoned(slot, gameId));
         if (result.applied) {
-          await writeSlot(userId, result.slot);
           logger?.info?.('chess.resume.abandoned', { userId, gameId });
         }
         return { applied: result.applied };

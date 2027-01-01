@@ -1,6 +1,13 @@
 import { gameIdsOf, stepsOf } from '../../../../games/chess/portable/resumeSlot.mjs';
 
 const KEEP = 12;
+/**
+ * How many results may wait for the ladder, KEEP or not. Below the 147 results the
+ * ladder itself remembers, so that late ones cannot push out all it holds.
+ */
+const KEEP_RESULTS = 100;
+
+const withoutArchive = ({ ids, steps, result }) => ({ ids, steps, result });
 
 /**
  * GAMES THAT ENDED ON THIS SCREEN, kept until the server has heard and for a
@@ -12,6 +19,9 @@ const KEEP = 12;
  * server says it has it, so the next launch can send it again (the server files
  * and counts a finished game once), and the ids and steps of the game, so its
  * old copy is known for what it is.
+ *
+ * The newest KEEP games are kept whole. An older one is kept only while the ladder
+ * has not taken its result, and then without its archive, which is the large part.
  */
 export function createClosedGames({ userId, storage = window.localStorage, logger = null }) {
   const key = `gaming:piano-chess:closed:${userId}`;
@@ -21,9 +31,28 @@ export function createClosedGames({ userId, storage = window.localStorage, logge
       return Array.isArray(kept) ? kept.filter((entry) => Array.isArray(entry?.ids)) : [];
     } catch { return []; } // unreadable: the same as none
   };
+  const trim = (entries) => {
+    const newest = entries.slice(-KEEP);
+    const waiting = entries.slice(0, -KEEP).filter((entry) => entry.result);
+    const room = KEEP_RESULTS - newest.filter((entry) => entry.result).length;
+    const lost = waiting.slice(0, -room);
+    if (lost.length) logger?.warn?.('chess.closed.results-dropped', { userId, gameIds: lost.map((entry) => entry.ids[0]) });
+    return [
+      ...waiting.slice(-room).map(withoutArchive),
+      ...newest,
+    ];
+  };
   const write = (entries) => {
-    try { storage.setItem(key, JSON.stringify(entries.slice(-KEEP))); } catch (error) {
-      logger?.warn?.('chess.closed.save-failed', { userId, error: error.message });
+    const kept = trim(entries);
+    const save = (list) => storage.setItem(key, JSON.stringify(list));
+    try { save(kept); } catch (full) {
+      // The archives are nearly all of it. A result is small, and is not on file anywhere else.
+      try {
+        save(kept.map(withoutArchive));
+        logger?.warn?.('chess.closed.archives-dropped', { userId, error: full.message });
+      } catch (error) {
+        logger?.warn?.('chess.closed.save-failed', { userId, error: error.message });
+      }
     }
   };
   /** One entry a game: the archive and the result are noted, and received, each on its own. */

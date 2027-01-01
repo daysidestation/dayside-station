@@ -11,6 +11,7 @@ import { machine } from './machine.mjs'
 import { readHardware } from './hardware.mjs'
 import { hardwareCommands } from './hardwareCommands.mjs'
 import { reporter } from './reporter.mjs'
+import { updates } from './update.mjs'
 import { spawn } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -102,8 +103,9 @@ function unit({ name, config, partition, files, place, output, way, displays, he
   }
 
   const { reload, show, desktop, close, sound } = page
+  let calls = null
   const actions = {
-    status: () => ({ ...page.status(), gpu: app.getGPUFeatureStatus() }), reload, show, desktop, close, sound,
+    status: () => ({ ...page.status(), reportedAt: calls?.reportedAt ?? null, gpu: app.getGPUFeatureStatus() }), reload, show, desktop, close, sound,
     // Pairing, for an installer on this machine. Shown pages pick it up when they load again.
     ...(secure && { 'station/check': identity.check, 'station/offer': identity.offer, 'station/accept': identity.accept }),
   }
@@ -122,18 +124,24 @@ function unit({ name, config, partition, files, place, output, way, displays, he
     const hardware = !output && existsSync(join(env.DAYSIDE_RELEASE, 'units/dayside-hardware.service'))
     const startedAt = new Date().toISOString()
     const pending = join(files, 'restart.json')
-    const calls = reporter({ origin: config.origin, bearer: identity.bearer, log: say, fetch, heard,
+    // One package is for the whole machine, so only the first screen takes it.
+    const packages = output ? null : updates({ fetch: async digest => fetch(config.origin + '/api/v1/device/station/package', {
+      method: 'POST', redirect: 'error', signal: AbortSignal.timeout(300_000),
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + await identity.bearer() }, body: JSON.stringify({ digest }) }) })
+    calls = reporter({ origin: config.origin, bearer: identity.bearer, log: say, fetch, heard,
       read: async () => ({
         ...(hardware && { hardware: await readHardware({ release: env.DAYSIDE_RELEASE }) }),
         build: here.build, bootedAt: here.bootedAt, startedAt, vitals: here.vitals(),
         use: { lastInputAt: page.lastInputAt, sounding: page.sounding },
         endpoints: [{ id: 'main', screen: true, player: true }],
+        ...(packages && { update: await packages.last() }),
         ...(displays && { displays: here.displays(env) }),
         // The machine's own services are in the first screen's report.
         health: [...page.health(), ...(output ? [] : await here.health())],
       }),
       commands: {
         ...(hardware && hardwareCommands(env.DAYSIDE_RELEASE)),
+        ...(packages?.ready && { update: packages.update }),
         reload() { reload(); return ready() },
         show() { show(); return ready() },
         sound,

@@ -23,6 +23,8 @@
  * shows a page that is muted and can save nothing, and `home` ends that. `state` reads the state machines a page names,
  * `move` moves one, and `measure` says how smooth the page is.
  *
+ * `update` installs a package that was sent to the station before (DevicePackages). The device checks who signed it.
+ *
  * `controls` and `do` are for the app that is on, not the machine: what it offers to have done, and one of those.
  */
 const IN_USE_MS = 5 * 60_000;
@@ -56,6 +58,7 @@ const HANDS = {
   state: ({ machine }) => (machine === undefined ? {} : words(machine, 60) ? { machine } : null),
   move: ({ machine, move, value }) => (words(machine, 60) && words(move, 60) ? { machine, move, ...(value !== undefined && { value }) } : null),
   measure: ({ seconds = 5 }) => (time(seconds, 20) ? { seconds } : null),
+  update: ({ statement, signature, back }) => (back === true ? { back } : words(statement, 2_000) && words(signature, 500) ? { statement, signature } : null),
   eval({ js }) { return words(js, 50_000) ? { js } : null; },
 };
 
@@ -79,6 +82,8 @@ export const DEVICE_COMMANDS = Object.freeze({
   'screen-on': { timeoutMs: 20_000, remote: 'screen-on' },
   'screen-off': { interrupts: true, hands: true, timeoutMs: 20_000, remote: 'screen-off' },
   reboot: { interrupts: true, timeoutMs: 20_000, remote: 'reboot' },
+  // Answered when the device has the package and it is right. How it went then is `update` in its report.
+  update: { interrupts: true, timeoutMs: 85_000 },
   logs: { timeoutMs: 20_000, params: ({ lines }) => ({ lines: Math.max(1, Math.min(500, Math.trunc(Number(lines)) || 100)) }) },
 });
 

@@ -1,8 +1,14 @@
-import { describe, expect, it, vi } from 'vitest';
+import fs from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import express from 'express';
+import YAML from 'yaml';
+import { DataService } from '#adapters/persistence/files/DataService.mjs';
 import request from "../../../../../tests/_lib/memory-http/request.mjs";
 import { createChessRouter } from "./chess.mjs";
 import { createChessResumeService } from "../application/ChessResumeService.mjs";
+import { createChessRuntime } from "../composition/runtime.mjs";
 
 const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 const CONFIG = {
@@ -395,5 +401,215 @@ describe('durable resume endpoints', () => {
     const app = build(memory(), { save: vi.fn(async () => false) });
     expect((await request(app).post('/c/history').send(record({ ended_by: 'left' }))).status).toBe(202);
     expect((await request(app).get('/c/users/kid/resumable')).body.game.game_id).toBe('g1');
+  });
+});
+
+/** The routes as the station assembles them, over a player's real files in a scratch folder. */
+describe("a player's chess files on disk", () => {
+  let root;
+  afterEach(() => { vi.restoreAllMocks(); fs.rmSync(root, { recursive: true, force: true }); });
+
+  function station() {
+    root = fs.mkdtempSync(path.join(tmpdir(), 'chess-files-'));
+    const configService = {
+      getDataDir: () => root, getHeadOfHousehold: () => 'player-a', getHouseholdAppConfig: () => CONFIG,
+      getHouseholdPath: (rel) => path.join(root, 'household', rel),
+    };
+    const dataService = new DataService({ configService });
+    const warnings = [];
+    const logger = { ...silentLogger, warn: (event, data) => warnings.push({ event, ...data }), child: () => logger };
+    const notes = [];
+    const runtime = createChessRuntime({ configService, dataService, rootLogger: logger, rungLog: { note: (change) => notes.push(change) } });
+    const app = express();
+    app.use(express.json());
+    app.use('/c', runtime.createRouter({}));
+    const file = (name) => path.join(root, 'users/player-a/apps/chess', `${name}.yml`);
+    return {
+      app, dataService, warnings, notes, file,
+      put: (name, text) => { fs.mkdirSync(path.dirname(file(name)), { recursive: true }); fs.writeFileSync(file(name), text); },
+      bytes: (name) => fs.readFileSync(file(name), 'utf8'),
+      load: (name) => YAML.parse(fs.readFileSync(file(name), 'utf8')),
+      patch: (body) => request(app).put('/c/config?user=player-a').send(body),
+      progress: (over = {}) => request(app).post('/c/progress').send({
+        game_id: 'new-game', user_id: 'player-a', completed: false, ended_by: 'in_progress', initial_fen: START,
+        ended_at: new Date().toISOString(), moves: [{ ply: 1, san: 'e4', from: 'e2', to: 'e4', undone: false }], ...over,
+      }),
+    };
+  }
+
+  it.each([
+    ['config', (s) => s.patch({ seen_intro: true }), 500],
+    ['ladder', (s) => request(s.app).post('/c/games?user=player-a').send({ game_id: 'g9', completed: true, result: 'win', level: 0 }), 500],
+  ])('a %s file that is a link to nothing is not a missing file: the save is refused and the link stays', async (name, save, status) => {
+    const s = station();
+    const target = path.join(root, 'elsewhere.yml');
+    fs.mkdirSync(path.dirname(s.file(name)), { recursive: true });
+    fs.symlinkSync(target, s.file(name));
+    const refused = await save(s);
+    expect(refused.status).toBe(status);
+    expect(refused.body.saved ?? false).toBe(false);
+    expect(fs.lstatSync(s.file(name)).isSymbolicLink()).toBe(true);
+    expect(fs.readlinkSync(s.file(name))).toBe(target);
+    expect(s.notes).toEqual([]);
+  });
+
+  it.each([
+    ['config', { addressing: { ladder: { unlocked_through: 4 } } }, (s) => s.patch({ seen_intro: true }), 500],
+    ['ladder', { unlocked_through: 4, results: [] }, (s) => request(s.app).post('/c/games?user=player-a').send({ game_id: 'g9', completed: true, result: 'win', level: 4 }), 500],
+    ['resume', { version: 1, pinned: null, games: {} }, (s) => s.progress(), 202],
+  ])('a %s file the server may not open is not a missing file: the save is refused and the file stays', async (name, held, save, status) => {
+    const s = station();
+    s.put(name, YAML.stringify(held));
+    fs.chmodSync(s.file(name), 0o000);
+    const refused = await save(s);
+    fs.chmodSync(s.file(name), 0o600);
+    expect(refused.status).toBe(status);
+    expect(refused.body.saved ?? false).toBe(false);
+    expect(s.load(name)).toEqual(held);
+    expect(s.notes).toEqual([]);
+    expect((await save(s)).status).toBeLessThan(202);
+  });
+
+  describe('settings', () => {
+    it('keeps every setting when they are saved at the same time, nested ones too', async () => {
+      const s = station();
+      s.put('config', YAML.stringify({ later: 'kept', feedback: { toast: true } }));
+      const answers = await Promise.all([
+        s.patch({ feedback: { hint_level: 'off' } }),
+        s.patch({ feedback: { sound: false } }),
+        s.patch({ personality: { enabled: false } }),
+        s.patch({ addressing: { ladder: { unlocked_through: 2 } } }),
+        s.patch({ addressing: { shuffle: 'never' } }),
+      ]);
+      expect(answers.map((res) => res.status)).toEqual([200, 200, 200, 200, 200]);
+      expect(s.load('config')).toEqual({
+        later: 'kept', feedback: { toast: true, hint_level: 'off', sound: false }, personality: { enabled: false },
+        addressing: { ladder: { unlocked_through: 2 }, shuffle: 'never' },
+      });
+      // The rung was raised once, by the save that raised it.
+      expect(s.notes.filter((note) => (note.from ?? 1) < note.to)).toEqual([expect.objectContaining({ ladder: 'addressing', to: 2 })]);
+    });
+
+    it('notes the level the save started from, even when the file cannot be read again at the write', async () => {
+      const s = station();
+      s.put('config', YAML.stringify({ addressing: { ladder: { unlocked_through: 4 } } }));
+      vi.spyOn(s.dataService.user, 'read').mockReturnValue(null);
+      expect((await s.patch({ seen_intro: true })).status).toBe(200);
+      expect(s.notes).toEqual([expect.objectContaining({ ladder: 'addressing', from: 4, to: 4 })]);
+    });
+
+    it('starts a file for a player who has none', async () => {
+      const s = station();
+      expect((await s.patch({ default_rung: 'steady' })).status).toBe(200);
+      expect(s.load('config')).toEqual({ default_rung: 'steady' });
+    });
+
+    it.each([
+      ['cut off', 'feedback: [unclosed\n'],
+      ['empty', ''],
+      ['a list', '- feedback\n'],
+      ['holding a block that is not a block', 'feedback: loud\n'],
+    ])('refuses to save over a file that is %s, still shows the board, and saves again once it is repaired', async (_what, damaged) => {
+      const s = station();
+      s.put('config', damaged);
+      const refused = await s.patch({ seen_intro: true });
+      expect([refused.status, refused.body]).toEqual([500, { error: 'save_failed' }]);
+      expect(s.bytes('config')).toBe(damaged);
+      expect(s.warnings).toEqual([expect.objectContaining({ event: 'chess.config.save-failed', userId: 'player-a' })]);
+      const shown = await request(s.app).get('/c/config?user=player-a');
+      expect([shown.status, shown.body.default_rung]).toEqual([200, 'learner']);
+      s.put('config', 'default_rung: steady\n');
+      expect((await s.patch({ seen_intro: true })).status).toBe(200);
+      expect(s.load('config')).toEqual({ default_rung: 'steady', seen_intro: true });
+    });
+
+    it('answers a failed write as a failure, and the next save goes through', async () => {
+      const s = station();
+      s.put('config', 'default_rung: steady\n');
+      vi.spyOn(s.dataService.user, 'write').mockReturnValueOnce(false);
+      const failed = await s.patch({ seen_intro: true });
+      expect([failed.status, failed.body]).toEqual([500, { error: 'save_failed' }]);
+      expect(s.load('config')).toEqual({ default_rung: 'steady' });
+      expect((await s.patch({ seen_intro: true })).status).toBe(200);
+      expect(s.load('config')).toEqual({ default_rung: 'steady', seen_intro: true });
+    });
+  });
+
+  describe('the ladder', () => {
+    const finish = (s, over = {}) => request(s.app).post('/c/games?user=player-a').send({
+      game_id: 'g9', completed: true, result: 'win', level: 4, moves: 20, help: { hints: 0, best_moves: 0, takebacks: 0 }, ...over,
+    });
+    const climbed = {
+      unlocked_through: 4, applied_game_ids: ['g0', 'g1'],
+      results: [{ level: 4, result: 'win', counted: true, at: '2026-11-03T18:00:00.000Z', game_id: 'g1', tag: 'kept' }],
+    };
+
+    it('adds a result to the ones on file and keeps fields it does not know', async () => {
+      const s = station();
+      s.put('ladder', YAML.stringify(climbed));
+      const res = await finish(s);
+      expect([res.status, res.body.saved, res.body.ladder.status.wins]).toEqual([201, true, 2]);
+      const ladder = s.load('ladder');
+      expect(ladder).toMatchObject({ unlocked_through: 4, applied_game_ids: ['g0', 'g1'] });
+      expect(ladder.results).toEqual([climbed.results[0], expect.objectContaining({ game_id: 'g9', result: 'win', counted: true })]);
+    });
+
+    it('notes the level the save started from, even when the file cannot be read again at the write', async () => {
+      const s = station();
+      s.put('ladder', YAML.stringify(climbed));
+      vi.spyOn(s.dataService.user, 'read').mockReturnValue(null);
+      expect((await finish(s)).status).toBe(201);
+      expect(s.notes).toEqual([expect.objectContaining({ ladder: 'match', from: 4, to: 4 })]);
+    });
+
+    it('starts a ladder for a player who has none', async () => {
+      const s = station();
+      expect((await finish(s, { level: 0 })).status).toBe(201);
+      expect(s.load('ladder')).toMatchObject({ unlocked_through: 0, results: [{ game_id: 'g9', counted: true }] });
+    });
+
+    it.each([
+      ['cut off', 'unlocked_through: 4\nresults: [unclosed\n'],
+      ['empty', ''],
+      ['a list', '- level: 4\n'],
+      ['without the level reached', 'results: []\n'],
+      ['holding its results as text', 'unlocked_through: 4\nresults: many\n'],
+      ['holding a result that is cut short', 'unlocked_through: 4\nresults:\n  - \n'],
+    ])('never counts a game over a file that is %s, and counts it once it is repaired', async (_what, damaged) => {
+      const s = station();
+      s.put('ladder', damaged);
+      const refused = await finish(s);
+      expect([refused.status, refused.body]).toEqual([500, { error: 'save_failed' }]);
+      expect(s.bytes('ladder')).toBe(damaged);
+      expect(s.notes).toEqual([]);
+      expect(s.warnings).toContainEqual(expect.objectContaining({ event: 'chess.ladder.unusable', userId: 'player-a', gameId: 'g9' }));
+      expect((await request(s.app).get('/c/ladder?user=player-a')).status).toBe(200);
+      s.put('ladder', YAML.stringify(climbed));
+      const again = await finish(s);
+      expect([again.status, again.body.ladder.repeated, again.body.ladder.status.wins]).toEqual([201, undefined, 2]);
+      expect(s.load('ladder').results.map((entry) => entry.game_id)).toEqual(['g1', 'g9']);
+    });
+  });
+
+  describe('the unfinished game', () => {
+    it.each([
+      ['cut off', 'version: 1\ngames:\n  earlier: [unclosed\n'],
+      ['empty', ''],
+      ['a list', '- earlier\n'],
+      ['without its games', 'version: 1\npinned: earlier\n'],
+      ['holding its games as a list', 'version: 1\ngames:\n  - earlier\n'],
+      ['holding a game that is cut short', 'version: 1\ngames:\n  earlier:\n'],
+      ['of a version it does not know', 'version: 2\ngames: {}\n'],
+    ])('never puts a new game over a file that is %s, and saves again once it is repaired', async (_what, damaged) => {
+      const s = station();
+      s.put('resume', damaged);
+      const refused = await s.progress();
+      expect([refused.status, refused.body]).toEqual([202, { saved: false }]);
+      expect(s.bytes('resume')).toBe(damaged);
+      expect(s.warnings).toEqual([expect.objectContaining({ event: 'chess.resume.record-failed', gameId: 'new-game' })]);
+      s.put('resume', YAML.stringify({ version: 1, pinned: null, games: {} }));
+      expect((await s.progress()).status).toBe(201);
+      expect(Object.keys(s.load('resume').games)).toEqual(['new-game']);
+    });
   });
 });

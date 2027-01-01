@@ -1,0 +1,31 @@
+version: 1
+id: piano.composer-songs
+compatibility: >-
+  Keep each user's apps/piano/composer/{id}.meta.yml or existing .meta.yaml
+  beside {id}.musicxml. Match the metadata ID and numeric revision. Keep
+  unknown fields and save the previous score's exact bytes in
+  {id}.versions/{revision}.musicxml. Empty score containers are valid.
+  Delete only a verified score and its matching metadata. Keep older
+  numbered versions. A missing pair returns false.
+migration: >-
+  No rewrite on read. New metadata uses .meta.yml. Save in the existing
+  extension and refuse competing extensions. Prune the oldest numbered
+  versions to versions_keep only after both replacements succeed. A delete
+  creates a private {id}.delete-pending.zip before removing the live files.
+  A remaining ZIP blocks edits, deletion and reuse of that song ID.
+recovery: >-
+  Reload after a revision conflict. Restore access or a verified copy if
+  metadata, score or archive is damaged. After an interrupted save, compare
+  the metadata revision with the score and its numbered archive. Preserve
+  both copies. Restore the verified matching pair before retrying. An
+  existing archive can be reused only when its bytes match the prior score.
+  For an interrupted delete, pause edits and copy the directory to private
+  storage. Inspect the ZIP separately. Verify both original filenames,
+  metadata ID and revision, XML, ownership and permissions. Restore only
+  missing files from a matching pair. Never overwrite conflicting work.
+  If the ZIP is incomplete use a verified backup. Move the pending ZIP
+  out of the live directory only after verifying the pair, then retry.
+test: __app_modules/learning/piano/server/adapters/persistence/yaml/YamlComposerSongStore.test.mjs
+cases:
+  compatibility: retains the exact prior bytes and metadata extensions when a revision advances
+  recovery: refuses to replace damaged or unreadable scores and leaves the last revision intact

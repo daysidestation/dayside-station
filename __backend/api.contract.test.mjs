@@ -907,7 +907,9 @@ it('retains live device and admin dispatch for the mounted command, inbox, stora
   expect(effects).toHaveLength(before);
 });
 
-import { createStationOptions } from '#composition/modules/deviceCommands.mjs';
+import { createDevicePackages, createStationOptions } from '#composition/modules/deviceCommands.mjs';
+import { runWithRequestContext } from '#system/runtime/requestContext.mjs';
+import { verifyRegisteredOwnerContract } from '../tests/_lib/api-contract/verifyOwnerContract.mjs';
 import { stationRouter } from '#api/v1/routers/device.mjs';
 import { stationIngress } from '#api/middleware/screenIdentityResolver.mjs';
 import { markHttpMiddleware } from '#system/http/terminalHttpMount.mjs';
@@ -916,7 +918,7 @@ import { checkApiContracts } from '../scripts/access/check-api-contracts.mjs';
 import * as sharedScreenPolicy from '#apps/auth/sharedScreen.mjs';
 
 const stationBase = '/api/v1/device/station';
-const stationPaths = ['challenge', 'pair', 'redeem', 'session', 'report'];
+const stationPaths = ['challenge', 'pair', 'redeem', 'session', 'report', 'package'];
 const stationAction = 'device.enrollment.write';
 const stationPolicies = {
   challenge: 'station-bootstrap-challenge',
@@ -924,6 +926,7 @@ const stationPolicies = {
   redeem: 'station-bootstrap-claim',
   session: 'station-bootstrap-signature',
   report: 'station-report-session',
+  package: 'station-report-session',
 };
 
 async function stationContractFixture(registry, { options, replace, alias = stationBase, enforce = true, ingress = 'genuine' } = {}) {
@@ -1082,6 +1085,71 @@ it('attests exactly the mounted station body-proof commands, rejecting substitut
   expect(compileContracts({ catalog: wrongCatalog, manifests: [generic], rows: wrongRows,
     resolvers: { 'fixture.station': () => ({ type: 'device', id: 'fixture' }) } }).issues.map(i => i.code))
     .toContain('invalid_registered_dispatch');
+});
+
+it('serves an update only to the station that owns it under the mounted package contract', async ({ onTestFinished }) => {
+  const folder = mkdtempSync(join(tmpdir(), 'station-packages-'));
+  onTestFinished(() => rmSync(folder, { recursive: true, force: true }));
+  const packages = createDevicePackages({ folder });
+  const bytes = Buffer.from('synthetic package');
+  const digest = 'a'.repeat(64);
+  expect(await packages.add('desk', digest, 0, Readable.from([bytes]))).toEqual({ ok: true, size: bytes.length });
+  const open = vi.spyOn(packages, 'open');
+  const sessions = new Map([['desk-session', 'desk'], ['hall-session', 'hall']]);
+  const registry = { verifyStation: vi.fn(async credential => {
+    const id = sessions.get(credential);
+    return id ? { kind: 'device', householdId: 'home', id } : null;
+  }) };
+  const endpoint = stationBase + '/package';
+  const mount = async store => {
+    const capture = await stationContractFixture(registry, { options: { packages: store } });
+    const { openApi } = verifyRegisteredOwnerContract({ capture, catalog: capture.catalog, owner: '__backend',
+      partial: true, owned: row => row.action === stationAction, count: stationPaths.length });
+    const op = openApi.paths[endpoint].post;
+    const post = selected => request((req, res) => runWithRequestContext({
+      noteOperation: id => selected.push(id), notedOperation: () => selected.at(-1),
+    }, () => capture.result(req, res))).post(endpoint).set({ Host: 'station.example', 'X-Forwarded-Proto': 'https' });
+    if (store) {
+      // Ingress refuses the Origin before dispatch. Count only selected handlers below.
+      const selected = [];
+      await post(selected).set('Origin', 'https://foreign.example').set('Authorization', 'Bearer desk-session')
+        .send({ digest }).expect(403, 'Forbidden');
+      expect(selected).toEqual([]);
+      expect(registry.verifyStation).not.toHaveBeenCalled();
+      expect(open).not.toHaveBeenCalled();
+    }
+    return async (scenario, status, { token = 'desk-session', cookie, household = 'home', body = { digest } } = {}) => {
+      const selected = [];
+      expect(validateApiPayload(op.requestBody.content['application/json'].schema, body, openApi)).toEqual([]);
+      const call = post(selected).set('test-household', household);
+      if (cookie) call.set('Cookie', '__Host-dayside_station=' + cookie);
+      if (token) call.set('Authorization', 'Bearer ' + token);
+      const response = await call.send(body).buffer(true).expect(status).expect('Cache-Control', 'no-store');
+      expect(selected).toEqual([op.operationId]);
+      expect(op.responses[status].content).toHaveProperty(response.type);
+      if (status === 200) {
+        expect(response.type).toBe('application/octet-stream');
+        expect(response.body).toEqual(bytes);
+      } else {
+        expect(response.type).toBe('text/plain');
+        expect(response.text).toBe(op.responses[status].content['text/plain'].examples.sample.value);
+      }
+      observeOutcome(op.operationId, scenario, response);
+    };
+  };
+  const fetchPackage = await mount(packages);
+  await fetchPackage('conditional', 401, { token: null, cookie: 'desk-session' });
+  expect(registry.verifyStation).not.toHaveBeenCalled();
+  await fetchPackage('invalid-context', 401, { household: 'other' });
+  expect(registry.verifyStation).toHaveBeenCalledWith('desk-session', 'other');
+  expect(open).not.toHaveBeenCalled();
+  // The body cannot select another screen's package, even with the right digest.
+  await fetchPackage('denied', 404, { token: 'hall-session', body: { digest, deviceId: 'desk' } });
+  await fetchPackage('positive', 200);
+  await fetchPackage('conditional', 200, { cookie: 'hall-session' });
+  const unavailable = await mount(null);
+  await unavailable('unavailable', 503);
+  expect(open.mock.calls).toEqual([['hall', digest], ['desk', digest], ['desk', digest]]);
 });
 
 it('keeps secure station ingress and one-use claim and key proof authoritative after contract compilation', async ({ onTestFinished }) => {

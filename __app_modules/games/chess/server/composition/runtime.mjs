@@ -5,12 +5,14 @@ import { createChessConfigService } from "../application/ChessConfigService.mjs"
 import { createChessLadderService } from "../application/ChessLadderService.mjs";
 import { createChessLadderConfigReader } from "../../portable/helpRule.mjs";
 import { createChessArchiveStore } from "../adapters/persistence/ChessArchiveStore.mjs";
+import { createChessResumeStore } from "../adapters/persistence/ChessResumeStore.mjs";
 import { createChessRouter } from "../api/chess.mjs";
 import { createLiveChessService } from "../application/LiveChessService.mjs";
 import { EventBusLiveChessAnnouncer } from "../adapters/eventbus/EventBusLiveChessAnnouncer.mjs";
 import { ChessScreens } from "../application/ChessScreens.mjs";
 import { HouseScreens } from "../adapters/devices/HouseScreens.mjs";
 import { createLiveChessRouter } from "../api/liveChess.mjs";
+import { readForUpdate } from "../adapters/persistence/readForUpdate.mjs";
 
 function noteRung(rungLog, change) {
   try { rungLog?.note?.(change); } catch { /* best-effort: never fails the write */ }
@@ -35,16 +37,17 @@ const addressingRung = (config) => {
 export function createChessRungLoggedWriters({ configService, dataService, rungLog = null }) {
   const householdRung = () => addressingRung(configService.getHouseholdAppConfig(null, 'chess'));
   return {
-    writeUserConfig(userId, data) {
-      const before = addressingRung(dataService.user.read('apps/chess/config', userId)) ?? householdRung();
+    /** `previous` is the player's settings this write was worked out from, empty when there were none. */
+    writeUserConfig(userId, data, previous) {
+      const before = addressingRung(previous) ?? householdRung();
       const written = dataService.user.write('apps/chess/config', data, userId);
       if (written !== false) {
         noteRung(rungLog, { userId, game: 'chess', ladder: 'addressing', from: before, to: addressingRung(data) ?? householdRung() });
       }
       return written;
     },
-    writeProgress(userId, progress) {
-      const before = dataService.user.read('apps/chess/ladder', userId)?.unlocked_through ?? null;
+    /** `before` is the level in the file this write was worked out from, null when there was none. */
+    writeProgress(userId, progress, before) {
       const written = dataService.user.write('apps/chess/ladder', progress, userId);
       if (written !== false) {
         noteRung(rungLog, { userId, game: 'chess', ladder: 'match', from: before, to: progress?.unlocked_through ?? null });
@@ -101,6 +104,7 @@ export function createChessRuntime({configService,dataService,rootLogger,server,
   const chessConfigService = createChessConfigService({
     readHouseholdConfig: () => configService.getHouseholdAppConfig(null, 'chess'),
     readUserConfig: (userId) => dataService.user.read('apps/chess/config', userId) || {},
+    readUserConfigForUpdate: readForUpdate(dataService, 'apps/chess/config'),
     writeUserConfig: rungLoggedWriters.writeUserConfig,
     logger: rootLogger.child({ module: 'chess-config' }),
   });
@@ -108,6 +112,7 @@ export function createChessRuntime({configService,dataService,rootLogger,server,
   const chessLadderService = createChessLadderService({
     readConfig: async (userId) => chessLadderConfig(userId),
     readProgress: (userId) => dataService.user.read('apps/chess/ladder', userId) || null,
+    readProgressForUpdate: readForUpdate(dataService, 'apps/chess/ladder'),
     writeProgress: rungLoggedWriters.writeProgress,
     logger: rootLogger.child({ module: 'chess-ladder' }),
   });
@@ -116,8 +121,7 @@ export function createChessRuntime({configService,dataService,rootLogger,server,
   // The server's copy of each player's unfinished game, so a reload, a cleared
   // localStorage or a deploy mid-game cannot lose it (see resumeSlot.mjs).
   const chessResumeService = createChessResumeService({
-    readSlot: (userId) => dataService.user.read('apps/chess/resume', userId) || null,
-    writeSlot: (userId, slot) => dataService.user.write('apps/chess/resume', slot, userId),
+    ...createChessResumeStore({ dataService }),
     readConfig: (userId) => chessConfigService.read(userId),
     logger: rootLogger.child({ module: 'chess-resume' }),
   });

@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { isDeepStrictEqual, parseArgs } from 'node:util';
 import { contractTree, declarationsAt } from './contract-tree.mjs';
+import { readMountedEvidence } from './mounted-evidence.mjs';
 import { baseline, evidenceIndex } from './operation-evidence.mjs';
 import { permissionMatrix } from './permission-matrix.mjs';
 
@@ -87,7 +88,7 @@ export function inventoryAt(revision, today) {
   const historical = declarations(baseline);
   const matrix = permissionMatrix(manifests);
   if (matrix.issues.length || permissionMatrix(historical).issues.length) throw Error('Incomplete permission matrix');
-  const registry = JSON.parse(contractTree(revision).read('scripts/access/mounted-evidence.json'));
+  const registry = readMountedEvidence(contractTree(revision).read);
   // Only project mounted rows. Empty producer reports cannot establish a successful outcome.
   const inventory = evidenceIndex({ revision, reports: {}, manifests, historical, matrix, registry,
     decisions: [], flags: [], today });

@@ -14,6 +14,9 @@ import express from 'express';
  *                                   everyone on the home network
  *   GET /api/v1/fleet/:id/screen-checks   what the checks after each deploy saw on a screen (ScreenChecks), and
  *   GET /api/v1/fleet/:id/screen-checks/:build/:page   the picture of one page
+ *   PUT /api/v1/fleet/:id/package/:digest?at=N   the next part of a package for a device, after the first N bytes
+ *                                   (DevicePackages). It installs nothing: that takes the command above, and the device
+ *                                   checks who signed it
  *   GET /api/v1/fleet/:id?q=&hours=  one member's drill-down: what it is, and its
  *                                   newest log events, narrowed by the words in q
  * The log events come from the household log store through this server; the
@@ -23,7 +26,7 @@ import express from 'express';
 const DEVICE_ID = /^[a-z0-9][a-z0-9_-]{0,99}$/i;
 const STATUS = { in_use: 409, offline: 409, unsupported: 422, failed: 424, no_answer: 424 };
 
-export function createFleetRouter({ deviceRegistry, hardwareChecks, deviceCommands = null, hardwareManifests = null, screenChecks = () => null, operatorOf = async () => null }) {
+export function createFleetRouter({ deviceRegistry, hardwareChecks, deviceCommands = null, hardwareManifests = null, screenChecks = () => null, packages = () => null, operatorOf = async () => null }) {
   const router = express.Router();
   router.get('/status', async (req, res, next) => {
     try { res.json({ ok: true, ...(await deviceRegistry.status()) }); } catch (err) { next(err); }
@@ -62,6 +65,14 @@ export function createFleetRouter({ deviceRegistry, hardwareChecks, deviceComman
       if (typeof action !== 'string') return res.status(400).json({ ok: false, error: 'action_required' });
       const answer = await deviceCommands.run({ deviceId: req.params.id, action, params, interrupt: interrupt === true, by });
       return res.status(STATUS[answer.state] ?? 200).json({ ok: answer.state === 'done', ...answer });
+    } catch (err) { return next(err); }
+  });
+  router.put('/:id/package/:digest', async (req, res, next) => {
+    res.set('Cache-Control', 'private, no-store');
+    try {
+      if (!packages()) return res.status(503).json({ ok: false, error: 'not_set_up' });
+      const answer = await packages().add(req.params.id, req.params.digest, Number(req.query.at ?? 0), req);
+      return res.status(answer.ok ? 200 : answer.error === 'invalid' ? 400 : 409).json(answer);
     } catch (err) { return next(err); }
   });
   router.get('/:id/screen-checks', (req, res, next) => {

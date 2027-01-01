@@ -1,4 +1,5 @@
 import { ValidationError } from '#domains/core/errors/index.mjs';
+import { scanKey, scanRecordingComplete } from './RecordCardScanOutcome.mjs';
 import { answerSheetIdenticon } from "../../domain/documents/answerSheetIdentity.mjs";
 
 const ACTIONS = new Set(['confirm', 'reassign', 'redo']);
@@ -61,7 +62,15 @@ export class ReviewHeldCardScan {
     }
     const started = this.#clock();
     const held = await this.#held.get(heldScanId);
-    const prior = held.reviews.find((review) => review.idempotencyKey === idempotencyKey);
+    if (held.state !== 'held') throw new ValidationError('Only a held scan can be reviewed');
+    const prior = held.reviews.find((review) => (
+      review.idempotencyKey === idempotencyKey || review.retryKey === idempotencyKey
+    ));
+    const intent = prior ?? held.pendingReview;
+    if (intent && (intent.action !== action || intent.reviewerId !== reviewerId
+        || (intent.targetRecordId ?? null) !== (action === 'redo' ? null : targetRecordId))) {
+      throw new ValidationError('Retry the original held scan review with the same worksheet and reviewer');
+    }
     if (prior) return { review: prior, duplicate: true };
     if (held.reviews.some((review) => review.terminal === true)) {
       const error = new Error(`held scan '${heldScanId}' is already resolved`);
@@ -69,7 +78,7 @@ export class ReviewHeldCardScan {
       throw error;
     }
     const evidence = held.evidence;
-    const at = started.toISOString();
+    const at = held.pendingReview?.at ?? started.toISOString();
 
     if (action === 'redo') {
       const sourceRows = answerWindow(evidence.rawRows);
@@ -95,8 +104,10 @@ export class ReviewHeldCardScan {
     if (typeof targetRecordId !== 'string' || !targetRecordId) {
       throw new ValidationError(`${action} requires targetRecordId`);
     }
-    const candidate = evidence.candidateWorksheets.find((entry) => entry.recordId === targetRecordId);
-    if (!candidate) throw new ValidationError('targetRecordId is not a candidate for this held scan');
+    const candidates = evidence.candidateWorksheets.filter((entry) => entry.recordId === targetRecordId);
+    if (!candidates.length) throw new ValidationError('targetRecordId is not a candidate for this held scan');
+    if (candidates.length > 1) throw new ValidationError('targetRecordId matches more than one candidate');
+    const [candidate] = candidates;
     const targetRecord = (await this.#allocations.findByCard(candidate.cardId))
       .find((entry) => entry.recordId === targetRecordId);
     if (!targetRecord) throw new ValidationError('target allocation no longer exists');
@@ -139,15 +150,30 @@ export class ReviewHeldCardScan {
     const outcome = await this.#resolver.execute({
       testId: targetRecord.cardId,
       answers: replayAnswers,
-      identityReview: { heldScanId, action, targetRecordId },
+      deferRecording: true,
+      identityReview: { heldScanId, action, targetRecordId, pending: !!held.pendingReview },
     });
     const card = outcome.results?.find((entry) => entry.recordId === targetRecordId);
     if (!card || card.error) throw new ValidationError('held scan replay did not produce a gradeable target result');
+    if (card.cardId !== targetRecord.cardId || card.learnerId !== evidence.learnerId) {
+      throw new ValidationError('The replay result does not belong to this held scan');
+    }
     card.manualReviewProvenance = provenance;
+    // The teacher UI creates a fresh request key on each click. Resume
+    // only the original result, including its first key and review time.
+    const pending = await this.#held.reserveGrade({
+      heldScanId, action, targetRecordId, targetCardId: targetRecord.cardId,
+      reviewerId, idempotencyKey, scanKey: scanKey(card), at,
+    });
     const recorded = await this.#recorder.execute({ testId: targetRecord.cardId, card });
+    if (!scanRecordingComplete(recorded)) {
+      throw new Error('Could not save all attempts and session updates. Retry the original held scan review.');
+    }
+    await outcome.confirmRecorded?.(new Set([targetRecordId]));
     const appended = await this.#held.appendReview({
-      heldScanId, idempotencyKey,
+      heldScanId, idempotencyKey: pending.idempotencyKey,
       review: {
+        ...(idempotencyKey !== pending.idempotencyKey ? { retryKey: idempotencyKey } : {}),
         action, reviewerId, terminal: true, gradeCreated: recorded.recorded === true,
         targetRecordId, provenance, quarantine, replay: { outcome: card, recorded }, at,
       },

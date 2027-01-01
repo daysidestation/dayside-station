@@ -84,7 +84,7 @@ export function createTriggerApiRouter(config) {
 
   const observedStore = new YamlObservedStateStore({ loadFile, loadForUpdate, saveFile });
   observedStore.load();
-  const triggerConfigRepository = new YamlTriggerConfigRepository({ saveFile, observedStore });
+  const triggerConfigRepository = new YamlTriggerConfigRepository({ saveFile, observedStore, loadForUpdate });
   let triggerConfig;
   let triggerConfigKnown = true;
   try {
@@ -121,7 +121,7 @@ export function createTriggerApiRouter(config) {
     screenBroadcast,
   });
 
-  const nfcUsage = new NfcUsage({ store: new YamlNfcUsageStore({ loadFile, saveFile }), tags: triggerConfigRepository, logger });
+  const nfcUsage = new NfcUsage({ store: new YamlNfcUsageStore({ loadFile, loadForUpdate, saveFile }), tags: triggerConfigRepository, logger });
   const triggerDispatchService = new TriggerDispatchService({
     nfcUsage,
     config: triggerConfig,

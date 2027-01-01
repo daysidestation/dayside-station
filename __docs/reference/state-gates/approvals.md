@@ -42,7 +42,9 @@ composition root wires it in `app.mjs`.
    one slot per claim type; overlapping grants publish the latest end.
 5. **Close.** Other approvers' cards are dismissed by tag (`approval-<requestId>`),
    and the outcome is broadcast on the `approvals` WebSocket topic
-   `{requestId, typeId, subjectId, deviceId, status, terms, validUntil, message}`.
+   `{requestId, type, subjectId, deviceId, status, terms, validUntil, message}`.
+   The [notifier](../../../__capabilities/approvals/server/adapters/NotificationServiceApprovalNotifier.mjs)
+   sends the request’s `typeId` as `type` on the wire.
 
 At midnight local time (and at boot) every subject of every type gets a `false`
 baseline, so a missing claim never reads as unknown. At boot every open card is

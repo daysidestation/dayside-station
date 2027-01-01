@@ -3,6 +3,11 @@ import {
   promotionIneligibility, promotionStatus, resolvePolicy, resolveRoster, roundStanding, rungForLevel,
 } from "../../portable/ladder.mjs";
 
+const isObject = (value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+const isNumber = (value) => value !== null && value !== '' && Number.isFinite(Number(value));
+const isLadder = (value) => isObject(value) && isNumber(value.unlocked_through)
+  && (value.results == null || (Array.isArray(value.results) && value.results.every((entry) => isObject(entry) && isNumber(entry.level))));
+
 /**
  * A player's position on the opponent ladder.
  *
@@ -19,8 +24,14 @@ import {
  *
  * A guest has no ladder. There is nowhere to keep it and nobody to keep it for,
  * so a guest always faces the bottom of the roster.
+ *
+ * `readProgress` is for showing the ladder and may answer a file it cannot read
+ * with nothing. `readProgressForUpdate` feeds a save: it answers `{ found, value }`,
+ * where `found: false` means there is no file, and throws when there is one it
+ * cannot read. `writeProgress(userId, next, before)` is told the level the save
+ * started from, null for a player who had no ladder.
  */
-export function createChessLadderService({ readConfig, readProgress, writeProgress, logger = null, now = () => new Date() }) {
+export function createChessLadderService({ readConfig, readProgress, readProgressForUpdate, writeProgress, logger = null, now = () => new Date() }) {
   const policyFor = async (userId) => resolvePolicy(await readConfig(userId));
   const turns = new Map(); // userId -> the last write to that player's file: two at once would lose one of them
   const inTurn = (userId, work) => {
@@ -31,9 +42,22 @@ export function createChessLadderService({ readConfig, readProgress, writeProgre
     return mine;
   };
 
+  /** The ladder a save starts from: null when the player has none yet. Throws when there is one that cannot be used. */
+  const loadLadder = async (userId) => {
+    const { found, value } = await readProgressForUpdate(userId);
+    if (!found) return null;
+    if (!isLadder(value)) throw Object.assign(new Error('the ladder on file is damaged'), { code: 'damaged' });
+    return value;
+  };
+
   /** One result into the player's file. Called in turn, never two at once for one player. */
   const fold = async (userId, record, config, policy) => {
-    const stored = await readProgress(userId);
+    let stored;
+    try { stored = await loadLadder(userId); } catch (error) {
+      // Counting from nothing would write over every level they have climbed.
+      logger?.warn?.('chess.ladder.unusable', { userId, gameId: record?.game_id ?? null, reason: error.code ?? error.name });
+      return { promoted: false, persisted: false, status: null };
+    }
     const roster = resolveRoster(config);
     const upNext = (level) => (level < TOP_LEVEL ? { level: level + 1, name: roster[level + 1]?.name ?? null } : null);
     const progress = normalizeProgress(stored);
@@ -49,7 +73,11 @@ export function createChessLadderService({ readConfig, readProgress, writeProgre
     const stamped = { ...record, ended_at: record?.ended_at || now().toISOString() };
     const notCounted = promotionIneligibility(stamped, policy, progress.unlocked_through);
     const outcome = applyGameToProgress(stored, stamped, policy);
-    const saved = await writeProgress(userId, outcome.progress);
+    const { unlocked_through, results } = outcome.progress;
+    // The results on file are kept as they are written there, with whatever else the file holds.
+    const saved = await writeProgress(userId, {
+      ...stored, unlocked_through, results: [...(stored?.results ?? []), results.at(-1)].slice(-results.length),
+    }, stored ? progress.unlocked_through : null);
     if (!saved) {
       logger?.warn?.('chess.ladder.write-failed', { userId, level: outcome.to });
       return { promoted: false, persisted: false, status: promotionStatus(outcome.progress, policy) };
@@ -114,6 +142,9 @@ export function createChessLadderService({ readConfig, readProgress, writeProgre
      *
      * A tablet sends a result again when it did not hear that it arrived, so a
      * `game_id` already in the file changes nothing: the answer is `repeated`.
+     *
+     * `persisted: false` is a result that is not on file: the write failed, or the
+     * ladder on file cannot be used and was left as it is. The tablet sends it again.
      */
     async recordGame(userId, record) {
       const config = await readConfig(userId);

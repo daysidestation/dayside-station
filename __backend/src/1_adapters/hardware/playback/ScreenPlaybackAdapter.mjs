@@ -105,11 +105,9 @@
  */
 import { randomUUID } from 'node:crypto';
 import { InfrastructureError } from '#system/utils/errors/index.mjs';
+import { SCHOOL_PLAYBACK_TOPIC } from '#shared/contracts/media/topics.mjs';
 
 const SOURCE = 'screen-playback';
-
-/** Kept from the double so a Phase-F consumer reads one topic, not two. */
-const DEFAULT_TOPIC = 'school-playback';
 
 /**
  * How long to wait for the room to be listening. SHORT on purpose: the wake no
@@ -168,7 +166,7 @@ export class ScreenPlaybackAdapter {
    * @param {() => string} [deps.mintId]
    */
   constructor({
-    eventBus, wakeScreen, screens = [], topic = DEFAULT_TOPIC,
+    eventBus, wakeScreen, screens = [], topic = SCHOOL_PLAYBACK_TOPIC,
     listenerWaitMs = DEFAULT_LISTENER_WAIT_MS, listenerPollMs = DEFAULT_LISTENER_POLL_MS,
     sleep = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); }),
     logger = console, clock = () => new Date(), mintId = () => `dsp_${randomUUID()}`,

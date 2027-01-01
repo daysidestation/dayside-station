@@ -13,7 +13,7 @@ function build({ devices = { hall: kiosk }, read = async () => open, prod = true
     isDocker: prod, enableScheduler: true, readDevices: () => devices, clock: () => state.now,
     gateway: { readLockdown: vi.fn(read) }, sendPush: vi.fn(push),
     scheduler: { every: vi.fn((ms, task) => { state.tick = task; return () => {}; }), withDeadline: (...a) => real.withDeadline(...a) },
-    dataService: { household: { read: path => files[path] ?? null, write: vi.fn((path, value) => { files[path] = structuredClone(value); }) } },
+    dataService: { household: { readStrictEntry: path => ({ found: Object.hasOwn(files, path), value: files[path] }), read: path => files[path] ?? null, write: vi.fn((path, value) => { files[path] = structuredClone(value); }) } },
     logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
   };
   const watch = createKioskLockWatch(deps);
@@ -101,4 +101,67 @@ describe('kiosk lock watch', () => {
     // Three counts, then the push.
     expect(deps.dataService.household.write).toHaveBeenCalledTimes(4);
   });
+});
+
+it('does not cache a failed load as an empty kiosk history or repeat a prior notification after repair', async () => {
+  const files = { 'hardware/kiosk-lock': null };
+  const { watch, deps, round } = build({ files });
+  await settle();
+  await round();
+  await round();
+  expect(deps.sendPush).not.toHaveBeenCalled();
+  expect(deps.dataService.household.write).not.toHaveBeenCalled();
+  expect(watch.describe('hall').state).toBe('unknown');
+  files['hardware/kiosk-lock'] = { hall: { alerted: 'bad', pushedAt: Date.parse('2026-12-24T12:00:00Z'), note: 'old' } };
+  await round();
+  await round();
+  await round();
+  expect(deps.sendPush).not.toHaveBeenCalled();
+  expect(files['hardware/kiosk-lock'].hall.note).toBe('old');
+});
+
+it('retries a failed save on the next unchanged round without repeating a push', async () => {
+  const { deps, round, files } = build();
+  await settle();
+  await round();
+  const write = deps.dataService.household.write;
+  // The third observation is saved, then the push receipt write fails.
+  write.mockImplementationOnce((path, value) => { files[path] = structuredClone(value); }).mockReturnValueOnce(false);
+  await round();
+  expect(deps.logger.warn).toHaveBeenCalledWith('kiosk.lock.save_failed', expect.anything());
+  expect(files['hardware/kiosk-lock'].hall.alerted).toBeFalsy();
+  write.mockClear();
+  await round();
+  expect(write).toHaveBeenCalledTimes(1);
+  expect(files['hardware/kiosk-lock'].hall.alerted).toBe('bad');
+  expect(deps.sendPush).toHaveBeenCalledTimes(1);
+});
+
+it('suppresses a due alert on changed history or an unconfirmed observation write', async () => {
+  for (const replacement of [{ hall: { alerted: 'bad', pushedAt: 10 } }, { hall: [] }, null]) {
+    const { deps, round, files } = build();
+    await settle();
+    await round();
+    if (replacement) files['hardware/kiosk-lock'] = replacement;
+    else deps.dataService.household.write.mockReturnValueOnce(false);
+    await round();
+    expect(deps.sendPush).not.toHaveBeenCalled();
+    if (replacement) expect(files['hardware/kiosk-lock']).toEqual(replacement);
+    else {
+      await round();
+      expect(deps.sendPush).toHaveBeenCalledOnce();
+    }
+  }
+});
+
+it('checks history again before a reminder when only the check time moved', async () => {
+  const { deps, round, files } = build({ push: async () => ({ ok: false }) });
+  await settle();
+  await round();
+  await round();
+  expect(deps.sendPush).toHaveBeenCalledOnce();
+  files['hardware/kiosk-lock'].hall.alerted = 'bad';
+  files['hardware/kiosk-lock'].hall.pushedAt = Date.parse('2026-12-24T12:10:00Z');
+  await round();
+  expect(deps.sendPush).toHaveBeenCalledOnce();
 });

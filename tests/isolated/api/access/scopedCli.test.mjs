@@ -68,18 +68,21 @@ it('requires operator authentication and a live exact grant for each installed d
   const { inspectInstalledCli, createJobDispatch } = await import('#composition/access/workloadSurfaceInventory.mjs');
   const { mounted } = await inspectInstalledCli();
   const commands = mounted.filter(row => row.operation.startsWith('dscli '));
-  expect(commands).toHaveLength(91);
-  // The historical evidence loop expects one ordered observation per command.
-  // These later additions each need four independently registered scenarios.
+  expect(commands).toHaveLength(92);
+  // Every command has four separate scenarios. The original commands also
+  // retain their ordered operator-authorization observation.
   const individual = new Set(['page', 'touch', 'key', 'type', 'notes', 'open', 'hold', 'screen', 'reboot', 'test',
-    'see', 'home', 'state', 'move', 'eval', 'measure', 'load', 'watch', 'checks']
+    'see', 'home', 'state', 'move', 'eval', 'measure', 'load', 'watch', 'checks', 'update']
     .map(verb => 'cli.device.' + verb));
   for (const { operation, workloadAction } of commands) {
     const [, owner, verb] = operation.split(' ');
     const id = 'cli.' + owner + '.' + verb;
     expect(workloadAction).toBe(id);
     const separate = individual.delete(id);
-    const record = (scenario, outcome) => observeOutcome(id, separate ? scenario : 'operator-authorization', outcome);
+    const record = (scenario, outcome) => {
+      if (!separate) observeOutcome(id, 'operator-authorization', outcome);
+      observeOutcome(id, scenario, outcome);
+    };
     let live = true;
     let cliGrant = true;
     const verifyWorkload = vi.fn(async request => live && request.operation === 'job.run' &&

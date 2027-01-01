@@ -59,12 +59,39 @@ export function resolveRung(config, rungId, logger = null) {
   return middle;
 }
 
+const isBlock = (value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+const isUserLayer = (value) => isBlock(value) && MERGE_BLOCKS.every((key) => value[key] == null || isBlock(value[key]));
+
+/**
+ * `readUserConfig` is for showing settings and may answer a file it cannot read
+ * with nothing. `readUserConfigForUpdate` feeds a save: it answers
+ * `{ found, value }`, where `found: false` means there is no file, and throws
+ * when there is one it cannot read. `writeUserConfig(userId, next, previous)` is
+ * told the settings the save started from, and answers false when nothing was written.
+ */
 export function createChessConfigService({
   readHouseholdConfig,
   readUserConfig,
+  readUserConfigForUpdate,
   writeUserConfig,
   logger = null,
 }) {
+  const queues = new Map();
+  /** One save at a time for one player: each replaces the whole file. */
+  const serial = (userId, work) => {
+    const run = (queues.get(userId) || Promise.resolve()).catch(() => {}).then(work);
+    queues.set(userId, run);
+    return run;
+  };
+  const userLayerForUpdate = async (userId) => {
+    let entry;
+    try { entry = await readUserConfigForUpdate(userId); } catch (cause) {
+      throw new Error(`chess config: the saved settings cannot be read (${cause.code ?? cause.name}); they were not changed`, { cause });
+    }
+    if (!entry.found) return {};
+    if (!isUserLayer(entry.value)) throw new Error('chess config: the saved settings are damaged; they were not changed');
+    return entry.value;
+  };
   return {
     async read(userId) {
       const household = await readHouseholdConfig();
@@ -76,15 +103,18 @@ export function createChessConfigService({
      *
      * The datastore writes whole files, so this must read first: the panel emits
      * one sparse patch per tap, and a straight write would make each setting
-     * erase the one before it.
+     * erase the one before it. Throws when the settings on file cannot be used
+     * or the new ones were not written; the file is then as it was.
      */
     async writeUserLayer(userId, patch) {
       if (!userId) throw new Error('chess config: a user is required to write an override');
-      const existing = (await readUserConfig(userId)) || {};
-      const next = mergeChessConfig(existing, patch || {});
-      await writeUserConfig(userId, next);
-      logger?.info?.('chess.config.user-saved', { userId, keys: Object.keys(patch || {}) });
-      return next;
+      return serial(userId, async () => {
+        const previous = await userLayerForUpdate(userId);
+        const next = mergeChessConfig(previous, patch || {});
+        if (await writeUserConfig(userId, next, previous) === false) throw new Error('chess config: the settings were not saved');
+        logger?.info?.('chess.config.user-saved', { userId, keys: Object.keys(patch || {}) });
+        return next;
+      });
     },
     resolveRung: (config, rungId) => resolveRung(config, rungId, logger),
   };

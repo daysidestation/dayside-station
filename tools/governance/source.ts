@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync, realpathSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, posix } from 'node:path';
 import type { Context } from './types.ts';
 
 const maxBuffer = 128*1024*1024;
@@ -71,8 +71,36 @@ export function source(location:string, full:boolean, ref?:string, historyOnly=f
     /\.record\.yml$/.test(path) ||
     /\/[^/]*EventBus[^/]*\.[cm]?[jt]sx?$/.test(path) ||
     /^(?:frontend\/src|__capabilities\/[^/]+\/(?:server|portable))\/.+\.[cm]?[jt]sx?$/.test(path) ||
+    (full && /\/esp32\/.+\.(?:h|cpp|ino)$/.test(path)) ||
     (full && /^(?:__app_modules|__capabilities|__backend\/src)\/.+\.[cm]?[jt]sx?$/.test(path))));
-  for(let n=0;n<batch.length;n+=512) load(batch.slice(n,n+512));
+  function preload(paths:Iterable<string>) {
+    const pending=[...new Set(paths)].filter(path=>objects.get(path) && !cache.has(path));
+    for (let n=0;n<pending.length;n+=512) load(pending.slice(n,n+512));
+  }
+  preload(batch);
+  if (!historyOnly) {
+    // Hints only. The checkers still parse the original declarations and
+    // read() fetches every missed path from the same immutable object map.
+    const related=['package.json','frontend/package.json','__backend/package.json'];
+    const suites=new Set<string>();
+    for (const [path,text] of cache) {
+      if (path.endsWith('.record.yml')) {
+        const test=/^test:[ \t]*['"]?([\w./-]+\.test\.[cm]?[jt]sx?)\b/m.exec(text)?.[1];
+        if (test) suites.add(test);
+      } else if (path==='tools/scripts/owner-entry-policy.mjs' || path==='shared/contracts/householdConfig.mjs') {
+        for (const [,target] of text.matchAll(/['"]((?:__\w+|frontend)\/[\w./-]+\.[cm]?[jt]sx?)['"]/g)) related.push(target);
+      }
+    }
+    preload([...related,...suites]);
+    // Record proofs inspect the test's direct imports for writer re-exports.
+    const imports:string[]=[];
+    for (const suite of suites) {
+      const text=cache.get(suite) ?? '';
+      for (const [,target] of text.matchAll(/\bfrom\s*['"](\.\.?\/[\w./-]+\.[cm]?[jt]sx?)['"]/g))
+        imports.push(posix.join(posix.dirname(suite),target));
+    }
+    preload(imports);
+  }
   const read=(path:string)=>{
     if (!cache.has(path)) load([path]);
     return cache.get(path)!;

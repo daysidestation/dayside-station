@@ -1,3 +1,4 @@
+import { observeOutcome } from '../../../tests/_lib/api-contract/observeOutcome.mjs';
 import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -68,16 +69,20 @@ const at = (route) => root + (route === '/' ? '' : route);
 const send = (as, account, [method, route, body]) => { const call = as(account)[method](at(route)); return body ? call.send(body) : call; };
 
 it('needs a signed-in caller with the grant, who may also run shows', async () => {
-  const { as, grant, sendCommand, valid } = await mounted();
+  const { as, grant, sendCommand, valid, compiled } = await mounted();
+  const observe = ([method, route], scenario, response) => {
+    const op = method.toUpperCase() + ' ' + at(route);
+    return observeOutcome(compiled.operations.find(row => row.operation === op).operationId, scenario, response);
+  };
   for (const call of calls) {
-    expect((await send(as, null, call)).status, 'signed out ' + call[1]).toBe(401);
-    expect((await send(as, 'member', call)).status, 'no grant ' + call[1]).toBe(403);
+    expect(observe(call, 'invalid-context', await send(as, null, call)).status, 'signed out ' + call[1]).toBe(401);
+    expect(observe(call, 'denied', await send(as, 'member', call)).status, 'no grant ' + call[1]).toBe(403);
   }
   for (const action of ['showrunner.read', 'showrunner.write']) for (const account of ['member', 'other', 'admin']) grant(action, account);
   for (const call of calls) for (const account of ['other', 'admin']) expect((await send(as, account, call)).status, account + ' ' + call[1]).toBe(403);
   expect(sendCommand).not.toHaveBeenCalled();
   for (const call of calls) {
-    const response = await send(as, 'member', call);
+    const response = observe(call, 'positive', await send(as, 'member', call));
     expect(response.status, call[1] + ' ' + JSON.stringify(response.body)).toBe(200);
     expect(response.headers['cache-control']).toContain('no-store');
     if (call[0] !== 'head') valid(call[0], at(call[1]), response);

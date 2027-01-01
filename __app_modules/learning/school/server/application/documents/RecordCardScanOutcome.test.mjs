@@ -120,6 +120,60 @@ const gradedCard = (over = {}) => ({
 });
 
 describe('attempt persistence', () => {
+  it('reuses the partial rows of a finished sheet after the session write failed', async () => {
+    const datastore = fakeDatastore();
+    const sessions = fakeSessions(seededSession('partial-retry'));
+    const recorder = new RecordCardScanOutcome({ datastore, sessions, logger: quietLogger });
+    const card = gradedCard({ sessionId: 'partial-retry' });
+    const args = { testId: card.cardId, card };
+    const partial = structuredClone(card);
+    partial.results[1] = { ...partial.results[1], status: 'blank', given: null };
+    await recorder.execute({ ...args, card: partial });
+    vi.spyOn(sessions, 'appendEvent').mockRejectedValueOnce(new Error('temporary outage'));
+    expect((await recorder.execute(args)).session.reason).toBe('bridge-failed');
+    expect((await recorder.execute(args)).session?.advancedTo).toBe('graded');
+    expect(datastore.readAllAttempts('learner4')).toHaveLength(2);
+  });
+
+  it('finishes an interrupted session update without appending the same attempts or grade twice', async () => {
+    const datastore = fakeDatastore();
+    const sessions = fakeSessions(seededSession('retry-session'));
+    const append = sessions.appendEvent;
+    let interrupted = true;
+    sessions.appendEvent = async (id, event) => {
+      if (interrupted && event.type === 'graded') { interrupted = false; throw new Error('temporary outage'); }
+      return append(id, event);
+    };
+    const resultArtifacts = { putMachineIfAbsent: vi.fn() };
+    const renderMachineResult = vi.fn(async () => Buffer.from('image'));
+    const recorder = new RecordCardScanOutcome({
+      datastore, sessions, resultArtifacts, renderMachineResult, logger: quietLogger,
+    });
+    const args = { testId: '1234567', card: gradedCard({
+      sessionId: 'retry-session', documentId: 'arts/drawing/quiz', lessonId: 'lesson-1',
+    }) };
+    const first = await recorder.execute(args);
+    expect(first.session.reason).toBe('bridge-failed');
+    expect(renderMachineResult).not.toHaveBeenCalled();
+    const retry = await recorder.execute(args);
+    expect(retry).toMatchObject({
+      recorded: true, attemptIds: first.attemptIds,
+      curriculum: { subjectId: 'arts', courseId: 'drawing', unitId: 'unit-1', lessonId: 'lesson-1' },
+      session: { advancedTo: 'graded', percent: 50, correctCount: 1, totalCount: 2 },
+    });
+    expect(await recorder.execute(args)).toMatchObject({ recorded: false, reason: 'duplicate-scan' });
+    expect(renderMachineResult).toHaveBeenCalledTimes(1);
+    expect(renderMachineResult).toHaveBeenCalledWith(expect.objectContaining({
+      sessionId: 'retry-session', unitId: 'unit-1', score: { percent: 50, correctCount: 1, totalCount: 2 },
+    }));
+    expect(resultArtifacts.putMachineIfAbsent).toHaveBeenCalledTimes(1);
+    expect(resultArtifacts.putMachineIfAbsent).toHaveBeenCalledWith('retry-session', Buffer.from('image'));
+    expect(datastore.readAllAttempts('learner4')).toHaveLength(2);
+    const events = await sessions.readEvents('retry-session');
+    expect(events.map(event => event.type)).toEqual(['created', 'issued', 'submitted', 'graded']);
+    expect(events.at(-1).attemptIds).toEqual(first.attemptIds);
+  });
+
   it('appends one paper-transport attempt per answered row, in the engine shape', async () => {
     const datastore = fakeDatastore();
     const useCase = new RecordCardScanOutcome({
@@ -631,6 +685,7 @@ describe('review queue bridge', () => {
     const resolved = reviewQueue.items.filter((i) => i.verdict);
     expect(resolved).toEqual([expect.objectContaining({ itemId: 'q1', verdict: 'correct', gradedBy: 'engine' })]);
     const repeat = await useCase.execute({ testId: '1234567', card });
+    expect(repeat.curriculum).toEqual(outcome.curriculum);
     expect(repeat).toMatchObject({ recorded: false, session: {
       sessionId: 'ws-1', reason: 'awaiting-review', pendingReview: 1, items: ['q2'],
     } });

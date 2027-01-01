@@ -28,6 +28,28 @@ export const STATE = Object.freeze({
 });
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+const mapping = value => value != null && Object.getPrototypeOf(value) === Object.prototype;
+const text = value => typeof value === 'string' && !!value.trim();
+const states = new Set(Object.values(STATE));
+
+/** The HTTP contract accepts algebraic moves and archived moves with squares. */
+export function isSupportedArchiveRecord(record) {
+  return mapping(record) && text(record.game_id)
+    && (record.completed == null || typeof record.completed === 'boolean')
+    && (record.steps == null || (Number.isSafeInteger(record.steps) && record.steps >= 0))
+    && Array.isArray(record.moves) && record.moves.length > 0 && record.moves.every(move =>
+      text(move) || (mapping(move) && text(move.from) && text(move.to)));
+}
+
+/** Both the server and the pin tool check identity before replacing a slot. */
+export function isSupportedResumeSlot(slot, userId) {
+  if (!mapping(slot) || (slot.version !== undefined && slot.version !== 1) || !mapping(slot.games)) return false;
+  if (slot.pinned != null && (!text(slot.pinned) || !Object.hasOwn(slot.games, slot.pinned))) return false;
+  return Object.entries(slot.games).every(([id, entry]) =>
+    mapping(entry) && states.has(entry.state) && isSupportedArchiveRecord(entry.record)
+    && entry.record.game_id === id && entry.record.user_id === userId);
+}
+
 export function emptySlot() {
   return { version: 1, pinned: null, games: {} };
 }
@@ -45,13 +67,20 @@ export function playedMoves(record) {
     .sort((a, b) => (a.ply || 0) - (b.ply || 0));
 }
 
+const hasAlgebraicMoves = record => Array.isArray(record?.moves) && record.moves.some(move => typeof move === 'string');
+
 /** True when `shorter`'s played line is an initial run of `longer`'s, from the same start. */
 export function isPrefixLine(shorter, longer) {
   if ((shorter?.initial_fen || null) !== (longer?.initial_fen || null)) return false;
   const a = playedMoves(shorter);
   const b = playedMoves(longer);
   if (!a.length || a.length > b.length) return false;
-  return a.every((move, i) => move.from === b[i].from && move.to === b[i].to);
+  return a.every((move, i) => {
+    const other = b[i];
+    if (typeof move === 'string') return text(move) && move === (typeof other === 'string' ? other : other.san);
+    if (typeof other === 'string') return text(other) && other === move.san;
+    return text(move.from) && text(move.to) && move.from === other.from && move.to === other.to;
+  });
 }
 
 /**
@@ -132,14 +161,17 @@ export function recordIntoSlot(rawSlot, record, now = new Date()) {
     // ends — whether it ends finished, restarted or left. After a takeback the
     // earlier line is no prefix, so the record also names the ids it had.
     const earlierIds = new Set(gameIdsOf(record));
+    const algebraicSave = incoming === STATE.OPEN && hasAlgebraicMoves(record);
     for (const [otherId, other] of Object.entries(games)) {
       if (otherId === gameId || other.state !== STATE.OPEN) continue;
       // A PIN SURVIVES UNTIL A MOVE IS PLAYED IN THE PINNED GAME. A resume files
       // the same line under a new id; with no new move it must not retire the pin.
       if (otherId === slot.pinned && playedMoves(record).length <= playedMoves(other.record).length
         && stepsOf(record) <= stepsOf(other.record)) continue;
-      const continued = isPrefixLine(other.record, record)
-        || (earlierIds.has(otherId) && stepsOf(record) >= stepsOf(other.record));
+      // An open SAN-only save cannot replace a board the piano can replay
+      // from squares merely because the two games have the same opening.
+      const continued = (earlierIds.has(otherId) && stepsOf(record) >= stepsOf(other.record))
+        || ((!algebraicSave || hasAlgebraicMoves(other.record)) && isPrefixLine(other.record, record));
       if (other.record?.user_id === record.user_id && continued) {
         games[otherId] = { ...other, state: STATE.SUPERSEDED, superseded_by: gameId };
       }
@@ -227,6 +259,7 @@ export function pinGame(rawSlot, record, now = new Date(), newerUnfinished = [])
 }
 
 export default {
+  isSupportedArchiveRecord, isSupportedResumeSlot,
   DEFAULT_RESUME_MAX_DAYS, STATE, emptySlot, normalizeSlot, playedMoves, isPrefixLine, stepsOf, gameIdsOf,
   stateForRecord, recordIntoSlot, markAbandoned, selectResumable, pinGame,
 };

@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { YamlHeldCardScanStore } from "../../adapters/documents/YamlHeldCardScanStore.mjs";
 import { ReviewHeldCardScan } from "./ReviewHeldCardScan.mjs";
+import { RecordCardScanOutcome, scanKey } from './RecordCardScanOutcome.mjs';
+import { createEvent } from '../../domain/sessions/sessionEvents.mjs';
 
 function harness() {
   const memory = new Map();
@@ -70,6 +72,116 @@ async function seed(h) {
 describe('ReviewHeldCardScan', () => {
   let h;
   beforeEach(() => { h = harness(); });
+
+  it('replays a failed review append against the same recorded answers without duplicating attempts', async () => {
+    const heldScanId = await seed(h);
+    const args = {
+      heldScanId, action: 'confirm', targetRecordId: h.source.recordId,
+      reviewerId: 'parent', idempotencyKey: 'confirm-replay',
+    };
+    const attempts = [];
+    const datastore = {
+      readAllAttempts: () => structuredClone(attempts),
+      appendAttempt: (_id, attempt) => { attempts.push(attempt); return attempt; },
+    };
+    h.useCase.bindOutcomeRecorder(new RecordCardScanOutcome({
+      datastore, clock: () => new Date('2026-08-31T12:05:00.000Z'), logger: {},
+    }));
+    vi.spyOn(h.heldScanStore, 'appendReview').mockRejectedValueOnce(new Error('interrupted'));
+    await expect(h.useCase.resolve(args)).rejects.toThrow('interrupted');
+    expect(attempts).toHaveLength(2);
+    const original = structuredClone(attempts);
+    await expect(h.useCase.resolve({ ...args, action: 'redo', idempotencyKey: 'other' })).rejects.toThrow();
+    const replay = await h.useCase.resolve({ ...args, idempotencyKey: 'fresh-click' });
+    expect(replay.review.idempotencyKey).toBe(args.idempotencyKey);
+    expect(replay.review.replay.recorded.reason).toBe('duplicate-scan');
+    expect(scanKey(replay.review.replay.outcome)).toBe(original[0].provenance.scanKey);
+    expect(attempts).toEqual(original);
+    expect((await h.useCase.resolve(args)).duplicate).toBe(true);
+    expect((await h.useCase.resolve({ ...args, idempotencyKey: 'fresh-click' })).duplicate).toBe(true);
+    expect(h.allocationStore.quarantineRows).not.toHaveBeenCalled();
+  });
+
+  it('refuses to grade a result returned for a different learner', async () => {
+    const heldScanId = await seed(h);
+    h.resolveCardScan.execute.mockResolvedValueOnce({
+      results: [{ ...h.source, learnerId: 'other', results: [] }],
+    });
+    await expect(h.useCase.resolve({
+      heldScanId, action: 'confirm', targetRecordId: h.source.recordId,
+      reviewerId: 'parent', idempotencyKey: 'wrong-owner',
+    })).rejects.toThrow();
+    expect(h.outcomeRecorder.execute).not.toHaveBeenCalled();
+    expect((await h.heldScanStore.listHeld())[0].reviews).toEqual([]);
+  });
+
+  it('leaves a failed attempt write retryable and rejects a changed resolution under one key', async () => {
+    const heldScanId = await seed(h);
+    const args = {
+      heldScanId, action: 'confirm', targetRecordId: h.source.recordId,
+      reviewerId: 'parent', idempotencyKey: 'retry',
+    };
+    h.outcomeRecorder.execute.mockResolvedValueOnce({ recorded: false, reason: 'attempt-write-failed' });
+    await expect(h.useCase.resolve(args)).rejects.toThrow();
+    expect((await h.heldScanStore.listHeld()).length).toBe(1);
+    expect((await h.useCase.resolve(args)).review.gradeCreated).toBe(true);
+    await expect(h.useCase.resolve({ ...args, action: 'redo' })).rejects.toThrow();
+    expect(h.allocationStore.quarantineRows).not.toHaveBeenCalled();
+  });
+
+  it('reports the grade created by a retried review once and retains the original attempts', async () => {
+    const sessionId = 'held-session';
+    h.target.sessionId = sessionId;
+    const heldScanId = await seed(h);
+    const args = {
+      heldScanId, action: 'reassign', targetRecordId: h.target.recordId,
+      reviewerId: 'parent', idempotencyKey: 'interrupted-grade',
+    };
+    const events = [
+      { type: 'created', at: '2026-08-31T10:00:00.000Z', sessionId, unitId: 'unit-1', learnerId: h.target.learnerId },
+      { type: 'issued', at: '2026-08-31T10:01:00.000Z', sessionId, artifactId: 'art-1' },
+    ].map((payload, i) => ({ ...createEvent(payload).event, seq: i + 1 }));
+    const attempts = [];
+    let interrupted = true;
+    h.useCase.bindOutcomeRecorder(new RecordCardScanOutcome({
+      datastore: {
+        readAllAttempts: () => structuredClone(attempts),
+        appendAttempt: (_id, attempt) => { attempts.push(attempt); return attempt; },
+      },
+      sessions: {
+        readEvents: async () => structuredClone(events),
+        appendEvent: async (_id, event) => {
+          if (interrupted && event.type === 'graded') { interrupted = false; throw new Error('outage'); }
+          events.push({ ...event, seq: events.length + 1 });
+        },
+      },
+      clock: () => new Date('2026-08-31T12:05:00.000Z'), logger: {},
+    }));
+    await expect(h.useCase.resolve(args)).rejects.toThrow('Retry the original held scan review');
+    const original = structuredClone(attempts);
+    expect(original).toHaveLength(2);
+    const retry = await h.useCase.resolve(args);
+    expect(retry.review.gradeCreated).toBe(true);
+    expect(retry.review.replay.recorded.attemptIds).toEqual(original.map(attempt => attempt.id));
+    expect((await h.useCase.resolve(args)).duplicate).toBe(true);
+    expect(attempts).toEqual(original);
+    expect(events.map(event => event.type)).toEqual(['created', 'issued', 'submitted', 'graded']);
+  });
+
+  it('keeps the original decision pending if a section lost its session update', async () => {
+    const heldScanId = await seed(h);
+    const args = {
+      heldScanId, action: 'confirm', targetRecordId: h.source.recordId,
+      reviewerId: 'parent', idempotencyKey: 'retry-session',
+    };
+    h.outcomeRecorder.execute.mockResolvedValueOnce({
+      recorded: true, sectionOutcomes: [{ recorded: true }, { recorded: true, session: { reason: 'bridge-failed' } }],
+    });
+    await expect(h.useCase.resolve(args)).rejects.toThrow();
+    expect((await h.heldScanStore.get(heldScanId)).pendingReview).toMatchObject({ idempotencyKey: args.idempotencyKey });
+    await expect(h.useCase.resolve({ ...args, action: 'redo' })).rejects.toThrow();
+    expect((await h.useCase.resolve(args)).review.terminal).toBe(true);
+  });
 
   it('teacher-gates list/inspect and presents both deterministic identicons and titles', async () => {
     const heldScanId = await seed(h);

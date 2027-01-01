@@ -9,7 +9,9 @@ import { contractTree, declarationsAt } from './contract-tree.mjs';
 import { comparisonContexts, comparisonStatus, decisionDimensions, scenarios } from './decision-parity.mjs';
 import { permissionMatrix } from './permission-matrix.mjs';
 import { auditFlags, verifyHistoricalFlags } from './http-contract-review.mjs';
-import registration from './mounted-evidence.json' with { type: 'json' };
+import { readMountedEvidence } from './mounted-evidence.mjs';
+
+const registration = readMountedEvidence(path => readFileSync(new URL('../../' + path, import.meta.url), 'utf8'));
 
 export const baseline = '6ba6de0438e41ab9dae10a9ecc06aa0c44ba961f';
 const assemblies = ['disabled', 'starter', 'reviewed', 'configured', 'single'];
@@ -363,8 +365,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   let previous;
   if (ref && !/^0+$/.test(ref)) {
     if (!/^[a-f0-9]{40}$/.test(ref)) throw Error('Invalid baseline revision');
-    const file = contractTree(ref).read('scripts/access/mounted-evidence.json', true);
-    if (file) previous = JSON.parse(file);
+    previous = readMountedEvidence(contractTree(ref).read, { optional: true });
   }
   const historical = declarations(baseline);
   const historicalMatrix = permissionMatrix(historical);

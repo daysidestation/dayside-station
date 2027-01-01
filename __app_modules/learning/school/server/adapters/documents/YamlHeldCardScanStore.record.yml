@@ -1,0 +1,23 @@
+version: 1
+id: school.answer-sheet-held-scans
+compatibility: >-
+  Keep scan-protection/held-scans.yml as an ordered list of fingerprints,
+  evidence and reviews. Retain legacy scan IDs, shadow observations and the
+  distinct enforced decision. A terminal review has a single resolution.
+migration: >-
+  Initialize only a missing file. New holds use a state suffix. Existing IDs
+  and additional evidence stay intact. Pending grade decisions are optional
+  on older rows and removed when their terminal review is saved. When
+  enforcement is on, the scanner waits for successful recording before
+  saving a seen fingerprint. Existing fingerprints remain authoritative.
+recovery: >-
+  Reconcile any .yaml alternate with the canonical .yml before rescanning.
+  Refuse unreadable or ambiguous histories. Restore access or a verified
+  copy including completed reviews. After interrupted grading, have the
+  same reviewer retry the original action and worksheet. Re-feed a failed
+  ordinary scan once access is restored. If the recorded
+  answers differ, reconcile the attempt ledger before proceeding.
+test: __app_modules/learning/school/server/adapters/documents/AnswerSheetRecordPreservation.test.mjs
+cases:
+  compatibility: preserves legacy held scan evidence and replays a terminal review once
+  recovery: refuses to replace damaged or ambiguous held scan histories

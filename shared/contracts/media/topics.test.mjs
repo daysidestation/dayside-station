@@ -7,6 +7,7 @@ import {
   CLIENT_CONTROL_TOPIC,
   CLIENT_ACK_TOPIC,
   PLAYBACK_STATE_TOPIC,
+  SCHOOL_PLAYBACK_TOPIC,
   ARCADE_SESSION_TOPIC,
   ARCADE_SESSIONS_TOPIC,
   parseDeviceTopic,
@@ -27,6 +28,7 @@ describe('topic builders', () => {
   });
   it('exposes the broadcast topic as a constant', () => {
     expect(PLAYBACK_STATE_TOPIC).toBe('playback_state');
+    expect(SCHOOL_PLAYBACK_TOPIC).toBe('school-playback');
     expect(ARCADE_SESSIONS_TOPIC).toBe('arcade-game-sessions');
   });
   it('parses a per-device topic back into { kind, deviceId }', () => {

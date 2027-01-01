@@ -22,7 +22,7 @@ import { YamlGamingExperienceManifestStore } from '../../../__capabilities/gamin
 import { createGamingSessionRuntime } from '../../../__capabilities/gaming/server/composition/session-runtime.mjs';
 import { activityPartyRuleModule } from '../../../__capabilities/gaming/portable/rulesets/activity-party/index.mjs';
 import { jeopardyRuleModule } from '../../../__capabilities/gaming/portable/rulesets/jeopardy/index.mjs';
-import { loadYamlSafe, saveYaml } from '../../../__backend/src/0_system/utils/FileIO.mjs';
+import { loadYamlCachedEntry, loadYamlSafe, saveYaml } from '../../../__backend/src/0_system/utils/FileIO.mjs';
 import { readContent } from './content.mjs';
 import { CHARADES_CLUES, DRAWN, GAMES, MANIFESTS } from './gamesTexts.mjs';
 import { minutesOf } from './household/files.mjs';
@@ -90,6 +90,10 @@ async function writeChess(games, dataDir) {
   const ladder = createChessLadderService({
     readConfig,
     readProgress: (userId) => loadYamlSafe(ladderFile(userId)) || { ...createLadderProgress(), unlocked_through: startsAt },
+    readProgressForUpdate: (userId) => {
+      const { found, value } = loadYamlCachedEntry(ladderFile(userId));
+      return { found: true, value: found ? value : { ...createLadderProgress(), unlocked_through: startsAt } };
+    },
     writeProgress: (userId, progress) => { saveYaml(ladderFile(userId), progress); return true; },
   });
   const roster = resolveRoster(await readConfig());
@@ -113,8 +117,10 @@ async function writeChess(games, dataDir) {
       timing: { mode: 'off', quality: 'off', initial_ms: null, increment_ms: null, spent_ms: { w: 0, b: 0 }, timed_moves: 0 }, help,
     };
     const name = buildChessArchiveFilename(record, userId, new Date(endedAt)).replace(/-[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/, ending);
+    // The ladder first: a game on file is taken to be in the ladder already.
+    const { persisted } = await ladder.recordGame(userId, { completed: true, result: game.result, outcome: game.outcome, level, help, ended_at: endedAt });
+    if (!persisted) throw new Error(`The chess ladder of ${userId} was not saved: ${ladderFile(userId)}.yml cannot be used`);
     saveYaml(path.join(folder, name), { ...record, archived_at: endedAt });
-    await ladder.recordGame(userId, { completed: true, result: game.result, outcome: game.outcome, level, help, ended_at: endedAt });
     written += 1;
   }
   return written;

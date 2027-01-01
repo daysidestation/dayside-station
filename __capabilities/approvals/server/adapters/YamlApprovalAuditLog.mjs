@@ -6,11 +6,12 @@
  *
  * @module approvals/adapters/YamlApprovalAuditLog
  */
-import { loadYaml, saveYamlToPathAtomic } from '#system/utils/FileIO.mjs';
+import { loadYamlForUpdate, saveYaml, strictYamlExists } from '#system/utils/FileIO.mjs';
 import { IApprovalAuditLog } from '../application/ports/IApprovalAuditLog.mjs';
 import { localDay } from '../domain/ApprovalTerms.mjs';
 
 const ISO_FIELDS = ['at', 'expiresAt', 'validUntil'];
+const auditRows = value => Array.isArray(value) && value.every(row => Object.prototype.toString.call(row) === '[object Object]');
 
 export class YamlApprovalAuditLog extends IApprovalAuditLog {
   #directory; #timezone;
@@ -26,12 +27,14 @@ export class YamlApprovalAuditLog extends IApprovalAuditLog {
   async append(row) {
     const day = localDay(row.at, this.#timezone());
     const base = `${this.#directory()}/${day}`;
-    const existing = loadYaml(base);
-    const rows = Array.isArray(existing) ? existing : [];
+    const { file, value: rows = [] } = loadYamlForUpdate(base, auditRows);
+    if (file === base + '.yml' && strictYamlExists(base + '.yaml')) {
+      throw new Error('Conflicting approval audit files. Reconcile this day before retrying.');
+    }
     const written = { ...row };
     for (const field of ISO_FIELDS) if (Number.isFinite(written[field])) written[field] = new Date(written[field]).toISOString();
     rows.push(written);
-    saveYamlToPathAtomic(`${base}.yml`, rows);
+    saveYaml(file ?? base, rows);
   }
 }
 

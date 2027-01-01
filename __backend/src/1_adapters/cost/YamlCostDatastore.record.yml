@@ -1,0 +1,17 @@
+version: 1
+id: cost.monthly-entries
+compatibility: >-
+  Keep each UTC month's entries in order by their original position. Correct a
+  charge by its existing ID, preserve unrelated rows and keep extensions on the
+  document, charge and metadata. Accept older pre-shaped rows with unique IDs.
+migration: >-
+  Use the existing cost/YYYY-MM/entries.yml or entries.yaml. Create entries.yml
+  only when both are absent. Keep the original mode on replacement.
+recovery: >-
+  Refuse ambiguous paths, unreadable months and missing or duplicate IDs.
+  Recover one verified file and retry the same entry IDs. Each month commits
+  separately, so replay also updates an already completed month in place.
+test: __backend/src/1_adapters/cost/YamlCostDatastore.test.mjs
+cases:
+  compatibility: keeps monthly history and extensions when a charge is corrected and replayed
+  recovery: refuses damaged or ambiguous monthly histories without replacing their bytes
