@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import StudentPanel from "./StudentPanel.jsx";
 
 /**
@@ -79,7 +79,7 @@ describe('feedback list', () => {
   it('omits the section entirely — no heading — when there is nothing resolved', async () => {
     reviewLearnerMock.mockResolvedValue({ ok: true, status: 200, data: [] });
     const { container } = render(<StudentPanel onOpen={vi.fn()} />);
-    await screen.findByText('Alpha');
+    await waitFor(() => expect(container.querySelector('.ds-slot--loading')).toBeNull());
     expect(screen.queryByText('Feedback')).toBeNull();
     expect(container.querySelector('.school-rail__feedback')).toBeNull();
   });
@@ -106,7 +106,7 @@ describe('standing', () => {
   it('omits the section entirely — no heading — with no current period configured', async () => {
     periodsMock.mockResolvedValue({ ok: true, status: 200, data: [] });
     const { container } = render(<StudentPanel onOpen={vi.fn()} />);
-    await screen.findByText('Alpha');
+    await waitFor(() => expect(container.querySelector('.ds-slot--loading')).toBeNull());
     expect(screen.queryByText('Where you stand')).toBeNull();
     expect(container.querySelector('.school-rail__standing')).toBeNull();
   });
@@ -117,7 +117,7 @@ describe('standing', () => {
       schema: 'school.report-card/v1', learnerId: 'kid1', period: { periodId: 'fall-2026' }, courses: [],
     } });
     const { container } = render(<StudentPanel onOpen={vi.fn()} />);
-    await screen.findByText('Alpha');
+    await waitFor(() => expect(container.querySelector('.ds-slot--loading')).toBeNull());
     expect(screen.queryByText('Where you stand')).toBeNull();
     expect(container.querySelector('.school-rail__standing')).toBeNull();
   });
@@ -149,7 +149,7 @@ describe('today plan (debt W7a)', () => {
   it('omits the section entirely — no heading — when there are no sections', async () => {
     agendaPreviewMock.mockResolvedValue({ ok: true, status: 200, data: { sections: [] } });
     const { container } = render(<StudentPanel onOpen={vi.fn()} />);
-    await screen.findByText('Alpha');
+    await waitFor(() => expect(container.querySelector('.ds-slot--loading')).toBeNull());
     expect(screen.queryByText('Today')).toBeNull();
     expect(container.querySelector('.school-rail__today')).toBeNull();
   });
@@ -157,7 +157,7 @@ describe('today plan (debt W7a)', () => {
   it('omits the section entirely — never an error card — when the fetch fails', async () => {
     agendaPreviewMock.mockResolvedValue({ ok: false, status: 503, data: null });
     const { container } = render(<StudentPanel onOpen={vi.fn()} />);
-    await screen.findByText('Alpha');
+    await waitFor(() => expect(container.querySelector('.ds-slot--loading')).toBeNull());
     expect(screen.queryByText('Today')).toBeNull();
     expect(container.querySelector('.school-rail__today')).toBeNull();
   });

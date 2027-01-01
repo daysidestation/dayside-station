@@ -1,5 +1,6 @@
+import { Profiler } from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
 import ReportPanel from "./ReportPanel.jsx";
 
 /**
@@ -177,10 +178,11 @@ describe('failure and emptiness', () => {
     reportMock.mockResolvedValue({ ok: false, status: 500, data: null });
     progressMock.mockResolvedValueOnce({ ok: false, status: 500, data: null });
     render(<ReportPanel />);
-    expect(await screen.findByRole('alert')).toHaveTextContent('Could not load progress.');
+    expect(await screen.findByText('Couldn’t load progress')).toBeVisible();
+    expect(screen.getByText('Couldn’t load program reports')).toBeVisible();
     expect(screen.getByRole('heading', { name: 'Progress reports' })).toBeInTheDocument();
     reportMock.mockResolvedValueOnce(payload([learner()]));
-    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    fireEvent.click(screen.getByText('Couldn’t load program reports').parentElement.querySelector('button'));
     expect(await screen.findByText('Alpha')).toBeInTheDocument();
   });
 
@@ -254,7 +256,7 @@ describe('the "Today" strip', () => {
     teacherTodayMock.mockResolvedValueOnce({ ok: false, status: 500, data: null });
     render(<ReportPanel />);
     await screen.findByText('Alpha');
-    expect(await screen.findByText(/Could not load today.s activity/)).toBeTruthy();
+    expect(await screen.findByText('Couldn’t load today’s activity')).toBeTruthy();
   });
 
   it('marks the digest unavailable when it has no learner row', async () => {
@@ -400,4 +402,51 @@ describe('cross-surface evidence progress', () => {
     expect(screen.getByText('Math › Fractions')).toBeTruthy();
     expect(screen.getByText(/1 record not assigned/)).toBeTruthy();
   });
+});
+
+it('renders programs before deck details, then cancels obsolete details and follow-ups on learner change', async () => {
+  const obsolete = Promise.withResolvers();
+  flashcardReportMock.mockReturnValueOnce(obsolete.promise);
+  reportMock.mockResolvedValueOnce(payload([learner()])).mockResolvedValueOnce(payload([learner({ id: 'kid2', name: 'Beta' })]));
+  progressMock.mockResolvedValueOnce({ ok: true, data: {
+    summary: { responseCount: 1, scorePercent: 100, pendingCount: 0, completionCount: 1, evidenceCount: 1 },
+    recentScores: [], followUps: [{ actionId: 'one', learnerId: 'kid1', availability: 'ready', label: 'Old action' }],
+  } });
+  const commits = [];
+  const panel = userId => <Profiler id="report" onRender={() => commits.push(document.body.textContent)}>
+    <ReportPanel userId={userId} onFollowUp={vi.fn()} />
+  </Profiler>;
+  const { container, rerender } = render(panel('kid1'));
+  await screen.findByText('Alpha');
+  expect(screen.getByText('Old action')).toBeTruthy();
+  expect(container.querySelector('.ds-slot--loading')).toBeTruthy();
+  commits.length = 0;
+  rerender(panel('kid2'));
+  expect(commits.join()).not.toMatch(/Alpha|Old action/);
+  await screen.findByText('Beta');
+  await act(async () => obsolete.resolve({ ok: true, data: { decks: [{ id: 'old', title: 'Old deck' }] } }));
+  expect(screen.queryByText('Old deck')).toBeNull();
+  expect(screen.getByText('Beta')).toBeTruthy();
+});
+
+it('keeps confirmed progress and programs after a failed recheck of a previous filter', async () => {
+  const summary = { evidenceCount: 1, responseCount: 1, scorePercent: 81, completionCount: 1, pendingCount: 0 };
+  const known = { ok: true, data: { summary, recentScores: [], followUps: [] } };
+  const recheck = Promise.withResolvers();
+  progressMock.mockResolvedValueOnce(known).mockResolvedValueOnce({ ok: true, data: {
+    ...known.data, summary: { ...summary, scorePercent: 94 },
+  } }).mockReturnValueOnce(recheck.promise);
+  reportMock.mockResolvedValueOnce(payload([learner()]));
+  render(<ReportPanel userId="kid1" />);
+  await screen.findByText('81%');
+  const toggle = screen.getByLabelText('Hide electives');
+  fireEvent.click(toggle);
+  await screen.findByText('94%');
+  fireEvent.click(toggle);
+  expect(screen.getByText('81%')).toBeVisible();
+  await act(async () => recheck.reject(new Error('offline')));
+  expect(await screen.findByText('Couldn’t refresh progress')).toBeVisible();
+  expect(screen.getByText('81%')).toBeVisible();
+  expect(screen.getByText('Alpha')).toBeVisible();
+  expect(screen.getByLabelText('Hide electives')).toBe(toggle);
 });

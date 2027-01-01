@@ -1,8 +1,13 @@
+import { DataSlot } from '#frontend/lib/ui/DataSlot.jsx';
+import { dataOutcome } from '#frontend/lib/ui/dataOutcome.js';
+import { SkeletonText } from '#frontend/lib/ui/Skeleton.jsx';
+import { useSchoolResource } from '../runtime/useSchoolResource.js';
+import { useSchoolSurface } from '../portal/SchoolSurface.jsx';
 import { useSchoolApi } from '../runtime/useSchoolApi.js';
 import { SchoolButton } from '../portal/SchoolButton.jsx';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef } from 'react';
 
-import { schoolLog } from "../schoolLog.js";
+
 import { sectionForReport } from "../programs.js";
 import { useSchoolProfile } from "../identity/SchoolProfileContext.jsx";
 import ProfileAvatar from "../../../../../frontend/src/lib/identity/ProfileAvatar.jsx";
@@ -67,54 +72,9 @@ function relativeDay(iso) {
 }
 
 export default function StudentPanel({ onOpen, bankTitles }) {
-  const schoolApi = useSchoolApi();
   const { currentUser, openPicker, roster, claim } = useSchoolProfile();
-  const [reports, setReports] = useState(null);
-  const [results, setResults] = useState(null);
-  const [coins, setCoins] = useState(null);
-  const [todaySections, setTodaySections] = useState(null);
-
-  useEffect(() => {
-    if (!currentUser?.id) {
-      setReports(null); setResults(null); setCoins(null); setTodaySections(null);
-      return undefined;
-    }
-    let alive = true;
-    schoolApi.report(currentUser.id, 'learner').then(({ ok, data }) => {
-      if (!alive) return;
-      if (!ok || !data) { schoolLog.materialsError('report-failed', { userId: currentUser.id }); return; }
-      setReports(data.learners[0]?.reports ?? []);
-    });
-    schoolApi.results(currentUser.id).then(({ ok, data }) => {
-      if (alive && ok && Array.isArray(data)) setResults(data);
-    });
-    // Coins the kid has actually banked (advocacy: rewards they can SEE).
-    // Wallet unavailable -> omit the fact quietly, never an error. Optional
-    // call: the economy app is a separate module and this panel must not
-    // depend on its presence.
-    schoolApi.wallet?.(currentUser.id)?.then(({ ok, data }) => {
-      if (alive && ok && typeof data?.balance === 'number') setCoins(data.balance);
-    });
-    // Today's dry-run plan (debt W7a) — the same side-effect-free preview
-    // the teacher's LearnerDay panel reads. Any failure or an empty plan
-    // just omits the block quietly: a rail never shows an error card.
-    schoolApi.agendaPreview(currentUser.id).then(({ ok, data }) => {
-      if (!alive) return;
-      const sections = ok && data ? (data.sections ?? []) : [];
-      setTodaySections(sections.length ? sections : null);
-    });
-    return () => { alive = false; };
-  }, [currentUser?.id, schoolApi]);
-
-  const model = useMemo(() => derivePanelModel(reports), [reports]);
-  const score = useMemo(() => deriveLatestScore(results, bankTitles), [results, bankTitles]);
-  // Feedback delivery + kid-visible standing (Task 9, spec R7 / adequacy
-  // SHOULD 9). Both hooks no-op quietly with no claimed learner.
-  const { items: feedback, hasNew, markSeen } = useLearnerFeedback(currentUser?.id ?? null);
-  const { courses: standing } = useLearnerStanding(currentUser?.id ?? null);
-  const feedbackHeading = useRef(null);
-
-  if (!currentUser) {
+  const { surfaceId, deviceId } = useSchoolSurface();
+  if (!currentUser?.id) {
     // The faces ARE the claim affordance: one tap on your own face, no
     // intermediate picker. (Guests included — a guest claiming a face is
     // just signing in.) Only the kids: parents claim through the picker
@@ -152,6 +112,38 @@ export default function StudentPanel({ onOpen, bankTitles }) {
     );
   }
 
+  // Remount the learner-owned hooks together, including seen feedback and
+  // standing. Neither effects nor a late response can carry them across users.
+  return <LearnerPanel key={JSON.stringify([surfaceId, deviceId, currentUser.id])}
+    currentUser={currentUser} onOpen={onOpen} bankTitles={bankTitles} />;
+}
+
+function LearnerPanel({ currentUser, onOpen, bankTitles }) {
+  const api = useSchoolApi();
+  const { surfaceId, deviceId } = useSchoolSurface();
+  const id = currentUser.id;
+  const scope = [surfaceId, deviceId, id];
+  const report = useSchoolResource({
+    key: [...scope, 'report'],
+    load: async () => {
+      const response = await api.report(id, 'learner');
+      return Array.isArray(response?.data?.learners) ? response : { ok: false };
+    },
+  });
+  const results = useSchoolResource({ key: [...scope, 'results'], load: () => api.results(id) });
+  const wallet = useSchoolResource({
+    key: [...scope, 'wallet'], enabled: Boolean(api.wallet), load: () => api.wallet(id),
+  });
+  const agenda = useSchoolResource({ key: [...scope, 'agenda'], load: () => api.agendaPreview(id) });
+  const notes = useLearnerFeedback(id);
+  const { items: feedback, hasNew, markSeen } = notes;
+  const { courses: standing, status: standingStatus } = useLearnerStanding(id);
+  const feedbackHeading = useRef(null);
+  const reports = report.data?.learners?.find(learner => learner.id === id)?.reports;
+  const model = useMemo(() => derivePanelModel(reports), [reports]);
+  const score = useMemo(() => deriveLatestScore(results.data, bankTitles), [results.data, bankTitles]);
+  const coins = wallet.data?.balance;
+  const todaySections = agenda.data?.sections;
   const primarySection = model.primary ? sectionForReport(model.primary) : null;
   const blocked = model.primary?.next?.blocked;
 
@@ -168,54 +160,65 @@ export default function StudentPanel({ onOpen, bankTitles }) {
         <span className="school-rail__more">My progress ›</span>
       </SchoolButton>
 
-      {model.primary && (
-        <div className={`school-rail__next${blocked ? ' is-blocked' : ''}`}>
-          <span className="school-rail__next-tag">Up next</span>
-          <span className="school-rail__next-course">{labelize(model.primary.label)}</span>
-          <span className="school-rail__next-action">
-            {blocked ? model.primary.next.blockedReason : model.primary.next?.label}
-          </span>
-          {model.today && (
-            <span className="school-rail__next-count">
-              {model.today.value} of {model.today.total} today
+      <DataSlot componentId="StudentPanel" regionId="report" name="next activity"
+        outcome={dataOutcome({ ...report, isEmpty: () => !reports?.length })}
+        placeholder={NextActivityShape} onRetry={report.retry}>
+        {model.primary && (
+          <div className={`school-rail__next${blocked ? ' is-blocked' : ''}`}>
+            <span className="school-rail__next-tag">Up next</span>
+            <span className="school-rail__next-course">{labelize(model.primary.label)}</span>
+            <span className="school-rail__next-action">
+              {blocked ? model.primary.next.blockedReason : model.primary.next?.label}
             </span>
-          )}
-          {primarySection && (
-            <SchoolButton variant={blocked ? 'secondary' : 'primary'} density="compact" onClick={() => onOpen(primarySection)}>
-              {blocked ? 'Open activity' : 'Continue'}
-            </SchoolButton>
-          )}
-        </div>
-      )}
+            {model.today && (
+              <span className="school-rail__next-count">
+                {model.today.value} of {model.today.total} today
+              </span>
+            )}
+            {primarySection && (
+              <SchoolButton variant={blocked ? 'secondary' : 'primary'} density="compact" onClick={() => onOpen(primarySection)}>
+                {blocked ? 'Open activity' : 'Continue'}
+              </SchoolButton>
+            )}
+          </div>
+        )}
 
-      {model.allDone && (
-        <div className="school-rail__done">
-          <p className="school-rail__done-mark">Done for today</p>
-          <p className="school-rail__done-sub">It&apos;s all yours.</p>
-        </div>
-      )}
+        {model.allDone && (
+          <div className="school-rail__done">
+            <p className="school-rail__done-mark">Done for today</p>
+            <p className="school-rail__done-sub">It&apos;s all yours.</p>
+          </div>
+        )}
+      </DataSlot>
 
-      {(score || model.lastActivity || coins != null) && (
-        <div className="school-rail__facts">
+      {/* Keep facts next to the activity as optional sections settle below. */}
+      <div className="school-rail__facts" style={{ marginTop: 0 }}>
+        <DataSlot componentId="StudentPanel" regionId="results" name="latest score"
+          outcome={dataOutcome({ ...results, data: results.state === 'empty' ? [] : results.data, isEmpty: () => !score })}
+          placeholder={ScoreShape} onRetry={results.retry}>
           {score && <span>Latest: {score.label} · {score.pct}%</span>}
-          {coins != null && <span>Coins: {coins}</span>}
-          {/* A label with no value is worse than a vague phrase (M9 fix 3):
-              render the row only when the humane date exists. */}
-          {model.lastActivity && relativeDay(model.lastActivity) && (
-            <span>Last active {relativeDay(model.lastActivity)}</span>
-          )}
-        </div>
-      )}
+        </DataSlot>
+        {api.wallet && <DataSlot componentId="StudentPanel" regionId="wallet" name="coins"
+          outcome={optionalOutcome(wallet, typeof coins === 'number')} placeholder={CoinsShape}>
+          <span>Coins: {coins}</span>
+        </DataSlot>}
+        {relativeDay(model.lastActivity) && <span>Last active {relativeDay(model.lastActivity)}</span>}
+      </div>
 
       {/* Today's plan (debt W7a) — the dry-run agenda, so the kid sees their
           own day, not just the single "up next" pick above. No sections or
           a failed fetch -> omit quietly, never an error card on the rail. */}
-      <TodaySections sections={todaySections} />
+      <DataSlot componentId="StudentPanel" regionId="agenda" name="plan"
+        outcome={optionalOutcome(agenda, todaySections?.length)} placeholder={AgendaShape}>
+        <TodaySections sections={todaySections} />
+      </DataSlot>
 
       {/* Kid-visible standing (adequacy SHOULD 9): "Fractions: 87%" per
           course with a graded session, this period. No current period or
           nothing graded yet -> omit quietly, never a "no grades" scold. */}
-      {standing.length > 0 && (
+      <DataSlot componentId="StudentPanel" regionId="standing" name="standing"
+        outcome={dataOutcome({ data: standingStatus === 'loading' ? null : standing })}
+        placeholder={StandingShape}>
         <div className="school-rail__standing">
           <h4 className="school-rail__standing-title">Where you stand</h4>
           <ul className="school-rail__standing-list">
@@ -227,12 +230,14 @@ export default function StudentPanel({ onOpen, bankTitles }) {
             ))}
           </ul>
         </div>
-      )}
+      </DataSlot>
 
       {/* Feedback delivery (spec R7): a grown-up's marks and notes, where the
           child can actually see them. No resolved items -> omit quietly, a
           kid needs no empty scold. */}
-      {feedback.length > 0 && (
+      <DataSlot componentId="StudentPanel" regionId="feedback" name="feedback"
+        outcome={dataOutcome(notes)} placeholder={FeedbackShape} onRetry={notes.retry}
+        refreshing={notes.refreshing} refreshFailed={Boolean(notes.data && notes.error && !notes.refreshing)}>
         <div className="school-rail__feedback">
           <div className="school-rail__feedback-heading">
             <h2 className="school-rail__feedback-title" ref={feedbackHeading} tabIndex={-1}>
@@ -259,7 +264,60 @@ export default function StudentPanel({ onOpen, bankTitles }) {
             ))}
           </ul>
         </div>
-      )}
+      </DataSlot>
     </section>
   );
+}
+
+// The wallet and agenda are optional on a kiosk without those services.
+function optionalOutcome(resource, present) {
+  return dataOutcome({ data: resource.state === 'loading' ? null : present ? resource.data : [] });
+}
+
+function NextActivityShape() {
+  return (
+    <div className="school-rail__next" aria-hidden="true">
+      <span className="school-rail__next-tag">Up next</span>
+      <span className="school-rail__next-course"><SkeletonText width="10ch" /></span>
+      <span className="school-rail__next-action"><SkeletonText width="12ch" /></span>
+      <span className="ds-touch ds-touch--primary" data-density="compact" style={{ pointerEvents: 'none' }}>
+        <SkeletonText width="8ch" />
+      </span>
+    </div>
+  );
+}
+
+function ScoreShape() {
+  return <span aria-hidden="true"><SkeletonText width="18ch" /></span>;
+}
+
+function CoinsShape() {
+  return <span aria-hidden="true"><SkeletonText width="8ch" /></span>;
+}
+
+function AgendaShape() {
+  return (
+    <div className="school-rail__today" aria-hidden="true">
+      <h4 className="school-rail__today-title"><SkeletonText width="6ch" /></h4>
+      <ul className="school-rail__today-list">
+        {[0, 1, 2].map(i => <li key={i} className="school-rail__today-item">
+          <SkeletonText width="30%" /><SkeletonText width="50%" />
+        </li>)}
+      </ul>
+    </div>
+  );
+}
+
+function StandingShape() {
+  return <div className="school-rail__standing" aria-hidden="true">
+    <h4 className="school-rail__standing-title"><SkeletonText width="14ch" /></h4>
+    <div className="school-rail__standing-item"><SkeletonText width="45%" /><SkeletonText width="20%" /></div>
+  </div>;
+}
+
+function FeedbackShape() {
+  return <div className="school-rail__feedback" aria-hidden="true">
+    <h2 className="school-rail__feedback-title"><SkeletonText width="10ch" /></h2>
+    <div className="school-rail__feedback-item"><SkeletonText width="80%" /></div>
+  </div>;
 }
