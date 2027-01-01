@@ -3076,6 +3076,8 @@ export async function createApp({ server, logger, configPaths, configExists, ena
 
   let barcodeContentDispatcher = null;
   let barcodeScreenBroadcast = null;
+  // Starts a woken screen at its default volume. Built with wakeAndLoadService, further down.
+  let wakeVolume = null;
   let barcodeLogger = null;
   let barcodeKnownScanners = [];
   let barcodePersistDir = null;
@@ -3098,7 +3100,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     // Screen topic → display on_script map, for TV wake on approved content.
     const haGateway = householdAdapters?.has?.('home_automation') ? householdAdapters.get('home_automation') : null;
     const screenDisplayScripts = {};
-    for (const [, device] of Object.entries(barcodeDevices)) {
+    for (const [id, device] of Object.entries(barcodeDevices)) {
       const topic = device.content_control?.topic;
       const displays = device.device_control?.displays;
       // A device with several screens is not switched on for this: its load goes to the screen that is on.
@@ -3106,7 +3108,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
         const scripts = Object.values(displays)
           .filter(d => d.on_script)
           .map(d => d.on_script);
-        if (scripts.length > 0) screenDisplayScripts[topic] = scripts;
+        if (scripts.length > 0) screenDisplayScripts[topic] = { deviceId: id, scripts };
       }
     }
 
@@ -3163,18 +3165,22 @@ export async function createApp({ server, logger, configPaths, configExists, ena
         return wakeAndLoadService.execute(deviceId, query);
       },
       onContentApproved: async (targetScreen) => {
-        const scripts = screenDisplayScripts[targetScreen];
-        if (!scripts || !haGateway) return;
-        for (const scriptId of scripts) {
-          try {
-            const result = await haGateway.callService('script', 'turn_on', { entity_id: scriptId });
-            // The gateway reports failure as { ok: false, error } rather than throwing.
-            if (result?.ok === false) throw new Error(result.error || 'HA service call failed');
-            barcodeLogger.info?.('trigger.ingress.barcode.display.on', { targetScreen, scriptId });
-          } catch (err) {
-            barcodeLogger.warn?.('trigger.ingress.barcode.display.failed', { targetScreen, scriptId, error: err.message });
+        const display = screenDisplayScripts[targetScreen];
+        if (!display || !haGateway) return;
+        const turnOn = async () => {
+          for (const scriptId of display.scripts) {
+            try {
+              const result = await haGateway.callService('script', 'turn_on', { entity_id: scriptId });
+              // The gateway reports failure as { ok: false, error } rather than throwing.
+              if (result?.ok === false) throw new Error(result.error || 'HA service call failed');
+              barcodeLogger.info?.('trigger.ingress.barcode.display.on', { targetScreen, scriptId });
+            } catch (err) {
+              barcodeLogger.warn?.('trigger.ingress.barcode.display.failed', { targetScreen, scriptId, error: err.message });
+            }
           }
-        }
+        };
+        // A scan while the server still starts only lights the screen.
+        await (wakeVolume ? wakeVolume.wake(display.deviceId, turnOn) : turnOn());
       },
       logger: barcodeLogger,
     });
@@ -3805,7 +3811,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   handlerCapabilities.leftAt = (id) => commandHandlerLivenessService.leftAt(id);
   handlerCapabilities.lastGameWordsOf = (id) => commandHandlerLivenessService.lastGameWordsOf(id);
 
-  const { wakeAndLoadService, hubSpeakerLoad, displayPowerCheck } = createWakeAndLoadService({
+  const { wakeAndLoadService, hubSpeakerLoad, displayPowerCheck, wakeVolume: sharedWakeVolume } = createWakeAndLoadService({
     deviceService: deviceServices.deviceService,
     haGateway: homeAutomationAdapters.haGateway,
     devicesConfig: devicesConfig.devices || {},
@@ -3836,6 +3842,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     }),
     logger: rootLogger.child({ module: 'wake-and-load' })
   });
+  wakeVolume = sharedWakeVolume;
 
   // The one device fleet service: served by /api/v1/device below, and the
   // service Home Line holds the TV volume through (cap + shared boost window).
@@ -3861,7 +3868,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   const pianoLessonCalls = createPianoLessonCalls({ configService, deviceService: deviceServices.deviceService, broadcast: broadcastEvent, scheduler: new NodeApplicationScheduler(), logger: rootLogger.child({ module: 'piano-lesson-calls' }) });
   const pageVisits = pageVisitKind({
     announce: (deviceId, message) => broadcastEvent({ topic: HOMELINE_TOPIC(deviceId), ...message }),
-    wakeScreen: async deviceId => { const device = deviceServices.deviceService.get(deviceId); if (device?.getCapabilities().deviceControl) await device.powerOn(); },
+    wakeScreen: async deviceId => { const device = deviceServices.deviceService.get(deviceId); if (device?.getCapabilities().deviceControl) await wakeVolume.wake(deviceId, () => device.powerOn()); },
     wait: ms => new NodeApplicationScheduler().wait(ms), logger: rootLogger.child({ module: 'instruct-visits' }),
   });
   callLeaseService = createCallLease({ notify: broadcastEvent, kinds: { ...homelineCallKinds, lesson: pianoLessonCalls.kind, visit: visitCallKind, 'page-visit': pageVisits }, deviceService: deviceServices.deviceService, wakeAndLoadService, volumeService: deviceFleetService, volumeHoldStore: createCallVolumeHoldStore({ configService }), deviceOf: id => deviceScreens.deviceOf(id), logger: rootLogger.child({ module: 'homeline-lease' }), clock: { now: () => Date.now() }, scheduler: new NodeApplicationScheduler() });
@@ -4033,7 +4040,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
    * @returns {Promise<{ok: boolean, error?: string}>}
    */
   let startReadingSession = null;
-  const broadcastScreenWake = new WakeScreenForBroadcast({ devices: deviceServices.deviceService });
+  const broadcastScreenWake = new WakeScreenForBroadcast({ devices: deviceServices.deviceService, wakeVolume });
   const wakeScreenForBroadcast = (args) => broadcastScreenWake.execute(args);
 
   // The Books domain (metadata gateways, household repository, ResolveBook),
@@ -4132,6 +4139,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     readGate: () => languageStudyService.describeGate(),
     deviceServices,
     wakeAndLoadService: mediaHouse.wrapWakeAndLoad(wakeAndLoadService),
+    wakeVolume,
     senderOf: req => launch.senderOf(req),
     ambienceRuntime,
     audioMix,

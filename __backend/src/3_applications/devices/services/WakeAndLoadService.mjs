@@ -34,6 +34,7 @@ import { commandAllowed } from '#shared-contracts/media/capabilities.mjs';
 import { loadOnBrowserScreen } from './browserScreenLoad.mjs';
 import { GAME_ACK_TIMEOUT_MS, GameLoads, OUTCOME_TIMEOUT_MS, showsGame } from './GameLoads.mjs';
 import { SecondTry } from './SecondTry.mjs';
+import { WakeVolume } from './WakeVolume.mjs';
 import { observeScreen, UNWATCHED } from './observeScreen.mjs';
 import { isBrowserScreen, isDisplayQuery, loadIntent, isBriefQuery, isPausedQuery, resolveCastEndOfQueue, itemActionParams } from './wakeAndLoadQuery.mjs';
 
@@ -59,10 +60,6 @@ const MOVE_RETRY_SETTLE_MS = 8000;
 const STEPS = ['power', 'verify', 'volume', 'prepare', 'prewarm', 'load', 'playback'];
 // Origin of a dispatch no caller named (HA buttons, schedules, triggers).
 const AUTOMATION_ORIGIN = Object.freeze({ kind: 'routine', name: 'Automation' });
-const VOLUME_TIMEOUT_MS = 3000;
-// A television that was just turned on shows a picture some seconds before it takes a volume.
-const VOLUME_RETRY_MS = 2000;
-const VOLUME_RETRIES = 20;
 const URL_RECEIVER_ACK_TIMEOUT_MS = 15_000;
 const ACK_TIMEOUT_MS = 4000;
 // Prewarm is best-effort and resolves the queue through Plex, which serializes
@@ -94,7 +91,7 @@ export class WakeAndLoadService {
   #hubSpeakerLoad;
   #screenNowPlaying;
   #gameLoads;
-  #volumeRetries = new Map(); // deviceId -> dispatchId of the load whose level is still to be set
+  #wakeVolume;
 
   /**
    * @param {Object} deps
@@ -107,6 +104,7 @@ export class WakeAndLoadService {
    * @param {Object} [deps.sessionControlService] - ISessionControl for adopt-snapshot (optional)
    * @param {Object} [deps.commandHandlerLivenessService] - CommandHandlerLivenessService for WS-first liveness gate (optional)
    * @param {number} [deps.prewarmDeadlineMs=10000] - Bound on the best-effort prewarm step; past it the load proceeds unprewarmed
+   * @param {import('./WakeVolume.mjs').WakeVolume} [deps.wakeVolume] - Sets the level; shared with the wakes that load nothing
    * @param {Object} [deps.hubSpeakerLoad] - HubSpeakerLoad: loads for playback-hub speakers go to the hub's play command
    * @param {(deviceId: string) => string[]} [deps.screenNowPlaying] - Content ids the play ledger holds as
    *   playing on the screen now; read once before a playback timeout is declared
@@ -143,6 +141,7 @@ export class WakeAndLoadService {
     this.#sessionControlService = deps.sessionControlService || null;
     this.#deviceScreens = deps.deviceScreens ?? null;
     this.#commandHandlerLivenessService = deps.commandHandlerLivenessService || null;
+    this.#wakeVolume = deps.wakeVolume ?? new WakeVolume({ scheduler: deps.scheduler, newId: deps.createDispatchId, logger: deps.logger || console });
     this.#hubSpeakerLoad = deps.hubSpeakerLoad || null;
     this.#deviceLivenessService = deps.deviceLivenessService || null;
     this.#screenNowPlaying = typeof deps.screenNowPlaying === 'function' ? deps.screenNowPlaying : null;
@@ -535,7 +534,7 @@ export class WakeAndLoadService {
     if (stopIfCancelled('verify')) return result;
 
     // --- Step 3: Set Volume ---
-    const volumeLevel = options.keepVolume ? null : query.volume != null ? Number(query.volume) : device.defaultVolume;
+    const volumeLevel = options.keepVolume ? null : query.volume != null ? Number(query.volume) : this.#wakeVolume.levelOf(device);
 
     // A screen with no volume of its own (a page on a computer) sets the level it plays at itself.
     const onPage = !options.keepVolume && query.volume != null && !device.hasCapability('volume') && Boolean(this.#sessionControlService);
@@ -543,27 +542,17 @@ export class WakeAndLoadService {
       ? () => this.#sessionControlService.config(deviceId, { setting: 'volume', value: volumeLevel, commandId: this.#createDispatchId() })
       : () => device.setVolume(volumeLevel);
 
-    this.#volumeRetries.delete(deviceId); // an earlier load's level no longer counts
+    this.#wakeVolume.forget(deviceId); // an earlier load's level no longer counts
     if (volumeLevel != null && (onPage || device.hasCapability('volume'))) {
       this.#emitProgress(deviceId, dispatchId, 'volume', 'running');
-      this.#logger.info?.('wake-and-load.volume.start', { deviceId, dispatchId, level: volumeLevel });
-
       if (authorize && stopIfCancelled('volume', await authorize())) return result;
-      try {
-        const volumeResult = await this.#scheduler.withDeadline(setLevel(), {
-          milliseconds: VOLUME_TIMEOUT_MS,
-          errorFactory: () => new Error('timeout'),
-        });
-        result.steps.volume = volumeResult;
-        this.#emitProgress(deviceId, dispatchId, 'volume', 'done', { level: volumeLevel });
-        this.#logger.info?.('wake-and-load.volume.done', { deviceId, dispatchId, level: volumeLevel, ok: volumeResult.ok });
-        if (!volumeResult.ok && ['off', 'unavailable'].includes(volumeResult.reason) && result.steps.power?.verified)
-          void this.#setVolumeWhenReady(device, deviceId, dispatchId, volumeLevel, options.isCancelled);
-      } catch (err) {
-        result.steps.volume = { ok: false, error: err.message };
-        this.#emitProgress(deviceId, dispatchId, 'volume', 'done', { warning: err.message });
-        this.#logger.warn?.('wake-and-load.volume.failed', { deviceId, dispatchId, level: volumeLevel, error: err.message });
-      }
+      const volumeResult = await this.#wakeVolume.set({
+        deviceId, dispatchId, level: volumeLevel, write: setLevel,
+        starting: result.steps.power?.verified === true, isCancelled: options.isCancelled,
+      });
+      result.steps.volume = volumeResult;
+      this.#emitProgress(deviceId, dispatchId, 'volume', 'done',
+        volumeResult.ok || volumeResult.reason ? { level: volumeLevel } : { warning: volumeResult.error ?? 'not set' });
       // Asked to make no sound, it must not play aloud.
       if (onPage && volumeLevel === 0 && !result.steps.volume?.ok) {
         const error = 'This screen could not be muted, so nothing was started';
@@ -1855,22 +1844,6 @@ export class WakeAndLoadService {
       this.#logger.warn?.('wake-and-load.ledger-read-failed', { deviceId, error: error?.message ?? String(error) });
       return [];
     }
-  }
-
-  /** Tries the level again until the device takes it. The load goes on meanwhile; a newer load or a cancel ends this. */
-  async #setVolumeWhenReady(device, deviceId, dispatchId, level, isCancelled) {
-    this.#volumeRetries.set(deviceId, dispatchId);
-    for (let attempt = 1; attempt <= VOLUME_RETRIES; attempt += 1) {
-      await this.#scheduler.wait(VOLUME_RETRY_MS);
-      if (this.#volumeRetries.get(deviceId) !== dispatchId || isCancelled?.()) return;
-      const done = await Promise.resolve().then(() => device.setVolume(level)).catch(error => ({ ok: false, error: error.message }));
-      if (done?.ok) {
-        this.#logger.info?.('wake-and-load.volume.late', { deviceId, dispatchId, level, attempt });
-        break;
-      }
-      if (attempt === VOLUME_RETRIES) this.#logger.warn?.('wake-and-load.volume.never-ready', { deviceId, dispatchId, level, error: done?.error ?? null });
-    }
-    if (this.#volumeRetries.get(deviceId) === dispatchId) this.#volumeRetries.delete(deviceId);
   }
 }
 
