@@ -1,4 +1,4 @@
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import device from '../../../../tools/cli/commands/device.mjs';
 import { parseArgv } from '../../../../tools/cli/_argv.mjs';
 
@@ -256,4 +256,67 @@ it('looks at, moves and loads a page, and refuses what is incomplete before it a
   const lines = [];
   expect((await on('load gym /x --times 1', true, { stderr: { write: line => lines.push(line) } })).out).toMatchObject({ ok: true, opened: 1 });
   expect(lines).toEqual([expect.stringContaining('60 fps')]);
+});
+
+describe('notes for a device whose keyboard reaches its page over the station bus', () => {
+  const unsupported = { ok: false, state: 'unsupported', commands: ['page', 'key', 'touch'] };
+  const setup = (answer = unsupported) => {
+    const sent = [], waits = [], opened = [], commands = [];
+    const bus = { open: vi.fn(async (url, { headers }) => { opened.push({ url, headers }); return { send: text => sent.push(JSON.parse(text)), close: vi.fn() }; }),
+      wait: async ms => { waits.push(ms); } };
+    const fetch = async (url, options = {}) => {
+      if (new URL(url).pathname.endsWith('/commands')) { commands.push(JSON.parse(options.body)); return Response.json(answer); }
+      return Response.json({ ok: true, at: 'now', devices: DEVICES });
+    };
+    const on = (line, more = {}) => run(line, { allowWrite: true, fetch, bus, readFile: () => 'operator-key\n', ...more });
+    return { sent, waits, opened, commands, bus, on };
+  };
+  const shape = (event, note, velocity) => ({ source: 'piano', topic: 'midi', type: 'note', timestamp: expect.any(String), data: { event, note, velocity } });
+
+  it('sends one note as a press and a release on the midi topic, held 450 ms', async () => {
+    const { sent, waits, opened, on } = setup();
+    expect(await on('notes desk-pc 96')).toMatchObject({ exitCode: 0, out: { id: 'desk-pc' } });
+    expect(sent).toEqual([shape('note_on', 96, 90), shape('note_off', 96, 0)]);
+    expect(Date.parse(sent[0].timestamp)).not.toBeNaN();
+    expect(waits).toEqual([450]);
+    expect(opened).toEqual([{ url: 'ws://localhost:3111/ws', headers: { Authorization: 'Bearer operator-key' } }]);
+  });
+
+  it('times chords and sequences as the Android path does: together, then 600 ms on', async () => {
+    const { sent, waits, on } = setup();
+    await on('notes desk-pc 60+64,72');
+    expect(sent.map(({ data }) => [data.event, data.note])).toEqual([['note_on', 60], ['note_on', 64], ['note_off', 60], ['note_off', 64], ['note_on', 72], ['note_off', 72]]);
+    expect(waits).toEqual([450, 150, 450]);
+  });
+
+  it('asks the station first, and does not touch the bus for a device that takes notes', async () => {
+    const { sent, bus, commands, on } = setup({ ok: true, state: 'done', result: { notes: 1 } });
+    expect((await on('notes desk-pc 96')).out).toMatchObject({ id: 'desk-pc', notes: 1 });
+    expect(commands[0].action).toBe('notes');
+    expect([sent, bus.open.mock.calls]).toEqual([[], []]);
+  });
+
+  it('leaves a device that is not a Linux terminal to say it does not take notes', async () => {
+    const { bus, on } = setup();
+    const refused = await on('notes den-tv 96');
+    expect(refused).toMatchObject({ exitCode: 1, err: { error: 'unsupported' } });
+    expect(bus.open).not.toHaveBeenCalled();
+  });
+
+  it('needs --allow-write and the device-operator key, and sends nothing without them', async () => {
+    const { bus, on } = setup();
+    expect((await on('notes desk-pc 96', { allowWrite: false })).err.error).toBe('allow_write_required');
+    expect((await on('notes desk-pc 96', { readFile: () => { throw new Error('no file'); } })).err.error).toBe('operator_required');
+    expect(bus.open).not.toHaveBeenCalled();
+  });
+
+  it('is the same for a test file\'s screen(id).notes([...])', async () => {
+    const { sent, waits, on } = setup();
+    let sendNotes;
+    await on('test tests/devices/none.mjs', { stationBrowser: () => ({ open: vi.fn(), close: async () => {} }),
+      runDeviceTest: async ({ send }) => { sendNotes = send; return { ok: true }; } });
+    await sendNotes('desk-pc', 'notes', { params: { notes: [{ note: 96, ms: 450, velocity: 70 }, { note: 91, at: 600, ms: 450, velocity: 70 }] }, interrupt: false });
+    expect(sent.map(({ data }) => [data.event, data.note, data.velocity])).toEqual([['note_on', 96, 70], ['note_off', 96, 0], ['note_on', 91, 70], ['note_off', 91, 0]]);
+    expect(waits).toEqual([450, 150, 450]);
+  });
 });

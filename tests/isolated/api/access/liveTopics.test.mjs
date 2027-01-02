@@ -62,6 +62,12 @@ it('opens the game invitations to the paired piano and office screens like the l
   expect(sharedScreenArea('POST /api/v1/piano-games/together/invitations/:id/answer')).toBe('piano');
 });
 
+it('lets the device operator send piano notes for `dscli device notes`, and nothing else live', () => {
+  const service = { sends: BACKGROUND_SERVICES['device-operator'].live.sends };
+  expect(liveSendRefusal({ source: 'piano', topic: 'midi', type: 'note' }, { service })).toBeNull();
+  expect(liveSendRefusal({ topic: 'fitness', source: 'fitness' }, { service })).toBe('not_on_the_service_list');
+});
+
 it('lets a paired piano screen hear and send nothing on game invitations, and refuses an unpaired client', () => {
   const piano = screen('kiosk', 'piano');
   expect(liveTopicRefusal('game-together', piano)).toBeNull();

@@ -20,6 +20,7 @@ import { buildPackage, pushedCommit, signed, signingKey, update } from '../_devi
 import { runDeviceTest } from '../_deviceTest.mjs';
 import { createStationBrowser } from '../_stationBrowser.mjs';
 import { addressOf, answersFrom, load, see, watch } from '../_deviceLook.mjs';
+import { busUrl, playOnBus } from '../_deviceNotes.mjs';
 
 const HELP = `
 dscli device — the household's devices
@@ -56,7 +57,8 @@ Work it as a person would, and test it:
                                          parts of the screen from 0 to 1. --to X,Y makes it a swipe
   dscli device key ID KEY --allow-write  enter, escape, back, tab, space, backspace, up, down, left, right, ok
   dscli device type ID TEXT --allow-write
-  dscli device notes ID NOTES --allow-write  Play the piano into it: 60+64+67,72 is a chord, then a note
+  dscli device notes ID NOTES --allow-write  Play the piano into it: 60+64+67,72 is a chord, then a note.
+                                         A Linux terminal has its notes sent on the station's midi topic, as its keyboard's are
   dscli device open ID PATH --allow-write [--test]
                                          Open a page of the station on it. With --test that page does not
                                          stop at school first, curfew, game time or the exercise before a game
@@ -182,6 +184,24 @@ async function command(deps, id, action, { params, interrupt = false } = {}) {
   throw Object.assign(new Error(OUTCOMES[answer.state] ?? answer.error), { status: answer.status, answer: answer.state && rest });
 }
 
+/**
+ * Plays notes into a device. The station is asked first: an Android screen takes `notes` and plays them into its app.
+ * A Linux terminal has no such command, and its keyboard reaches its page over the event bus, so the notes are sent
+ * there as the MIDI recorder sends them. Any other device that does not take them says so.
+ */
+async function playNotes(deps, id, params, { interrupt = false } = {}) {
+  try {
+    return await command(deps, id, 'notes', { params, interrupt });
+  } catch (error) {
+    if (error.answer?.state !== 'unsupported' || !error.answer.commands?.length) throw error;
+    const device = (await read(deps, '/api/v1/fleet/devices')).devices.find(row => row.id === id);
+    if (device?.type !== 'linux-pc') throw error;
+    const base = process.env.DSCLI_BACKEND_URL || 'http://localhost:3111', key = keyFor(base, deps);
+    if (!key) throw new Refused(KEY_NEEDED);
+    return playOnBus({ url: busUrl(base), headers: { Authorization: `Bearer ${key}` }, notes: params.notes, bus: deps.bus });
+  }
+}
+
 /** Runs one of the server's own tools, there or here. */
 async function serverTool(name, args) {
   const [command, ...before] = [...(process.env.DSCLI_SERVER ?? '').split(' ').filter(Boolean), 'node'];
@@ -302,7 +322,7 @@ const ACTIONS = {
   },
   key: async ([id, key], deps, { interrupt }) => ({ id, ...await command(deps, id, 'key', { params: { key }, interrupt: interrupt === true }) }),
   type: async ([id, text], deps, { interrupt }) => ({ id, ...await command(deps, id, 'key', { params: { text }, interrupt: interrupt === true }) }),
-  notes: async ([id, played], deps, { interrupt }) => ({ id, ...await command(deps, id, 'notes', { params: { notes: notesOf(played) }, interrupt: interrupt === true }) }),
+  notes: async ([id, played], deps, { interrupt }) => ({ id, ...await playNotes(deps, id, { notes: notesOf(played) }, { interrupt: interrupt === true }) }),
   open: async ([id, path], deps, { interrupt, test }) => ({ id, ...await command(deps, id, 'open', { params: { path, ...(test === true && { test }) }, interrupt: interrupt === true }) }),
   hold: async ([id], deps, { minutes, end, interrupt }) => ({ id, ...await command(deps, id, 'hold', { params: { seconds: end === true ? 0 : (Number(minutes) || 10) * 60 }, interrupt: interrupt === true }) }),
   screen: async ([id, on], deps, { interrupt }) => ({ id, screen: on, result: await command(deps, id, `screen-${on}`, { interrupt: interrupt === true }) }),
@@ -366,7 +386,7 @@ const ACTIONS = {
     const browser = (deps.stationBrowser ?? createStationBrowser)({ station: process.env.DSCLI_BACKEND_URL || 'http://localhost:3111', headed: headed === true });
     try {
       return await (deps.runDeviceTest ?? runDeviceTest)({ file, out, settings, interrupt: interrupt === true, browser: browser.open, say: line => deps.stderr.write(line + '\n'),
-        send: (id, action, options) => command(deps, id, action, options).catch(error => { throw Object.assign(error, { cause: error.answer?.error ?? error.answer?.reason }); }),
+        send: (id, action, options) => (action === 'notes' ? playNotes(deps, id, options.params, options) : command(deps, id, action, options)).catch(error => { throw Object.assign(error, { cause: error.answer?.error ?? error.answer?.reason }); }),
         read: async id => {
           const device = (await read(deps, '/api/v1/fleet/devices')).devices.find(row => row.id === id);
           if (!device) throw new Error(`There is no device ${id}`);

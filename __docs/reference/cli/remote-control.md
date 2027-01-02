@@ -14,13 +14,43 @@ with the `device-operator` key. See [the key](../devices/commands.md#the-key) an
 | `page`, `touch`, `key`, `type`, `open`, `screenshot` | yes | yes | in a test file |
 | `state`, `move`, `eval`, `measure` | yes | yes | no |
 | `see`, `home`, `load` | yes | yes, with an app that has it | no |
-| `notes`, `screen`, `reboot` | no | yes | no |
+| `notes` | yes, on the station's `midi` topic | yes, into the app | no |
+| `screen`, `reboot` | no | yes | no |
 | `watch`, `status` | yes | yes | no |
 | `logs` | its services | its events at the station | no |
 
 `dscli device status ID` lists what one device takes, under `commands`. `page`, `state`, `move` and `measure` are scripts
 the station runs through a device's `eval`, so they change without a new package on it. A device with an older package or
 app answers `unsupported`.
+
+## Play notes
+
+```sh
+dscli device notes office-tv 96 --allow-write            # one key, C7
+dscli device notes office-tv 60+64+67,72 --allow-write   # a chord, then a note
+```
+
+`60+64+67,72` is a chord, then a note: each is held 450 ms, and the next group begins 600 ms after the last one began. In a
+test file, `screen(id).notes([{ note, at?, ms?, velocity? }])` plays the same way.
+
+A device's notes travel one of two ways. The station is asked first.
+
+| Device | Takes `notes` in `commands` | The notes go |
+|---|---|---|
+| Android screen | yes | To the app, which plays them as if from the piano. Refused with `in_use` like `touch` |
+| Linux terminal (`type: linux-pc`), such as the office | no | As messages on the station's `midi` topic |
+| Any other device | no | Nowhere: `unsupported` |
+
+A Linux terminal has no piano of its own. Its keyboard is read by the MIDI recorder, which sends each key to the station as
+`{ source: 'piano', topic: 'midi', type: 'note', timestamp, data: { event: 'note_on' | 'note_off', note, velocity } }`, and the
+page reads it from the topic. `notes` sends those same messages over a WebSocket to the station, with the `device-operator`
+key, a press at each note's `at` and a release `ms` later. `velocity` is 90 unless given, and 0 for a release.
+
+- `--allow-write` is needed, as for every command that acts.
+- The `midi` topic belongs to the whole house, not to one device. Every screen that listens to it hears the notes, and the
+  device id only chooses the way they are sent. Send to the device whose keyboard you mean.
+- Nothing checks that the screen is in use first, and nothing is heard back: the answer says how many messages were sent.
+- The key is sent only over https or to this computer, as for every other command.
 
 ## Look at a page on the real screen
 
