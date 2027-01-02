@@ -31,15 +31,16 @@ describe('piano game registry ordering', () => {
   });
 });
 
-describe('chess with a friend', () => {
-  it('is a released game on the tablet, gated like Chess, after every launcher game and off the office launcher', () => {
+describe('chess against a person', () => {
+  it('is Chess\'s way of playing, not a game to pick: gated like Chess, off both menus, opened from the lobby', () => {
     const gameIds = getGameIds();
     expect(gameIds.at(-1)).toBe('chess-live');
     expect(getGameEntry('chess-live')).toMatchObject({
       label: 'Chess with a friend', icon: 'game-chess', status: 'released',
       exerciseGate: true, gateAs: 'chess', officeHidden: true, layout: 'replace',
     });
-    expect(getGameEntry('chess-live').menuHidden).toBeUndefined();
+    expect(getGameEntry('chess-live').menuHidden).toBe(true);
+    expect(getGameEntry('chess').personAs).toBe('chess-live');
   });
 });
 

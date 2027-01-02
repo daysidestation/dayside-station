@@ -163,7 +163,9 @@ export function Games() {
 /** The direct route to a game this player is not offered closes, as the tile does. */
 function OfferedGame({ gameAccess, learnerId, children }) {
   const { gameId } = useParams();
-  if (gameOfferedTo(gameAccess, learnerId, gameId)) return children;
+  // A game played with a person is offered with the game it is a way of playing, as well as by its own name.
+  const way = getGameEntry(gameId)?.gateAs;
+  if (gameOfferedTo(gameAccess, learnerId, gameId) || (way && gameOfferedTo(gameAccess, learnerId, way))) return children;
   return (
     <section className="piano-mode__placeholder piano-games__school-lock" role="status">
       <h2>Games are off</h2>
@@ -504,6 +506,16 @@ function AuthorizedGameHost({ earlyPass = null }) {
     });
   } : null;
 
+  // Chess's lobby chose a person: the same game on the server's board, at its own address, on the exercise already
+  // played. Only for a player who is offered it.
+  const personAs = entry?.personAs;
+  const onPlayPerson = personAs && gameOfferedTo(testing ? undefined : config.gameAccess, learnerId, entry?.gateAs ?? gameId) ? () => {
+    logger.info('piano.game-person', { game: gameId, to: personAs });
+    navigate(subRoute ? `../../${personAs}` : `../${personAs}`, {
+      relative: 'path', replace: true, state: { paidMatch: { gameId: personAs, learnerId } },
+    });
+  } : null;
+
   // A game id nothing answers to is not a gate at all — asking a child to play
   // a scale before telling them the game does not exist would be a toll on
   // nothing, so this is settled before either gate below.
@@ -589,6 +601,7 @@ function AuthorizedGameHost({ earlyPass = null }) {
                 currentUser={currentUser}
                 playerName={playerName}
                 onSocialChange={onSocialChange}
+                onPlayPerson={onPlayPerson}
                 onDeactivate={exit}
                 onNoteOn={pressNote}
                 onNoteOff={releaseNote}

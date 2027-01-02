@@ -10,6 +10,7 @@ import { createChessResumeStore } from "../adapters/persistence/ChessResumeStore
 import { createChessRouter } from "../api/chess.mjs";
 import { createLiveChessService } from "../application/LiveChessService.mjs";
 import { EventBusLiveChessAnnouncer } from "../adapters/eventbus/EventBusLiveChessAnnouncer.mjs";
+import { ScreenInvitations } from "../application/ScreenInvitations.mjs";
 import { ChessScreens } from "../application/ChessScreens.mjs";
 import { HouseScreens } from "../adapters/devices/HouseScreens.mjs";
 import { createLiveChessRouter } from "../api/liveChess.mjs";
@@ -59,6 +60,9 @@ export function createChessRungLoggedWriters({ configService, dataService, rungL
   };
 }
 
+/** The screens a piano game can be played on with a person: the ids their pages check in with. */
+export const INVITABLE_SCREENS = Object.freeze([{ id: 'piano', name: 'Piano' }, { id: 'office', name: 'Office' }]);
+
 /** How often the live games are swept (away marks, expired offers, abandoned games). */
 const LIVE_SWEEP_MS = 15_000;
 
@@ -84,12 +88,13 @@ export function createLiveChessRuntime({ eventBus, boardGameDay = null, rootLogg
     const house = new HouseScreens({ services: houseScreens, newId: () => crypto.randomUUID() });
     screens = new ChessScreens({ games: service, screens: house, busy: house.busy, scheduler, logger });
   }
+  const invitations = new ScreenInvitations({ screens: INVITABLE_SCREENS, liveChess: service, logger });
   const timer = setInterval(() => {
     service.sweep().catch((error) => logger.warn?.('chess.live.sweep-failed', { error: error.message }));
   }, LIVE_SWEEP_MS);
   timer.unref?.();
   server?.once?.('close', () => clearInterval(timer));
-  return { service, screens, router: createLiveChessRouter({ liveChess: service, screens, logger }) };
+  return { service, screens, invitations, router: createLiveChessRouter({ liveChess: service, screens, invitations, logger }) };
 }
 
 export function createChessRuntime({configService,dataService,rootLogger,server,rungLog = null,onEvidenceChanged = null,eventBus = null,isHousehold = null,sealSecret = ''}) {

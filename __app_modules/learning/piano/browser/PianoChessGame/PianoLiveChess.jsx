@@ -2,12 +2,16 @@ import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'r
 import ProfileAvatar from '../../../../../frontend/src/lib/identity/ProfileAvatar.jsx';
 import { mintToken } from '../../../../../frontend/src/lib/deviceIdentity.js';
 import getLogger from '../../../../../frontend/src/lib/logging/Logger.js';
-import { mayEnd, partnerOf, seatOf, useLiveChessGames, useLivePresence } from '../../../../games/chess/browser/live.mjs';
+import {
+  createInvitationsApi, getHouseScreen, mayEnd, partnerOf, screenInWords, seatOf, setHandoff, takeHandoff, useLiveChessGames,
+  useLivePresence, useScreenInvitations,
+} from '../../../../games/chess/browser/live.mjs';
 import { GameButton } from '../game-platform/chrome/index.js';
 import { readKioskDeviceId } from '../PianoKiosk/kioskDeviceIdentity.js';
 import MatchGateContext from '../PianoKiosk/modes/Games/MatchGateContext.js';
 import { LiveMatch, PianoGameContext } from '../PianoActivity.jsx';
 import { PianoChessGame } from './PianoChessGame.jsx';
+import ChessChoices from './ChessChoices.jsx';
 import './PianoLiveChess.scss';
 
 let cachedLogger;
@@ -78,15 +82,23 @@ export function playerIdOf(currentUser) {
  * receipt to the match gate, the way a saved game against the computer does.
  */
 export function PianoLiveChess(props) {
-  const { currentUser = null, playerName = null, onDeactivate = null, activeNotes = null, onSocialChange = null } = props;
+  const { currentUser = null, playerName = null, onDeactivate = null, activeNotes = null, onSocialChange = null, houseScreen = null } = props;
   const hostId = playerIdOf(currentUser);
   const hostName = playerName || hostId;
   const live = useLiveChessGames({ enabled: Boolean(hostId) });
   const { act, api, byId, merge, ready } = live;
   const deviceId = useMemo(() => readKioskDeviceId(), []);
   const matchGate = useContext(MatchGateContext);
-  const [gameId, setGameId] = useState(null);
+  // What the lobby, or an invitation this screen accepted, says about how this game starts (see invitations/handoff.js).
+  const handoff = useMemo(() => takeHandoff(), []);
+  const joinId = handoff?.mode === 'join' ? handoff.gameId : null;
+  // The other screen of this game: the one invited from here, or the one that invited this screen.
+  const peerRef = useRef(handoff?.mode === 'invite' ? handoff.toScreen : handoff?.mode === 'join' ? handoff.fromScreen : null);
+  const screenId = houseScreen ?? getHouseScreen();
+  const invitationApi = useMemo(() => createInvitationsApi(), []);
+  const [gameId, setGameId] = useState(joinId);
   const [offerError, setOfferError] = useState(null);
+  const [inviteError, setInviteError] = useState(null);
 
   // The last board seen, kept so a game the server lost (a restart) can be put
   // back from this screen's own copy, and so a result stays on screen after the
@@ -111,9 +123,10 @@ export function PianoLiveChess(props) {
     if (!back && answer.game && !answer.error) api.leave(answer.game.id, { by: hostId });
     return true;
   }, [api, hostId]);
-  const offer = useCallback(async (rematch) => {
+  const offer = useCallback(async (rematch, inviteTo = peerRef.current) => {
     if (!hostId) return;
     setOfferError(null);
+    setInviteError(null);
     const key = keyFor(hostId);
     keyRef.current = key;
     lastOfferer = { screen: keyRef, hostId };
@@ -126,20 +139,41 @@ export function PianoLiveChess(props) {
       merge(answer.game);
       setGameId(answer.game.id);
       logger().info('chess.live.offer', { gameId: answer.game.id, host: hostId, state: answer.game.state });
+      if (inviteTo && screenId && answer.game.state === 'open') {
+        // The other screen is asked to play the game just offered. It has the front of its screen at once.
+        const sent = await invitationApi.invite({ title: 'chess', from: screenId, to: inviteTo.id, player: { id: hostId, name: hostName }, gameId: answer.game.id });
+        logger().info('chess.live.invite', { gameId: answer.game.id, to: inviteTo.id, error: sent.error ?? null, crossed: Boolean(sent.crossed) });
+        if (sent.crossed) {
+          // That screen had just asked this one: both are in the one game it offered.
+          setGameId(sent.invitation.gameId);
+          const theirs = await api.get(sent.invitation.gameId);
+          if (theirs.game) merge(theirs.game);
+        } else if (sent.error) {
+          setInviteError({ code: sent.error, message: sent.message, screen: inviteTo });
+        }
+      }
     } else {
       setOfferError(answer.error || 'failed');
       logger().warn('chess.live.offer-failed', { host: hostId, error: answer.error });
     }
-  }, [api, deviceId, hostId, hostName, leftBehind, merge]);
+  }, [api, deviceId, hostId, hostName, invitationApi, leftBehind, merge, screenId]);
 
   // The exercise between two games takes this screen away, so its host keeps which game New game was pressed after.
   const rematchRef = matchGate?.rematch;
   useEffect(() => {
-    if (!hostId) return;
+    // The other seat of a game somebody offered is not offered by this screen.
+    if (!hostId || joinId) return;
     const next = rematchRef?.current;
     if (rematchRef) rematchRef.current = null;
+    if (next?.hostId === hostId && next.peer) peerRef.current = next.peer;
     offer(next?.hostId === hostId ? { id: next.id, key: next.key } : undefined);
-  }, [hostId, offer, rematchRef]);
+  }, [hostId, joinId, offer, rematchRef]);
+
+  // A game accepted from an invitation is read from the station at once.
+  useEffect(() => {
+    if (!joinId) return;
+    api.get(joinId).then((answer) => { if (answer.game) merge(answer.game); });
+  }, [api, joinId, merge]);
 
   // A game the server no longer has (a restart): an offer is made again, a game
   // being played is put back from this screen's copy, and tried again until the
@@ -148,6 +182,8 @@ export function PianoLiveChess(props) {
   useEffect(() => {
     const seen = lastSeenRef.current;
     if (!lost || !gameId || !seen || seen.id !== gameId) return undefined;
+    // The other seat is handed back by the screen that offered the game.
+    if (seen.host.id !== hostId) return undefined;
     if (seen.state === 'open') {
       logger().warn('chess.live.offer-lost', { gameId });
       setGameId(null);
@@ -233,11 +269,49 @@ export function PianoLiveChess(props) {
     matchGate?.registerCompletion?.(Promise.resolve({ boardGameDay: receipt }));
   }, [game, hostId, matchGate]);
 
-  const playComputer = useCallback(() => {
+  // The invitation this screen sent for this game, as the station last said.
+  const invitations = useScreenInvitations({
+    screenId, player: hostId ? { id: hostId, name: hostName } : null, enabled: Boolean(peerRef.current && screenId && hostId),
+  });
+  const outgoing = invitations.view.outgoing?.gameId && invitations.view.outgoing.gameId === game?.id ? invitations.view.outgoing : null;
+  const peer = peerRef.current ? invitations.view.screens.find((screen) => screen.id === peerRef.current.id) ?? null : null;
+  // Accepted: the game is on, and this screen reads it now rather than at its next look.
+  const acceptedNow = outgoing?.state === 'accepted' && game?.state === 'open';
+  useEffect(() => {
+    if (!acceptedNow) return;
+    api.get(game.id).then((answer) => { if (answer.game) merge(answer.game); });
+  }, [acceptedNow, api, game?.id, merge]);
+
+  const cancelInvitation = useCallback(async () => {
+    const pending = invitations.view.outgoing;
+    if (pending?.state === 'pending' && screenId) await invitationApi.cancel(pending.id, { screenId });
+  }, [invitationApi, invitations.view.outgoing, screenId]);
+
+  const playComputer = useCallback(async () => {
     logger().info('chess.live.play-computer', { gameId: gameRef.current?.id ?? null });
+    await cancelInvitation();
+    // The lobby is not asked again: the computer was the choice.
+    setHandoff({ mode: 'computer' });
     // The host takes this screen away, and that leaves the game.
     onSocialChange(false);
-  }, [onSocialChange]);
+  }, [cancelInvitation, onSocialChange]);
+
+  /** Back to the lobby: the invitation is withdrawn and the open game with it. */
+  const backToLobby = useCallback(async () => {
+    await cancelInvitation();
+    if (onSocialChange) onSocialChange(false);
+    else onDeactivate?.();
+  }, [cancelInvitation, onDeactivate, onSocialChange]);
+
+  /** Ask the same screen again, with a new offer. */
+  const askAgain = useCallback(async () => {
+    const last = gameRef.current;
+    await cancelInvitation();
+    if (last && last.state === 'open') await api.leave(last.id, { by: hostId });
+    setGameId(null);
+    lastSeenRef.current = null;
+    offer(undefined, peerRef.current);
+  }, [api, cancelInvitation, hostId, offer]);
 
   const answer = useCallback((visitor, yes) => {
     logger().info('chess.live.answer', { gameId: gameRef.current?.id, visitor: visitor.id, yes });
@@ -249,7 +323,7 @@ export function PianoLiveChess(props) {
     ...matchGate,
     requestRematch: () => {
       const last = gameRef.current;
-      if (rematchRef && last?.state === 'ended') rematchRef.current = { hostId, id: last.id, key: keyRef.current };
+      if (rematchRef && last?.state === 'ended') rematchRef.current = { hostId, id: last.id, key: keyRef.current, peer: peerRef.current };
       matchGate.requestRematch();
     },
   }, [hostId, matchGate, rematchRef]);
@@ -270,7 +344,8 @@ export function PianoLiveChess(props) {
         const rematch = { id: game.id, key: keyRef.current };
         if (game.state === 'ended') forgetKey(keyRef.current);
         setGameId(null);
-        offer(rematch);
+        // Play again is the same invitation, to the same screen.
+        offer(rematch, peerRef.current);
       },
     };
   }, [act, game, hostId, offer]);
@@ -293,6 +368,34 @@ export function PianoLiveChess(props) {
     return <VisitorAsks key={visitor.id} visitor={visitor} others={others.length} onAnswer={answer} onLeave={onDeactivate} />;
   }
 
+  // Asked another screen of the house: the waiting card says where that stands.
+  if (peerRef.current && hostId && !offerError) {
+    return (
+      <ChessChoices
+        label="Chess with a person"
+        avatar={{ id: hostId, name: hostName }}
+        activeNotes={activeNotes}
+        {...invitationCard({ peer: peerRef.current, peerScreen: peer, outgoing, inviteError, game, playing: false })}
+        choices={invitationChoices({ outgoing, inviteError, askAgain, backToLobby, playComputer: onSocialChange ? playComputer : null, cancel: backToLobby })}
+      />
+    );
+  }
+
+  // The other seat of a game accepted from an invitation, before the station has said how it stands.
+  if (joinId && hostId && !offerError) {
+    const gone = game?.state === 'ended';
+    return (
+      <ChessChoices
+        label="Chess with a person"
+        avatar={{ id: hostId, name: hostName }}
+        activeNotes={activeNotes}
+        title={gone ? 'That game is over' : 'Joining the game'}
+        body={gone ? 'The other player left before it began.' : null}
+        choices={[{ id: 'leave', label: 'Done', primary: true, onChoose: () => onDeactivate?.() }]}
+      />
+    );
+  }
+
   return (
     <PianoLiveLobby
       hostId={hostId}
@@ -304,6 +407,42 @@ export function PianoLiveChess(props) {
       onLeave={onDeactivate}
     />
   );
+}
+
+/** What the waiting card says, for where the invitation stands. */
+function invitationCard({ peer, peerScreen, outgoing, inviteError }) {
+  const where = screenInWords(peer);
+  if (inviteError) {
+    return { title: inviteError.message || `Could not ask ${where}`, body: 'Ask again, or play the computer.' };
+  }
+  if (outgoing?.state === 'declined') {
+    return {
+      title: outgoing.reason ? `${capital(where)} can't play right now` : 'Not this time',
+      body: outgoing.reason ? `${outgoing.reason}.` : `${capital(where)} said not now.`,
+    };
+  }
+  if (outgoing?.state === 'expired') return { title: `${capital(where)} didn't answer`, body: 'Ask again, or play the computer.' };
+  if (outgoing?.state === 'cancelled' || outgoing?.state === 'replaced' || outgoing?.state === 'gone') return { title: 'The invitation was withdrawn', body: null };
+  if (outgoing?.state === 'accepted') return { title: `${capital(where)} is in`, body: 'Starting the game.' };
+  const who = peerScreen?.player?.name;
+  return {
+    title: `Waiting for ${where}`,
+    body: who ? `${who} has been asked. They have two minutes to answer.` : 'Somebody there has two minutes to answer.',
+    status: peerScreen && !peerScreen.available ? peerScreen.reason : null,
+  };
+}
+
+const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1);
+
+/** The keys on the waiting card. Cancel while it waits; another try, or the computer, once it has not worked. */
+function invitationChoices({ outgoing, inviteError, askAgain, backToLobby, playComputer }) {
+  const over = Boolean(inviteError) || ['declined', 'expired', 'cancelled', 'replaced', 'gone'].includes(outgoing?.state);
+  if (outgoing?.state === 'accepted') return [];
+  const computer = playComputer ? [{ id: 'computer', label: 'Play the computer', primary: !over, onChoose: playComputer }] : [];
+  if (over) {
+    return [{ id: 'again', label: 'Ask again', primary: true, onChoose: askAgain }, ...computer, { id: 'lobby', label: 'Back to the lobby', onChoose: backToLobby }];
+  }
+  return [{ id: 'cancel', label: 'Cancel', onChoose: backToLobby }, ...computer];
 }
 
 /** Somebody from outside the household wants to play. They are in once the one at the piano says yes. */

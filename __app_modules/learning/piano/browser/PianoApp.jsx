@@ -66,6 +66,9 @@ import { applyPianoBodyTheme } from "./pianoBodyTheme.js";
 import { Videos } from './PianoKiosk/modes/Videos/Videos.jsx';
 import { Music } from './PianoKiosk/modes/Music/Music.jsx';
 import { Games, PianoRewardCeremonies } from './PianoKiosk/modes/Games/Games.jsx';
+import { GameInvitations } from '../../../games/chess/browser/live.mjs';
+import useSchoolGameAccess from './PianoKiosk/useSchoolGameAccess.js';
+import { useTestMode } from '../../../../frontend/src/lib/testMode.js';
 import { Exercises } from './PianoKiosk/modes/Exercises/Exercises.jsx';
 import { Studio } from './PianoKiosk/modes/Studio/Studio.jsx';
 import { Producer } from './PianoKiosk/modes/Producer/Producer.jsx';
@@ -193,6 +196,29 @@ function ScreensaverDriver() {
     keepAlive: playing,
   });
   return null;
+}
+
+/**
+ * The piano's place in the house's games: somebody waiting to play takes the front of this screen, whatever it shows,
+ * and Play opens the game here on the exercise nobody has to pay for (it was asked for, not picked).
+ */
+function PianoInvitations() {
+  const { basePath } = usePianoKioskConfig();
+  const { activeNotes } = usePianoMidiNotes();
+  const { users, currentUser } = usePianoUser();
+  const navigate = useNavigate();
+  const testing = useTestMode();
+  const me = users?.find((u) => u.id === currentUser) ?? null;
+  const player = useMemo(
+    () => (currentUser && currentUser !== 'guest' ? { id: currentUser, name: me?.name || currentUser } : null),
+    [currentUser, me?.name],
+  );
+  const school = useSchoolGameAccess(currentUser ?? null, { schoolLearner: me?.schoolLearner });
+  const blocked = !testing && school.status === 'ready' && !school.unlocked ? 'Finish school first' : null;
+  const onPlay = useCallback(() => {
+    navigate(`${basePath}/games/chess-live`, { state: { paidMatch: { gameId: 'chess-live', learnerId: currentUser ?? null } } });
+  }, [basePath, currentUser, navigate]);
+  return <GameInvitations screenId="piano" player={player} activeNotes={activeNotes} onPlay={onPlay} blocked={blocked} />;
 }
 
 function PianoShell() {
@@ -345,6 +371,7 @@ function PianoShell() {
           {/* The stage draws its own way out. Keyed by stage command: one that opens a score
               also closes any sheet or picker the header had open. */}
           {!onStage && <PianoChrome key={stageSeq} modeLabel={modeLabel} modeKey={modeKey} />}
+          <PianoInvitations />
           <Routes>
             <Route index element={<PianoMenu />} />
             <Route path="videos/*" element={<Videos />} />

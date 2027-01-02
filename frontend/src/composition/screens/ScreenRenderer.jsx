@@ -23,6 +23,7 @@ import { getWidgetRegistry } from "../../../../__capabilities/screen-host/browse
 import { useScreenSubscriptions } from "../../../../__capabilities/screen-host/browser/subscriptions.mjs";
 import { PianoOwnership, usePianoOwnership } from '../../../../__capabilities/screen-host/browser/piano.mjs';
 import OwnedPiano, { PianoResumeProvider, PianoResumeOverlay } from './widgets/OwnedPiano.jsx';
+import OfficeInvitations from './widgets/OfficeInvitations.jsx';
 import { ScreenCompanion, useScreenPair, usePianoGrant } from "../../../../__capabilities/screen-host/browser/companion.mjs";
 import { scoreFollow } from './companion/ScoreFollowView.jsx';
 import { LIVE_VIEWS } from './companion/PlayedNotesView.jsx';
@@ -627,6 +628,7 @@ function ScreenSurface({ screenId, configLoad, captureBack }) {
                     <ScreenSessionControlsHost stationBinding={binding} controls={sessionControls} source={sessionSource} />
                   )}
                   <PianoResumeOverlay />
+                  <OfficeInvitations screenId={screenId} />
                   <ScreenSubscriptionHandler subscriptions={config.subscriptions} paused={beside} catchUp={pair.tv} />
                   <ScreenScreensaver config={config.screensaver} />
                   <ScreenExit config={config.exit} />

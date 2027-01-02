@@ -8,9 +8,11 @@ holds the game, and every screen follows it.
 
 - **The piano lets a visitor in.** Somebody from outside the household plays only after a yes at the piano. See
   [Visitors](#visitors).
-- **The piano offers, the other player joins.** The Games picker has *Chess with a friend* (`chess-live`) beside *Piano
-  Chess* (against the computer). Nobody can start a game away from the piano, and there is no solo play there. The one
-  exception is [a call](#in-a-call).
+- **One Chess, two kinds of opponent.** The Games picker has one Chess. Starting it opens the
+  [lobby](#the-lobby-and-invitations), where the opponent is the computer or a person at another screen of the house.
+  `chess-live` is that game's way of playing a person, opened by the lobby and never listed in a menu. Somebody outside
+  the household still joins from the friends page, and the piano still lets them in with a yes. The other exception is
+  [a call](#in-a-call).
 - **What it counts toward:** the match gate (the board-game day) of each player who belongs to the household. Never game
   time, the chess ladder, the chess archive or the resume slot.
 - **School work and the exercise still come first.** The child at the piano passes the school lock and the exercise
@@ -19,6 +21,31 @@ holds the game, and every screen follows it.
 - **No move clock.** A screen beats presence every 10 s; a seat quiet for 30 s shows as *stepped away*. After 2 minutes
   away the one still there may **End game** (no winner). Either player may resign or leave at any time. The server ends
   an offer nobody joins, and a game with a player who stays away, after 10 minutes.
+
+### The lobby and invitations
+
+Two screens of the house play each other: the piano (`piano`) and the office (`office`). Each page checks in every
+second (`POST …/live/invitations/hello`) with who is signed in there. A screen that has not checked in for 10 s is off.
+
+- **Lobby.** Chess opens *Who do you want to play?*, a list of choices, each with its key (C4, D4, … the launcher's
+  white keys) and also tappable: *Invite the office* (or the piano), then *Play the computer*. A screen that is off is
+  listed with *The office is off*, and choosing it says so. Playing the computer is Piano Chess exactly as it was.
+- **Invite.** The game is offered as before, and an invitation is sent with it. The inviter's card says *Waiting for the
+  office*, with *Cancel* and *Play the computer*. An invitation lasts 2 minutes (*The office didn't answer*, with *Ask
+  again*). A screen has one out at a time. Leaving the game, cancelling, a no or running out also withdraws the open game.
+- **Someone is waiting.** On the invited screen the invitation takes the front of the screen within about a second,
+  over whatever it shows, with the inviter's picture and name. **Play** is `G5` and **Not now** is `F5`, the same on
+  every screen. They answer only when struck alone, so a chord is not an answer; the card takes no answer in its first
+  0.7 s. `Enter` and `Escape` also answer, on a computer keyboard. A player who is locked out of games (school) is shown
+  the invitation without Play, and the inviter is told they can't play right now.
+- **Play** seats the invited player (or *Guest*) in the inviter's game and opens it on both screens. The game is the
+  one live game described here. **Not now** tells the inviter *Not this time* and leaves the invited screen as it was.
+- **Both at once.** Two screens that invite each other are put in the first one's game.
+- **Play again** from a result is a new invitation to the same screen.
+
+Code: `server/application/ScreenInvitations.mjs` (in memory, like the games), the routes in `server/api/liveChess.mjs`,
+and in the browser `invitations/` (`GameInvitations` is mounted by the piano shell and by the office screen) with the
+lobby in `PianoChessGame/ChessLobby.jsx`. Checkers and Connect Four will take the same invitations (`title`).
 
 ### No game time with a friend
 

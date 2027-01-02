@@ -29,7 +29,7 @@ identical for both; only the rim labels change.
 
 ### Chess with a friend
 
-A second Games tile, **Chess with a friend** (`chess-live`), plays somebody on the kids' tablet
+Chess has one Games tile. Starting it opens a lobby (computer, or invite another screen of the house). Against a person it opens `chess-live`, which plays somebody on the kids' tablet or at the other screen
 or in any browser instead of the computer: the piano offers a game, the other player joins it, and the
 server holds the board. It is this same screen (`PianoChessGame` with `live`, mounted
 by `PianoLiveChess.jsx`): the same board, chords and rails, with the partner in the opponent slot,

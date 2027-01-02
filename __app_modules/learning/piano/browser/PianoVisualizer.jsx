@@ -18,6 +18,7 @@ import './tokens-style.mjs';
 import './components/PianoModePlaceholder.scss';
 import './PianoVisualizer.scss';
 import { gameOwnsEdgeHold, getGameEntry, getLauncherGames } from './gameRegistry.js';
+import { peekHandoff } from '../../../games/chess/browser/live.mjs';
 import { buildLauncherSlots } from './game-platform/launcher/launcherNotes.js';
 import { useNoteLauncher } from './game-platform/launcher/useNoteLauncher.js';
 import { comboNotesForKeyboard } from './game-platform/launcher/comboForKeyboard.js';
@@ -361,7 +362,10 @@ export function PianoVisualizer({ onClose, onSessionEnd, initialGame = null }) {
   const gateKeyOf = (gameId, launch) => `${gameId}:${currentUser ?? 'guest'}${regate === 'per-launch' ? `:${launch}` : ''}`;
   const gateKey = activeGameEntry?.exerciseGate && activeGameId ? gateKeyOf(activeGameId, launchNonce) : null;
   const gateConfigLoading = Boolean(gateKey) && appConfig === null;
+  // Asked to play by somebody at the piano, and said yes: nobody buys that game with an exercise.
+  const answeredInvitation = useRef(initialGame === 'chess-live' && peekHandoff()?.mode === 'join');
   const gameGateEnabled = Boolean(gateKey) && !gateConfigLoading
+    && !(answeredInvitation.current && activeGameId === 'chess-live')
     && gateAppliesTo(appConfig?.gameGate, { learnerId: currentUser, gameId: activeGameEntry.gateAs ?? activeGameId });
   const [passedGateKey, setPassedGateKey] = useState(null);
   const [officeMatchId, setOfficeMatchId] = useState(1);
@@ -382,6 +386,12 @@ export function PianoVisualizer({ onClose, onSessionEnd, initialGame = null }) {
     setPassedGateKey(gateKeyOf(ordinary, launchNonce + 1));
     switchGame(ordinary);
   } : null;
+  // Chess's lobby chose a person: the same game on the server's board, on the exercise already played.
+  const personAs = activeGameEntry?.personAs;
+  const onPlayPerson = personAs && gameOfferedTo(appConfig?.gameAccess, currentUser ?? null, activeGameId) ? () => {
+    setPassedGateKey(gateKeyOf(personAs, launchNonce + 1));
+    switchGame(personAs);
+  } : null;
   const officeMatchGate = useMemo(() => ({
     armed: gameGateEnabled,
     requestRematch: requestOfficeRematch,
@@ -389,7 +399,8 @@ export function PianoVisualizer({ onClose, onSessionEnd, initialGame = null }) {
   }), [gameGateEnabled, requestOfficeRematch]);
   // A practice entry runs whatever the games verdict says; a game only when games are allowed.
   const activeIsPractice = Boolean(activeGameEntry?.practice);
-  const activeMayRun = (gamesAllowed && gameOfferedTo(appConfig?.gameAccess, currentUser ?? null, activeGameId)) || activeIsPractice;
+  const activeMayRun = (gamesAllowed && (gameOfferedTo(appConfig?.gameAccess, currentUser ?? null, activeGameId)
+    || (activeGameEntry?.gateAs && gameOfferedTo(appConfig?.gameAccess, currentUser ?? null, activeGameEntry.gateAs)))) || activeIsPractice;
   const isFullscreenGame = activeMayRun && activeGameEntry?.layout === 'replace';
 
   /**
@@ -764,6 +775,7 @@ export function PianoVisualizer({ onClose, onSessionEnd, initialGame = null }) {
                 identityStale={practice?.checkpoint ? !!practice.confirm : identityStale}
                 onPickUser={pickUser}
                 onSocialChange={onSocialChange}
+                onPlayPerson={onPlayPerson}
                 onDeactivate={quitGame}
               />
               </GameStage>

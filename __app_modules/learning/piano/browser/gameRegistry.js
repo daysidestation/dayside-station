@@ -65,10 +65,13 @@ const GAME_REGISTRY = {
     // that mounts this entry must put its configured match boundary in front of
     // it, including the office piano display.
     exerciseGate: true,
-    component: () => importWithReload(() => import('./PianoChessGame/PianoChessGame.jsx')),
-    hook: () => importWithReload(() => import('./PianoChessGame/PianoChessGame.jsx')),
+    // Starting Chess opens its lobby. Against a person the host opens `personAs` in its place: the same game on the
+    // server's board, for somebody at another screen.
+    personAs: 'chess-live',
+    component: () => importWithReload(() => import('./PianoChessGame/PianoChessEntry.jsx')),
+    hook: () => importWithReload(() => import('./PianoChessGame/PianoChessEntry.jsx')),
     layout: 'replace',
-    LazyComponent: lazyWithReload(() => import('./PianoChessGame/PianoChessGame.jsx')),
+    LazyComponent: lazyWithReload(() => import('./PianoChessGame/PianoChessEntry.jsx')),
   },
   'connect-four': {
     label: 'Connect Four', icon: 'game-connect-four', status: 'released', family: 'addressed-board',
@@ -115,8 +118,8 @@ const GAME_REGISTRY = {
     layout: 'replace',
     LazyComponent: lazyWithReload(() => import('./Piano2048/Piano2048.jsx')),
   },
-  // Chess against a friend on the kids' tablet (owner, 2026-12-15): the server
-  // holds the game. Counts toward the match gate like Chess, never the ladder.
+  // Chess against a person (owner, 2026-12-15): the server holds the game.
+  // Not a game of its own to pick: Chess's lobby opens it (owner, 2027-01-02: one game per title). Counts toward the match gate like Chess, never the ladder.
   // `social`: playing it uses no game time (owner, 2026-12-31). When it stops
   // being with a friend it says so (`onSocialChange(false)`), and the host opens
   // the `gateAs` game in its place: that is an ordinary game in every way.
@@ -129,6 +132,7 @@ const GAME_REGISTRY = {
     gateAs: 'chess',
     social: true,
     officeHidden: true,
+    menuHidden: true,
     component: () => importWithReload(() => import('./PianoChessGame/PianoLiveChess.jsx')),
     hook: () => importWithReload(() => import('./PianoChessGame/PianoLiveChess.jsx')),
     layout: 'replace',
