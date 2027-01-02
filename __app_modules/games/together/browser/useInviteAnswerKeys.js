@@ -10,6 +10,8 @@ export const ANSWER_AFTER_MS = 700;
  * already down when the invitation appears needs a fresh press, and nothing answers in the first 700 ms.
  * `activeNotes` is the Map of held keys both hosts keep. `soloKeyTap` is the piano's own `useSoloKeyTap`, given by the
  * host: this owner does not import the piano's files (the piano imports this one).
+ * Returns `{ armed }`: true once a tap would answer, so the layer can say so (`data-armed`) and whoever presses for a
+ * person, as the device tests do, presses after it rather than inside the 700 ms.
  */
 export function useInviteAnswerKeys({ soloKeyTap, activeNotes, enabled = true, onPlay, onNotNow, armAfterMs = ANSWER_AFTER_MS }) {
   const [armed, setArmed] = useState(false);
@@ -21,6 +23,7 @@ export function useInviteAnswerKeys({ soloKeyTap, activeNotes, enabled = true, o
   const on = enabled && armed;
   soloKeyTap(activeNotes, ANSWER_KEYS.play, onPlay, on);
   soloKeyTap(activeNotes, ANSWER_KEYS.notNow, onNotNow, on);
+  return { armed: on };
 }
 
 export default useInviteAnswerKeys;

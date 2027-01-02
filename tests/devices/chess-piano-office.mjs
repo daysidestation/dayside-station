@@ -32,7 +32,9 @@ export default async ({ screen, step, picture, until, after, settings }) => {
     { within: 15_000, what: `${piece ?? 'nothing'} on ${at} of ${on.id}` });
   const keys = (on, at) => until(async () => keysFor(at, { squares: await texts(on, '.chess-board__square'), files: await texts(on, EDGE('file')), ranks: await texts(on, EDGE('rank')) }),
     { what: `the edges of the board on ${on.id}` });
-  const invitation = on => until(async () => (await texts(on, '.game-invitation')).length > 0, { within: 5_000, what: `the invitation on ${on.id}` });
+  // Shown and taking keys: a key struck in the invitation's first 700 ms is not an answer (it was meant for what was
+  // there before), so the keys are played only once the layer says it takes them.
+  const invitation = on => until(async () => (await texts(on, '.game-invitation[data-armed="true"]')).length > 0, { within: 5_000, every: 250, what: `the invitation on ${on.id}, taking keys` });
   const gone = on => until(async () => (await texts(on, '.game-invitation')).length === 0, { within: 5_000, what: `the invitation to leave ${on.id}` });
 
   await piano.command('screen-on');

@@ -33,7 +33,7 @@ export default function InviteLayer({ invitation, activeNotes, soloKeyTap, onAns
     setSending(false);
   }, [blocked, invitation, onAnswer]);
 
-  useInviteAnswerKeys({
+  const { armed } = useInviteAnswerKeys({
     soloKeyTap,
     activeNotes,
     onPlay: () => answer(true),
@@ -44,7 +44,7 @@ export default function InviteLayer({ invitation, activeNotes, soloKeyTap, onAns
   const who = from.player?.name || from.screenName;
   const title = TITLES[invitation.title] ?? invitation.title;
   return (
-    <div className="game-invitation" role="alertdialog" aria-live="assertive" aria-label={`${who} wants to play ${title}`}>
+    <div className="game-invitation" data-armed={armed ? 'true' : 'false'} role="alertdialog" aria-live="assertive" aria-label={`${who} wants to play ${title}`}>
       <section className="game-invitation__card">
         <ProfileAvatar id={from.player?.id ?? from.screenId} name={who} size={160} />
         <h2 className="game-invitation__title">{`${who} wants to play ${title}`}</h2>
