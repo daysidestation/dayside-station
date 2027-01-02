@@ -1,3 +1,4 @@
+import { chapterWindows } from '../application/services/chapterWindow.mjs';
 import { createQueueRouter } from "../api/queue.mjs";
 import { nameInLog } from "../../../content-catalog/server/queue-policy.mjs";
 import { ContentExpression } from "../../../content-catalog/server/domain/ContentExpression.mjs";
@@ -99,7 +100,7 @@ export function createPlaybackSurroundContext({ dataPath, logger, configService,
   // Create PlayResponseService for play response building and watch state reconciliation
   const playResponseService = new PlayResponseService({ mediaProgressMemory, progressSyncService, progressSyncSources, surroundStore, timeZone: DEFAULT_TIMEZONE, mediaDescriber, logger });
 
-  return { surroundStore, surroundEnforceOrder, playResponseService, mediaDescriber };
+  return { surroundStore, chapterWindowOf: chapterWindows(surroundStore), surroundEnforceOrder, playResponseService, mediaDescriber };
 }
 
 export function createPlaybackProgressOperations({ contentCatalog, mediaProgressMemory, progressSyncSources, progressSyncService, reportPlaybackSession, playLedger, isKnownSpotDevice, spotNameOf, completionRules = null, eventBus, userVideoProgressStore, economyService, logger }) {

@@ -1,5 +1,5 @@
 import { DataSlot } from "#frontend/lib/ui";
-import { LinesShape } from './shapes.jsx';
+import { FrozenShape, LinesShape } from './shapes.jsx';
 import { useSchoolApi } from '../../runtime/useSchoolApi.js';
 import { SchoolButton } from '../../portal/SchoolButton.jsx';
 /**
@@ -71,7 +71,7 @@ export default function FrozenHistory({ learnerId, periods = [], refreshKey = 0 
   const titles = curriculumTitles(catalog.data?.units ?? []);
   return (
     <>
-      <PanelFrame componentId="FrozenHistory" regionId="Closed-periods" title="Closed periods" state={frozen.state} retry={frozen.retry} emptyCopy="No periods closed yet.">
+      <PanelFrame componentId="FrozenHistory" regionId="Closed-periods" reserve placeholder={FrozenShape} title="Closed periods" state={frozen.state} resource={frozen} emptyCopy="No periods closed yet.">
         <ul className="teacher-frozen">
           {(Array.isArray(frozen.data) ? frozen.data : []).map((rec) => {
             const label = rec.period?.label ?? periods.find((period) => period.periodId === rec.periodId)?.label ?? rec.periodId;

@@ -21,6 +21,14 @@
   h1 { margin: 0; font-size: 6vh; font-weight: 600; line-height: 1.1; }
   p { margin: 0; max-width: 60vw; font-size: 3.6vh; line-height: 1.35; color: #c9c4ba; }
   // One height for the picture and for its place before it is known, so the title keeps still.
+  &__opening h1 { width: 100%; }
+  &__art {
+    display: grid;
+    place-items: center;
+    > * { grid-area: 1 / 1; }
+    img { z-index: 1; }
+  }
+  &__art,
   &__opening img,
   &__cover { height: 55vh; max-width: 50vw; object-fit: contain; }
   &__cover { aspect-ratio: 1; }
@@ -53,7 +61,8 @@
     button { font-size: 3vh; }
   }
   .emulator-progress-card { width: min(110vh, 90%); padding: 4vh; gap: 2vh; }
-  .emulator-progress-card button { padding: 1.8vh 3vh; }
+  .emulator-progress-options { gap: 2vh; }
+  .emulator-progress-card button, .emulator-progress-options > span { padding: 1.8vh 3vh; }
 
   // The menu keeps its own proportions and grows with the screen: about 3% of the height for its words.
   .emulator-settings-modal__sheet {

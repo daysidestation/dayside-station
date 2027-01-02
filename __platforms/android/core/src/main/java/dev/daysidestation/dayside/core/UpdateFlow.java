@@ -25,13 +25,26 @@ final class UpdateFlow {
         boolean autoConfirmSetting();
         /** Start tapping the confirmation for this session. */
         void confirm(int sessionId);
+        /** Just before an update whose hash was checked is handed to the system, where that shows a dialog. */
+        void pauseChecker();
+        /** The update did not reach the system. */
+        void resumeChecker();
     }
 
     private UpdateFlow() { }
 
     /** See {@link ApkUpdate#run}. A silent install has no dialog, so nothing is confirmed. */
     static Result run(String url, String sha256, File staged, ApkUpdate.Fetcher fetcher, Device device, Runnable verified) throws Exception {
-        ApkUpdate.Committed c = ApkUpdate.run(url, sha256, staged, fetcher, device, verified);
+        ApkUpdate.Committed c;
+        try {
+            c = ApkUpdate.run(url, sha256, staged, fetcher, device, () -> {
+                verified.run();
+                if (sha256 != null && !device.installsSilently()) device.pauseChecker();
+            });
+        } catch (Exception notCommitted) {
+            device.resumeChecker();
+            throw notCommitted;
+        }
         boolean confirming = !c.silent && UpdatePolicy.mayAutoConfirm(device.autoConfirmSetting(), sha256 != null);
         if (confirming) device.confirm(c.sessionId);
         return new Result(c.bytes, confirming, c.silent);

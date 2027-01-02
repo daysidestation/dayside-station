@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
-import { render, screen } from '@testing-library/react';
-import { BootSurface, bootMarkDelays } from './BootSurface.jsx';
+import { describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { BootSurface, BootTiming, bootMarkDelays } from './BootSurface.jsx';
 import { ErrorState } from './states.jsx';
 
 describe('BootSurface', () => {
@@ -23,4 +23,23 @@ describe('BootSurface', () => {
     expect(bootMarkDelays(100)).toBe('500ms, -100ms');
     expect(bootMarkDelays(2500)).toBe('-1900ms, -300ms');
   });
+});
+
+it('starts visible time at the reveal and reuses an already visible mark', () => {
+  const show = vi.fn();
+  const boot = timing => <BootTiming.Provider value={timing}><BootSurface /></BootTiming.Provider>;
+  const view = render(boot({ show }));
+  const mark = document.querySelector('.ds-boot__mark');
+  function start(animationName) {
+    const event = new Event('animationstart', { bubbles: true });
+    Object.defineProperty(event, 'animationName', { value: animationName });
+    fireEvent(mark, event);
+  }
+  start('ds-spin');
+  expect(show).not.toHaveBeenCalled();
+  start('ds-fade-in');
+  expect(show).toHaveBeenCalledWith(mark);
+  const next = vi.fn();
+  view.rerender(boot({ show: next }));
+  expect(next).toHaveBeenCalledWith(mark);
 });

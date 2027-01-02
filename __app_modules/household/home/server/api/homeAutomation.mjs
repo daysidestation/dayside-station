@@ -229,6 +229,7 @@ export function createHomeAutomationRouter(config) {
       username = req.user?.sub;
     }
     res.set('Cache-Control', 'private, no-store');
+    res.set('X-Entropy-Source', username ? 'personal' : 'unavailable');
     // In Warn mode an admitted request may have no personal data source.
     const report = username
       ? await getEntropyReport(username)

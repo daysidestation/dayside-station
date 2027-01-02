@@ -1,5 +1,5 @@
 // SingalongPlayer.jsx
-import { useRef, useState, useEffect, useCallback, useMemo, Suspense, lazy } from 'react';
+import { useRef, useState, useEffect, useCallback, useMemo } from 'react';
 import { usePlayerController as usePlayerController } from "../../../../../../../__capabilities/playback/browser/controller.mjs";
 import getLogger from '../../../../../../../frontend/src/lib/logging/Logger.js';
 import { usePianoPlayback } from '../../usePianoPlayback.js';
@@ -16,16 +16,13 @@ import { createSkipGovernor, skipTarget } from '../Videos/skipGovernor.js';
 import { useKeepScreenAwake } from '../../usePianoScreensaverHooks.js';
 import { usePianoUser } from '../../PianoUserContext.jsx';
 import useReloadGuard from '../../useReloadGuard.js';
-import { SkeletonStage } from '../../Skeleton.jsx';
+import PianoPlayerCode from '../Videos/PianoPlayerCode.jsx';
 import TransportButton from '../../transport/TransportButton.jsx';
 import VolumeControl from '../../transport/VolumeControl.jsx';
 import Icon from '../../../ui/icons/Icon.jsx';
 import KeyControl from './KeyControl.jsx';
 import useKaraokeKeys from './useKaraokeKeys.js';
 import { usePlayerSessionBinding } from "../../../../../../../__capabilities/playback/browser/sessions.mjs";
-
-// Player is heavy — code-split it so the menu/other modes don't pay for it.
-const Player = lazy(() => import("../../../../../../media/media-library/browser/playback.mjs"));
 
 // How long the screen-awake hold outlives a song dropping out of "playing".
 // Matches the Courses player's window (Videos.jsx VIDEO_WAKE_GRACE_MS).
@@ -52,7 +49,8 @@ const fmt = (s) => {
 export default function SingalongPlayer({ lecture, source, onBack, onFailed, startFresh = true }) {
   const playerRef = useRef(null);
   const ctrl = usePlayerController(playerRef);
-  const { el: mediaEl, timedOut } = useResolvedMediaEl(playerRef);
+  const codeReady = useRef(false);
+  const { el: mediaEl, timedOut } = useResolvedMediaEl(playerRef, undefined, codeReady);
   // Fleet visibility: register this player so the tablet's DeviceStatePublisher
   // reports live playing/paused state to the /media Devices view.
   usePlayerSessionBinding(() => playerRef.current);
@@ -93,7 +91,7 @@ export default function SingalongPlayer({ lecture, source, onBack, onFailed, sta
   // Memoize the heavy Player element so timeupdate ticks don't recreate (remount) it.
   const playerEl = useMemo(() => (
     <PlayerBoundary onBack={onBack} onFailed={onFailed}>
-      <Suspense fallback={<SkeletonStage />}>
+      <PianoPlayerCode ready={codeReady} onFailed={onFailed}>{Player => (<>
         {/* Karaoke/play-along NEVER resume — always start from the top. `resume:false`
             tells the backend to return NO resume_position (api.js → ?resume=false), so
             there's nothing for the Player's recovery-seek to fall back to (that chain
@@ -107,7 +105,7 @@ export default function SingalongPlayer({ lecture, source, onBack, onFailed, sta
             : { contentId, shader: 'focused', playContext }}
           clear={onBack}
         />
-      </Suspense>
+      </>)}</PianoPlayerCode>
     </PlayerBoundary>
   ), [contentId, onBack, onFailed, startFresh, playContext]);
 

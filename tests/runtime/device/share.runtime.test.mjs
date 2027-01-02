@@ -194,6 +194,10 @@ for (const name of ['share', 'youtube']) test('fresh ' + name + ' extension', as
     const routed = context.waitForEvent('page')
     await worker.evaluate(url => chrome.contextMenus.onClicked.dispatch({ menuItemId: 'share/send', linkUrl: url, pageUrl: 'https://example.org' }), video)
     const page = await routed
+    // Chrome takes every address pattern of the item for pages that can play, and then the ones a person taught it.
+    // `update` fails on an item that was not registered.
+    const registered = () => worker.evaluate(() => chrome.contextMenus.update('share/screen', { title: 'Send to a screen' }).then(() => true, () => false))
+    await expect.poll(registered).toBe(true)
     const library = page.getByRole('button', { name: 'Play now on Library' })
     await expect(library).toBeVisible()
     expect(sent).toEqual([])

@@ -3,6 +3,7 @@ import { MantineProvider } from '@mantine/core';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { peekApiResource, primeApiResource } from '../../lib/hooks/useApiResource.js';
 import AuthGate, { WithoutScopedSignIn } from './AuthGate.jsx';
 import { HeldPage } from './heldRoute.jsx';
 import { SetupCheck } from './PublicAuthContext.jsx';
@@ -413,4 +414,58 @@ it('keeps a typed sign-in through the recheck', async () => {
   expect(screen.getByLabelText('Username').value).toBe('sam');
   await answer({ ...signedOut });
   expect(screen.getByLabelText('Username').value).toBe('sam');
+});
+
+it('reuses a confirmed scoped session but retires snapshots on replacement and refusal', async () => {
+  open('/admin/one');
+  await answer(scoped);
+  await act(async () => { sessions.at(-1)(me); });
+  const path = '/session-profile';
+  primeApiResource(path, 'first');
+  const recheck = async (body, status) => {
+    await act(async () => { window.dispatchEvent(new Event('pageshow')); });
+    await act(async () => { sessions.at(-1)(body, status); });
+  };
+  await recheck(me);
+  expect(peekApiResource(path)).toBe('first');
+  await recheck({ ...me, sessionId: 'two' });
+  expect(peekApiResource(path)).toBeUndefined();
+  primeApiResource(path, 'second');
+  await recheck({}, 403);
+  expect(peekApiResource(path)).toBeUndefined();
+  shows('Access denied');
+});
+
+const info = vi.hoisted(() => vi.fn());
+vi.mock('../../lib/ui/createAppLogger.js', () => ({ createAppLogger: () => ({ info }) }));
+it('settles setup, held and forced checks, then the scoped read', async () => {
+  info.mockClear();
+  await admitted();
+  await move('/admin/two');
+  await answer(signedIn('admin'));
+  await act(async () => window.dispatchEvent(new Event('dayside:feature-off')));
+  await answer({}, 503);
+  fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+  await answer(scoped);
+  await act(async () => sessions.at(-1)(me));
+  expect(info.mock.calls.filter(([e]) => e === 'ui.loading.complete')
+    .map(([, d]) => [d.componentId, d.waitType, d.outcome])).toEqual([
+    ['SetupCheck', 'api', 'loaded'],
+    ['BrowserAuthGate', 'refresh', 'loaded'],
+    ['BrowserAuthGate', 'api', 'failed'],
+    ['BrowserAuthGate', 'api', 'loaded'],
+    ['ScopedGate', 'api', 'loaded'],
+  ]);
+});
+
+it('cancels a replaced held address and settles the next one', async () => {
+  await admitted();
+  info.mockClear();
+  await move('/admin/two');
+  await move('/admin/three');
+  await answer(signedIn('admin'));
+  expect(info.mock.calls.filter(([e]) => e === 'ui.loading.complete')
+    .map(([, d]) => [d.waitType, d.outcome, d.visibleMs])).toEqual([
+    ['refresh', 'cancelled', 0], ['refresh', 'loaded', 0],
+  ]);
 });

@@ -1,7 +1,7 @@
 // What is known of one device, from everything the fleet holds of it. Each place that says what a device does (Devices, the
 // lists a play is sent from, "Rename or remove devices") asks here, so no two of them say different things of it.
 import { deviceIdForScreen, screenIdFor } from '../house/houseApi.js';
-import { canonicalFleetEntries, canonicalFleetId } from './browserLiveness.js';
+import { BROWSER_UNCERTAIN_AFTER_MS, canonicalFleetEntries, canonicalFleetId, silenceMs } from './browserLiveness.js';
 import { deviceLabel } from './deviceDisplay.js';
 import { deviceStatus } from './deviceStatus.js';
 import { deviceNow, stateOf } from './houseNow.js';
@@ -32,6 +32,25 @@ export function statusIn(fleet, device, entry) {
     }),
     now,
   };
+}
+
+/**
+ * Whether a device that something may be sent to does not report. Nothing is said while the devices have not answered,
+ * or when it is this page that lost the house. A device that is only late with a report is not silent: that takes two
+ * minutes. What it is used for has no part in it, so a read of its activities that is lost or refused changes nothing;
+ * only when it was last in touch counts. A phone whose app is closed is not among them: nothing can be sent to it.
+ */
+export function notReporting(fleet, device, entry) {
+  if (fleet?.statesKnown !== true || fleet.connection === 'lost' || !device || device.isLocal) return false;
+  const activity = fleet.activities?.get?.(device.id) ?? null;
+  const contactAt = activity?.heardAt ?? activity?.lastContactAt ?? null;
+  const inTouch = contactAt != null && activity.status?.reachable !== false && silenceMs({ receivedAt: contactAt }) < BROWSER_UNCERTAIN_AFTER_MS;
+  // A read that stands knows better than the household's list whether the device is there.
+  const row = registeredAs(fleet.registry, device.id);
+  const registered = contactAt == null ? row : { ...row, heardAt: contactAt, ...(!activity.stale && { online: false }) };
+  const state = stateOf(device, entry);
+  const status = deviceStatus(device, { name: deviceLabel(device), state, now: deviceNow(device, { entry }), entry, statesKnown: true, registered });
+  return !status.needsApp && !inTouch && status.is === 'unsure' && ['uncertain', 'unknown'].includes(state);
 }
 
 /** The same of a row of the household's list. One no page and no device answers for (a closed browser) has only its row. */

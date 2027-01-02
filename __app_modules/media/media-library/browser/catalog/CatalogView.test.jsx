@@ -173,7 +173,7 @@ describe('the Catalog while it waits', () => {
     it.each([401, 403])('is not shown to someone who may no longer read it (%s)', async (status) => {
       DaysideAPI.mockRejectedValue(Object.assign(new Error('no'), { status }));
       show();
-      expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t load the catalog');
+      expect(await screen.findByRole('alert')).toHaveTextContent(status === 401 ? /^Sign in to see the catalogSign in$/ : /^This browser can’t see the catalog$/);
       expect(films()).toBeNull();
       expect(KEPT()).toBeNull();
     });

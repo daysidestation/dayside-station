@@ -190,7 +190,7 @@ export default function CurriculumBrowser({ courseId = null, lessonId = null }) 
     <PanelFrame componentId="CurriculumBrowser" regionId="content"
       title={lessonId ? "Lesson settings" : "Lessons"}
       state={catalog.state}
-      retry={catalog.retry}
+      resource={catalog}
       emptyCopy="No published curriculum yet. Courses are authored as reviewed YAML under data/content/school/ (see __docs/reference/school/README.md) — the console reads what's published; it doesn't author."
       unavailableCopy="The curriculum catalog isn't available on this install."
     >

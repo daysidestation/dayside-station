@@ -922,11 +922,17 @@ export default function AgendaStatusBoard({ kids = NO_KIDS, day, onOpenSegment =
             <div className="school-status-board__day" data-testid="board-day" role="group" aria-label="Today">
               {/* Only when there is a count or pins to hold: a rest day or a
                   plan-less card would otherwise carry an empty row above its
-                  copy. The pins sit in their own room so their width is
-                  measured against what is left beside the count. */}
+                  copy. The count and the pins each have a partition; the pins'
+                  width is measured against their own. */}
               {(loading || (summary && (summary.total > 0 || summary.segments.length > 0))) && (
                 <div className="school-status-board__today">
-                  {!loading && <DayCount summary={summary} />}
+                  {/* How many are left, in a partition of its own. It stands while the
+                      plan is in flight too, so the divider does not jump. */}
+                  {(loading || summary.total > 0) && (
+                    <div className="school-status-board__count">
+                      {!loading && <DayCount summary={summary} />}
+                    </div>
+                  )}
                   <div className="school-status-board__pins-room">
                     {loading ? (
                       // SKELETON PINS while the plan is in flight — a three-disc

@@ -3,7 +3,9 @@
   height: max(16.75rem, 100dvh - 9.5rem);
   .mantine-Input-input { height: 2.5rem; min-height: 2.5rem; }
   &__title { font-weight: 600; font-size: .9375rem; }
-  &__notebook { flex: 0 0 11.25rem; min-width: 0; .mantine-Select-root { flex: 1; min-width: 0; } .mantine-Input-input { text-overflow: ellipsis; } }
+  &__options { position: absolute; inset-inline: 2.25rem 3rem; pointer-events: none; background: var(--mantine-color-body); }
+  &__retry { position: absolute; inset-inline-end: 2.75rem; }
+  &__notebook { position: relative; flex: 0 1 11.25rem; min-width: 0; .mantine-Select-root { flex: 1; min-width: 0; } .mantine-Input-input { text-overflow: ellipsis; } }
   &__comment { flex: 1; min-width: 0; }
   &__format { display: flex; align-items: center; gap: .375rem; }
   // As high as the fields beside it.
@@ -16,7 +18,7 @@
   &__page {
     box-sizing: border-box; flex: 1; min-height: 0; overflow-y: auto; padding: .625rem .75rem; border-radius: .25rem;
     background: color-mix(in srgb, currentColor 4%, transparent); font-size: .875rem; line-height: 1.5; overflow-wrap: anywhere;
-    > .mantine-Skeleton-root + .mantine-Skeleton-root { margin-top: .75rem; }
+
     > :first-child { margin-top: 0; }
     :is(h1, h2, h3, h4) { font-size: .9375rem; font-weight: 600; margin: .875rem 0 .25rem; }
     p, ul, ol, blockquote, pre, table { margin: 0 0 .625rem; }

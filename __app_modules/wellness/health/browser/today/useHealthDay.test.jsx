@@ -248,3 +248,34 @@ it('never treats an optimistic patch during a refresh as authoritative absence',
  act(()=>patchApiResource(`api/v1/health/day?date=${date}`,day=>({...day,items:[...day.items,{uuid:'pending-local',date,provisional:true}]})));
  expect(result.current.day.items.map(row=>row.uuid)).toContain('ingredient');
 });
+
+it.each([401, 403])('forgets acknowledged and provisional foods on %s, even across date changes', async status => {
+  resetApiResourceCache();
+  const date = '2026-11-22';
+  const saved = { uuid: 'a', name: 'AckEggs', date, version: 3, calories: 300 };
+  const held = Promise.withResolvers();
+  apiMock.mockReset().mockResolvedValue({ items: [saved], budget: BUDGET });
+  const wrapper = ({ children }) => <HealthOperationsProvider userId="fixture">{children}</HealthOperationsProvider>;
+  const { result, rerender } = renderHook(day => ({
+    day: useHealthDay(day), operations: useHealthOperations(),
+  }), { initialProps: date, wrapper });
+  await waitFor(() => expect(result.current.day.loaded).toBe(true));
+  const session = result.current.operations;
+  act(() => {
+    session.reconciliation.acknowledge({ id: 'edit', date }, { rows: [saved] });
+    session.store.begin({ id: 'new', kind: 'quickadd', date, phase: 'pending', targetIds: [],
+      provisionalRow: { uuid: 'pending-a', date, name: 'Pending food' } });
+  });
+  expect(result.current.day.items).toHaveLength(2);
+  apiMock.mockRejectedValueOnce(Object.assign(new Error('Refused'), { status })).mockReturnValue(held.promise);
+  await act(async () => result.current.day.reload());
+  expect(result.current.day.error.status).toBe(status);
+  expect(result.current.day.items).toEqual([]);
+  expect(result.current.day.budget).toBeNull();
+  expect(session.knownRows.size).toBe(0);
+  rerender('2026-11-21');
+  rerender(date);
+  expect(result.current.day.items).toEqual([]);
+  await act(async () => held.resolve({ items: [{ ...saved, version: 1, name: 'NewBread' }] }));
+  expect(result.current.day.items.map(row => row.name)).toEqual(['NewBread']);
+});

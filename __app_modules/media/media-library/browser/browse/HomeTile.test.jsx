@@ -7,7 +7,7 @@ vi.mock("../logging/mediaLog.js", () => {
   const stub = new Proxy({}, { get: (t, k) => (t[k] ??= vi.fn()) });
   return { default: stub, mediaLog: stub };
 });
-import { ArtCollection } from "../shared/ArtCollection.jsx";
+import { CoverArtSet } from "../shared/CoverArtSet.jsx";
 import { HomeTile, DISC_HOLD_MS } from "./HomeTile.jsx";
 import mediaLog from "../logging/mediaLog.js";
 import { FleetContext } from "../fleet/FleetProvider.jsx";
@@ -45,6 +45,15 @@ function mount(outcomes = new Map(), item = { id: 'plex:1', title: 'Hospital', i
 beforeEach(() => { vi.clearAllMocks(); for (const k of Object.keys(entries)) delete entries[k]; });
 
 describe('HomeTile', () => {
+  it('the page\'s first ▶ says under its words that the device does not report, and reads it out', () => {
+    render(<MantineProvider><FleetContext.Provider value={fleet}><HomeTile item={{ id: 'plex:1', title: 'Hospital' }} testId="tile" layout="lead" onPlay={onPlay}
+      playLabel="Play Hospital on Den TV · Not reporting" playWords={{ short: 'Den TV', sentence: 'Play on Den TV', note: 'Not reporting' }} /></FleetContext.Provider></MantineProvider>);
+    const play = screen.getByTestId('tile-play');
+    expect(play.querySelector('.home-tile-play-words')).toHaveTextContent(/^Play on Den TV$/);
+    expect(play.querySelector('.home-tile-play-note')).toHaveTextContent(/^Not reporting$/);
+    expect(play).toHaveAccessibleName('Play Hospital on Den TV · Not reporting');
+  });
+
   it('a game on a screen has no pause: its disc opens that screen', () => {
     entries['office-tv'] = { snapshot: { state: 'playing', currentItem: { contentId: 'retroarch:gba/kite' } } };
     mount(undefined, { id: 'retroarch:gba/kite', title: 'Kite Quest', type: 'game', itemType: 'leaf' });
@@ -179,7 +188,7 @@ describe('HomeTile: its cover', () => {
   });
 
   it('a row\'s has the frame of its list', () => {
-    render(<ArtCollection items={[film, { ...film, id: 'x', art: { shape: 'square' } }]}>{tile(film)}</ArtCollection>);
+    render(<CoverArtSet items={[film, { ...film, id: 'x', art: { shape: 'square' } }]}>{tile(film)}</CoverArtSet>);
     expect(frame()).toHaveAttribute('data-art-frame', 'square');
   });
 

@@ -4,7 +4,7 @@ import { libraryPage, libraryWall } from '../../../../../shared/contracts/media/
  * The addresses that can play on a household screen. Only these get a Screen tab and are looked up at all; any other
  * link is a note at once. The share page and Dispatch's popout both ask here, so neither waits for the station to know.
  *
- * To add a site for everybody, check that the station finds the video (`POST /api/v1/share/preview`), then add its line.
+ * To add a site for everybody, check that the station finds the video (`POST /api/v1/share/preview`), then add its line, here and in SITE_PATTERNS.
  * A household adds its own under Settings, Sites: a link that such a mapping read (MAPPED) always counts.
  */
 const SITES = [
@@ -20,6 +20,23 @@ const SITES = [
   // A media file by its own address.
   /^[^?#]+\.(?:mp4|m4v|webm|mov|mkv|m3u8|mp3|m4a|flac|ogg|opus|wav)(?:[?#]|$)/i,
 ];
+/**
+ * The same sites as Chrome's match patterns, for the right-click item: Chrome decides where it shows, and takes no expressions.
+ * A self-hosted library is not here, as only the shape of its address gives it away.
+ */
+export const SITE_PATTERNS = [
+  ...['youtube.com', 'youtube-nocookie.com'].flatMap(host => ['watch', 'playlist', 'shorts/', 'live/', 'embed/', 'v/', 'channel/', 'c/', 'user/', '@'].map(path => `*://*.${host}/${path}*`)),
+  '*://youtu.be/*',
+  ...['details', 'embed', 'download'].map(path => `*://*.archive.org/${path}/*`),
+  ...['reel/*', 'watch*', 'share/r/*', 'share/v/*', 'video.php*', '*/videos/*'].map(path => `*://*.facebook.com/${path}`),
+  '*://fb.watch/*',
+  ...['reel/*', 'reels/*', 'tv/*', '*/reel/*', '*/reels/*', '*/tv/*'].map(path => `*://*.instagram.com/${path}`),
+  ...['@*/video/*', 't/*'].map(path => `*://*.tiktok.com/${path}`), '*://vm.tiktok.com/*', '*://vt.tiktok.com/*',
+  '*://*.ted.com/talks/*',
+  ...['j', 'w', 's', 'wc', 'my'].map(path => `*://*.zoom.us/${path}/*`),
+  ...['mp4', 'm4v', 'webm', 'mov', 'mkv', 'm3u8', 'mp3', 'm4a', 'flac', 'ogg', 'opus', 'wav'].flatMap(end => [`*://*/*.${end}`, `*://*/*.${end}?*`]),
+];
+
 // What a meeting invitation looks like (zoomLink.js reads it).
 const MEETING = /^(?:[\w-]+\.)*zoom\.us\/(?:j|w|s|wc|my)\//;
 

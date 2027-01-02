@@ -56,7 +56,8 @@ describe('PlayerPanel', () => {
     const { container } = render(<PlayerPanel savers={null} onJustPlay={() => {}} />);
     const row = container.querySelector('.emu-player-panel__savers');
     expect(row).toBeTruthy();
-    expect(row.getAttribute('aria-busy')).toBe('true');
+    expect(row.closest('.ds-slot').getAttribute('aria-busy')).toBe('true');
+    expect(row.querySelector('.ds-skeleton')).toBeTruthy();
     expect(screen.queryByText('No saved games yet')).toBeNull();
     expect(screen.getByText('Save as me')).toBeTruthy();
   });

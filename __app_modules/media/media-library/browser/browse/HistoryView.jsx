@@ -16,9 +16,10 @@ import { ResumeChapter } from '../household/ResumeChapter.jsx';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Title } from '@mantine/core';
 import { useMediaQuery } from '@mantine/hooks';
-import { ArtCollection } from "../shared/ArtCollection.jsx";
-import { ArtFrame, ArtShape } from "../shared/ArtFrame.jsx";
+import { CoverArtSet } from "../shared/CoverArtSet.jsx";
+import { CoverArt, CoverArtShape } from "../shared/CoverArt.jsx";
 import { PlainButton } from "../shared/PlainButton.jsx";
+import { ReadSlot } from "../shared/ReadSlot.jsx";
 import { useEnded } from "../shared/waits.jsx";
 import { Button } from '@/lib/ui/Button.jsx';
 import { Select } from '@/lib/ui/Select.jsx';
@@ -179,7 +180,7 @@ function SittingItem({ row: stored, position, sitting, testId, favourites, run, 
     main = (
       <>
         {inline ? null : <span className="history-time">{time}</span>}
-        <ArtFrame item={row} icon={kindIcon(sitting)} iconSize={18} className="history-item-thumb" />
+        <CoverArt item={row} icon={kindIcon(sitting)} iconSize={18} className="history-item-thumb" />
         <span className="history-text">
           <span className="history-item-name" title={title}>{title}<ResumeChapter row={row} /></span>
           {line(inline && time, from, got)}
@@ -220,7 +221,7 @@ function SittingItems({ sitting, testId, favourites, run, tz, nameFor, inline })
     setStart(to);
   };
   return (
-    <ArtCollection className="history-set" items={tracks ? [] : shown.rows.map(({ row }) => row)}>
+    <CoverArtSet className="history-set" items={tracks ? [] : shown.rows.map(({ row }) => row)}>
       <ul className="history-items" data-testid={`${testId}-items`} data-tracks={tracks ? 'true' : undefined}>
         {shown.rows.map(({ row, position }, index) => (
           <SittingItem key={`${row.contentId}-${row.startedAt}`} row={row} position={position} sitting={sitting}
@@ -245,7 +246,7 @@ function SittingItems({ sitting, testId, favourites, run, tz, nameFor, inline })
           {end ? <span className="history-time">{end}</span> : null}
         </div>
       ) : null}
-    </ArtCollection>
+    </CoverArtSet>
   );
 }
 
@@ -337,7 +338,7 @@ function SittingRow({ sitting: stored, position, open, wide, narrow, onToggle, n
           {times ? <span>{times.start}</span> : null}
           {times?.end ? <span>{times.end}</span> : null}
         </span>
-        <ArtFrame item={pictured(sitting)} icon={kindIcon(sitting)} iconSize={22} className="history-picture" />
+        <CoverArt item={pictured(sitting)} icon={kindIcon(sitting)} iconSize={22} className="history-picture" />
         <span className="history-text">
           <span className="history-name">
             <span data-testid={`${testId}-label`}>{title}</span>
@@ -370,7 +371,7 @@ function SittingPane({ sitting: stored, position, nameFor, favourites, run, tz }
   return (
     <aside className="history-pane" id={`history-sitting-${position}-body`} data-testid="history-pane" aria-label={title}>
       <div className="history-pane-head">
-        <ArtFrame alone item={pictured(sitting)} icon={kindIcon(sitting)} iconSize={48} className="history-pane-picture" />
+        <CoverArt alone item={pictured(sitting)} icon={kindIcon(sitting)} iconSize={48} className="history-pane-picture" />
         <div className="history-pane-text">
           <Title order={2} className="history-pane-title">
             {title}{more > 0 ? <span className="history-more"> +{more}</span> : null}
@@ -397,7 +398,7 @@ export function HistoryShape() {
           <div key={i} className="history-sitting">
             <div className="history-sitting-main">
               <span className="history-time"><span><SkeletonText width="7ch" /></span></span>
-              <ArtShape className="history-picture" />
+              <CoverArtShape className="history-picture" />
               <span className="history-text">
                 <span className="history-name"><SkeletonText width={name} /></span>
                 <span className="history-meta"><SkeletonText width={meta} /></span>
@@ -416,7 +417,7 @@ export function HistoryPaneShape() {
   return (
     <div aria-hidden="true">
       <div className="history-pane-head">
-        <ArtShape alone className="history-pane-picture" />
+        <CoverArtShape alone className="history-pane-picture" />
         <div className="history-pane-text">
           <Title order={2} component="div" className="history-pane-title"><SkeletonText width="10em" /></Title>
           <span className="history-meta"><SkeletonText width="14em" /></span>
@@ -560,17 +561,17 @@ export function HistoryView() {
 
   return (
     <div className="history-view" data-testid="history-view">
-      <ArtCollection className="history-main" items={shown.map(pictured)}>
+      <CoverArtSet className="history-main" items={shown.map(pictured)}>
         <div className="history-head">
           <Title order={1} className="history-title">History</Title>
           <DeviceFilter devices={devices} value={device} onChange={choose} pending={outcome === 'loading' && !device} />
         </div>
-        <DataSlot componentId="HistoryView" regionId="History" name="history" outcome={outcome} placeholder={HistoryShape} onRetry={retry} refreshFailed={stale}
+        <ReadSlot error={readError} componentId="HistoryView" regionId="History" name="history" outcome={outcome} placeholder={HistoryShape} onRetry={retry} refreshFailed={stale}
           className="history-days" data-testid={outcome === 'loading' ? 'history-loading' : outcome === 'failed' || stale ? 'history-error' : 'history-days'}
           empty={<p className="history-empty" data-testid="history-empty">{device ? noneOn(device) : EMPTY_COPY}</p>}>
           {body}
-        </DataSlot>
-      </ArtCollection>
+        </ReadSlot>
+      </CoverArtSet>
       {pane}
       {overlays}
     </div>

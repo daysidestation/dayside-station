@@ -127,6 +127,10 @@ describe('BrowseView lifecycle', () => {
       expect(loadMore).toHaveBeenCalledTimes(1);
       fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
       expect(loadMore).toHaveBeenCalledTimes(2);
+
+      browseState.appendError = Object.assign(new Error('no'), { status: 403 });
+      rerender(browseElement());
+      expect(screen.getByRole('alert')).toHaveTextContent(/^This browser can’t see more titles$/);
     } finally {
       vi.unstubAllGlobals();
     }

@@ -1,8 +1,9 @@
 import React from 'react';
-import { cleanup, render, fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, fireEvent, screen, waitFor } from '@testing-library/react';
 import { beforeEach, afterEach, expect, it, vi } from 'vitest';
 import { MantineProvider } from '@mantine/core';
 import ArticleClip from './ArticleClip.jsx';
+import { confirmedStorageOwner } from '@/lib/resourceSession.js';
 import { setSessionUser } from '@/lib/auth.js';
 import { phonePage } from '@/lib/phoneSignIn.js';
 import { deliverNote } from './deliver.js';
@@ -80,6 +81,7 @@ it('saves words with the page they came from', async () => {
 });
 
 it('saves a bookmark with a changed title, a comment and the chosen notebook, which is still chosen next time', async () => {
+  setSessionUser({ sub: 'pat' }, 'fixture', 'browser', true);
   const { onSave } = mount({ readPage: async () => html.replace('</title>', '</title><meta name="description" content="Why *bees* dance."><meta property="og:image" content="/bee.jpg">') });
   await screen.findByRole('region', { name: 'Article' });
   fireEvent.click(screen.getByRole('radio', { name: 'Bookmark' }));
@@ -103,4 +105,202 @@ it('opens a list of links as a bookmark, and still offers it as an article', asy
   await screen.findByRole('region', { name: 'Bookmark' });
   fireEvent.click(screen.getByRole('radio', { name: 'Article' }));
   await screen.findByRole('region', { name: 'Article' });
+});
+
+it('keeps a page failure distinct from a bookmark and retries without moving the comment', async () => {
+  page = () => answers(500, {});
+  mount();
+  const comment = screen.getByLabelText('Comment');
+  await screen.findByRole('alert');
+  page = () => answers(200, { html });
+  fireEvent.click(screen.getByText('Retry'));
+  await screen.findByRole('region', { name: 'Article' });
+  expect(screen.getByLabelText('Comment')).toBe(comment);
+});
+
+it('does not finish delivery under a replacement account after awaiting the Inbox', async () => {
+  const gate = Promise.withResolvers();
+  fetch.mockReturnValueOnce(gate.promise);
+  const delivery = deliverNote({ text: 'Original' }, ID);
+  setSessionUser({ sub: 'another' }, 'fixture');
+  gate.resolve(answers(200, { notebook: { id: 'inbox' } }));
+  expect(await delivery).toMatch(/Sign-in changed/);
+  expect(fetch).toHaveBeenCalledTimes(1);
+});
+
+it('restores only confirmed same-owner offline choices, preserving the unowned legacy cache', async () => {
+  const legacy = JSON.stringify({ notebooks: [{ id: 'old', title: 'Legacy' }], chosen: 'old' });
+  localStorage.setItem('dayside.notes.clip', legacy);
+  setSessionUser({ sub: 'one' }, 'house');
+  mount();
+  await screen.findByRole('region', { name: 'Article' });
+  fireEvent.click(screen.getByRole('textbox', { name: 'Notebook' }));
+  fireEvent.click(await screen.findByRole('option', { name: /Bees/, hidden: true }));
+  cleanup();
+  fetch.mockImplementation(async () => answers(503, {}));
+  mount({ readPage: async () => html });
+  await screen.findByLabelText('Retry notebooks');
+  expect(screen.getByRole('textbox', { name: 'Notebook' }).value).toMatch(/Bees/);
+  cleanup();
+  setSessionUser({ sub: 'two' }, 'house');
+  mount({ readPage: async () => html });
+  await screen.findByLabelText('Retry notebooks');
+  expect(screen.getByRole('textbox', { name: 'Notebook' }).value).toBe('Inbox');
+  expect(localStorage.getItem('dayside.notes.clip')).toBe(legacy);
+});
+
+it('offers a bookmark after repeated parser failure and preserves the title, words and notebook', async () => {
+  const parse = DOMParser.prototype.parseFromString;
+  const parser = vi.spyOn(DOMParser.prototype, 'parseFromString').mockImplementation(function (input, type) {
+    if (input === html) throw new Error('Parser unavailable');
+    return parse.call(this, input, type);
+  });
+  try {
+    const { onSave } = mount();
+    const title = screen.getByRole('textbox', { name: 'Title' });
+    const comment = screen.getByRole('textbox', { name: 'Comment' });
+    fireEvent.change(title, { target: { value: 'Edited' } });
+    fireEvent.change(comment, { target: { value: 'Personal' } });
+    fireEvent.click(await screen.findByText('Retry'));
+    const fallback = await screen.findByText('Use bookmark');
+    expect(screen.queryByText('Retry')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('textbox', { name: 'Notebook' }));
+    fireEvent.click(await screen.findByRole('option', { name: /Bees/, hidden: true }));
+    fireEvent.click(fallback);
+    expect(title).toHaveValue('Edited');
+    expect(comment).toHaveValue('Personal');
+    expect(onSave).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(onSave).toHaveBeenCalledWith({ title: 'Edited', notebookId: 'bees', sourceUrl: url,
+      body: `Personal\n\n---\n\n<${url}>` }, 'Edited');
+  } finally { parser.mockRestore(); }
+});
+
+it.each([401, 403])('does not restore denied notebook choices offline after a %i until reconfirmed', async status => {
+  setSessionUser({ sub: 'denied' }, 'fixture');
+  const response = fetch.getMockImplementation();
+  let denial;
+  fetch.mockImplementation((path, init) => denial ? answers(denial, {}) : response(path, init));
+  const open = () => mount({ readPage: async () => html });
+  open();
+  await screen.findByRole('region', { name: 'Article' });
+  fireEvent.click(screen.getByRole('textbox', { name: 'Notebook' }));
+  fireEvent.click(await screen.findByRole('option', { name: /Bees/, hidden: true }));
+  cleanup();
+  const key = 'dayside.notes.clip.' + confirmedStorageOwner();
+  const original = localStorage.getItem(key);
+  expect(original).toContain('Bees');
+  denial = status;
+  open();
+  await screen.findByLabelText('Retry notebooks');
+  cleanup();
+  denial = 503;
+  open();
+  const picker = screen.getByRole('textbox', { name: 'Notebook' });
+  expect(picker).toHaveValue('Inbox');
+  const retry = await screen.findByLabelText('Retry notebooks');
+  expect(picker).toHaveValue('Inbox');
+  expect(localStorage.getItem(key)).toBe(original);
+  denial = null;
+  fireEvent.click(retry);
+  await waitFor(() => expect(picker).toBeEnabled());
+  cleanup();
+  open();
+  expect(screen.getByRole('textbox', { name: 'Notebook' })).toBeEnabled();
+  await screen.findByRole('region', { name: 'Article' });
+});
+
+it.each(['loaded', 'pending'])('a newer refusal retires a %s sibling picker until a fresh successful read', async prior => {
+  setSessionUser({ sub: 'parallel' }, 'fixture');
+  const open = () => mount({ readPage: async () => html });
+  const key = 'dayside.notes.clip.' + confirmedStorageOwner();
+  const notebook = () => screen.getByRole('textbox', { name: 'Notebook' });
+  open();
+  await waitFor(() => expect(notebook()).toBeEnabled());
+  fireEvent.click(notebook());
+  fireEvent.click(await screen.findByRole('option', { name: /Reading/, hidden: true }));
+  cleanup();
+  expect(JSON.parse(localStorage.getItem(key)).chosen).toBe('reading');
+
+  const delayed = Promise.withResolvers();
+  if (prior === 'pending') fetch.mockImplementationOnce(() => delayed.promise);
+  open();
+  expect(notebook()).toHaveValue('Reading');
+  await screen.findByRole('region', { name: 'Article' });
+  const first = notebook();
+  const refused = Promise.withResolvers();
+  fetch.mockImplementationOnce(() => refused.promise);
+  open();
+  await act(async () => refused.resolve(answers(403, {})));
+  expect(screen.getAllByLabelText('Retry notebooks')).toHaveLength(2);
+  const before = localStorage.getItem(key);
+  if (prior === 'pending') {
+    await act(async () => delayed.resolve(answers(200, { notebooks: [{ id: 'old', title: 'Old' }] })));
+  } else {
+    fireEvent.click(first);
+    // Mantine may keep a closing menu in the portal after its picker is disabled.
+    const option = screen.queryByRole('option', { name: /Bees/, hidden: true });
+    if (option) fireEvent.click(option);
+  }
+  await waitFor(() => expect(first).toBeDisabled());
+  expect(first).toHaveValue('Inbox');
+  cleanup();
+  fetch.mockImplementationOnce(() => answers(503, {}));
+  open();
+  const retry = await screen.findByLabelText('Retry notebooks');
+  expect(notebook()).toBeDisabled();
+  expect(localStorage.getItem(key)).toBe(before);
+  fireEvent.click(retry);
+  await waitFor(() => expect(notebook()).toBeEnabled());
+  cleanup();
+  fetch.mockImplementationOnce(() => answers(503, {}));
+  open();
+  await screen.findByLabelText('Retry notebooks');
+  expect(notebook()).toBeEnabled();
+});
+
+it('uses a fresh notebook choice in memory while a full cache still blocks the denied list offline', async () => {
+  setSessionUser({ sub: 'full' }, 'fixture');
+  const key = 'dayside.notes.clip.' + confirmedStorageOwner();
+  const old = JSON.stringify({ notebooks: [{ id: 'old', title: 'Old' }], chosen: 'old' });
+  localStorage.setItem(key, old);
+  fetch.mockImplementationOnce(() => answers(403, {}));
+  const onSave = vi.fn();
+  const open = () => mount({ readPage: async () => html, onSave });
+  const picker = () => screen.getByRole('textbox', { name: 'Notebook' });
+  open();
+  const retry = await screen.findByLabelText('Retry notebooks');
+  const marker = localStorage.getItem(key + '.refused');
+  expect(marker).toBeTruthy();
+  const storage = localStorage;
+  const full = vi.fn((name, value) => {
+    if (name === key) throw new DOMException('Full', 'QuotaExceededError');
+    storage.setItem(name, value);
+  });
+  vi.stubGlobal('localStorage', {
+    getItem: storage.getItem.bind(storage), removeItem: storage.removeItem.bind(storage), setItem: full,
+  });
+  try {
+    fireEvent.click(retry);
+    await waitFor(() => expect(picker()).toBeEnabled());
+    expect(full).toHaveBeenCalledWith(key, expect.stringContaining('Reading'));
+    fireEvent.click(picker());
+    fireEvent.click(await screen.findByRole('option', { name: /Reading/, hidden: true }));
+    expect(picker()).toHaveValue('Reading');
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ notebookId: 'reading' }), expect.any(String));
+    expect(localStorage.getItem(key)).toBe(old);
+    expect(localStorage.getItem(key + '.refused')).toBe(marker);
+  } finally { vi.stubGlobal('localStorage', storage); }
+  cleanup();
+  fetch.mockImplementationOnce(() => answers(503, {}));
+  open();
+  const recover = await screen.findByLabelText('Retry notebooks');
+  expect(picker()).toBeDisabled();
+  expect(picker()).toHaveValue('Inbox');
+  fireEvent.click(recover);
+  await waitFor(() => expect(picker()).toBeEnabled());
+  expect(localStorage.getItem(key)).toContain('Reading');
+  expect(localStorage.getItem(key + '.refused')).toBeNull();
 });

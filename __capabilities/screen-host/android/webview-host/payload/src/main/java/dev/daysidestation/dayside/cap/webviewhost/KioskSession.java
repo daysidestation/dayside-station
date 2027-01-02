@@ -38,6 +38,7 @@ import dev.daysidestation.dayside.api.KioskController;
 import dev.daysidestation.dayside.api.KioskHost;
 import dev.daysidestation.dayside.core.CoreContext;
 import dev.daysidestation.dayside.core.MainThread;
+import dev.daysidestation.dayside.core.WindowShot;
 import dev.daysidestation.dayside.core.Replies;
 import dev.daysidestation.dayside.core.spi.AppLaunch;
 import dev.daysidestation.dayside.core.spi.DeviceAdminAccess;
@@ -2040,7 +2041,8 @@ final class KioskSession implements KioskController, KioskSurface, dev.daysidest
 
     @Override public byte[] capturePng() throws Exception {
         rehearsed.rules.used(System.currentTimeMillis());
-        return MainThread.call(() -> PagePicture.png(web), 10_000);
+        if (web == null) throw new IllegalStateException("no page to capture");
+        return WindowShot.png(activity, web);
     }
 
     @Override public boolean held() { return hold.on(); }

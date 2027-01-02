@@ -28,25 +28,30 @@ export function createIdbResourceStore(name, { maxEntries = 150, maxBytes = 8 * 
     if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE, { keyPath: 'path' });
     if (!db.objectStoreNames.contains(META)) db.createObjectStore(META);
   });
-  // Writes are fire-and-forget: a lost write costs one cold paint later.
+  // A failed removal must leave the row blocked in memory.
   const write = async (stores, work) => {
     try {
       const db = await open();
       const tx = db.transaction(stores, 'readwrite');
       work(tx);
       await transactionDone(tx);
-    } catch { /* degrade to uncached */ }
+      return true;
+    } catch { return false; }
   };
 
   // The owner check and mutation share a transaction. A delayed write from an
   // earlier page cannot overwrite (or delete) another person's snapshot.
-  function writeForOwner(owner, mutate) {
-    return write([STORE, META], tx => {
+  async function writeForOwner(owner, mutate) {
+    let applied = false;
+    const committed = await write([STORE, META], tx => {
       const request = tx.objectStore(META).get('owner');
       request.onsuccess = () => {
-        if ((request.result ?? null) === owner) mutate(tx.objectStore(STORE));
+        if ((request.result ?? null) !== owner) return;
+        mutate(tx.objectStore(STORE));
+        applied = true;
       };
     });
+    return committed && applied;
   }
 
   return {

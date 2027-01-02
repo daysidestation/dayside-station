@@ -984,10 +984,29 @@
   width: min(100%, 64rem); margin-inline: auto;
 }
 .school-report {
-  display: flex; flex-direction: column; gap: 1.5rem;
+  display: flex; flex-direction: column; gap: 0.75rem;
 
   &__status { color: var(--school-muted); text-align: center; padding: 2rem 0; }
-  &__all { align-self: flex-start; }
+  &__all { flex: none; }
+  &__programs > .school-report__learner + .school-report__learner { margin-block-start: 1.5rem; }
+  &__programs, &__decks {
+    display: flex;
+    flex-direction: column;
+    // Both rechecks can fail while the next section is already visible.
+    > .ds-slot__stale { min-block-size: 2rem; font-size: 0.85rem; }
+    &:not(:has(> .ds-slot__stale))::after { content: ''; block-size: 2rem; }
+  }
+  &__no-activity {
+    display: grid;
+    > * { grid-area: 1 / 1; }
+  }
+  &__digest {
+    block-size: calc(2.5lh + 2rem);
+    overflow-y: auto;
+    > .school-report__today { flex: none; }
+  }
+  .ds-slot__failed { align-content: start; }
+  &__flashcards h3 { margin: 0.25rem 0; }
   &__learner-head { display: flex; align-items: center; flex-wrap: wrap; gap: 0.75rem; margin-bottom: 0.5rem; }
   &__learner-name { margin: 0; font-size: 1.2rem; }
   &__flag {
@@ -1004,7 +1023,7 @@
   }
   &__card {
     display: flex; flex-direction: column; gap: 0.5rem;
-    padding: 1rem; border-radius: 12px;
+    padding: 0.75rem; border-radius: 12px;
     background: var(--school-surface);
     // Only a blocked program earns a coloured edge; everything else stays
     // quiet so "needs attention" means something.
@@ -1036,7 +1055,7 @@
   // needs-marking badge, one per learner, above that learner's cards.
   &__today {
     display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.85rem;
-    margin-bottom: 0.6rem; padding: 0.6rem 0.85rem;
+    margin: 0; padding: 0.6rem 0.85rem;
     border-radius: 10px; background: var(--school-surface-2);
     font-size: 0.9rem;
   }
@@ -1054,6 +1073,13 @@
     margin-left: auto; border-radius: 999px;
     background: var(--school-warn); color: var(--school-warn-ink);
     font-size: 0.85rem; font-weight: 700; text-decoration: none;
+  }
+  @media (max-width: 36rem) {
+    gap: 0.65rem;
+    &__card { padding: 0.5rem; gap: 0.35rem; }
+    &__digest { block-size: calc(3lh + 2rem); }
+    &__today { padding: 0.2rem 0.65rem; gap: 0.25rem; }
+    &__next { padding-block: 0.35rem; }
   }
 }
 
@@ -1077,11 +1103,37 @@
 // Evidence-backed My Progress summary. Program cards remain below it; this
 // layer provides cross-program time/curriculum slices and exact recent scores.
 .school-progress {
-  display: flex; flex-direction: column; gap: 0.85rem;
-  padding: 1rem; border: 1px solid var(--school-border); border-radius: 14px;
+  display: flex; flex-direction: column; gap: 0.5rem;
+  padding: 0.75rem; border: 1px solid var(--school-border); border-radius: 14px;
   background: var(--school-surface-2);
 
+  &__title { display: flex; align-items: center; justify-content: space-between; min-block-size: 2lh; }
   &__heading { margin: 0; font-size: 1.25rem; }
+  &__period.ds-slot {
+    inline-size: min(10rem, 100%);
+    display: grid;
+    > * { grid-area: 1 / 1; }
+    > .ds-slot__body {
+      align-self: end;
+      justify-content: center;
+      min-block-size: 2.75rem;
+      font-size: 0.85rem;
+      padding-inline: 0.65rem;
+    }
+    &.ds-slot--loading > .ds-slot__body { pointer-events: none; }
+    &.ds-slot--failed select { appearance: none; }
+    &.ds-slot--failed > .ds-slot__body { padding: 0; }
+    .ds-slot__failed { align-content: center; flex-wrap: nowrap; }
+  }
+  &__results.ds-slot {
+    display: grid;
+    grid-template-rows: auto minmax(2rem, auto);
+    > .ds-slot__stale { grid-row: 2; font-size: 0.85rem; }
+  }
+  &__no-match {
+    display: grid;
+    > * { grid-area: 1 / 1; align-self: center; }
+  }
   &__filters { display: flex; flex-wrap: wrap; align-items: end; gap: 0.75rem; }
   &__filters label { max-width: 100%; min-width: 0; display: flex; flex-direction: column; gap: 0.25rem; color: var(--school-muted); font-size: 0.85rem; }
   &__filters select {
@@ -1102,6 +1154,15 @@
     span { color: var(--school-muted); font-size: 0.85rem; }
     strong { font-size: 1.45rem; }
     &.is-pending { border: 1px solid var(--school-warn); }
+  }
+
+  @media (max-width: 36rem) {
+    padding: 0.5rem;
+    &__filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.35rem; }
+    &__filters select { inline-size: 100%; }
+    &__summary { gap: 0.35rem; }
+    &__figure { padding: 0.35rem; flex-direction: row; align-items: center; justify-content: space-between; }
+    &__figure strong { flex: 0 0 5ch; text-align: right; font-size: 1.1rem; }
   }
 
   &__actions {
@@ -1388,6 +1449,9 @@
     display: flex; flex-direction: column; gap: 0.25rem; margin-top: auto;
     color: var(--school-muted); font-size: 0.9rem;
   }
+
+  &__facts > .ds-slot { min-block-size: 2rem; justify-content: center; }
+  &__facts .ds-slot__body { justify-content: center; }
 
   // Today's dry-run plan (debt W7a) — same omit-quietly rule as standing
   // and feedback below: no sections, no block, never an empty-state scold.
@@ -1845,10 +1909,19 @@
   font-size: clamp(0.8rem, 3.5cqi, 1.1rem);
 }
 .school-keypad .school-selfservice__status:has(> :only-child:empty) { display: none; }
-.school-keypad .school-selfservice__screen-off { width: min(100%, 16rem); margin: 0; min-width: 0; font-size: 0.9rem; }
+// As wide as the pad and as tall as a key: the outline, where the keys are filled, is what
+// says it is not one of them.
+.school-keypad .school-selfservice__screen-off {
+  width: 100%; margin: 0.35rem 0 0; min-width: 0;
+  min-height: clamp(44px, 8.8vh, 70px);
+  gap: 0.7rem; border-width: 2px; border-radius: 14px;
+  color: var(--school-fg);
+  font-size: clamp(1rem, 5.2cqi, 1.3rem);
+}
+.school-keypad .school-selfservice__screen-off-icon { font-size: 1.4em; }
 .school-keypad .school-selfservice__screen-off-status:empty { display: none; }
 .school-keypad__scan { width: 100%; }
-.school-keypad__power { display: grid; justify-items: center; width: 100%; }
+.school-keypad__power { display: grid; justify-items: center; box-sizing: border-box; width: 100%; padding-inline: 0.2rem; }
 .school-keypad__checking { margin: 0; color: var(--ds-text-mid); text-align: center; }
 .school-keypad__checking.is-waiting { color: var(--school-fg); font-weight: 650; }
 @container school-keypad (max-width: 24rem) {
@@ -3115,7 +3188,7 @@
     transition: border-color 400ms ease, background-color 400ms ease;
   }
   &--personal-rewards &__row {
-    grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.5fr) clamp(4.5rem, 13cqi, 8rem) max-content;
+    grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.75fr) clamp(4.5rem, 13cqi, 8rem) max-content;
   }
   &__rail {
     --portrait-size: min(clamp(3rem, 14vh, 9.5rem), 18cqi);
@@ -3153,8 +3226,9 @@
     border-color: var(--school-board-done);
     background: color-mix(in srgb, var(--school-board-done) 22%, var(--school-surface));
   }
-  // FOUR PARTITIONS, time widening left to right: who · today · coins ·
-  // the days. Each is a column with its own number INSIDE it. The old card
+  // FIVE PARTITIONS, time widening left to right: who · how many are left ·
+  // the discs · coins · the days. The two in the middle are one grid cell
+  // (`__day`), split by `__today`. The old card
   // stacked a count, the rings and a strip of discs in one right-hand block,
   // so the count sat away from the discs it counted and a busy day made the
   // strip longer, not taller.
@@ -3171,6 +3245,7 @@
     // below), so it has to be a size container.
     container-type: size;
     justify-content: center;
+    padding: 0;
   }
   &__days { justify-content: center; }
   // Discs, one per ASSIGNMENT, each wearing its subject's icon off the wall,
@@ -3360,24 +3435,32 @@
     opacity: 0.75; letter-spacing: 0.03em;
     font-variant-numeric: tabular-nums;
   }
-  // The count and the pins, side by side, across the whole day box (stretch,
-  // not shrink-to-fit: the pins room is an inline-size container and has no
-  // intrinsic width of its own to lend the row).
+  // The count and the pins, each in its own partition, across the whole day
+  // box. The count's width is a share of the box, never its content, so the
+  // divider stands at one place on every card.
   &__today {
-    align-self: stretch;
-    display: flex; align-items: center; justify-content: center; gap: clamp(0.35rem, 1cqi, 1rem);
+    align-self: stretch; flex: 1 1 auto; min-height: 0;
+    display: grid; grid-template-columns: minmax(0, 30%) minmax(0, 1fr);
   }
-  // What is left beside the count. An INLINE-size container: the pins' `cqw`
-  // measures this room, so a two-digit count or a 9–10 pin day cannot push
-  // the base row out of the card, while their `cqh` still resolves against
-  // the day box (inline-size containment leaves the block axis alone).
+  &__count {
+    min-width: 0;
+    display: grid; place-items: center;
+    padding: 0 clamp(0.2rem, 0.5vw, 0.5rem);
+    text-align: center;
+  }
+  // The pins' partition. An INLINE-size container: the pins' `cqw` measures
+  // this room inside its padding, so a 9–10 pin day cannot push the base row
+  // over the divider, while their `cqh` still resolves against the day box
+  // (inline-size containment leaves the block axis alone).
   &__pins-room {
-    flex: 1 1 0; min-width: 0;
+    min-width: 0;
     container-type: inline-size;
-    // Against the count, not centred in the room: the number and its discs
-    // are one fact, and on a wide card a centred room stranded the count.
-    display: flex; justify-content: flex-start;
+    padding: 0 clamp(0.4rem, 0.9vw, 0.8rem);
+    display: flex; align-items: center; justify-content: center;
+    // Only optional work: no count, so the discs have the whole box.
+    &:only-child { grid-column: 1 / -1; }
   }
+  &__count + &__pins-room { border-left: 1px solid var(--school-border); }
   &__day-tally {
     flex: 0 0 auto;
     min-width: 2.1rem;

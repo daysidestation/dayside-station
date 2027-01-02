@@ -199,3 +199,19 @@ describe('engagement gate transport lock', () => {
     expect(onSeek).not.toHaveBeenCalled();
   });
 });
+
+it('reserves late speed permission and keeps the other controls during retry', () => {
+  const retry = vi.fn();
+  const chrome = (lookup, speedEnabled = false) => <PianoVideoChrome {...baseProps}
+    speedEnabled={speedEnabled} speedLookup={{ ...lookup, retry }} />;
+  const view = render(chrome({ loading: true }));
+  const pause = screen.getByLabelText('Pause');
+  expect(view.container.querySelector('.ds-slot--loading')).toBeTruthy();
+  expect(screen.queryByLabelText('Playback speed')).toBeNull();
+  view.rerender(chrome({ failed: true }));
+  fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+  expect(retry).toHaveBeenCalledOnce();
+  view.rerender(chrome({}, true));
+  expect(screen.getByLabelText('Playback speed')).toBeTruthy();
+  expect(screen.getByLabelText('Pause')).toBe(pause);
+});

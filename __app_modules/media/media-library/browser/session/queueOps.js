@@ -36,6 +36,8 @@ function toQueueItem(input, { priority = 'queue' } = {}) {
     ...normalizePlaybackQuality(input),
     contentId: input.contentId,
     title: input.title ?? input.contentId,
+    // Queued by its id alone (a link): its name is read next (attachments.js, attachNames).
+    ...(input.title == null ? { naming: true } : {}),
     format: isGame ? 'game' : input.format ?? null,
     duration: input.duration ?? null,
     thumbnail: input.thumbnail ?? null,

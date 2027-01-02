@@ -9,20 +9,21 @@ import PropTypes from 'prop-types';
  * only appears on :hover is a control nobody can find. Delete is the quiet one
  * and takes two taps — the first arms it ("Delete?"), see `deleteArmed`.
  */
-export default function DetailActions({ onClose, onDelete, deleting = false, deleteArmed = false, onAddMemo }) {
+export default function DetailActions({ onClose, onDelete, pending = false, deleting = false, deleteArmed = false, onAddMemo }) {
   return (
     <>
       <button className="session-detail__close" onClick={onClose} title="Close">&times;</button>
       <button
         className={`session-detail__delete${deleteArmed ? ' session-detail__delete--armed' : ''}`}
         onClick={onDelete}
-        disabled={deleting}
+        disabled={pending || deleting}
         title={deleteArmed ? 'Tap again to delete this session' : 'Delete session'}
         aria-label={deleteArmed ? 'Confirm delete' : 'Delete session'}
       >{deleting ? '…' : (deleteArmed ? 'Delete?' : '✕')}</button>
       <button
         className="session-detail__add-memo"
-        onPointerDown={(e) => { e.preventDefault(); onAddMemo?.(); }}
+        disabled={pending}
+        onPointerDown={(e) => { e.preventDefault(); if (!pending) onAddMemo?.(); }}
         title="Add voice memo to this session"
         aria-label="Add voice memo"
       >{'🎙'}</button>
@@ -33,6 +34,7 @@ export default function DetailActions({ onClose, onDelete, deleting = false, del
 DetailActions.propTypes = {
   onClose: PropTypes.func,
   onDelete: PropTypes.func,
+  pending: PropTypes.bool,
   deleting: PropTypes.bool,
   deleteArmed: PropTypes.bool,
   onAddMemo: PropTypes.func,

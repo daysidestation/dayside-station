@@ -144,6 +144,7 @@
     }
   }
   &__username { font-weight: 700; }
+  &__user:not(&__user--locked) &__user-lock { display: none; }
   &__user-lock {
     display: inline-flex;
     font-size: 0.85rem;
@@ -1730,6 +1731,37 @@
 }
 
 /* ---- Piano video: player layout (video + chrome + keyboard footer) ---- */
+// A roster handoff and the playback lock must not move the header controls.
+.piano-app:has(.piano-lecture-slot, .piano-song-slot) {
+  .piano-chrome__username {
+    inline-size: 10ch;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .piano-chrome__user:not(.piano-chrome__user--locked) .piano-chrome__user-lock {
+    display: inline-flex;
+    visibility: hidden;
+  }
+}
+
+.piano-lecture-slot, .piano-song-slot, .piano-music-slot {
+  flex: 1 1 auto;
+  min-height: 0;
+  > .ds-slot__body > .ds-slot__held { display: flex; flex-direction: column; }
+}
+
+.piano-music-slot {
+  .ds-slot__stale {
+    position: absolute;
+    inset: auto 0 40%;
+    z-index: 41;
+    justify-content: center;
+    background: var(--piano-surface);
+  }
+}
+
 .piano-video-player {
   position: relative; flex: 1 1 auto; min-height: 0;
   display: flex; flex-direction: column; background: var(--piano-stage);
@@ -1802,7 +1834,14 @@
   &__time { color: var(--piano-muted); font-variant-numeric: tabular-nums; font-size: 0.95rem; white-space: nowrap; }
   &__part { color: var(--piano-fg); font-weight: 700; font-size: 1rem; white-space: nowrap; flex-shrink: 0; }
 
-  &__btn--rate { width: 4rem; flex-shrink: 0; }
+  &__btn--rate {
+    width: 4rem;
+    flex-shrink: 0;
+
+    // Keep the failure explanation accessible without widening the control.
+    .ds-slot__failed > span { position: absolute; clip-path: inset(50%); }
+    .ds-slot__failed > button { padding-inline: 0; width: 100%; }
+  }
   &__btn--restart { flex-shrink: 0; }
 
   // The loop cluster's face (border/has-marks/is-section-end/is-arming/icon
@@ -2212,9 +2251,10 @@
 
 /* ---- Music mode: album detail ---- */
 .piano-album-detail {
+  &__head h2 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   &__head { display: flex; align-items: center; gap: 1rem; }
   &__body { display: flex; gap: 1.5rem; min-height: 0; flex: 1 1 auto; }
-  &__cover { width: 16rem; height: 16rem; object-fit: cover; border-radius: var(--r-md); align-self: flex-start; }
+  &__cover { flex: none; width: 16rem; height: 16rem; object-fit: cover; border-radius: var(--r-md); align-self: flex-start; }
   &__tracks { flex: 1 1 auto; min-width: 0; overflow-y: auto; }
   &__playall {
     background: var(--piano-accent); color: var(--piano-accent-ink); border: none; border-radius: var(--r-pill);

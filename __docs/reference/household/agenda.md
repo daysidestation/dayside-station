@@ -483,6 +483,8 @@ content adapter is `server/adapters/AgendaContentAdapter.mjs`; the lists come fr
   current list. If no list can be shown, the screen gets a notice ("No list is available.") and a link to Past weeks.
 - **Archived series.** "This series is archived." with Past weeks; past weeks stay reachable.
 - **Unreadable series file.** "This list can't be read right now." with Past weeks.
+- **Not there, or not readable.** A menu without a list has `unreadable: true` when a read failed (the series file, the
+  calendar, the lists). Without it, there is no list.
 - **Past weeks.** The closed held meetings, newest first, named by meeting date.
 - **A list by id.** A meeting's list by its date or plan id. A retired weekly-plan id names no list: the screen gets
   "No list for that meeting." and Past weeks. Anything other than the current list opens as a preview.

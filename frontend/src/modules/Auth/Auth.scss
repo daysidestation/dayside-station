@@ -11,6 +11,7 @@
 }
 
 .auth-card {
+  --auth-control-height: 2.875rem;
   width: 100%;
   max-width: 27rem;
   padding: 1.75rem;
@@ -111,7 +112,7 @@
   // Text under 16px makes a phone zoom into the field.
   .mantine-InputWrapper-label { margin-bottom: 0.375rem; font-size: 0.9375rem; }
   .mantine-InputWrapper-description { color: var(--ds-text-mid); }
-  .mantine-Input-wrapper { --input-height: 2.875rem; --input-fz: 1rem; }
+  .mantine-Input-wrapper { --input-height: var(--auth-control-height); --input-fz: 1rem; }
   .mantine-Input-input:focus, .mantine-Input-input:focus-within {
     border-color: var(--ds-accent);
     outline: 2px solid var(--ds-accent);
@@ -119,7 +120,7 @@
   }
 
   .mantine-Button-root {
-    --button-height: 2.875rem;
+    --button-height: var(--auth-control-height);
     --button-fz: 1rem;
     border-radius: 6px;
     &:focus-visible { outline: 3px solid var(--ds-accent); outline-offset: 3px; }
@@ -169,3 +170,11 @@
   .ds-state__detail { font-size: 1.0625rem; line-height: 1.45; }
   a { color: var(--ds-text-high); text-underline-offset: 0.2em; }
 }
+
+// Keep the centred dialog and the page horizon still through error and retry.
+.auth-login { min-block-size: 18rem; }
+.auth-container--page .auth-login { min-block-size: 21rem; }
+.auth-invite { min-block-size: 34rem; }
+.auth-invite .auth-title { overflow-wrap: anywhere; }
+.auth-unlock-status { min-block-size: 5rem; }
+.auth-unlock-other { min-block-size: var(--auth-control-height); }

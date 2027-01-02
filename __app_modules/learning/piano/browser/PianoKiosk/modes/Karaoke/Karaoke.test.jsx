@@ -80,7 +80,21 @@ describe('KaraokeBrowser with no song library', () => {
     const { rerender } = render(<KaraokeBrowser playable={{ items: null, parents: null, loading: false, error: null }} onSelect={() => {}} />);
     expect(screen.getByText('No songs have been set up yet.')).toBeTruthy();
     rerender(<KaraokeBrowser playable={{ items: null, parents: null, loading: false, error: 'HTTP 503' }} onSelect={() => {}} />);
-    expect(screen.getByText('The songs could not be loaded.')).toBeTruthy();
+    expect(screen.getByText('Couldn’t load songs')).toBeTruthy();
     expect(screen.queryByText(/503/)).toBeNull();
   });
+});
+
+it('keeps sort and tabs through a held read and retry', () => {
+  const reload = vi.fn();
+  const browse = state => <KaraokeBrowser playable={{ items: null, reload, ...state }} />;
+  const view = render(browse({ loading: true }));
+  const sort = screen.getByText('Artist');
+  fireEvent.click(sort);
+  expect(screen.getByRole('tab')).toBeTruthy();
+  view.rerender(browse({ loading: false, error: 'private' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+  expect(reload).toHaveBeenCalledOnce();
+  expect(sort.getAttribute('aria-pressed')).toBe('true');
+  expect(sort.isConnected).toBe(true);
 });

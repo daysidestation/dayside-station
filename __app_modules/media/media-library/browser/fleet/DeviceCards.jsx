@@ -15,7 +15,7 @@ import { keptCount } from '../cast/phoneKeeps.js';
 import { usePhoneKeeps, useWatchPhoneKeeps } from '../cast/usePhoneKeeps.jsx';
 import { canShowNotes, startStatusLine, wasNameLabel } from '../house/houseCopy.js';
 import { AddOnlyNotice, RowNotes, ScreenStopControl, StartStatusLine, StartedByLine } from '../house/RowExtras.jsx';
-import { formatLeft, readableTitle } from '../household/householdModel.js';
+import { formatLeft } from '../household/householdModel.js';
 import { useMoveHere } from '../household/useMoveHere.js';
 import mediaLog from '../logging/mediaLog.js';
 import { intentCue, intentWords } from '../peek/intent.js';
@@ -23,7 +23,7 @@ import { useDevicePosition } from '../peek/useDevicePosition.js';
 import { useIntent } from '../peek/useIntent.js';
 import { usePeek } from '../peek/usePeek.js';
 import { usePickFor } from '../search/pickFor.js';
-import { ArtFrame } from '../shared/ArtFrame.jsx';
+import { CoverArt } from '../shared/CoverArt.jsx';
 import { PlainButton } from '../shared/PlainButton.jsx';
 import { useNav } from '../shell/NavProvider.jsx';
 import { useSlideshowStopGuard } from '../shell/PlayerFeatureControls.jsx';
@@ -34,6 +34,7 @@ import { formatTime } from '../shell/formatTime.js';
 import { useLineRole } from '../shell/spokenFor.js';
 import { ActivityControls } from './ActivityControls.jsx';
 import { isGame } from '../cast/gameTargets.js';
+import { ItemTitle, titleSaid } from '../household/ItemTitle.jsx';
 import { ActivityView, activityPicture } from './ActivityView.jsx';
 import AudienceRow from './AudienceRow.jsx';
 import { deviceLabel } from './deviceDisplay.js';
@@ -152,7 +153,7 @@ function PlayingItem({ item, position, name, moving }) {
   const duration = item.duration ?? 0;
   return (
     <>
-      <p className="fleet-item-title" title={readableTitle(item)}>{readableTitle(item)}</p>
+      <p className="fleet-item-title" title={titleSaid(item) ?? undefined}><ItemTitle item={item} /></p>
       {moving && duration > 0 && Number.isFinite(position) && (
         <div className="fleet-progress">
           <span>{formatTime(position)}</span>
@@ -223,7 +224,7 @@ export function PlayingCard({ device, state: reportedState, now, activity, match
   const here = thisPage();
   return (
     <li data-testid={`fleet-card-${deviceId}`} data-device={deviceId} className="fleet-card" data-lead={lead || undefined}>
-      {picture ? <ArtFrame steady item={picture} iconSize={28} className="fleet-cover" />
+      {picture ? <CoverArt steady item={picture} iconSize={28} className="fleet-cover" />
         : <span className="fleet-cover fleet-cover--none"><DeviceIcon device={device} size={32} /></span>}
       <div className="fleet-card-head">
         <NameButton device={device} name={name} className="fleet-card-open" opensPlayer={device.isLocal === true}

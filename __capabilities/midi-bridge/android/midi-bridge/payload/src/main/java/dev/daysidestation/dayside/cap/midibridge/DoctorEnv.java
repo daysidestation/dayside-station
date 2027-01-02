@@ -13,6 +13,7 @@ import dev.daysidestation.dayside.api.DeviceOwner;
 import dev.daysidestation.dayside.core.CoreContext;
 import dev.daysidestation.dayside.core.CrashLog;
 import dev.daysidestation.dayside.core.Diag;
+import dev.daysidestation.dayside.core.spi.DeviceAdminAccess;
 import dev.daysidestation.dayside.core.spi.BluetoothRole;
 import dev.daysidestation.dayside.core.spi.PianoKioskTools;
 import dev.daysidestation.dayside.core.spi.PianoPageWitness;
@@ -20,6 +21,8 @@ import dev.daysidestation.dayside.core.spi.PianoPageWitness;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.net.InetAddress;
+import java.net.URL;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -29,6 +32,8 @@ import java.util.function.Supplier;
 final class DoctorEnv implements PianoDoctor.Env {
     private static final String TAG = "PianoBridge-Doctor";
     static final int JAMCORDER_TIMEOUT_MS = 3000;
+    static final int PING_TIMEOUT_MS = 1500;
+    static final long RESTART_DELAY_MS = 3_000L;
     /** How long a rung waits for Android to report the link CONNECTED again. */
     static final long LINK_WAIT_MS = GattLinkGate.CONFIRM_TIMEOUT_MS + 5_000L;
     static final long UNPAIR_WAIT_MS = 10_000L;
@@ -63,6 +68,11 @@ final class DoctorEnv implements PianoDoctor.Env {
     @Override public String jamcorderUrl() { return ((String) core.settings().get("doctor.jamcorderUrl")).trim(); }
     @Override public Jamcorder.State jamcorder(String url) { return Jamcorder.fetch(url, JAMCORDER_TIMEOUT_MS); }
 
+    @Override public Boolean jamcorderPings(String url) {
+        try { return InetAddress.getByName(new URL(url).getHost()).isReachable(PING_TIMEOUT_MS); }
+        catch (Exception e) { return null; }
+    }
+
     private JSONObject ble() {
         MidiLink l = link.get();
         BleMidiConnector b = l == null ? null : l.getBleConnector();
@@ -70,6 +80,7 @@ final class DoctorEnv implements PianoDoctor.Env {
     }
 
     @Override public boolean bleConnected() { return "CONNECTED".equals(ble().optString("state")); }
+    @Override public boolean connectorStuck() { return ble().optLong("stuckMs", 0) >= ThreadPulse.STUCK_MS; }
     @Override public int bleReconnects() { return ble().optInt("reconnects", 0); }
     @Override public long bleUptimeS() { return ble().optLong("connectedSeconds", 0); }
 
@@ -253,6 +264,20 @@ final class DoctorEnv implements PianoDoctor.Env {
             catch (RuntimeException e) { return false; }
         }
         return false;
+    }
+
+    @Override public boolean restartTablet() {
+        DeviceAdminAccess admin = core.services().find(DeviceAdminAccess.class);
+        if (admin == null || !admin.isOwner()) return false;
+        CrashLog.note("DOCTOR", "restarting the tablet: the Bluetooth link's thread is stuck");
+        // After a moment, so the answer and the log line leave first.
+        Thread t = new Thread(() -> {
+            try { Thread.sleep(RESTART_DELAY_MS); } catch (InterruptedException e) { return; }
+            try { admin.reboot(); } catch (Throwable e) { Diag.log(TAG, "restart failed: " + e); }
+        }, "PianoBridge-restart");
+        t.setDaemon(true);
+        t.start();
+        return true;
     }
 
     @Override public Boolean speakerNeedsPairing() { return speakerNeedsPairing; }

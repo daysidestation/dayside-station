@@ -337,7 +337,10 @@ its accessibility service, **and only for a request that carried a `sha256` whic
 matched**. It turns the screen on first, because a dialog behind a dark screen cannot be tapped.
 On a Portal that is not device owner this is not enough: with `package_verifier_enable` at 1, the default after a
 factory reset, Meta's checker (`com.facebook.appverifier`) refuses an app Meta did not sign
-(`INSTALL_FAILED_VERIFICATION_FAILURE`). An install over ADB is not checked, but wireless debugging goes off at every restart. A request without one still reaches the dialog, and a person has to
+(`INSTALL_FAILED_VERIFICATION_FAILURE`). An install over ADB is not checked, but wireless debugging goes off at every restart.
+With `update.pauseChecker` on, the app switches that checker off just before an update with a matching `sha256` is
+installed, and puts the setting back as it was: when the new version starts, or after the confirmation window when
+nothing was installed. It needs `WRITE_SECURE_SETTINGS`. `GET /update` says `appChecker`: `on`, `off` or `paused`. A request without one still reaches the dialog, and a person has to
 tap it; the answer's `confirming` says which happened. The outcome is written to
 the shell log (lifeline `GET /log`).
 
@@ -637,6 +640,7 @@ Settings the core declares on every device:
 | `wifi.degradedRssiDbm`, `wifi.degradedLinkMbps` | integer | -75, 20 | When a sample counts as degraded. Wi-Fi that is off on a device with a network cable never does |
 | `accessibility.selfEnable` | boolean | false | Enable the app's accessibility service at each start |
 | `update.autoConfirm` | boolean | false | Tap the app's own update dialog |
+| `update.pauseChecker` | boolean | false | Switch the maker's app checker off while the app installs its own update |
 | `station.screenId` | string | empty | The household's name for this screen, when it differs from the device file's `id`. A screen accepts only a pairing made for this name. Read when the app is built |
 | `station.find` | boolean | false | Reach the station at its home address, with no DNS or internet ([finding the station](../core/finding-the-station.md)). Only a station with an https name can be looked for |
 | `station.roams` | boolean | false | With `station.find`, for a device that leaves home: a network is never searched address by address, and mobile data is asked nothing but DNS |
@@ -666,6 +670,7 @@ none.
 | core | `station.screenId` | STRING | empty |  |
 | core | `accessibility.selfEnable` | BOOLEAN | false |  |
 | core | `update.autoConfirm` | BOOLEAN | false |  |
+| core | `update.pauseChecker` | BOOLEAN | false |  |
 | `webview-host` | `webview.startUrl` | STRING | empty | a device file's value must be https |
 | `webview-host` | `webview.previousUrl` | STRING | empty | the start page before the screen moved to another address |
 | `webview-host` | `webview.bridgeOrigins` | STRING | empty |  |
@@ -1335,6 +1340,7 @@ own witness, and the first that fails is the verdict:
 |---|---|---|---|
 | 1 | Router reachable | `GET <doctor.jamcorderUrl>/api/device-state/get` answers | `jamcorder-unreachable` |
 | 2 | Piano on the router's USB | the router's `midiConverters.activeInputs` contains `usb` | `piano-off-usb` |
+| 3 | Link thread running | the connector's thread answers a small job within 30 s (`ble.stuckMs`) | `tablet-stuck` |
 | 3 | Tablet linked | Android says CONNECTED, and the router has a client subscribed to its BLE MIDI characteristic | `ble-down`, or `ble-stale-cache` when the router lists at least one Bluetooth client and none is subscribed, or `ble-zombie` for any other missing client |
 | 4 | Delivery | the piano echoes the probe note | `ble-unbonded` when the router sees a subscribed client and the tablet's bond with the router is gone, else `ble-zombie` |
 | 5 | Page listening | the piano page, when it is in front, is subscribed and polled the bridge in the last 10 s | `page-deaf` |
@@ -1346,10 +1352,18 @@ router's uptime is read as seconds since it set its clock, which it does at boot
 Fixes, by verdict:
 
 - `piano-off-usb`, `jamcorder-unreachable`: nothing automatic. The page shows "Turn
-  the piano off and on again." or "The MIDI box is off or restarting. Wait a minute."
+  the piano off and on again." or, for the first 3 minutes, "The MIDI box is off or
+  restarting. Wait a minute." After that it says to unplug the box's power. `jamcorder.box`
+  is `up`, `hung` (answers ping, not its API), `off-network` or `unknown`. A router whose API is
+  dead while the piano's echo still arrives is `ok`. A person's Fix on an away router runs L1
+  to L2 and then answers `reason: "box-unreachable"`; L3 and L4 are refused, because a router
+  that is gone cannot be paired again.
   The router is asked every 5 s for the first 30 minutes, so the time to return is
   measured; after that, every minute. The app never restarts the router: its restart
   is what knocks the piano off USB.
+- `tablet-stuck`: a tablet restart, the only thing that frees a thread hung in Android's MIDI
+  service. Automatic only while the page is hidden and the tablet has been up for 30 minutes;
+  a person's Fix restarts it at once (`reason: "restarting"`). Needs device owner.
 - `ble-down`, `ble-zombie`, `ble-stale-cache`, `ble-unbonded`: the Bluetooth ladder,
   `L1`, `L1b`, `L2`, `L3`, `L4`. L1 drops the MIDI device and connects again. L1b
   refreshes the tablet's cached GATT table (`/midi/gatt?refresh=1`), then forgets and

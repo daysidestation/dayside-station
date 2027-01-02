@@ -116,3 +116,26 @@ it('shows nothing for a household whose stations report no equipment, and says w
   render(<MantineProvider><StationEquipment names={{}} /></MantineProvider>);
   expect(await screen.findByText('Not available')).toBeVisible();
 });
+
+it('retries an unavailable station and removes its equipment on refusal', async () => {
+  api.mockRejectedValueOnce(new Error('offline'));
+  render(<MantineProvider><StationEquipment names={{}} /></MantineProvider>);
+  fireEvent.click(await screen.findByRole('button', { name: 'Retry' }));
+  fireEvent.click(await screen.findByText('Station equipment'));
+  expect(await screen.findByText('Receiver A')).toBeVisible();
+  api.mockRejectedValueOnce(Object.assign(new Error('denied'), { status: 403 }));
+  fireEvent(document, new Event('visibilitychange'));
+  await waitFor(() => expect(screen.queryByText('Receiver A')).toBeNull());
+});
+
+it('keeps a populated fold on refresh failure with one title and a working Retry', async () => {
+  const station = await show();
+  api.mockRejectedValueOnce(Object.assign(new Error('offline'), { status: 503 }));
+  fireEvent(document, new Event('visibilitychange'));
+  const retry = await screen.findByRole('button', { name: 'Retry' });
+  expect(screen.getAllByText('Station equipment')).toHaveLength(1);
+  expect(station.getByText('Receiver A')).toBeVisible();
+  fireEvent.click(retry);
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull());
+  expect(station.getByText('Receiver A')).toBeVisible();
+});

@@ -193,3 +193,150 @@ it('keeps affected foods locked when a reconciliation snapshot is behind acknowl
  await act(async()=>{await expect(result.current.execute('stale')).rejects.toThrow(/refresh/i);});
  expect(result.current.store.isReserved(['a'])).toBe(true);
 });
+
+it('rejects a late reconciliation after refusal, then retries only the saved read', async () => {
+  const late = Promise.withResolvers();
+  const started = Promise.withResolvers();
+  const replies = [Response.json(BEFORE), late.promise, new Response(null, { status: 403 })];
+  let writes = 0;
+  vi.stubGlobal('fetch', async (url, { method }) => {
+    if (method === 'PUT') {
+      writes++;
+      return Response.json(ACKNOWLEDGEMENT);
+    }
+    const reply = replies.shift();
+    if (reply === late.promise) started.resolve();
+    return reply ?? Response.json(SAVED);
+  });
+  const { result } = renderHook(() => ({
+    operations: useHealthOperations(), day: useApiResource(DAY_PATH, { swr: true }),
+  }), { wrapper: Operations });
+  await waitFor(() => expect(result.current.day.data).toEqual(BEFORE));
+  let request;
+  await act(async () => {
+    request = adjustGroup(result.current.operations);
+    await started.promise;
+    result.current.day.reload();
+  });
+  expect(result.current.day.error.status).toBe(403);
+  await act(async () => {
+    late.resolve(Response.json(SAVED));
+    await expect(request).rejects.toThrow(/refresh/i);
+  });
+  expect(peekApiResource(DAY_PATH)).toBeUndefined();
+  expect(result.current.day.data).toBeNull();
+  await act(() => result.current.operations.retry('edit-group'));
+  expect(writes).toBe(1);
+  expect(result.current.day.data).toEqual(SAVED);
+});
+
+it('removes a warm day when a reconciliation read itself is denied', async () => {
+  const replies = [Response.json(BEFORE), Response.json(ACKNOWLEDGEMENT), new Response(null, { status: 401 })];
+  vi.stubGlobal('fetch', async () => replies.shift());
+  const { result } = renderHook(() => ({
+    operations: useHealthOperations(), day: useApiResource(DAY_PATH, { swr: true }),
+  }), { wrapper: Operations });
+  await waitFor(() => expect(result.current.day.data).toEqual(BEFORE));
+  await act(async () => { await expect(adjustGroup(result.current.operations)).rejects.toThrow(); });
+  expect(peekApiResource(DAY_PATH)).toBeUndefined();
+  expect(result.current.day.data).toBeNull();
+  expect(result.current.day.error.status).toBe(401);
+});
+
+it.each([200, 403])('isolates a late %s reconciliation across a resource session change', async status => {
+  const { changeResourceSession } = await import('../../../../../frontend/src/lib/resourceSession.js');
+  const started = Promise.withResolvers();
+  const late = Promise.withResolvers();
+  const next = { items: [{ ...EGGS, name: 'Next owner' }] };
+  let reads = 0;
+  vi.stubGlobal('fetch', async (url, { method }) => {
+    if (method === 'PUT') return Response.json(ACKNOWLEDGEMENT);
+    if (++reads === 1) return Response.json(BEFORE);
+    if (reads === 2) { started.resolve(); return late.promise; }
+    return Response.json(next);
+  });
+  const { result } = renderHook(() => ({
+    operations: useHealthOperations(), day: useApiResource(DAY_PATH, { swr: true }),
+  }), { wrapper: Operations });
+  await waitFor(() => expect(result.current.day.data).toEqual(BEFORE));
+  let request;
+  await act(async () => {
+    request = adjustGroup(result.current.operations);
+    await started.promise;
+    changeResourceSession();
+  });
+  await waitFor(() => expect(result.current.day.data).toEqual(next));
+  await act(async () => {
+    late.resolve(Response.json(SAVED, { status }));
+    await request;
+  });
+  expect(result.current.operations.snapshot.operations.size).toBe(0);
+  expect(result.current.day.data).toEqual(next);
+  expect(peekApiResource(DAY_PATH)).toEqual(next);
+});
+
+it('does not reapply a late write or its continuation to a newly authorized day', async () => {
+  const write = Promise.withResolvers();
+  const complete = vi.fn();
+  const fresh = { items: [{ ...EGGS, name: 'NewBread' }] };
+  const replies = [Response.json(BEFORE), new Response(null, { status: 403 }), Response.json(fresh)];
+  vi.stubGlobal('fetch', async (url, { method }) => method === 'PUT' ? write.promise : replies.shift() ?? Response.json(fresh));
+  const { result } = renderHook(() => ({
+    operations: useHealthOperations(), day: useApiResource(DAY_PATH, { swr: true }),
+  }), { wrapper: Operations });
+  await waitFor(() => expect(result.current.day.data).toEqual(BEFORE));
+  let request;
+  await act(async () => {
+    result.current.operations.store.begin({ id: 'edit', date: DATE, targetIds: ['eggs'],
+      request: { path: WRITE_PATH, method: 'PUT', body: {} } });
+    request = result.current.operations.execute('edit', complete);
+    result.current.day.reload();
+  });
+  expect(result.current.day.error.status).toBe(403);
+  await act(async () => result.current.day.reload());
+  expect(result.current.day.data).toEqual(fresh);
+  await act(async () => {
+    write.resolve(Response.json({ item: { ...EGGS, version: 3, name: 'AckEggs' } }));
+    await request;
+  });
+  expect(result.current.operations.reconciliation.reconcile({ date: DATE, rows: fresh.items }).rows).toEqual(fresh.items);
+  expect(complete).not.toHaveBeenCalled();
+  expect(result.current.operations.store.isReserved(['eggs'])).toBe(false);
+});
+
+it.each([[200, true], [200, false], [403, true], [403, false]])(
+  'keeps the newer day read when reconciliation returns %i (older settles first %s)', async (status, olderFirst) => {
+    const older = Promise.withResolvers();
+    const newer = Promise.withResolvers();
+    const replies = [Response.json(BEFORE), older.promise, newer.promise];
+    const latest = { ...SAVED, revision: 3 };
+    let writes = 0;
+    vi.stubGlobal('fetch', async (url, { method }) => {
+      if (method === 'PUT') {
+        writes++;
+        return Response.json(ACKNOWLEDGEMENT);
+      }
+      return replies.shift() ?? Response.json(latest);
+    });
+    const { result } = renderHook(() => ({
+      operations: useHealthOperations(), day: useApiResource(DAY_PATH, { swr: true }),
+    }), { wrapper: Operations });
+    await waitFor(() => expect(result.current.day.data).toEqual(BEFORE));
+    let request;
+    await act(async () => { request = adjustGroup(result.current.operations).catch(error => error); });
+    expect(replies).toHaveLength(1);
+    await act(async () => { result.current.day.reload(); });
+    expect(replies).toHaveLength(0);
+    const settleOlder = () => older.resolve(status === 200 ? Response.json(SAVED) : new Response(null, { status }));
+    const settleNewer = () => newer.resolve(status === 403 ? Response.json(latest) : new Response(null, { status: 403 }));
+    await act(async () => (olderFirst ? settleOlder : settleNewer)());
+    if (olderFirst) expect(result.current.day.data).toEqual(BEFORE);
+    await act(async () => (olderFirst ? settleNewer : settleOlder)());
+    expect(await request).toBeInstanceOf(Error);
+    expect(peekApiResource(DAY_PATH)).toEqual(status === 403 ? latest : undefined);
+    expect(result.current.day.data).toEqual(status === 403 ? latest : null);
+    if (status === 200) expect(result.current.day.error.status).toBe(403);
+    await act(() => result.current.operations.retry('edit-group'));
+    expect(writes).toBe(1);
+    expect(result.current.day.data).toEqual(latest);
+  });

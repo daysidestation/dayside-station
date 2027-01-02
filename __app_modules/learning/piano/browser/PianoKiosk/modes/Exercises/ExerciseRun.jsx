@@ -672,9 +672,11 @@ export default function ExerciseRun({ instance, score, requirement = null, pract
    * take the staff down with it.
    */
   const [placard, setPlacard] = useState({ key: null, hand: null });
+  const placardOwner = JSON.stringify([currentUser, programId, stepId]);
   const takePlacard = useCallback((key, hand) => {
-    setPlacard((prev) => (prev.key === key && prev.hand === hand ? prev : { key: key ?? null, hand: hand ?? null }));
-  }, []);
+    setPlacard((prev) => (prev.owner === placardOwner && prev.key === key && prev.hand === hand
+      ? prev : { owner: placardOwner, key: key ?? null, hand: hand ?? null }));
+  }, [placardOwner]);
   // The stall clock's reset signal. Bumped by every note-on the run sees, and
   // read as a dependency by the stall effect below — which is the whole of "the
   // clock resets on every note-on", expressed where React can see it rather
@@ -2499,7 +2501,7 @@ export default function ExerciseRun({ instance, score, requirement = null, pract
     <section className={`piano-exercise-run is-${intent} is-${phase} is-tier-${runTier}${resolveHold ? ` is-resolve-held is-resolve-${resolveHold.outcome}${resolveHold.settled ? ' is-resolve-settled' : ''}` : ''}`} data-tier={runTier} data-stage={stage} data-surface={surface} data-rails={railSlot ? 'host' : undefined} data-keyboard={keyboardFooter ? 'true' : undefined} data-rhythm={rhythmOnly ? 'true' : undefined} data-phase={phase} data-listening={demo.active ? (demonstration?.playing === false ? 'paused' : 'playing') : undefined} data-count-style={learnCued ? 'up' : undefined} data-count-band={learnCued || learnPulse ? 'true' : undefined} data-entry-shift={entryShift ? String(entryShift.beats) : undefined} data-armed={runtime && settledRuntime === runtime ? 'true' : undefined} data-attempt={runtime ? assessmentIdRef.current ?? undefined : undefined} data-expected-cursor={timeline?.expectedCursor ?? eventIndex} data-displayed-cursor={visualCursor.index} data-hunting={countingDown ? undefined : helpNow ?? undefined} data-run-up-hint={runUpLit ? runUpLit.join(',') : undefined}
       data-beat-pulse={beatPulse ?? undefined} data-downbeat={beatPulse == null || timeline.downbeat == null ? undefined : String(timeline.downbeat)}
       data-score-fit={scoreNeed != null ? 'music' : undefined} style={scoreNeed != null ? { '--score-need': `${scoreNeed}px` } : undefined}>
-      <header className="piano-exercise-run__head">
+      <header className={`piano-exercise-run__head${programId && stepId && !drillProjection && !bare && !hideHeading ? ' piano-exercise-run__head--drill' : ''}`}>
         {/* WHY YOU ARE HERE, AND NOTHING ELSE, WHEN THERE IS CHROME.
             The sentence under the eyebrow is the run's second line of standing
             text, and on a surface that has pills it is either a duplicate (a
@@ -2519,7 +2521,7 @@ export default function ExerciseRun({ instance, score, requirement = null, pract
             heading, at the top, where a title goes. A run with no drill behind
             it keeps the eyebrow-and-heading it had: nothing else on that screen
             says why it is there. */}
-        {!bare && !hideHeading && (placard.key
+        {!bare && !hideHeading && (placard.owner === placardOwner && placard.key
           ? <h1 className="piano-exercise-run__placard"><DrillPlacard label={placard.key} hand={placard.hand} /></h1>
           : <div><span>{framing ?? (challenge ? 'Pass challenge' : 'Practice')}</span>{!chromeDrawn && <h1>{ask ?? subject.title}</h1>}</div>)}
         {!hideHeading && <div className="piano-exercise-run__context">

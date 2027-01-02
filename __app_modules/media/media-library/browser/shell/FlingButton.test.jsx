@@ -50,12 +50,12 @@ function snapshotAt({ playerState = 'playing', duration = 6000, isLive = false }
   };
 }
 
-function renderFling({ fleetDevices = devices, controller = makeController(), outcomes, aim = null } = {}) {
+function renderFling({ fleetDevices = devices, controller = makeController(), outcomes, aim = null, statesKnown = undefined } = {}) {
   const recordLocal = vi.fn(() => 'attempt-1');
   const resolveLocal = vi.fn();
   const utils = render(
     <MantineProvider>
-      <FleetContext.Provider value={{ devices: fleetDevices, store: null }}>
+      <FleetContext.Provider value={{ devices: fleetDevices, store: null, statesKnown }}>
         <LocalSessionContext.Provider value={{ controller }}>
           <DispatchContext.Provider value={outcomes ?? { recordLocal, resolveLocal }}>
             <CastTargetContext.Provider value={aim}><FlingButton /></CastTargetContext.Provider>
@@ -116,6 +116,15 @@ describe('FlingButton visibility', () => {
 });
 
 describe('FlingButton picker', () => {
+  it('says which screen does not report once the devices have answered, and still sends to it', async () => {
+    handOff.mockResolvedValue({ ok: true, status: 'adopted', sourceStopped: true });
+    renderFling({ statesKnown: true });
+    fireEvent.click(screen.getByTestId('fling-button'));
+    expect(await screen.findByTestId('fling-target-den-tv')).toHaveTextContent('Den TVNot reporting');
+    await act(async () => { fireEvent.click(screen.getByTestId('fling-target-den-tv')); });
+    expect(handOff).toHaveBeenCalledWith('den-tv', expect.objectContaining({ mode: 'transfer' }));
+  });
+
   it('lists the screens, logs the open, and under 10% offers no choice and starts at 0', async () => {
     state.position = { seconds: 120, ts: 0 }; // 2% of 6000
     handOff.mockResolvedValue({ ok: true, status: 'adopted', sourceStopped: true });

@@ -678,7 +678,18 @@
   border-radius: 0.75rem;
   background: #242424;
 
-  button { padding: 0.75rem; cursor: pointer; }
+  .emulator-progress-options {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+  button, .emulator-progress-options > span {
+    padding: 0.75rem;
+    font: inherit;
+    line-height: 1.25;
+    border: thin solid;
+  }
+  button { cursor: pointer; }
 }
 
 // Paid play (household market): "touch the reader to play on your game time".

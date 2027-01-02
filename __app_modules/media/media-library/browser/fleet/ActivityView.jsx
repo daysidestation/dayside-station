@@ -1,4 +1,4 @@
-import { ArtFrame } from "../shared/ArtFrame.jsx";
+import { CoverArt } from "../shared/CoverArt.jsx";
 import React, { useEffect, useMemo, useReducer, useState } from 'react';
 import { progressOf } from '../../../../../shared/contracts/device-activity/contexts.mjs';
 import { isPlayerOfAnother, isScreenItself, pictureOf } from '../../../../../shared/contracts/device-activity/registry.mjs';
@@ -71,7 +71,7 @@ function Details({ entry, readAt, pictured }) {
   const next = activityNext(entry);
   const picture = entry.primary && pictured ? pictureItemOf(entry) : null;
   return <>
-    {picture && <ArtFrame item={picture} iconSize={28} className="fleet-card-thumb" />}
+    {picture && <CoverArt item={picture} iconSize={28} className="fleet-card-thumb" />}
     <Moving progress={progress} readAt={readAt}>{at => <>
       <div>{join([title(entry), activityLine(entry, at),
         entry.schema === 'fitness.workout' ? measure(p.ringsTotal, 'rings') : null])}</div>

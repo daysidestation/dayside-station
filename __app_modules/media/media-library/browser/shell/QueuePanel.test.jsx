@@ -288,3 +288,12 @@ it('a row carries its whole title, and one without a title never shows its id', 
   expect(screen.getByTestId('queue-open-c')).toHaveTextContent('Untitled');
   expect(screen.queryByText('plex:3')).toBeNull();
 });
+
+it('a row whose title is still being read is drawn as loading, not as untitled', () => {
+  mountRemote({ state: 'ready', currentItem: null,
+    queue: { items: [{ queueItemId: 'c', contentId: 'plex:3', title: 'plex:3', naming: true }], currentIndex: -1 }, config: {} });
+  const row = screen.getByTestId('queue-open-c');
+  expect(row).toHaveTextContent(/^\u200b?$/);
+  expect(row.querySelector('.ds-skeleton-line')).not.toBeNull();
+  expect(row).toHaveAccessibleName('Open item 1, its name is being read');
+});

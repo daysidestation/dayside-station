@@ -1092,7 +1092,7 @@ sittings of those only. The answer names every device of the window
     "count" (distinct items), "label",
     "audience": [{ "id", "name" }],
     "items": [{ "contentId", "title", "thumbnail", "art", "type", "startedAt", "localTime", "parentId", "grandparentId",
-                "grandparentTitle"?, "parentTitle"?, "parentIndex"?, "itemIndex"?, "place"?, "now"? }]
+                "grandparentTitle"?, "parentTitle"?, "parentIndex"?, "itemIndex"?, "place"?, "segment"?, "now"? }]
   }],
   "devices": ["<deviceId>"], "more": false,
   "tz": "<IANA zone>"|null,
@@ -1107,6 +1107,8 @@ An item's newest play, by its last start on any device, carries `place`
 item's records in every namespace, merged as Carry on merges them (`savedPlaces` in `householdMediaList.mjs`).
 `deviceId` is there when the place is on another device than the sitting's; `playhead` is 0 when only a
 short look is known.
+A chapter of a recording (`plex:<id>#<n>`) carries `segment` (`{ start, end }`, seconds in the recording) when its
+surround sidecar knows it (`chapterWindows`, playback capability); a play of it, here or on a screen, plays that part.
 Without a ledger wired the answer is `{ sittings: [], devices: [], more: false, tz, degraded: false }`.
 The read logs `media.history.read {days, rows, sittings, described, degraded}`
 at debug.
@@ -1831,14 +1833,13 @@ target screen +1), then by days; at most 6. Before the first rebuild it is
 `{builtAt: null, occasions: []}`. The store keeps the parsed file per
 household and reads it again only when its modification time changes.
 
-**Client** (`today/OccasionTiles.jsx`, read by `TodayView`): `useOccasionOffers` resolves
-each list first, Play through `GET /api/v1/queue/<source>/<id>`
-("Next: <first title> · N items · M min"), Pick through
+**Client** (`today/OccasionTiles.jsx`, read by `TodayView`): `useOccasionOffers` reads
+each list by itself, Play through `GET /api/v1/queue/<source>/<id>?limit=1`
+("Next: <the title it starts at>", "N items · M min" from the answer's `whole`), Pick through
 `GET /api/v1/list/<source>/<id>` ("Pick from N"; an Agenda series reads
 "This week's list"; a week that is not published, answering a `notice` and
-only the link to the published weeks, has nothing to pick); a list that fails
-or holds nothing has no row, and the
-section is drawn once every list has answered. **Play**
+only the link to the published weeks, has nothing to pick). The rows are drawn at once and each
+fills when its list answers; a list that fails or holds nothing keeps its row and says so. **Play**
 is `run('playNow', {id: target, type: kind, itemType: 'container'},
 {targetIds: [usual fleet screen] (a `browser:` id is refused), launchedFrom: {kind, id: target, name},
 entryPoint: {point: 'home', section: 'occasions', position}})`; **Pick** is
@@ -5180,7 +5181,8 @@ A collection declares its art with `data-art-mix="uniform"` or
   stretched by more than 8% (`stretched`), whatever the collection declares.
 
 What a box cuts off a picture is no failure: covers fill their frames. `mixed`
-excuses differing boxes, nothing else.
+excuses differing boxes, nothing else. A picture inside `data-art-fit="whole"`
+(a game's box, `CoverArtSet`) may leave bands.
 
 Two shapes are the same when their width-to-height ratios are within 8%.
 Pictures under 32 px, and pictures inside a `header`, a `nav` or

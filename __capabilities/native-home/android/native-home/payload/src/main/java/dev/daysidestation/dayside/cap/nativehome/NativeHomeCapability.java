@@ -7,6 +7,7 @@ import dev.daysidestation.dayside.api.HomeHost;
 import dev.daysidestation.dayside.core.Capability;
 import dev.daysidestation.dayside.core.CoreContext;
 import dev.daysidestation.dayside.core.MainThread;
+import dev.daysidestation.dayside.core.WindowShot;
 import dev.daysidestation.dayside.core.Replies;
 import dev.daysidestation.dayside.core.Requests;
 import dev.daysidestation.dayside.core.Router;

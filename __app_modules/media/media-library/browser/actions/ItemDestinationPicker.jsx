@@ -2,7 +2,7 @@ import React from 'react';
 import { FormDialog } from '@/lib/ui/FormDialog.jsx';
 import { useOverlayFocusReturn } from '@/lib/ui/dismiss/useOverlayFocusReturn.js';
 import { DispatchTargetPicker } from "../cast/DispatchTargetPicker.jsx";
-import { ArtFrame } from '../shared/ArtFrame.jsx';
+import { CoverArt } from '../shared/CoverArt.jsx';
 import { GameSend } from "../cast/GameSend.jsx";
 import { isGame } from "../cast/gameTargets.js";
 import { resultToQueueInput } from "../search/resultToQueueInput.js";
@@ -31,7 +31,7 @@ export function ItemDestinationPicker({ action, onClose, returnFocusRef }) {
   if (isGame(action.item)) {
     const heading = (
       <span className="cast-game-heading">
-        <ArtFrame alone item={action.item} menu={false} />
+        <CoverArt alone item={action.item} menu={false} />
         <span>{`${verbsOf(action.item).to} ${item.title || 'this game'}`}</span>
       </span>
     );

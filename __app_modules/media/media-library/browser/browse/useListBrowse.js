@@ -1,9 +1,10 @@
-import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef } from 'react';
 import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
-import { isApiResourceFresh, peekApiResource } from "../../../../../frontend/src/lib/hooks/useApiResource.js";
+import { forgetApiResources, isApiResourceFresh, onApiResourceRefused, peekApiResource, reportApiResourceRefusal } from "../../../../../frontend/src/lib/hooks/useApiResource.js";
 import { useRefreshableRead } from '@/lib/hooks/useRefreshableRead.js';
 import { onAnswersForgotten } from '../household/personsAnswers.js';
 import { mediaLog } from "../logging/mediaLog.js";
+import { noteShelfPanel, panelBases } from './shelfPanels.js';
 import { buildPath, shelfUrl } from "./browsePath.js";
 
 /** What a shelf says of itself beside its rows: what it is, its panels and the one these rows are. */
@@ -40,6 +41,25 @@ function keep(base, page) {
   if (kept.size > KEPT_LISTS) kept.delete(kept.keys().next().value);
 }
 onAnswersForgotten(() => kept.clear());
+// A restored list, its append and its hover preview share one grant. A
+// different panel has its own base. Withdraw every mounted copy together.
+const readers = new Set();
+onApiResourceRefused((url, error) => {
+  if (!/^api\/v1\/(library\/shelf|list)\//.test(url)) return;
+  const base = url.replace(/take=\d+(&skip=\d+)?$/, '');
+  if (base === url) return;
+  const bases = panelBases(base);
+  for (const name of bases) kept.delete(name);
+  forgetApiResources(key => key !== url && bases.some(name => key.startsWith(name + 'take=')));
+  for (const withdraw of readers) withdraw(bases, error);
+});
+
+async function readPage(url, signal) {
+  const result = await DaysideAPI(url, {}, 'GET', { signal });
+  if (result?.ok === false) throw Object.assign(new Error('List read failed'), { status: result.status, body: result });
+  return result;
+}
+
 const idOf = (row) => String(row?.id ?? row?.itemId);
 /** The page with these rows in their place, which is at most just behind its last row. */
 const withRows = (page, from, rows) => ({ ...page, items: [...page.items.slice(0, from), ...rows, ...page.items.slice(from + rows.length)] });
@@ -86,10 +106,12 @@ export function useListBrowse(path, { modifiers = {}, take = 50, initialTake = 0
   const [append, setAppend] = useState(null);
   // A page prefetched on hover paints at once: no skeleton, no second request.
   // One object for as long as it is shown: what is appended names the page it belongs to.
+  const denied = result?.url === initialUrl && result.attempt === attempt && !!result.withdrawn;
   const keptPage = useMemo(() => {
+    if (denied) return null;
     const was = attempt === 0 && firstTake > take ? kept.get(base) : null;
     return was?.items.length >= firstTake ? { ...was, url: initialUrl, attempt } : null;
-  }, [base, initialUrl, firstTake, take, attempt]);
+  }, [base, initialUrl, firstTake, take, attempt, denied]);
   const page = (result?.url === initialUrl && result.attempt === attempt ? result : null) ?? keptPage ?? warmPage(initialUrl, attempt);
   const items = page?.items ?? EMPTY_ITEMS;
   const total = page?.total ?? 0;
@@ -101,9 +123,11 @@ export function useListBrowse(path, { modifiers = {}, take = 50, initialTake = 0
   const latest = useRef(null);
   latest.current = page;
 
+  const [refresh, setRefresh] = useState(null);
   const readFirst = useCallback(async (isCurrent, signal) => {
-    const ask = (rows, skip = 0) => DaysideAPI(`${base}take=${rows}${skip ? `&skip=${skip}` : ''}`, {}, 'GET', { signal });
-    const failed = (err) => mediaLog.loadFailed({ surface: 'browse', path: shelf ?? path, error: err?.message });
+    if (denied) return;
+    const ask = (rows, skip = 0) => readPage(`${base}take=${rows}${skip ? `&skip=${skip}` : ''}`, signal);
+    const failed = (err) => mediaLog.loadFailed({ surface: 'browse', status: err?.status });
     /** One page of many: asked for again by itself until it comes, unless it is refused. Null when no longer wanted. */
     const askUntil = async (rows, skip) => {
       for (let tries = 0; ; tries += 1) {
@@ -113,6 +137,7 @@ export function useListBrowse(path, { modifiers = {}, take = 50, initialTake = 0
         } catch (err) {
           if (!isCurrent()) return null;
           failed(err);
+          if (reportApiResourceRefusal(initialUrl, err)) return null;
           if (err?.status >= 400 && err.status < 500 && ![408, 429].includes(err.status)) throw err;
           await pause(AGAIN_MS[Math.min(tries, AGAIN_MS.length - 1)], signal);
           if (!isCurrent()) return null;
@@ -140,6 +165,7 @@ export function useListBrowse(path, { modifiers = {}, take = 50, initialTake = 0
     setAppend(null);
     if (keptPage) {
       setResult(keptPage);
+      setRefresh({ list, pending: true });
       try {
         // What was watched meanwhile shows around the row; a list that changed is read afresh, behind these rows.
         const at = keptPage.items.findIndex((row) => idOf(row) === String(focusedId));
@@ -158,14 +184,19 @@ export function useListBrowse(path, { modifiers = {}, take = 50, initialTake = 0
         await askEach(pagesUpTo(wanted), (_page, answer) => {
           all = all ? { ...all, items: all.items.concat(rowsOf(answer)) } : { url: initialUrl, attempt, start: 0, ...firstPage(answer, rowsOf(answer)) };
         });
-        if (!isCurrent() || !all || all.error) return;
+        if (!isCurrent() || !all) return;
+        if (all.error) throw all.error;
         setResult((now) => {
           const read = new Set(all.items.map(idOf));
           const added = isThis(now) ? now.items.slice(wanted).filter((row) => !read.has(idOf(row))) : [];
           return { ...all, items: all.items.concat(added) };
         });
       } catch (err) {
-        if (isCurrent()) failed(err);
+        if (!isCurrent() || reportApiResourceRefusal(initialUrl, err)) return;
+        failed(err);
+        setRefresh({ list, failed: true });
+      } finally {
+        if (isCurrent()) setRefresh(now => now?.pending ? null : now);
       }
       return;
     }
@@ -197,13 +228,14 @@ export function useListBrowse(path, { modifiers = {}, take = 50, initialTake = 0
       });
     } catch (err) {
       if (!isCurrent()) return;
+      if (reportApiResourceRefusal(initialUrl, err)) return;
       failed(err);
       setResult({ url: initialUrl, attempt, error: err });
     }
     // `focusedId` and `focusedAt` are read once, on the way back: another one is no other list.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [base, atOnce, firstTake, initialUrl, attempt, path, shelf, keptPage, onRowsAbove]);
-  const { reload: readInitialPage } = useRefreshableRead(readFirst);
+  }, [base, atOnce, firstTake, initialUrl, attempt, list, denied, keptPage, onRowsAbove]);
+  const { reload: readInitialPage, cancel: cancelFirst } = useRefreshableRead(readFirst);
   useEffect(() => { readInitialPage(); }, [readInitialPage]);
 
   // Rows may be put in front of these, or read again, while more are on their way: the read is the list's, not the page's.
@@ -214,7 +246,7 @@ export function useListBrowse(path, { modifiers = {}, take = 50, initialTake = 0
     const url = `${base}take=${take}&skip=${end}`;
     setAppend(current => ({ list, url, loading: true, error: current?.list === list && current.url === url ? current.error : null }));
     try {
-      const res = await DaysideAPI(url, {}, 'GET', { signal });
+      const res = await readPage(url, signal);
       if (!isCurrent()) return;
       const added = rowsOf(res);
       onPageAppended?.(added);
@@ -225,18 +257,44 @@ export function useListBrowse(path, { modifiers = {}, take = 50, initialTake = 0
       });
       setAppend(null);
     } catch (err) {
-      if (!isCurrent()) return;
+      if (!isCurrent() || reportApiResourceRefusal(url, err)) return;
       setAppend({ list, url, error: err, loading: false });
     }
   }, [base, take, initialUrl, list, onPageAppended]);
-  const { poll: loadMore } = useRefreshableRead(readMore);
+  const { poll: loadMore, cancel: cancelMore } = useRefreshableRead(readMore);
 
-  useEffect(() => { if (page && !page.error && !page.start && page.items.length > take) keep(base, page); }, [base, page, take]);
+  // Keep the last header while changing panels, with the read it came from.
+  const [header, setHeader] = useState(null);
+  useLayoutEffect(() => {
+    if (page && !page.error) {
+      noteShelfPanel(shelf, panel, page);
+      if (page.shelf) setHeader({ base, key: shelf, ...shelfFacts(page) });
+    }
+  }, [base, shelf, panel, page?.shelf, page?.panels, page?.panel, page?.error]);
+
+  useLayoutEffect(() => {
+    const withdraw = (bases, error) => {
+      setHeader(previous => bases.includes(previous?.base) ? null : previous);
+      if (!bases.includes(base)) return;
+      cancelFirst();
+      cancelMore();
+      setAppend(null);
+      setRefresh(null);
+      setResult({ url: initialUrl, attempt, error, withdrawn: true });
+    };
+    readers.add(withdraw);
+    return () => { readers.delete(withdraw); };
+  }, [base, initialUrl, attempt, cancelFirst, cancelMore]);
+
+  useLayoutEffect(() => { if (page && !page.error && !page.start && page.items.length > take) keep(base, page); }, [base, page, take]);
 
   const reload = useCallback(() => setAttempt((n) => n + 1), []);
-  useEffect(() => onAnswersForgotten(reload), [reload]);
+  useLayoutEffect(() => onAnswersForgotten(() => { setHeader(null); reload(); }), [reload]);
   return {
+    previousHeader: header?.key === shelf ? header : null,
     items, start, total, loading: !page, error, answered: Boolean(page) && !error, incomplete: page?.incomplete === true,
+    refreshing: refresh?.list === list && !!refresh.pending,
+    refreshFailed: refresh?.list === list && !!refresh.failed,
     loadingMore: Boolean(activeAppend?.loading), appendError: activeAppend?.error ?? null,
     loadMore, reload, ...shelfFacts(page ?? undefined),
   };

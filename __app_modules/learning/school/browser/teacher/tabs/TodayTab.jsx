@@ -130,7 +130,7 @@ export default function TodayTab({ kids = [], onOpenQueue = null, backlog = null
   const showBacklog = Boolean(onOpenQueue && backlog && backlog.total > 0);
   // A queue that could not be read is not a clear queue.
   const backlogUnknown = Boolean(backlog?.failed);
-  const needsYou = needsGrownUp.count > 0 || needsGrownUp.unknown > 0 || showBacklog || backlogUnknown;
+  const needsYou = needsGrownUp.count > 0 || needsGrownUp.unknown > 0 || showBacklog || backlogUnknown || backlog?.pending;
 
   return (
     <div className="teacher-tab teacher-tab--today">
@@ -142,7 +142,6 @@ export default function TodayTab({ kids = [], onOpenQueue = null, backlog = null
           waiting is one quiet line, not an empty panel. */}
       <section className={`teacher-needs${needsYou ? '' : ' is-clear'}`} aria-label="Needs you">
         <h2 className="teacher-needs__title">{needsYou ? 'Needs you' : 'Nothing needs you right now'}</h2>
-        {backlogUnknown && <p className="teacher-grownup-strip teacher-grownup-strip--unknown">Couldn’t check the action queue — open it to see what is waiting.</p>}
         {showBacklog && <BacklogStrip backlog={backlog} onOpenQueue={onOpenQueue} />}
         <GrownUpStrip count={needsGrownUp.count} items={needsGrownUp.items ?? []} unknown={needsGrownUp.unknown ?? 0} />
       </section>
@@ -151,7 +150,7 @@ export default function TodayTab({ kids = [], onOpenQueue = null, backlog = null
         state={rosterState}
         placeholder={RosterShape}
         count={kids.length || undefined}
-        retry={today.retry}
+        resource={today}
         emptyCopy="No learners on the roster."
         unavailableCopy="The daily digest isn't available on this install."
         suppressUnavailable={lifecycleDown}

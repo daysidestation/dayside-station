@@ -2,7 +2,7 @@ import { useLoadingRegion } from '#frontend/lib/ui/useLoadingRegion.js';
 import React, { createContext, useContext, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { decide } from '../../portable/runtime/admission.mjs';
 import { createScope } from '../../portable/runtime/scope.mjs';
-import { ScreenDataActionsContext, ScreenDataContext, ScreenDataFailuresContext } from '../data/ScreenDataProvider.jsx';
+import { ScreenReadContext, ScreenDataActionsContext, ScreenDataContext, ScreenDataFailuresContext } from '../data/ScreenDataProvider.jsx';
 import { DataSlot } from '../../../../frontend/src/lib/ui/DataSlot.jsx';
 import { offerBack } from './input.js';
 import { Presentation } from './Presentation.jsx';
@@ -33,7 +33,8 @@ export function WidgetPlacement({name, meta, host = {}, sole, dismiss, owner, ch
   const checks = host.checks ? host.checks(name, meta) : allowed;
   const placement = <Placement identity={name} decision={decide(needs, checks, available)}
     needs={needs} bindings={bindings} sources={sources} configured={configured} dismiss={dismiss} owner={owner}>
-    <Hydration widgetId={name} name={meta.label ?? name} placeholder={meta.placeholder} waitsFor={configured.filter(key => (meta.waitsFor ?? sources).includes(key))}>
+    <Hydration widgetId={name} name={meta.label ?? name} placeholder={meta.placeholder}
+      isSourceEmpty={meta.isSourceEmpty} waitsFor={configured.filter(key => (meta.waitsFor ?? sources).includes(key))}>
       {children}
     </Hydration>
   </Placement>;
@@ -44,25 +45,41 @@ export function WidgetPlacement({name, meta, host = {}, sole, dismiss, owner, ch
 
 /**
  * Holds a widget's place with the shape it declares until every source it waits for
- * has answered. A widget is not mounted before that, so it never draws a guess.
- * No element is added around loaded content: panels style their direct children.
+ * has answered. Loaded content keeps its direct layout, with nothing around it.
  */
-function Hydration({widgetId, name, placeholder: Placeholder, waitsFor, children}) {
+function Hydration({widgetId, name, placeholder: Placeholder, isSourceEmpty, waitsFor, children}) {
   const store = useContext(ScreenDataContext);
+  const reads = useContext(ScreenReadContext);
   const failures = useContext(ScreenDataFailuresContext);
   const { refetch } = useContext(ScreenDataActionsContext);
-  const missing = waitsFor.filter(key => store[key] == null);
-  // An answer of null is an answer: the space stays, with nothing in it.
-  const waiting = missing.some(key => !Object.hasOwn(store, key));
-  const outcome = !missing.length ? 'loaded' : missing.some(key => failures[key]) ? 'failed' : waiting ? 'loading' : 'empty';
-  const timing = useLoadingRegion(widgetId, 'sources', outcome, 'host', !Placeholder);
-  useLayoutEffect(() => {
-    if (outcome === 'loading' && Placeholder) timing.show();
-  }, [timing, outcome, Placeholder]);
-  if (!missing.length) return children;
-  if (outcome === 'loading' && Placeholder) return <Placeholder />;
-  return <DataSlot timing={timing} name={name} outcome={outcome} placeholder={Placeholder} empty="reserve"
-    onRetry={() => missing.forEach(key => refetch(key))} />;
+  const missing = waitsFor.filter(key => !Object.hasOwn(store, key));
+  const failed = waitsFor.filter(key => failures[key]);
+  const reserved = waitsFor.some(key => store[key] == null);
+  // Two widgets may draw different parts of the same successful answer.
+  const outcome = missing.length ? (missing.some(key => failures[key]) ? 'failed' : 'loading')
+    : reserved || waitsFor.some(key => isSourceEmpty?.(store[key], key)) ? 'empty' : 'loaded';
+  const refreshing = !missing.length && waitsFor.some(key => reads[key]?.loading);
+  const refreshFailed = !missing.length && failed.length > 0;
+  // Private identity only. Never emit request URLs in timing fields.
+  const scope = JSON.stringify(waitsFor.map(key => [key, reads[key]?.url, reads[key]?.revision ?? 0]));
+  const timing = useLoadingRegion(widgetId, 'sources', outcome, 'host', !Placeholder, scope);
+  useLoadingRegion(widgetId, 'sources', refreshing ? 'loading' : refreshFailed ? 'failed'
+    : missing.length ? 'cancelled' : outcome, 'refresh', !Placeholder, scope);
+
+  // Drawn content sits directly in the widget wrapper, with no element around
+  // it: panels style their direct children (.screen-widget > .screen-surface).
+  // The same fragment holds it whether or not the widget waits, so losing the
+  // last source never remounts the widget. A failed refresh adds its notice
+  // beside the content instead of wrapping it.
+  const showsContent = outcome === 'loaded' || (outcome === 'empty' && !reserved);
+  if (!waitsFor.length || showsContent) return <>
+    {children}
+    {refreshFailed && <DataSlot timing={timing} name={name} outcome="loaded" refreshFailed
+      onRetry={() => failed.forEach(key => refetch(key))} />}
+  </>;
+  return <DataSlot timing={timing} name={name} outcome={outcome} placeholder={Placeholder}
+    style={{flex: '1 1 auto'}} empty="reserve"
+    onRetry={() => failed.forEach(key => refetch(key))} />;
 }
 
 export function Placement({identity, decision, ...props}) {

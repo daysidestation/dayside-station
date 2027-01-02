@@ -27,6 +27,7 @@ import { deviceName, nameAndPlace } from "../fleet/deviceDisplay.js";
 import { DeviceIcon } from "../fleet/DeviceIcon.jsx";
 import { moveDestinations } from "./MoveToMenu.jsx";
 import { itemKind } from "../habits/mediaHabits.js";
+import { reportingNote } from "../fleet/reportingLabel.js";
 import { usePlayDestination } from "../habits/usePlayDestination.js";
 import { thisPage } from "../fleet/thisPage.js";
 import { formatTime } from "./formatTime.js";
@@ -232,7 +233,9 @@ function FlingControl({ fleet, outcomes, onTransferred, position: placement = 't
             testId="fling"
             onExpand={(counts) => mediaLog.listMoreExpanded({ surface: 'fling', ...counts })}
             renderItem={(device) => {
-            const { name, place: location } = nameAndPlace(device, device.id);
+            const { name, place } = nameAndPlace(device, device.id);
+            // One that does not report is said before it is chosen; it can still be sent to.
+            const location = [place, reportingNote(fleet, [device.id])].filter(Boolean).join(' · ');
             const pending = pendingId === device.id;
             return (
               <Button bare

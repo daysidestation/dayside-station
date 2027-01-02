@@ -1,3 +1,4 @@
+import { ReadingRecordShape } from './shapes.jsx';
 import { useSchoolApi } from '../../runtime/useSchoolApi.js';
 import { useTeacherWorkspaceApi } from '../../runtime/useSchoolFeatureApi.js';
 import { SchoolButton } from '../../portal/SchoolButton.jsx';
@@ -427,10 +428,10 @@ export default function ReadingDetailPanel({
         </div>
       )}
 
-      <PanelFrame componentId="ReadingDetailPanel" regionId="Reading-record"
+      <PanelFrame componentId="ReadingDetailPanel" regionId="Reading-record" reserve placeholder={ReadingRecordShape}
         title="Reading record"
         state={detail.state}
-        retry={detail.retry}
+        resource={detail}
         errorCopy={detail.state === 'error' ? faultRef.current : null}
         unavailableCopy="Reading corrections are not available on this install."
       >

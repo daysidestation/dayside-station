@@ -22,12 +22,13 @@ import { useSchoolInvalidation } from '../runtime/useSchoolInvalidation.js';
 import { useSchoolSurface } from '../portal/SchoolSurface.jsx';
 
 export function usePanelFetch(fetcher, {
+  enabled = true, policy = 'current',
   deps = [], isEmpty = schoolResourceEmpty, notFoundAs = 'error', nullAs = 'empty', panel = 'panel', learnerId = null,
 } = {}) {
   // Each panel owns its store: identical labels never merge different composed fetchers.
   const { surfaceId, deviceId } = useSchoolSurface();
-  const resource = useSchoolResource({ key: [surfaceId, deviceId, 'teacher', learnerId, panel, ...deps], load: fetcher, isEmpty, notFoundAs, nullAs });
-  useSchoolInvalidation({ refresh: resource.retry, learnerId, topics: ['school', 'state-gates'] });
+  const resource = useSchoolResource({ key: [surfaceId, deviceId, 'teacher', learnerId, panel, ...deps], load: fetcher, enabled, policy, isEmpty, notFoundAs, nullAs });
+  useSchoolInvalidation({ enabled, refresh: resource.retry, learnerId, topics: ['school', 'state-gates'] });
   const { error, state } = resource;
   useEffect(() => {
     if (error) teacherLog.fetch('fetch-failed', { panel, status: error.status, kind: error.kind });

@@ -35,7 +35,7 @@ function drawn(id, own, item = null) {
     title: own?.title ?? item?.title ?? null,
     type: typeOf(item) ?? typeOf(own),
     parentTitle: parentTitleOf(own) ?? parentTitleOf(item),
-    art: { url: art.url ?? its?.url ?? null, shape: its?.shape ?? art.shape },
+    art: { url: art.url ?? its?.url ?? null, shape: its?.shape ?? art.shape, ...((its?.fit ?? art.fit) && { fit: its?.fit ?? art.fit }) },
   };
 }
 

@@ -149,7 +149,13 @@ cancellation on removal, including when replaced by content. Its duration is use
 
 `npm run audit:loading-shapes -- --check` checks declarations in CI independently of the request scanner.
 The JSON `inventory` lists deduplicated keys, declaration sites, forwarded props, inactive slots and errors.
-The manifest remains the source for host waits and lazy launches. Pass the JSON path to the profiler to compare
+A slot that can start a refresh has its own `refresh` key, even with owner timing. `refreshFailed` alone
+can only settle a refresh. Inspect sites marked `refreshUnresolved` for spread props the audit could
+not trace. Check their callers before deciding whether a refresh can start.
+The manifest remains the source for host waits and lazy launches. A widget with configured waits has a
+`sources/host` wait for the first answer and `sources/refresh` for revalidation of a known answer.
+If only part of a shared answer is usable, a widget can define `isSourceEmpty(data, key)` on its component.
+It renders its own empty notice for that answer. A null answer reserves the slot. Pass the JSON path to the profiler to compare
 observations with declarations, for example `node tools/scripts/loading-profile.mjs /tmp/loading.json < events.jsonl`.
 An unseen key needs exercise. An unknown key indicates a mismatch or different revision. A missing shape is a defect.
 Direct custom markup outside the supported slots is outside this contract. Add new shared wrappers to the
@@ -171,8 +177,8 @@ This lets the owner report success or failure after the shape disappears. A cloc
 reports cancellation. Use registry keys or code constants. Never use a display label, URL, query or person ID.
 
 `ui.loading.complete` records the component, region, wait type (api, host, code or refresh), outcome, missing
-shape flag, elapsedMs and visibleMs. Elapsed time begins at the committed wait. Visible time starts at the
-slot fade or immediate host shape and excludes document-hidden intervals. It estimates display time without
+shape flag, elapsedMs and visibleMs. Elapsed time begins at the committed wait. Configured widget sources reserve space immediately and use the same 140 ms fade delay as other slots.
+Visible time starts at the slot fade or when an immediate code shape mounts and excludes document-hidden intervals. It estimates display time without
 measuring occlusion. A quick answer can have zero visible time. Look for `ui.loading.pending` after ten
 seconds without a matching completion in the same browser session and waitId.
 

@@ -1,22 +1,29 @@
 // frontend/src/modules/Auth/InviteAccept.jsx
 import { FormShape } from '../../lib/ui/LoadingLayouts.jsx';
-import { useState, useEffect } from 'react';
+import { useState, useLayoutEffect, useRef } from 'react';
 import useDocumentTitle from '../../hooks/useDocumentTitle.js';
 import { useParams, useNavigate } from 'react-router-dom';
-import { Stack, TextInput, Button, Alert } from '@mantine/core';
-import { PasswordInput } from '@mantine/core';
-import { DaysideAPI } from '../../lib/api.mjs';
+import { Stack, TextInput, Button, Alert, PasswordInput } from '@mantine/core';
+import { daysideApiResponse } from '../../lib/api.mjs';
 import { setToken } from '../../lib/auth.js';
-import { LoadingState } from '../../lib/ui/states.jsx';
+import { DataSlot } from '../../lib/ui/DataSlot.jsx';
+import { Skeleton, SkeletonText } from '../../lib/ui/Skeleton.jsx';
 import AuthFrame, { AuthLead, AuthTitle } from './AuthFrame.jsx';
 
 export default function InviteAccept() {
   useDocumentTitle('Invite');
   const { token } = useParams();
+  return <AuthFrame page className="auth-invite"><Invitation key={token} token={token} /></AuthFrame>;
+}
+
+function Invitation({ token }) {
   const navigate = useNavigate();
+  const path = '/api/v1/auth/invite/' + encodeURIComponent(token);
+  const active = useRef(null);
+  const [attempt, setAttempt] = useState(0);
+  const [outcome, setOutcome] = useState('loading');
+  const [refused, setRefused] = useState(false);
   const [invite, setInvite] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [invalid, setInvalid] = useState(false);
   const [displayName, setDisplayName] = useState('');
   const [recipientCode, setRecipientCode] = useState('');
   const [password, setPassword] = useState('');
@@ -24,53 +31,77 @@ export default function InviteAccept() {
   const [error, setError] = useState(null);
   const [submitting, setSubmitting] = useState(false);
 
-  useEffect(() => {
-    DaysideAPI(`/api/v1/auth/invite/${token}`)
-      .then((data) => {
+  // Retire both requests during the commit that removes this invitation.
+  // The raw response also keeps the secret path out of API error reports.
+  useLayoutEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    active.current = signal;
+    async function lookup() {
+      try {
+        const response = await daysideApiResponse(path, { signal });
+        if (signal.aborted) return;
+        if (response.status === 404) return setOutcome('empty');
+        if (response.status === 401 || response.status === 403) {
+          setRefused(true);
+          return setOutcome('failed');
+        }
+        if (!response.ok) return setOutcome('failed');
+        const data = await response.json();
+        if (signal.aborted) return;
+        if (typeof data?.username !== 'string' || !data.username.trim()
+            || (data.displayName != null && typeof data.displayName !== 'string')
+            || (data.requiresCode !== undefined && typeof data.requiresCode !== 'boolean')) {
+          return setOutcome('failed');
+        }
         setInvite(data);
         setDisplayName(data.displayName || '');
-        setLoading(false);
-      })
-      .catch(() => {
-        setInvalid(true);
-        setLoading(false);
-      });
-  }, [token]);
+        setOutcome('loaded');
+      } catch {
+        if (!signal.aborted) setOutcome('failed');
+      }
+    }
+    void lookup();
+    return () => controller.abort();
+  }, [path, attempt]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (password !== confirmPassword) return;
+    const signal = active.current;
+    if (signal.aborted || submitting || !invite || (invite.requiresCode && !recipientCode)
+        || password.length < 8 || password !== confirmPassword) return;
     setSubmitting(true);
     setError(null);
     try {
-      const result = await DaysideAPI(`/api/v1/auth/invite/${token}/accept`, {
-        password,
-        ...(invite.requiresCode ? { recipientCode } : {}),
-        ...(invite.requiresCode === false ? { existingPassword: password } : {}),
-        displayName
-      }, 'POST');
+      const response = await daysideApiResponse(path + '/accept', {
+        signal, method: 'POST', data: {
+          password,
+          ...(invite.requiresCode ? { recipientCode } : {}),
+          ...(invite.requiresCode === false ? { existingPassword: password } : {}),
+          displayName
+        },
+      });
+      if (!response.ok) throw new Error();
+      const result = response.status === 204 ? null : await response.json();
+      if (signal.aborted) return;
       if (result?.token) setToken(result.token);
       navigate('/');
     } catch {
-      setError('Check your credentials or ask for a fresh invitation.');
+      if (!signal.aborted) setError('Check your credentials or ask for a fresh invitation.');
     } finally {
-      setSubmitting(false);
+      if (!signal.aborted) setSubmitting(false);
     }
   };
 
-  if (loading) return <AuthFrame page><LoadingState componentId="InviteAccept" regionId="form"
-    placeholder={InviteAcceptFormShape} label="invite" /></AuthFrame>;
-
-  if (invalid) return (
-    <AuthFrame page>
-      <AuthTitle>Invalid invite</AuthTitle>
-      <AuthLead>This invite link is invalid or has already been used.</AuthLead>
-    </AuthFrame>
-  );
-
   return (
-    <AuthFrame page>
-      <form onSubmit={handleSubmit}>
+    <DataSlot componentId="InviteAccept" regionId="form" name="invite" outcome={outcome}
+      refused={refused ? <span>This invitation is unavailable to this account.</span> : null}
+      placeholder={InviteAcceptFormShape} onRetry={() => { setOutcome('loading'); setAttempt(n => n + 1); }}
+      empty={<div role="alert">
+        <AuthTitle>Invalid invite</AuthTitle>
+        <AuthLead>This invite link is invalid or has already been used.</AuthLead>
+      </div>}>
+      {invite && <form onSubmit={handleSubmit}>
         <Stack gap="md">
           <div>
             <AuthTitle>Welcome, {invite.username}</AuthTitle>
@@ -110,17 +141,21 @@ export default function InviteAccept() {
           <Button
             type="submit"
             loading={submitting}
-            disabled={!password || password.length < 8 || password !== confirmPassword}
+            disabled={(invite.requiresCode && !recipientCode) || password.length < 8 || password !== confirmPassword}
             fullWidth
           >
             Create account
           </Button>
         </Stack>
-      </form>
-    </AuthFrame>
+      </form>}
+    </DataSlot>
   );
 }
 
 function InviteAcceptFormShape() {
-  return <FormShape count={2} />;
+  return <Stack gap="md" aria-hidden="true">
+    <div><AuthTitle><SkeletonText width="75%" /></AuthTitle><SkeletonText width="90%" /></div>
+    <FormShape count={4} />
+    <Skeleton height="var(--auth-control-height)" />
+  </Stack>;
 }

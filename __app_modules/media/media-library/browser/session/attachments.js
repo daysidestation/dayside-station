@@ -2,6 +2,8 @@
 // Side effects that ride along with session-store transitions. Each is an
 // independent listener with one job; the store and controller know nothing
 // about them. All return a detach function.
+import { DaysideAPI } from '../../../../../frontend/src/lib/api.mjs';
+import { infoUrl } from '../browse/browsePath.js';
 import { TIMING } from "../constants.js";
 import mediaLog from "../logging/mediaLog.js";
 
@@ -127,4 +129,34 @@ export function attachLogging(store) {
       }
     }
   });
+}
+
+async function readInfo(contentId) {
+  const url = infoUrl(contentId);
+  return url ? DaysideAPI(url) : null;
+}
+
+/**
+ * Reads the name of whatever was queued by its id alone (a link, a command from elsewhere), so it is known
+ * before it is played. One that cannot be read is no longer waited for.
+ */
+export function attachNames(store, { read = readInfo } = {}) {
+  const reading = new Set();
+  let attached = true;
+  const look = (snapshot) => {
+    for (const { naming, contentId } of [snapshot.currentItem, ...snapshot.queue.items].filter(Boolean)) {
+      if (!naming || reading.has(contentId)) continue;
+      reading.add(contentId);
+      read(contentId).catch((error) => {
+        mediaLog.loadFailed({ surface: 'queue', contentId, error: error?.message ?? String(error) });
+        return null;
+      }).then((info) => {
+        reading.delete(contentId);
+        if (attached) store.dispatch({ type: 'NAME_ITEM', contentId, info, __playerDriven: true });
+      });
+    }
+  };
+  look(store.getSnapshot());
+  const detach = store.onTransition((_prev, next) => look(next));
+  return () => { attached = false; detach(); };
 }

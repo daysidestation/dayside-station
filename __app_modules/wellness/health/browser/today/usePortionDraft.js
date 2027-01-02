@@ -1,4 +1,5 @@
-import { createContext, useContext, useMemo, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { onApiResourceRefused } from '#frontend/lib/hooks/useApiResource.js';
 import { foodPortion } from "../../portable/contracts/health/foodQuantity.mjs";
 import { numericFoodPatches, numericFoodValue } from "../../portable/contracts/health/foodNumericEdit.mjs";
 import { useHealthOperations } from "../operations/HealthOperationsProvider.jsx";
@@ -23,6 +24,17 @@ export function usePortionDraft(day, date) {
   const [drafts, setDrafts] = useState(new Map());
   const states = useRef(new Map());
   const focused = useRef(null);
+  useEffect(() => onApiResourceRefused(path => {
+    for (const [key, state] of states.current) {
+      if (healthDayPath(state.date) !== path) continue;
+      states.current.delete(key);
+      // A rebase owns no write. Keep only pending writes and acknowledged
+      // receipts, which can still finish or retry the read without this draft.
+      const operation = session?.store.getSnapshot().operations.get(state.operationId);
+      if (operation && !operation.response && state.status !== 'saving') session.store.discard(state.operationId);
+      setDrafts(new Map(states.current));
+    }
+  }), [session?.store]);
   const caught = state => state?.status === 'saved' && state.versions && Object.entries(state.versions)
     .every(([id, version]) => day.items.some(row => String(entryId(row)) === String(id) && (row.version ?? 1) >= version));
   const visibleDrafts = [...drafts.values()].filter(state => state.date === date && !caught(state));
@@ -83,7 +95,7 @@ export function usePortionDraft(day, date) {
         // unseen membership. Require a fresh snapshot before resubmitting.
         try {
           const { DaysideAPI } = await import("../../../../../frontend/src/lib/api.mjs");
-          const fresh = await DaysideAPI(healthDayPath(state.date));
+          const fresh = session ? await session.readDay(state.date) : await DaysideAPI(healthDayPath(state.date));
           if (session && !session.isActive()) return;
           const row = fresh.items?.find(row => entryId(row) === entryId(state.row));
           if (!row) throw new Error('The entry is no longer on this day. Discard this draft and choose the correct entry.');
@@ -132,6 +144,11 @@ export function usePortionDraft(day, date) {
         logger.info('saved', { id: entryId(state.row), ...(state.numericEdit ? { numericEdit: state.numericEdit } : { portion: state.portion }) });
       } catch (error) {
         if (current.current?.operationId === state.operationId) write({ ...state, status: 'error', conflict: isEntryConflict(error), error: entryError(error) });
+        const operation = session?.store.getSnapshot().operations.get(state.operationId);
+        if (operation?.revoked) {
+          if (!operation.response) session.store.discard(state.operationId);
+          return;
+        }
         day.reload();
         logger.warn('failed', { id: entryId(state.row), field: state.numericEdit?.field || 'portion', error: error.message });
       }

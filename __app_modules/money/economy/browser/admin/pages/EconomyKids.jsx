@@ -5,31 +5,43 @@
  * investments, certificates and history. Two actions: Adjust… (a correction
  * batch: plan, preview, apply) and Free time… (game minutes on the house).
  */
-import { GridShape, ListShape } from '#frontend/lib/ui/LoadingLayouts.jsx';
-import { useEffect, useState } from 'react';
+import { TableShape, ListShape } from '#frontend/lib/ui/LoadingLayouts.jsx';
+import { DataSlot } from '#frontend/lib/ui/DataSlot.jsx';
+import { useBankRead } from '../../bank/useBankRead.js';
+import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { Anchor, Badge, Button, Group, Modal, NumberInput, Select, Stack, Table, Text, TextInput, Textarea, Title } from '@mantine/core';
-import { LoadingState, ErrorState, EmptyState } from '@/lib/ui/states.jsx';
+import { EmptyState } from '@/lib/ui/states.jsx';
 import { SectionCard } from '@/lib/ui/cards.jsx';
 import { economyAdminApi } from '../economyAdminApi.js';
 import {
-  Amount, Amounts, ApplyCorrection, LedgerNotSwitchedBanner, PersonBadge, journalNotLive, rosterKids, formatUsd, formatWhen, notifyFail, notifyOk, useLoad, usePageLogger,
+  Amount, Amounts, ApplyCorrection, LedgerNotSwitchedBanner, PersonBadge, journalNotLive, rosterKids, formatUsd, formatWhen, notifyFail, notifyOk, usePageLogger,
 } from '../components.jsx';
 
 /** The journal's tranches (domain/market/journal.mjs TRANCHES). */
 export const TRANCHES = ['earned', 'gift', 'purchased', 'returns', 'migrated'];
 
 function KidsList({ logger }) {
-  const { loading, value: o, error, reload } = useLoad(() => economyAdminApi.overview());
+  const { data: o, outcome, reload } = useBankRead(economyAdminApi.overview);
+  const kids = o && rosterKids(o);
+  const content = o && <KidsTable kids={kids} ledgerStore={o.ledgerStore} />;
   useEffect(() => { logger.info('economy.admin.kids.mounted', {}); }, [logger]);
-  if (loading && !o) return <LoadingState componentId="KidsList" regionId="grid" placeholder={KidsListGridShape} label="kids" />;
-  if (error) return <ErrorState label="The kids list" error={error} onRetry={reload} />;
-  const kids = rosterKids(o);
-  const currencies = [...new Set(kids.flatMap((k) => Object.keys(k.exact || {})))];
   return (
     <Stack gap="md" className="economy-admin economy-admin-kids">
       <Title order={2}>Kids</Title>
-      <LedgerNotSwitchedBanner ledgerStore={o.ledgerStore} />
+      <DataSlot componentId="KidsList" regionId="grid" name="kids" placeholder={KidsListTableShape}
+        outcome={kids?.length === 0 ? 'empty' : outcome} onRetry={reload} empty={content}>
+        {content}
+      </DataSlot>
+    </Stack>
+  );
+}
+
+function KidsTable({ kids, ledgerStore }) {
+  const currencies = [...new Set(kids.flatMap((k) => Object.keys(k.exact || {})))];
+  return (
+    <>
+      <LedgerNotSwitchedBanner ledgerStore={ledgerStore} />
       {kids.length === 0 ? <EmptyState title="No children on the roster" /> : (
         <Table highlightOnHover aria-label="Kids">
           <Table.Thead><Table.Tr><Table.Th>Who</Table.Th>{currencies.map((c) => <Table.Th key={c}>{c}</Table.Th>)}</Table.Tr></Table.Thead>
@@ -43,7 +55,7 @@ function KidsList({ logger }) {
           </Table.Tbody>
         </Table>
       )}
-    </Stack>
+    </>
   );
 }
 
@@ -119,14 +131,23 @@ function FreeTimeModal({ kid, product, opened, onClose, onDone, logger }) {
 }
 
 function KidDetail({ id, logger }) {
-  const { loading, value: kid, error, reload } = useLoad(() => economyAdminApi.kid(id), [id]);
-  const [modal, setModal] = useState(null);
+  const read = useCallback(() => economyAdminApi.kid(id), [id]);
+  const { data: kid, outcome, loading, error, reload } = useBankRead(read);
   useEffect(() => { logger.info('economy.admin.kid.mounted', { person: id }); }, [logger, id]);
+  return (
+    <Stack gap="md" className="economy-admin economy-admin-kid">
+      <Anchor component={Link} to="/admin/economy/kids" size="sm">← Kids</Anchor>
+      <DataSlot componentId="KidDetail" regionId="list" name="this child's bank"
+        placeholder={KidDetailListShape} outcome={outcome} onRetry={reload}
+        refreshing={!!kid && loading} refreshFailed={!!kid && !!error}>
+        {kid && <KidBank kid={kid} reload={reload} logger={logger} />}
+      </DataSlot>
+    </Stack>
+  );
+}
 
-  if (loading && !kid) return <LoadingState componentId="KidDetail" regionId="list"
-    placeholder={KidDetailListShape} label="this child's bank" />;
-  if (error) return <ErrorState label="This child's bank" error={error} onRetry={reload} />;
-
+function KidBank({ kid, reload, logger }) {
+  const [modal, setModal] = useState(null);
   const currencies = Object.keys(kid.exact || {});
   const products = Object.entries(kid.products || {});
   const certificates = (kid.instruments || []).filter((i) => i.kind === 'certificate');
@@ -136,8 +157,7 @@ function KidDetail({ id, logger }) {
     : !timeProduct ? 'No metered product (game time) is set up.' : null;
 
   return (
-    <Stack gap="md" className="economy-admin economy-admin-kid">
-      <Anchor component={Link} to="/admin/economy/kids" size="sm">← Kids</Anchor>
+    <Stack gap="md">
       <LedgerNotSwitchedBanner ledgerStore={kid.ledgerStore} />
       <Group justify="space-between">
         <Group gap="sm"><PersonBadge id={kid.person} name={kid.name} size={40} /><Badge variant="light">{kid.mode}</Badge></Group>
@@ -263,11 +283,11 @@ function KidDetail({ id, logger }) {
 export default function EconomyKids() {
   const { id } = useParams();
   const logger = usePageLogger('kids');
-  return id ? <KidDetail id={id} logger={logger} /> : <KidsList logger={logger} />;
+  return id ? <KidDetail key={id} id={id} logger={logger} /> : <KidsList logger={logger} />;
 }
 
-function KidsListGridShape() {
-  return <GridShape count={4} ratio="3 / 1" className="economy-admin economy-admin-kids" />;
+function KidsListTableShape() {
+  return <TableShape count={4} columns={['40%', '20%', '20%', '20%']} />;
 }
 
 function KidDetailListShape() {

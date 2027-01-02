@@ -132,6 +132,29 @@ describe('youtubeDashManifest', () => {
   });
 });
 
+describe('youtubeDashManifest: VP9 picture codecs', () => {
+  const picture = (fields) => ({ itag: 247, videoOnly: true, mimeType: 'video/webm', codec: 'vp9', width: 960, height: 720, fps: 30,
+    bitrate: 968608, url: 'https://pipedproxy.example/v', initStart: 0, initEnd: 219, indexStart: 220, indexEnd: 1180, ...fields });
+  const codecsOf = (fields) => youtubeDashManifest({ video: picture(fields), audio: ladder().audio, duration: 305, proxyUrl })
+    .match(/id="v247" codecs="([^"]*)"/)?.[1];
+
+  // A browser's decodingInfo answers "not supported" to a bare "vp9", and the player then drops the picture.
+  it.each([
+    ['720p30', {}, 'vp09.00.31.08'],
+    ['720p60', { width: 1280, fps: 60 }, 'vp09.00.40.08'],
+    ['1080p30', { width: 1920, height: 1080 }, 'vp09.00.40.08'],
+    ['1080p60', { width: 1920, height: 1080, fps: 60 }, 'vp09.00.41.08'],
+    ['a tall phone video', { width: 1080, height: 1920 }, 'vp09.00.40.08'],
+    ['an unknown frame', { width: null, height: null, fps: null }, 'vp09.00.41.08'],
+  ])('writes the full codec name for %s', (_, fields, expected) => {
+    expect(codecsOf(fields)).toBe(expected);
+  });
+
+  it.each(['vp09.00.51.08', 'vp9.2', 'avc1.4d401f', 'av01.0.08M.08'])('leaves %s as it is', (codec) => {
+    expect(codecsOf({ codec })).toBe(codec);
+  });
+});
+
 describe('bestAudioStream', () => {
   it('prefers mp4 over a higher-bitrate opus, and keeps the original over a dub', () => {
     expect(bestAudioStream(PIPED_STREAMS.audioStreams).itag).toBe(140);

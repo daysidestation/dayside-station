@@ -47,13 +47,18 @@ export class RetroArchAdapter {
 
   async getItem(id) {
     const localId = this.#stripPrefix(id);
-    const { consoleId, gameId } = this.#parseLocalId(localId);
-    if (!consoleId || !gameId) return null;
+    if (this.#config.consoles?.[localId]) return this.#listConsoles().find(item => item.localId === localId);
+    const parsed = this.#parseLocalId(localId);
+    const { consoleId } = parsed;
+    if (!consoleId || !parsed.gameId) return null;
 
     const consoleConfig = this.#config.consoles?.[consoleId];
     const games = this.#catalog.games?.[consoleId] || [];
-    const game = games.find(g => g.id === gameId);
+    // A link may carry the name the web library gives the game (`goof-troop`, not the catalog's `goof-troop-usa`).
+    const game = games.find(g => g.id === parsed.gameId)
+      ?? games.find(g => this.#libraryLink(`${consoleId}/${g.id}`)?.gameId === parsed.gameId);
     if (!game || !consoleConfig) return null;
+    const gameId = game.id;
 
     const overrides = this.#catalog.overrides?.[`${consoleId}/${gameId}`] || {};
     if (overrides.hidden) return null;

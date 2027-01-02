@@ -261,7 +261,7 @@ export function createQueueRouter(config) {
     const audioConfig = outcome.audio;
     if (start && !outcome.startId) logger.info?.('queue.start.unknown', { compoundId: nameInLog(compoundId), start: nameInLog(start) });
     res.vary('X-Clip-Details');
-    const { items, totalDuration, startIndex, offset } = queuePresentationService.prepare({
+    const { items, totalDuration, startIndex, offset, whole } = queuePresentationService.prepare({
       progressiveClips: req.get('X-Clip-Details') === 'progressive',
       containerId: finalId,
       items: outcome.items,
@@ -322,6 +322,13 @@ export function createQueueRouter(config) {
       // What of it could not be read, by kind: it is not in `items`.
       ...(outcome.incomplete && { incomplete: outcome.incomplete }),
       thumbnail: outcome.thumbnail || queueItems[0]?.thumbnail || null,
+      // A `limit` answers a part; what the whole queue holds is said beside it, so a row that shows a list
+      // ("Next: … · 1417 items · 906 h") asks for one item.
+      ...(whole && { whole: {
+        count: whole.count, totalDuration: whole.totalDuration,
+        ...(whole.startsByChance && { startsByChance: true }),
+        thumbnail: outcome.thumbnail || (whole.pictured ? presentPublicResources([toQueueItem(whole.pictured)])[0].thumbnail : null) || null,
+      } }),
       ...(audioConfig && { audio: audioConfig }),
       ...(containerMedia ?? {}),
       items: queueItems

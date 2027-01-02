@@ -17,7 +17,7 @@ export function decodeItemAction(value) {
 /**
  * Several leaf items played as one queue (History's replay) travel in a GET
  * query, so each entry is cut to what a screen needs to queue it (its id and
- * title, and where it starts when that was said; the Player reads the rest) and the play context is sent once, as
+ * title, where it starts when that was said, and the part of a recording it is; the Player reads the rest) and the play context is sent once, as
  * `collectionPlayContext`, instead of once per entry. Every decoder applies it
  * to the entries (collectionItemsOf). An action without a collection is
  * returned as it was.
@@ -30,8 +30,8 @@ export function compactCollection(action) {
   // Titles, in play order, while the encoded collection stays inside its budget:
   // the first items (the ones that play soonest) keep theirs.
   const entries = action.collectionItems.filter((entry) => typeof entry?.contentId === 'string' && entry.contentId);
-  const bare = ({ contentId, seconds, resume }) => ({
-    contentId, ...(Number.isFinite(seconds) ? { seconds } : {}), ...(typeof resume === 'boolean' ? { resume } : {}),
+  const bare = ({ contentId, seconds, resume, segment }) => ({
+    contentId, ...(segment ? { segment } : {}), ...(Number.isFinite(seconds) ? { seconds } : {}), ...(typeof resume === 'boolean' ? { resume } : {}),
   });
   let used = entries.reduce((sum, entry) => sum + encodedLength(bare(entry)) + 3, 0);
   const collectionItems = entries.map((entry) => {

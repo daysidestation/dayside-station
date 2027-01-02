@@ -304,7 +304,8 @@
 // since the title needs the room — its spoken name still says it all.
 @media (max-width: 767px) {
   // The theme sizes the button in text units; with large text that room is the title's.
-  .search-mode .result-play-icon,
+  .result-play-hint { display: inline-flex; }
+.search-mode .result-play-icon,
   .browse-row .result-play-icon {
     width: 44px !important;
     min-width: 44px !important;

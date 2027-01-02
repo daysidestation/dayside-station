@@ -289,3 +289,39 @@ describe('a second failure while the server cannot be reached', () => {
     expect(reload).toHaveBeenCalledTimes(1);
   });
 });
+
+it('distinguishes unrelated preload failures from a late preview rejection after abort', async () => {
+  const { importWithLocalRecovery, installChunkReloadHandler } = await import('./chunkReload.js');
+  const reload = installTestEnv();
+  const controller = new AbortController();
+  const pending = Promise.withResolvers();
+  const failure = () => new Error('Failed to fetch dynamically imported module: /assets/example.js');
+  const emit = payload => window.dispatchEvent(Object.assign(new Event('vite:preloadError', { cancelable: true }), { payload }));
+  try {
+    vi.useFakeTimers();
+    clearChunkReloadGuard();
+    installChunkReloadHandler();
+    const preview = importWithLocalRecovery(() => pending.promise).catch(error => {
+      if (!controller.signal.aborted) throw error;
+    });
+    // An unrelated failure with the same message must not wait for the preview.
+    emit(failure());
+    await vi.advanceTimersByTimeAsync(1);
+    expect(reload).toHaveBeenCalledTimes(1);
+    clearChunkReloadGuard();
+    controller.abort();
+    const late = failure();
+    emit(late);
+    pending.reject(late);
+    await preview;
+    await vi.advanceTimersByTimeAsync(1);
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(emit(failure())).toBe(false);
+    await left();
+    expect(reload).toHaveBeenCalledTimes(2);
+  } finally {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    clearChunkReloadGuard();
+  }
+});

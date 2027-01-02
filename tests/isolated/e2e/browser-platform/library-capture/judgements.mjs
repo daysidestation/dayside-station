@@ -50,7 +50,8 @@ function countShapes(boxes) {
  * One collection of cover pictures: a container and the pictures drawn in it.
  * A picture that did not load fails, and has no shape to judge further.
  * Every picture fills its box, whatever its own shape, and no declaration
- * excuses one that leaves bands or is stretched. Declaring `mixed` excuses
+ * excuses one that leaves bands or is stretched. A picture the page marks as
+ * shown whole (`data-art-fit="whole"`, a game's box) may leave them. Declaring `mixed` excuses
  * differing boxes and nothing else.
  * @param {{mix?: string|null, images: Array<object>}} collection
  */
@@ -66,7 +67,7 @@ export function judgeCollection({ mix: declared, images }) {
     if (boxShapes > 1 && mix !== 'mixed') failures.push({ code: 'boxes-differ-undeclared', boxShapes });
     for (const image of loaded) {
       const { empty, stretched } = distortion(image);
-      if (empty > ART_TOLERANCE) failures.push({ code: 'box-not-filled', image: image.index, empty });
+      if (empty > ART_TOLERANCE && !image.whole) failures.push({ code: 'box-not-filled', image: image.index, empty });
       if (stretched > ART_TOLERANCE) failures.push({ code: 'stretched', image: image.index, stretched });
     }
   }

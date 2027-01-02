@@ -1,33 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import getLogger from '@/lib/logging/Logger.js';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { marketApi } from '../market/marketApi.js';
+import { useBankRead } from './useBankRead.js';
 
-/** One child's bank read model: { bank, loading, error, refresh }. */
 export function useBank(person) {
-  const logger = useMemo(() => getLogger().child({ component: 'economy-bank-data' }), []);
-  const [bank, setBank] = useState(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState(null);
-  const seq = useRef(0);
-
-  const refresh = useCallback(async () => {
-    if (!person) return;
-    const mine = ++seq.current;
-    setLoading(true);
-    const r = await marketApi.bank(person);
-    if (mine !== seq.current) return;
-    setLoading(false);
-    if (r.ok) { setBank(r.value); setError(null); logger.debug('bank.loaded', { person, mode: r.value?.mode }); }
-    else { setError(r); logger.warn('bank.load-failed', { person, code: r.code }); }
-  }, [person, logger]);
-
-  useEffect(() => {
-    seq.current++;
-    setBank(null); setError(null);
-    if (person) refresh();
-  }, [person, refresh]);
-
-  return { bank, loading, error, refresh };
+  const read = useCallback(() => marketApi.bank(person), [person]);
+  const { data: bank, reload: refresh, ...status } = useBankRead(person ? read : null);
+  return { bank, refresh, ...status };
 }
 
 /**

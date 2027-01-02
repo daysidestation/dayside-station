@@ -23,16 +23,23 @@ export function AssignmentList({ api, participantId, deny }) {
     if (value && value.participantId !== participantId) throw new Error('Learner changed');
     return value;
   }, [api, participantId]);
-  return <SchoolRead componentId="Enrollment.AssignmentList" regionId="content" load={load} onDenied={deny} label="Assignments" placeholder={AssignmentsShape}>{({ assignments }) =>
-    assignments.length > 0 && <section aria-label="Instruct assignments">
-      <h3>Instruct assignments</h3>
-      <ul>{assignments.map(entry => <li key={entry.key}>
-        <Link state={location.state} to={instructLocation(location, { view: 'schedule', participantId,
-          runId: entry.runId, assignmentId: entry.key })}>
-          {entry.title} · {when(entry)} · {labels[entry.state]}
-        </Link>
-      </li>)}</ul>
-    </section>}</SchoolRead>;
+  return <div className="instruct-assignment-list">
+    <div className="ds-slot__held" aria-hidden="true"><AssignmentsShape /></div>
+    <div className="instruct-assignment-list__answer">
+      <SchoolRead componentId="Enrollment.AssignmentList" regionId="content" load={load} onDenied={deny}
+        label="Assignments" placeholder={AssignmentsShape} isEmpty={data => !data.assignments.length}>
+        {({ assignments }) => assignments.length > 0 && <section aria-label="Instruct assignments">
+          <h3>Instruct assignments</h3>
+          <ul>{assignments.map(entry => <li key={entry.key}>
+            <Link state={location.state} to={instructLocation(location, { view: 'schedule', participantId,
+              runId: entry.runId, assignmentId: entry.key })}>
+              {entry.title} · {when(entry)} · {labels[entry.state]}
+            </Link>
+          </li>)}</ul>
+        </section>}
+      </SchoolRead>
+    </div>
+  </div>;
 }
 
 export function Enrollment(props) {

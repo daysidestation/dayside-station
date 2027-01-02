@@ -8,6 +8,7 @@ import { ScreenCompanion, useScreenPair, usePianoGrant } from '../../../../../__
 import { PianoOwnership } from '../../../../../__capabilities/screen-host/browser/piano.mjs';
 import { ScreenOverlayProvider } from '../../../../../__capabilities/screen-host/browser/overlays.mjs';
 import { PipManager } from '../../../../../__capabilities/screen-host/browser/pip.mjs';
+import { PairedPracticeContext } from '../../../../../__app_modules/learning/piano/browser/widget.mjs';
 import OwnedPiano, { PianoResumeProvider, PianoResumeOverlay } from './OwnedPiano.jsx';
 
 const api = vi.hoisted(() => vi.fn());
@@ -19,6 +20,7 @@ vi.mock('../../../../../__app_modules/learning/piano/browser/widget.mjs', async 
   ...await import('../../../../../__app_modules/learning/piano/browser/PianoKiosk/modes/SheetMusic/pairedPracticeClient.js'),
   ...await import('../../../../../__app_modules/learning/piano/browser/reopenGame.js'),
   PianoVisualizer({ initialGame }) {
+    practice = React.useContext(PairedPracticeContext);
     React.useEffect(() => {
       mounts++;
       const menu = () => menus++;
@@ -32,7 +34,7 @@ vi.mock('../../../../../__app_modules/learning/piano/browser/widget.mjs', async 
 const lead = { screens: [{ page: 'tv', role: 'sidecar' }, { page: 'desk', role: 'main' }], ready: true, epoch: 'e', revision: 1, companion: { activities: { piano: 'show' } } };
 const passive = { ...lead, screens: [{ page: 'tv', role: 'main' }, { page: 'desk', role: 'sidecar' }] };
 const reply = body => ({ instanceId: body.instanceId, generation: 'g', sessionId: 's', ttlMs: 12000, epoch: 'e', revision: 1 });
-let mounts, menus, order, owner, status;
+let mounts, menus, order, owner, status, practice;
 function Host({ duplicate = false }) {
   const pair = useScreenPair('desk');
   owner = usePianoGrant('desk', pair);
@@ -279,4 +281,84 @@ it.each(['socket first', 'renewal first'])('keeps the original deadline across a
   await tick(1);
   expect(original.isCurrent()).toBe(false);
   expect(screen.queryByText('coach')).toBeNull();
+});
+
+const events = vi.hoisted(() => vi.fn());
+vi.mock('../../../lib/ui/createAppLogger.js', () => ({
+  createAppLogger: () => ({ info: events, child: () => ({ info: events, warn() {} }) }),
+}));
+const completions = () => events.mock.calls.filter(([event]) => event === 'ui.loading.complete').map(([, data]) => data);
+const paired = generation => ({ grant: { ...reply({ instanceId: 'page' }), generation }, isCurrent: () => true });
+const placement = value => <PianoOwnership.Provider value={value}>
+  <PianoResumeProvider><OwnedPiano /><OwnedPiano /></PianoResumeProvider>
+</PianoOwnership.Provider>;
+
+it.each([401, 403])('stops checkpoint reads on %s until a fresh grant', async status => {
+  events.mockClear();
+  api.mockRejectedValueOnce({ status });
+  const view = render(placement(paired('one')));
+  await tick(3000);
+  expect(api).toHaveBeenCalledTimes(1);
+  expect(screen.getByRole('alert').textContent).toMatch(/access/i);
+  expect(screen.queryByRole('button')).toBeNull();
+  view.rerender(placement(paired('two')));
+  await tick(0);
+  expect(screen.getByText('coach')).toBeTruthy();
+  expect(completions().map(x => x.outcome)).toEqual(['failed', 'empty']);
+});
+
+it('times the selected checkpoint once and ignores late ownership', async () => {
+  events.mockClear();
+  const old = Promise.withResolvers();
+  api.mockReturnValueOnce(old.promise).mockResolvedValueOnce({ checkpoint: { learnerId: 'sample' }, sequence: 2 });
+  const view = render(placement(paired('first')));
+  expect(view.container.querySelectorAll('.ds-slot--loading .keyboard-container')).toHaveLength(1);
+  await tick(10000);
+  expect(events).toHaveBeenCalledWith('ui.loading.pending', expect.objectContaining({ regionId: 'checkpoint' }));
+  view.rerender(placement(paired('next')));
+  await tick(0);
+  old.resolve({ checkpoint: null, sequence: 0 });
+  await tick(0);
+  expect(screen.getByText('coach').dataset.initial).toBe('sheet-music');
+  expect(completions().map(x => x.outcome)).toEqual(['cancelled', 'loaded']);
+  expect(completions()[1]).toMatchObject({ componentId: 'OwnedPiano', regionId: 'checkpoint', visibleMs: 0, missing: false });
+});
+
+it('automatically recovers transient failures and cancels retries at revocation', async () => {
+  api.mockRejectedValueOnce({ status: 503 });
+  const view = render(placement(paired('one')));
+  await tick(0);
+  expect(screen.getByRole('button', { name: 'Retry' })).toBeTruthy();
+  await tick(1000);
+  expect(mounts).toBe(1);
+  api.mockRejectedValueOnce({ status: 503 });
+  view.rerender(placement(paired('two')));
+  await tick(0);
+  view.rerender(placement({ grant: null, isCurrent: () => false }));
+  await tick(2000);
+  expect(api).toHaveBeenCalledTimes(3);
+  expect(view.container.childElementCount).toBe(0);
+});
+
+it('discards invalidated practice before reading the durable sequence again', async () => {
+  events.mockClear();
+  const refresh = Promise.withResolvers();
+  render(placement(paired('live')));
+  await tick(0);
+  api.mockRejectedValueOnce({ status: 503 }).mockReturnValueOnce(refresh.promise);
+  const previous = practice;
+  await act(async () => { await expect(previous.exit()).rejects.toMatchObject({ status: 503 }); });
+  expect(previous.current()).toBe(false);
+  expect(screen.queryByText('coach')).toBeNull();
+  expect(screen.getByRole('alert')).toBeTruthy();
+  await tick(1000);
+  refresh.resolve({ checkpoint: { learnerId: 'sample' }, sequence: 3 });
+  await tick(0);
+  expect(screen.getByText('coach').dataset.initial).toBe('sheet-music');
+  expect(completions().map(x => x.outcome)).toEqual(['empty', 'loaded']);
+  api.mockRejectedValueOnce({ status: 403 });
+  await act(async () => { await expect(practice.exit()).rejects.toMatchObject({ status: 403 }); });
+  await tick(5000);
+  expect(screen.queryByText('coach')).toBeNull();
+  expect(api).toHaveBeenCalledTimes(4);
 });

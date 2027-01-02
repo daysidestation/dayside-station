@@ -20,7 +20,7 @@ In the owning app or capability, add `device-profiles/chromium/<id>.yml` with `c
 | --- | --- |
 | `typed(text, context)` | What `ds text` in the address bar does. One feature in a build has it. Answer false when the text went nowhere: a page then opens with it, so it is not lost |
 | `button(tab, context)` | What the toolbar button does with the current page (`id`, `title`, `url`). One feature in a build has it; without one, the button opens Settings |
-| `menus: [{ id, label, contexts, run(item, context) }]` | A right-click item, offered in Settings for each place in `contexts` (`page`, `selection`, `link`, `image`). Each place starts with one item, because Chromium nests two or more in a submenu. `item` has `title`, `url`, `link`, `selection` and `tab`, the tab's id; on a picture also `picture`, its address, `frame` and `window` |
+| `menus: [{ id, label, contexts, run(item, context) }]` | A right-click item, offered in Settings for each place in `contexts` (`page`, `selection`, `link`, `image`, `media`). `media` is a page that can play: the item names where in `sites(browser)`, which answers Chrome match patterns, and `follows` is the key in local storage that changes them. Each place starts with one item, because Chromium nests two or more in a submenu. `item` has `title`, `url`, `frameUrl` for a frame of the page, `link`, `selection` and `tab`, the tab's id; on a picture also `picture`, its address, `frame` and `window` |
 | `position(tabId, context)` | How far the page being shared has played: `{ seconds, length }`, or null |
 | `playing(tabId, context)` | A screen now plays what that page shows |
 | `onMessage(message, sender, context)` | Messages from the feature's own page script. Check `sender.url` |

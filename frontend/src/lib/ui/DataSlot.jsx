@@ -1,5 +1,5 @@
 import { useLoadingRegion } from './useLoadingRegion.js';
-import { useLayoutEffect, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { createAppLogger } from './createAppLogger.js';
 import { Button } from './Button.jsx';
 import { SkeletonText } from './Skeleton.jsx';
@@ -13,19 +13,24 @@ const reported = new Set();
 // data. Each takes over the fade where the last one was, so the shape appears once.
 const APPEAR_DELAY_MS = 140;
 const wait = { slots: 0, since: 0, ended: -Infinity };
-function useAppearDelay(loading) {
-  const [since, setSince] = useState(null);
-  if (loading && since === null) {
+function useAppearDelay(outcome) {
+  const loading = outcome === 'loading';
+  const [previous, setPrevious] = useState(loading ? null : outcome);
+  const [since, setSince] = useState(0);
+  if (previous !== outcome) setPrevious(outcome);
+  if (loading && previous !== outcome) {
     const now = performance.now();
-    if (!wait.slots && now - wait.ended > 100) wait.since = now;
-    setSince(now - wait.since);
-  } else if (!loading && since !== null) setSince(null);
+    if (!wait.slots && (previous === 'failed' || now - wait.ended > 100)) wait.since = now;
+    // A retry after failure starts a new wait even if the failed shape
+    // disappeared within the handoff window for access, code and data.
+    setSince(previous === 'failed' ? 0 : now - wait.since);
+  }
   useLayoutEffect(() => {
     if (!loading) return undefined;
     wait.slots += 1;
     return () => { wait.slots -= 1; wait.ended = performance.now(); };
   }, [loading]);
-  return { animationDelay: `${Math.round(APPEAR_DELAY_MS - (since ?? 0))}ms` };
+  return { animationDelay: `${Math.round(APPEAR_DELAY_MS - since)}ms` };
 }
 
 /** Stands in for a component that has not declared its shape. Seeing it is a defect, so it is logged. */
@@ -57,17 +62,26 @@ export function DataSlot({
   header = null, empty = null, className = '', children, ...props
 }) {
   const { regionProps, retry } = useRetryRegion(onRetry ?? noRetry, outcome === 'loading');
-  const appear = useAppearDelay(outcome === 'loading');
+  const appear = useAppearDelay(outcome);
   const local = useLoadingRegion(componentId, regionId, timing ? null : outcome, waitType, !Placeholder);
   useLoadingRegion(componentId, regionId, refreshing && outcome !== 'loading' ? 'loading' :
     refreshFailed ? 'failed' : outcome === 'loading' ? 'cancelled' : outcome, 'refresh');
+  // A mounted owner may keep reading after this slot leaves the screen.
+  // Keep a reused node attached across a change of scope until it really leaves.
+  const body = useRef(null);
+  const active = useRef(null);
+  useLayoutEffect(() => { active.current = timing ?? local; });
+  useLayoutEffect(() => {
+    const node = body.current;
+    return () => { if (node) active.current.hide?.(node); };
+  }, [outcome]);
   const shape = Placeholder ? <Placeholder count={count} /> : <FallbackPlaceholder name={componentId + '/' + regionId} />;
   const retryButton = onRetry && <Button density="compact" variant="secondary" onClick={retry}>Retry</Button>;
 
   return (
     <div {...props} {...regionProps} className={`ds-slot ds-slot--${outcome} ${className}`.trim()}>
       {header}
-      {outcome === 'loading' && <div className="ds-slot__body" style={appear} onAnimationStart={(timing ?? local).animation} aria-hidden="true">{shape}</div>}
+      {outcome === 'loading' && <div ref={body} className="ds-slot__body" style={appear} onAnimationStart={(timing ?? local).animation} aria-hidden="true">{shape}</div>}
       {outcome === 'failed' && (
         <div className="ds-slot__body">
           <div className="ds-slot__held" aria-hidden="true">{shape}</div>

@@ -231,3 +231,12 @@ describe('overflowGrew', () => {
     expect(overflowGrew([], [past('menu', 600, 'elsewhere')], 'menu', 'media-dock')).toBe(0);
   });
 });
+
+describe('a picture the page shows whole', () => {
+  const banded = { naturalWidth: 300, naturalHeight: 200, boxWidth: 100, boxHeight: 100, fit: 'contain' };
+
+  it('may leave bands when it says so, and not otherwise', () => {
+    expect(judgeCollection({ images: [banded, banded] }).ok).toBe(false);
+    expect(judgeCollection({ images: [{ ...banded, whole: true }, { ...banded, whole: true }] }).ok).toBe(true);
+  });
+});

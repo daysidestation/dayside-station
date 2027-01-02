@@ -1,11 +1,12 @@
 import { DataSlot } from '#frontend/lib/ui/DataSlot.jsx';
-import { GridShape } from '#frontend/lib/ui/LoadingLayouts.jsx';
+import { Skeleton, SkeletonText } from '#frontend/lib/ui/Skeleton.jsx';
+import { dataOutcome } from '#frontend/lib/ui/dataOutcome.js';
+import { useRetryRegion } from '#frontend/lib/ui/useRetryRegion.js';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { TextInput, Group, Switch, Badge, Button } from '@mantine/core';
 import getLogger from "../../../../../frontend/src/lib/logging/Logger.js";
 import { useApiResource } from "../../../../../frontend/src/lib/hooks/useApiResource.js";
 import { useTemporaryIndicator } from "../../../../../frontend/src/lib/hooks/useTemporaryIndicator.js";
-import { ErrorState } from "../../../../../frontend/src/lib/ui/states.jsx";
 import { useArtCuration } from "./useArtCuration.js";
 import { keyToAction } from "./keymap.js";
 import Loupe from "./Loupe.jsx";
@@ -13,6 +14,8 @@ import GridView from "./GridView.jsx";
 import ArtErrorBoundary from "./ArtErrorBoundary.jsx";
 import { configPath } from "../../../../../frontend/src/modules/Admin/utils/adminConfigPaths.js";
 import "./Art.scss";
+
+const refused = error => [401, 403].includes(error?.status);
 
 // Toggle a value in/out of an array immutably.
 const toggle = (arr = [], v) => (arr.includes(v) ? arr.filter((x) => x !== v) : [...arr, v]);
@@ -26,16 +29,21 @@ export default function ArtLibrary() {
   const searchRef = useRef(null);
 
   const settingsPath = `/api/v1/admin/config/files/${configPath('art')}`;
-  const { data: settings, error: settingsError, reload: reloadSettings } = useApiResource(settingsPath, {
+  const { data: settings, loading: settingsLoading, error: settingsError, reload: reloadSettings } = useApiResource(settingsPath, {
     label: 'Admin Art settings',
     retryTransient: false,
+    clearDataOnError: refused,
   });
   const quickTags = useMemo(() => settings?.parsed?.quickTags || [], [settings?.parsed?.quickTags]);
 
   const {
-    works, focused, index, loading, error, reload, autoAdvance,
+    works, known, focused, index, loading, error, reload, autoAdvance,
     setAutoAdvance, next, prev, goto, mutate, undo,
   } = useArtCuration(filters);
+
+  const settingsRetry = useRetryRegion(reloadSettings, settingsLoading);
+  const workRetry = useRetryRegion(reload, loading);
+  const outcome = dataOutcome({ data: known ? works : null, loading, error });
 
   // The collection the list is currently filtered to (for remove-from-collection).
   const currentCollection = filters.tag || null;
@@ -152,31 +160,59 @@ export default function ArtLibrary() {
           onChange={(e) => { const on = e.currentTarget.checked; setFilters((f) => ({ ...f, flagged: on ? 'true' : '' })); }} />
         <Switch size="xs" label="auto-advance" checked={autoAdvance}
           onChange={(e) => setAutoAdvance(e.currentTarget.checked)} />
-        {!loading && !error && <Badge size="sm" variant="light">{works.length} works</Badge>}
+
         <Button size="xs" variant="default"
           onClick={() => setView((v) => (v === 'loupe' ? 'grid' : 'loupe'))}>
           {view === 'loupe' ? 'Grid' : 'Loupe'} (Enter)
         </Button>
+        <Button size="xs" variant="default" onClick={reload} disabled={loading}>Refresh</Button>
+        <Badge size="sm" variant="light" className="art-library__count">{known ? works.length + ' works' : null}</Badge>
       </Group>
 
       <div className="art-library__legend">
         ←/→ cycle · Enter grid/loupe · drag the crop window (or “Don’t crop”) to set cropping
-        {quickTags.length ? ` · 1–${quickTags.length} quick-tag` : ''} · X hide · F flag · E edit · A auto-advance · U undo
+        · X hide · F flag · E edit · A auto-advance · U undo
       </div>
 
-      {settingsError && <ErrorState label="Artwork settings" error={settingsError} onRetry={reloadSettings} />}
-      <ArtErrorBoundary>
-        {error ? <ErrorState label="Artwork" error={error} onRetry={reload} />
-          : loading ? <DataSlot componentId="ArtLibrary" regionId="content" name="artwork" outcome="loading"
-            placeholder={ArtLibraryShape} role="status" aria-label="Loading artwork" />
-          : view === 'loupe'
-            ? <Loupe work={focused} total={works.length} index={index} saved={saved} onAnchor={setAnchor} onCrop={setCrop} />
-            : <GridView works={works} index={index} onPick={(i) => { goto(i); setView('loupe'); }} />}
-      </ArtErrorBoundary>
+      <div {...settingsRetry.regionProps}>
+        <DataSlot componentId="ArtLibrary" regionId="settings" name="artwork settings" className="art-library__settings"
+          outcome={dataOutcome({ data: settings && quickTags, loading: settingsLoading, error: settingsError })}
+          refreshing={settingsLoading} refreshFailed={Boolean(settingsError && settings)}
+          placeholder={QuickTagsShape} empty="reserve"
+          refused={<><span>Artwork settings failed to load</span><Button size="compact-xs" onClick={settingsRetry.retry}>Retry</Button></>}>
+          <span>1–{quickTags.length} quick-tag</span>
+        </DataSlot>
+      </div>
+      <div className="art-library__content" {...workRetry.regionProps}>
+        <ArtErrorBoundary>
+          <DataSlot componentId="ArtLibrary" regionId="content" name="artwork"
+            outcome={outcome} placeholder={view === 'loupe' ? ArtLibraryShape : ArtGridShape}
+            refreshing={loading} refreshFailed={Boolean(error && known)}
+            refused={<><span>Artwork failed to load</span><Button size="xs" onClick={workRetry.retry}>Retry</Button></>}
+            empty={<div className="art-loupe art-loupe--empty">No artwork</div>}>
+            {view === 'loupe'
+              ? <Loupe work={focused} total={works.length} index={index} saved={saved} onAnchor={setAnchor} onCrop={setCrop} />
+              : <GridView works={works} index={index} onPick={(i) => { goto(i); setView('loupe'); }} />}
+          </DataSlot>
+        </ArtErrorBoundary>
+      </div>
     </div>
   );
 }
 
+function QuickTagsShape() {
+  return <SkeletonText width="12ch" />;
+}
+
 function ArtLibraryShape() {
-  return <GridShape count={8} min="10em" ratio="4 / 3" />;
+  return <div className="art-loupe" aria-hidden="true">
+    <div className="art-loupe__stage"><Skeleton width="100%" style={{ aspectRatio: '4 / 3' }} /></div>
+    <div className="art-loupe__meta"><SkeletonText /><SkeletonText width="60%" /></div>
+  </div>;
+}
+
+function ArtGridShape() {
+  return <div className="art-grid" aria-hidden="true">
+    {Array.from({ length: 8 }, (_, i) => <Skeleton key={i} className="art-grid__cell" />)}
+  </div>;
 }

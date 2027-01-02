@@ -89,8 +89,15 @@ export function useLauncherUser(checkpoint = null) {
       })
       .catch((err) => {
         if (cancelled) return;
-        setRosterStatus('failed');
-        if (retry) timer = setTimeout(() => load(false), 2000);
+        const refused = err.status === 401 || err.status === 403;
+        setRosterStatus(refused ? 'refused' : 'failed');
+        if (refused) {
+          setUsers([]);
+          setStored(NOBODY);
+        } else if (retry) timer = setTimeout(() => {
+          setRosterStatus('loading');
+          load(false);
+        }, 2000);
         getLogger().child({ component: 'piano-launcher' })
           .warn('launcher.roster-failed', { error: err.message });
       });

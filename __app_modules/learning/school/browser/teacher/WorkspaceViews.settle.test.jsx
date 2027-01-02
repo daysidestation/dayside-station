@@ -9,7 +9,7 @@
  * that order, each stamped with the teacher who settled it.
  */
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { SessionInspector } from "./WorkspaceViews.jsx";
 
 vi.mock("../schoolApi.js", () => ({
@@ -41,6 +41,19 @@ vi.mock("./TeacherProfileContext.jsx", () => ({
 import { schoolApi } from "../schoolApi.js";
 import { teacherWorkspaceApi } from "./teacherWorkspaceApi.js";
 
+const events = vi.hoisted(() => []);
+vi.mock('#frontend/lib/ui/createAppLogger.js', async importOriginal => {
+  const original = await importOriginal();
+  return { ...original, createAppLogger(app) {
+    const log = original.createAppLogger(app);
+    return { ...log, info(event, data) {
+      if (event === 'ui.loading.complete') events.push(data);
+      log.info(event, data);
+    } };
+  } };
+});
+
+const sessionEvents = () => events.filter(e => e.componentId === 'SessionInspector').map(e => [e.waitType, e.outcome]);
 const KIDS = [{ id: 'user_2', name: 'User_2' }];
 
 const sessionAt = (state, extra = {}) => ({
@@ -58,18 +71,77 @@ const heading = () => screen.queryByText('Settle this by hand');
 
 async function renderAt(state, extra) {
   teacherWorkspaceApi.session.mockResolvedValue({ ok: true, status: 200, data: sessionAt(state, extra) });
-  render(<SessionInspector learnerId="user_2" sessionId="ses_1" kids={KIDS} onBack={() => {}} />);
+  const view = render(<SessionInspector learnerId="user_2" sessionId="ses_1" kids={KIDS} onBack={() => {}} />);
   await waitFor(() => expect(screen.getByText('Status')).toBeInTheDocument());
+  return view;
 }
 
 describe('SessionInspector — settle this by hand', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    events.length = 0;
     // Restated per test, not just at declaration: a `mockResolvedValue` in one
     // case would otherwise be the default for every case after it.
     schoolApi.postTeacherNote.mockResolvedValue({ ok: true, status: 201, data: { entry: {} } });
     schoolApi.gradeSession.mockResolvedValue({ ok: true, status: 200, data: { status: 'graded' } });
     schoolApi.closeSession.mockResolvedValue({ ok: true, status: 200, data: { status: 'settled' } });
+  });
+
+  async function settleAndHoldRefresh() {
+    const view = await renderAt('submitted');
+    const refresh = Promise.withResolvers();
+    teacherWorkspaceApi.session.mockReturnValueOnce(refresh.promise);
+    fireEvent.click(screen.getByRole('button', { name: 'Review settlement' }));
+    fireEvent.change(screen.getByLabelText('Note to User_2'), { target: { value: 'Marked on paper.' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Preview settlement' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Settle it' }));
+    await screen.findByText('Lesson settled.');
+    await waitFor(() => expect(teacherWorkspaceApi.session).toHaveBeenCalledTimes(2));
+    return { refresh, view };
+  }
+
+  it('keeps the record through failed settlement refresh and retries without repeating the write', async () => {
+    const { refresh } = await settleAndHoldRefresh();
+    const status = screen.getByText('Status');
+    await act(async () => refresh.resolve({ ok: false, status: 503 }));
+    expect(status).toBeInTheDocument();
+    expect(screen.getByText(/Couldn.t refresh this session/)).toBeInTheDocument();
+    expect(heading()).toBeNull();
+    const recovery = Promise.withResolvers();
+    teacherWorkspaceApi.session.mockReturnValueOnce(recovery.promise);
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(status).toBeInTheDocument();
+    expect(screen.queryByLabelText('Loading session')).toBeNull();
+    await act(async () => recovery.resolve({ ok: true, data: sessionAt('graded', { outcome: { result: 'passed' } }) }));
+    expect(screen.getByText('The lesson is complete.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+    expect(schoolApi.closeSession).toHaveBeenCalledTimes(1);
+    expect(sessionEvents()).toEqual([['api', 'loaded'], ['refresh', 'failed'], ['refresh', 'loaded']]);
+  });
+
+  it.each([401, 403])('clears the previous record when refresh returns %i', async status => {
+    const { refresh } = await settleAndHoldRefresh();
+    await act(async () => refresh.resolve({ ok: false, status }));
+    expect(screen.queryByText('Status')).toBeNull();
+    expect(screen.queryByText('Lesson settled.')).toBeNull();
+    expect(sessionEvents()).toEqual([['api', 'loaded'], ['refresh', 'failed']]);
+  });
+
+  it('cancels a refresh on exit even when a late answer arrives', async () => {
+    const { refresh, view } = await settleAndHoldRefresh();
+    view.unmount();
+    await act(async () => refresh.resolve({ ok: true, data: sessionAt('graded') }));
+    expect(sessionEvents()).toEqual([['api', 'loaded'], ['refresh', 'cancelled']]);
+  });
+
+  it('retries failed history after a missing dedicated read', async () => {
+    teacherWorkspaceApi.session.mockResolvedValue({ ok: false, status: 404 });
+    schoolApi.learnerSessions.mockResolvedValueOnce({ ok: false, status: 503 })
+      .mockResolvedValueOnce({ ok: true, data: { sessions: [sessionAt('submitted')] } });
+    await act(async () => { render(<SessionInspector learnerId="user_2" sessionId="ses_1" kids={KIDS} onBack={vi.fn()} />); });
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    await screen.findByText('Status');
+    expect(sessionEvents()).toEqual([['api', 'failed'], ['api', 'loaded']]);
   });
 
   it('offers the section for work that came back and never finished', async () => {

@@ -2,8 +2,6 @@ import moment from "moment-timezone";
 import { aqiColor } from "./aqiColor.js";
 import { StateMessage } from "../../lib/ui/states.jsx";
 import { WeatherLayout } from "./WeatherLayout.jsx";
-import { WeatherShape } from "./shapes.jsx";
-import { useWeatherNotice } from "./useWeatherNotice.js";
 import { useScreenData } from "../../../../__capabilities/screen-host/browser/data.mjs";
 
 const codes = {
@@ -349,7 +347,7 @@ function WeatherIcon({ icon, description }) {
   );
 }
 
-const toFahrenheit = temp => temp == null ? NaN : Math.round(temp * 9 / 5 + 32);
+Weather.isSourceEmpty = data => !Number.isFinite(data?.current?.temp);
 const isDaytime = () =>
   moment().isBetween(
     moment().startOf("day").hour(6),
@@ -359,22 +357,18 @@ const isDaytime = () =>
 export default function Weather({ weatherData: weatherDataProp }) {
   const screenData = useScreenData('weather');
   const weatherData = weatherDataProp || screenData;
-  const notice = useWeatherNotice(weatherData, !!weatherData?.current);
+  if (Weather.isSourceEmpty(weatherData)) return <StateMessage role="status" title="Weather is not connected" />;
 
-  if (notice) return <StateMessage role="status" title={notice} />;
-
-  // Read during render, so the first frame with an answer already shows it.
-  const current = weatherData?.current;
-  const temp = current ? toFahrenheit(current.temp) : NaN;
-  if (Number.isNaN(temp)) return <WeatherShape />;
-
+  const current = weatherData.current;
+  const temp = Math.round(current.temp * 9 / 5 + 32);
+  const hasAir = Number.isFinite(current.aqi);
   const { icon, description } = codes[current.code]?.[isDaytime() ? "day" : "night"] ?? {};
   return (
     <WeatherLayout
       icon={icon && <WeatherIcon icon={icon} description={description} />}
       temperature={`${temp}°`}
       description={description}
-      air={
+      air={hasAir &&
         <span
           role="img"
           aria-label="Air Quality"
@@ -387,8 +381,8 @@ export default function Weather({ weatherData: weatherDataProp }) {
           }}
         />
       }
-      airLabel="Air Quality:"
-      airQuality={Math.round(current.aqi)}
+      airLabel={hasAir && "Air Quality:"}
+      airQuality={hasAir && Math.round(current.aqi)}
     />
   );
 }

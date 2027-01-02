@@ -2,7 +2,11 @@ import { onChunkReload } from '../../../../frontend/src/lib/chunkReload.js';
 import { rememberGame } from './reopenGame.js';
 import { usePairedPractice } from './PianoKiosk/modes/SheetMusic/pairedPracticeClient.js';
 import { usePianoOwnership } from '../../../../__capabilities/screen-host/browser/piano.mjs';
-import { useCallback, useEffect, useMemo, useRef, useState, Suspense } from 'react';
+import { DataSlot } from '../../../../frontend/src/lib/ui/DataSlot.jsx';
+import { Skeleton, SkeletonText } from '../../../../frontend/src/lib/ui/Skeleton.jsx';
+import { dataOutcome } from '../../../../frontend/src/lib/ui/dataOutcome.js';
+import { useLoadingRegion } from '../../../../frontend/src/lib/ui/useLoadingRegion.js';
+import { useLayoutEffect, useCallback, useEffect, useMemo, useRef, useState, Suspense } from 'react';
 import { configure as configureLogger, getLogger } from '../../../../frontend/src/lib/logging/Logger.js';
 import { PianoKeyboard } from './components/PianoKeyboard.jsx';
 import { NoteWaterfall } from './components/NoteWaterfall.jsx';
@@ -64,6 +68,7 @@ const formatDuration = (seconds) => {
  * input — opening Connect Four dropped a disc in the selecting key's column.
  */
 const NO_KEYS = new Map();
+const NO_PLAYERS = [];
 
 function MountedGame({ Component, activeNotes, inputPaused = false, ...rest }) {
   const live = useNotesHeldAtMount(activeNotes);
@@ -92,23 +97,55 @@ function GameOnScreen({ gameId, learnerId }) {
 
 const recoveryKeys = [{ note: 60, item: 'retry' }, { note: 62, item: 'leave' }];
 
-function PracticeLoading({ activeNotes, practice, rosterStatus, retryRoster, configFailed, retryConfig, onLeave }) {
-  const rosterUnavailable = rosterStatus === 'empty' || rosterStatus === 'failed';
-  const message = rosterStatus === 'empty' ? 'No piano profiles are set up.'
-    : rosterUnavailable ? 'Piano profiles could not be loaded.'
-      : configFailed ? 'Piano settings could not be loaded.' : null;
-  useNoteSelection({ activeNotes, slots: recoveryKeys, onSelect: action => {
+function PracticeShape() {
+  return <div aria-hidden="true" className="piano-mode__placeholder" style={{ height: '100%' }}>
+    <SkeletonText center width="40%" />
+    <Skeleton height="65%" />
+    <div className="keyboard-container"><Skeleton height="100%" width="100%" /></div>
+  </div>;
+}
+
+function PracticeCode({ timing, ready }) {
+  useLayoutEffect(() => {
+    if (ready) timing.finish('loaded');
+    else timing.begin();
+  }, [timing, ready]);
+  return ready ? null : <DataSlot timing={timing} outcome="loading" placeholder={PracticeShape} style={{ height: '100%' }} />;
+}
+
+function GameStage({ paired, children, ...props }) {
+  return paired ? <PracticeStage {...props}>{children}</PracticeStage> : children;
+}
+
+function PracticeStage({ activeNotes, practice, onLeave, rosterStatus, retryRoster, configFailed,
+  configRefused, retryConfig, ready, code, children }) {
+  const refused = rosterStatus === 'refused' || configRefused;
+  const empty = rosterStatus === 'empty';
+  const failed = refused || rosterStatus === 'failed' || configFailed;
+  const outcome = dataOutcome({ data: failed ? null : empty ? [] : ready || null, error: failed });
+  const retry = () => {
+    if (refused || !practice.current()) return;
+    if (empty || rosterStatus === 'failed') retryRoster();
+    if (configFailed) retryConfig();
+  };
+  useNoteSelection({ activeNotes, slots: recoveryKeys, enabled: !ready, onSelect: action => {
     if (!practice.current()) return;
     if (action === 'leave') {
       practice.exit().then(() => { if (practice.current()) onLeave(); }).catch(() => {});
-      return;
-    }
-    if (rosterUnavailable) retryRoster();
-    if (configFailed) retryConfig();
+    } else retry();
   } });
-  return <div role="status" className="piano-mode__placeholder">
-    {message ? message + ' Play C4 to try again or D4 to leave.' : 'Loading piano profiles and settings… Play D4 to leave.'}
-  </div>;
+  return <DataSlot componentId="PianoVisualizer" regionId="practice" name={configFailed ? 'piano settings' : 'piano profiles'}
+    placeholder={PracticeShape} outcome={outcome} style={{ height: '100%' }} onRetry={refused ? null : retry}
+    refused={refused ? 'Piano access unavailable. Play D4 to leave.' : null}
+    header={outcome === 'loading' || (failed && !refused) ? <div role="status" className="piano-mode__placeholder">
+      {failed ? 'Play C4 to try again or D4 to leave.' : 'Play D4 to leave.'}
+    </div> : null}
+    empty={<div role="status" className="piano-mode__placeholder">No piano profiles are set up. Play C4 to try again or D4 to leave.</div>}>
+    <Suspense fallback={<PracticeCode timing={code} />}>
+      <PracticeCode timing={code} ready />
+      {children}
+    </Suspense>
+  </DataSlot>;
 }
 
 export function PianoVisualizer({ onClose, onSessionEnd, initialGame = null }) {
@@ -116,7 +153,7 @@ export function PianoVisualizer({ onClose, onSessionEnd, initialGame = null }) {
   const practice = usePairedPractice();
   const { activeNotes, sustainPedal, sessionInfo, noteHistory, subscribe, subscribeRaw } = useMidiSubscription({ isCurrent, observeInput: practice?.observeInput });
   const { spamState, warningVisible, blackoutRemaining, spamEventCount } = useSpamDetection(activeNotes, noteHistory);
-  const { gamesConfig, deviceConfig, appConfig, timezone, configFailed, retryConfig } = usePianoConfig();
+  const { gamesConfig, deviceConfig, appConfig, timezone, configFailed, configRefused, retryConfig } = usePianoConfig();
 
   // Launcher slots come from the REGISTRY, not the games config: config only
   // ever listed the five games that had activation combos, which is why chess,
@@ -148,7 +185,10 @@ export function PianoVisualizer({ onClose, onSessionEnd, initialGame = null }) {
 
   // Who is playing. The kiosk knows from its roster context; this screen has to
   // be told, so it remembers the last answer and the top key changes it.
-  const { users, currentUser, identityStale, pickerOpen, openPicker, pickUser, rosterStatus, retryRoster } = useLauncherUser(practice?.checkpoint);
+  const { users: roster, currentUser: player, identityStale, pickerOpen, openPicker, pickUser, rosterStatus, retryRoster } = useLauncherUser(practice?.checkpoint);
+  const hidePlayer = practice && (configRefused || rosterStatus === 'refused' || (practice.checkpoint && (!appConfig || !roster.length)));
+  const users = hidePlayer ? NO_PLAYERS : roster;
+  const currentUser = hidePlayer ? null : player;
   // `schoolLearner` comes from the roster the server just served, so the gate
   // is skipped for a household member School does not track — and skipped on
   // the SERVER's say-so, not the browser's. Undefined until the roster lands,
@@ -325,6 +365,9 @@ export function PianoVisualizer({ onClose, onSessionEnd, initialGame = null }) {
     && gateAppliesTo(appConfig?.gameGate, { learnerId: currentUser, gameId: activeGameEntry.gateAs ?? activeGameId });
   const [passedGateKey, setPassedGateKey] = useState(null);
   const [officeMatchId, setOfficeMatchId] = useState(1);
+  const gameKey = `${activeGameId}:${launchNonce}:${officeMatchId}`;
+  // The crash card replaces PracticeStage before GameBoundary reports the error.
+  const practiceCode = useLoadingRegion('PianoVisualizer', 'practiceCode', null, 'code', false, gameKey);
   const gatePending = Boolean(gateKey) && (gateConfigLoading || (gameGateEnabled && passedGateKey !== gateKey));
   const requestOfficeRematch = useCallback(() => {
     if (gameGateEnabled) setPassedGateKey(null);
@@ -674,21 +717,25 @@ export function PianoVisualizer({ onClose, onSessionEnd, initialGame = null }) {
               keysHint="Hold the lowest and highest keys to go back."
             />
           ) : <GameBoundary
-            key={`${activeGameId}:${launchNonce}:${officeMatchId}`}
+            key={gameKey}
             resetKey={`${activeGameId}:${launchNonce}`}
             gameId={activeGameId}
             label={activeGameEntry.label ?? 'This game'}
-            onCrash={() => { crashedLaunchRef.current = `${activeGameId}:${launchNonce}`; }}
+            onCrash={() => {
+              practiceCode.finish('failed');
+              crashedLaunchRef.current = `${activeGameId}:${launchNonce}`;
+            }}
             onExit={quitCrashedGame}
           >
             <Suspense fallback={null}>
               {!activeIsPractice && <GameOnScreen gameId={activeGameId} learnerId={currentUser} />}
               <MatchGateContext.Provider value={officeMatchGate}>
               <GameBudgetContext.Provider value={gameBudget}><PianoGameLeave.Provider value={quitGame}>
-              {practice && activeGameId === 'sheet-music' && (!users.length || !appConfig)
-                ? <PracticeLoading activeNotes={activeNotes} practice={practice} onLeave={quitGame}
-                    rosterStatus={rosterStatus} retryRoster={retryRoster} configFailed={configFailed} retryConfig={retryConfig} />
-                : <MountedGame
+              <GameStage paired={practice && activeGameId === 'sheet-music'} code={practiceCode}
+                activeNotes={activeNotes} practice={practice} onLeave={quitGame}
+                rosterStatus={rosterStatus} retryRoster={retryRoster} configFailed={configFailed}
+                configRefused={configRefused} retryConfig={retryConfig} ready={Boolean(users.length && appConfig)}>
+                <MountedGame
                 Component={activeGameEntry.LazyComponent}
                 activeNotes={activeNotes}
                 inputPaused={launcherOpen}
@@ -718,7 +765,8 @@ export function PianoVisualizer({ onClose, onSessionEnd, initialGame = null }) {
                 onPickUser={pickUser}
                 onSocialChange={onSocialChange}
                 onDeactivate={quitGame}
-              />}
+              />
+              </GameStage>
               </PianoGameLeave.Provider></GameBudgetContext.Provider>
               </MatchGateContext.Provider>
             </Suspense>

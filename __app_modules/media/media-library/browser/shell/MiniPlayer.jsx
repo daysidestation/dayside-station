@@ -17,7 +17,7 @@ import {
   IconAlertTriangle,
   IconMoon,
 } from '@tabler/icons-react';
-import { ArtFrame } from "../shared/ArtFrame.jsx";
+import { CoverArt } from "../shared/CoverArt.jsx";
 import { useSessionController } from "../controller/useSessionController.js";
 import { usePlaybackPosition } from "../controller/usePlaybackPosition.js";
 import { ownTitle } from '../../../../../shared/contracts/media/itemName.mjs';
@@ -192,7 +192,7 @@ export function MiniPlayer() {
         </Button>
       ) : (
         displayItem.thumbnail && (
-          <ArtFrame alone steady item={displayItem} className="mini-player-thumb" />
+          <CoverArt alone steady item={displayItem} className="mini-player-thumb" />
         )
       )}
       <Button bare

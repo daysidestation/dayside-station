@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
-import { applyMapping, joinSites, mapped, matchSite, parseMapping, readPage, splitSites } from './site-mapping.js';
+import { applyMapping, joinSites, mapped, matchSite, parseMapping, readPage, splitSites, taughtPages } from './site-mapping.js';
 import { sharePath } from './index.js';
 
 const photo = 'site: photos.example.net/*photos/{id}\nplay: immich:{id}';
@@ -136,4 +136,10 @@ describe('the guide', () => {
   it('leaves someone else’s Plex server alone', () => expect(from('plex:', 'https://app.plex.tv/desktop/#!/server/theirs/details?key=%2Flibrary%2Fmetadata%2F512')).toBeUndefined());
   it('reads a page with a video', () => expect(from('video source @src', 'https://videos.example.org/watch/two', '<h1>Two</h1><video><source src="/2.mp4"></video>'))
     .toMatchObject({ play: ['url:https://videos.example.org/2.mp4'], name: 'Two' }));
+});
+
+it('names the pages of every readable mapping as Chrome match patterns', async () => {
+  const sites = [photo, film, 'site: films.example:8443\nplay: url:{page}', 'site: app.example/#/film/{id}\nplay: url:{page}', 'not a mapping'];
+  expect(await taughtPages({ storage: { local: { get: async () => ({ sites }) } } }))
+    .toEqual(['*://photos.example.net/*photos/*', '*://my.example/watch/*', '*://films.example/*', '*://app.example/*']);
 });

@@ -1,0 +1,8 @@
+// A failed recheck adds a compact Retry below the retained draft or unit.
+.ds-slot.coach-config__document,
+.coach-config__weight {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(var(--ds-control-touch-target, 2.75rem), auto);
+  > .ds-slot__stale { font-size: var(--mantine-font-size-sm); gap: .25em; }
+}

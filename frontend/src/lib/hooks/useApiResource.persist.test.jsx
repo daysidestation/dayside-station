@@ -44,6 +44,7 @@ describe('useApiResource persistence', () => {
     const store = memoryStore({ owner: 'first-user', entries: [{ path: 'api/v1/health/day?date=2026-09-25', value: { v: 'disk' } }] });
     const registration = register(store);
     expect(await registration.ready).toBe(1);
+    expect(registration.setOwner('first-user')).toBe(false);
     const network = deferred();
     apiMock.mockReturnValueOnce(network.promise);
     const { result } = renderHook(() => useApiResource('api/v1/health/day?date=2026-09-25', { swr: true }));
@@ -55,8 +56,7 @@ describe('useApiResource persistence', () => {
     await act(async () => { network.resolve({ v: 'network' }); });
     await waitFor(() => expect(result.current.data).toEqual({ v: 'network' }));
     flushApiResourcePersistence();
-    expect(store.put).not.toHaveBeenCalled();
-    expect(registration.setOwner('first-user')).toBe(false);
+    expect(store.records.get('api/v1/health/day?date=2026-09-25')).toEqual({ v: 'network' });
     await act(async () => {
       apiMock.mockResolvedValue({ v: 'confirmed' });
       result.current.reload();
@@ -95,6 +95,7 @@ describe('useApiResource persistence', () => {
     const store = memoryStore({ owner: 'first-user', entries: [{ path: 'api/v1/health/day?date=2026-09-25', value: { who: 'first-user' } }] });
     const registration = register(store);
     await registration.ready;
+    registration.setOwner('first-user');
     const network = deferred();
     apiMock.mockReturnValueOnce(network.promise).mockResolvedValue({ who: 'second-user' });
     const { result } = renderHook(() => useApiResource('api/v1/health/day?date=2026-09-25', { swr: true }));
@@ -212,7 +213,7 @@ describe('useApiResource persistence', () => {
   it('with more on disk than memory holds, the NEWEST entries survive the restore', async () => {
     // load() returns newest first, as the IndexedDB store does.
     const entries = Array.from({ length: 101 }, (_, i) => ({ path: `api/v1/health/day?date=n${String(i).padStart(3, '0')}`, value: i }));
-    await register(memoryStore({ owner: 'first-user', entries })).ready;
+    await register(memoryStore({ owner: 'first-user', entries }), { owner: 'first-user' }).ready;
     expect(peekApiResource('api/v1/health/day?date=n000')).toBe(0);
     expect(peekApiResource('api/v1/health/day?date=n100')).toBeUndefined();
   });
@@ -406,6 +407,7 @@ it('isolates out-of-order hydration, queued writes and disposal while the siblin
     expect(readerB.result.current.data).toBe('disk B');
     hydration.resolve({ owner: 'alice', entries: [{ path: pathA, value: 'disk A' }, { path: pathB, value: 'wrong store' }] });
     expect(await a.ready).toBe(1);
+    a.setOwner('alice');
     expect(peekApiResource(pathB)).toBe('disk B');
     const readerA = renderHook(() => useApiResource(pathA, { swr: true }));
     readers.push(readerA);

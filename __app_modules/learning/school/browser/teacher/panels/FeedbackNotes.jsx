@@ -1,3 +1,4 @@
+import { FeedbackShape } from './shapes.jsx';
 import { useSchoolApi } from '../../runtime/useSchoolApi.js';
 import { SchoolButton } from '../../portal/SchoolButton.jsx';
 /**
@@ -53,10 +54,10 @@ export default function FeedbackNotes({ learnerId, learnerName }) {
     kind: 'note', entryId: item.itemId, retractedBy: actorId,
   }), { onSuccess: feedback.retry });
   return (
-    <PanelFrame componentId="FeedbackNotes" regionId="Feedback-delivered"
+    <PanelFrame componentId="FeedbackNotes" regionId="Feedback-delivered" reserve placeholder={FeedbackShape}
       title="Feedback delivered"
       state={feedback.state}
-      retry={feedback.retry}
+      resource={feedback}
       emptyCopy={`No feedback delivered to ${learnerName ?? learnerId} yet.`}
     >
       <ul className="teacher-feedback">

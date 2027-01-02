@@ -103,6 +103,7 @@ public class BleMidiConnector {
     private int noLinkStreak;
     private volatile Boolean gattConnected;
     private final FastLink fastLink;
+    private final ThreadPulse pulse;
     private ScanCallback activeScan;
 
     public BleMidiConnector(Context ctx, MidiConfig cfg, Listener listener) {
@@ -113,6 +114,8 @@ public class BleMidiConnector {
         this.thread.start();
         this.handler = new Handler(thread.getLooper());
         this.fastLink = new FastLink(this.ctx, handler);
+        // Uptime leaves out deep sleep, when no thread runs.
+        this.pulse = new ThreadPulse(handler::post, SystemClock::uptimeMillis);
     }
 
     /** Begin: acquire adapter, register the removal watcher, kick off a connect. */
@@ -166,6 +169,7 @@ public class BleMidiConnector {
             suspended = true;
             connectGeneration++;
             handler.removeCallbacksAndMessages(null);
+            pulse.reset();
             stopScan();
             closeDevice();
             listener.onMidiDeviceClosed();
@@ -688,6 +692,7 @@ public class BleMidiConnector {
             o.put("connectedSeconds", connectedSince == 0 ? 0
                     : (SystemClock.elapsedRealtime() - connectedSince) / 1000);
             o.put("reconnects", reconnects);
+            o.put("stuckMs", stopped ? 0 : pulse.stuckMs());
             o.put("fastLink", fastLink.status());
             o.put("gattConnected", confirmed == null ? JSONObject.NULL : confirmed); // cached: /status must not block on Bluetooth
             o.put("lastError", lastError == null ? JSONObject.NULL : lastError);

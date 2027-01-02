@@ -990,6 +990,13 @@ describe('history in sittings (Phase 5)', () => {
     expect(alone.label).toBe('In the car');
   });
 
+  it('a chapter of a recording says where it begins and ends', async () => {
+    const chapterWindowOf = (id) => (id === 'plex:concert#4' ? { start: 928, end: 1100 } : null);
+    const { service } = withLedger([song(0, { contentId: 'plex:concert#4' }), song(3)], { chapterWindowOf });
+    const [sitting] = (await service.history({})).sittings;
+    expect(sitting.items.map((item) => item.segment)).toEqual([{ start: 928, end: 1100 }, undefined]);
+  });
+
   it('sends the timezone the ledger\'s local times are written in', async () => {
     const { service } = withLedger([song(0)], { timezone: () => 'Pacific/Kiritimati' });
     expect((await service.history({})).tz).toBe('Pacific/Kiritimati');
