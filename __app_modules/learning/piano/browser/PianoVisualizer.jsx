@@ -38,7 +38,7 @@ import { useSpamDetection } from './useSpamDetection.js';
 import { useScreenOverlay } from "../../../../__capabilities/screen-host/browser/overlays.mjs";
 import useSchoolGameAccess from './PianoKiosk/useSchoolGameAccess.js';
 import { gamesDisabledFor, gameOfferedTo } from './PianoKiosk/gameAccessPolicy.js';
-import { gamesGate } from './PianoKiosk/gameStartGate.js';
+import { GAME_OFF, gamesGate } from './PianoKiosk/gameStartGate.js';
 import GameGate from './PianoKiosk/modes/Games/GameGate.jsx';
 import MatchGateContext from './PianoKiosk/modes/Games/MatchGateContext.js';
 import GameBudgetContext, { gameBudgetFrom } from './PianoKiosk/modes/Games/GameBudgetContext.js';
@@ -401,8 +401,11 @@ export function PianoVisualizer({ onClose, onSessionEnd, initialGame = null }) {
   }), [gameGateEnabled, requestOfficeRematch]);
   // A practice entry runs whatever the games verdict says; a game only when games are allowed.
   const activeIsPractice = Boolean(activeGameEntry?.practice);
-  const activeMayRun = (gamesAllowed && (gameOfferedTo(appConfig?.gameAccess, currentUser ?? null, activeGameId)
-    || (activeGameEntry?.gateAs && gameOfferedTo(appConfig?.gameAccess, currentUser ?? null, activeGameEntry.gateAs)))) || activeIsPractice;
+  // The same gate the invitations ask, for the game being opened (a way of playing another game is offered with it).
+  const activeGate = gamesGate({ playerId: currentUser ?? null, gameAccess: appConfig?.gameAccess, school: schoolGameAccess,
+    gameId: [activeGameId, activeGameEntry?.gateAs] });
+  const activeMayRun = activeGate.allowed || activeIsPractice;
+  const activeGameOff = activeGate.reason === GAME_OFF;
   const isFullscreenGame = activeMayRun && activeGameEntry?.layout === 'replace';
 
   /**
@@ -433,8 +436,8 @@ export function PianoVisualizer({ onClose, onSessionEnd, initialGame = null }) {
   const verdictPending = Boolean(currentUser)
     && (rosterStatus === 'loading' || appConfig === null || schoolGameAccess.status === 'loading');
   useEffect(() => {
-    if (activeGameId && !activeMayRun && !verdictPending) exitGame(gamesOff ? 'games-off' : 'school-locked');
-  }, [activeGameId, activeMayRun, verdictPending, gamesOff, exitGame]);
+    if (activeGameId && !activeMayRun && !verdictPending) exitGame(gamesOff || activeGameOff ? 'games-off' : 'school-locked');
+  }, [activeGameId, activeMayRun, verdictPending, gamesOff, activeGameOff, exitGame]);
 
   // More released games than launcher keys: the extras are silently unreachable,
   // so say so rather than letting the row read as "everything is here".

@@ -218,16 +218,17 @@ export function PianoInvitations() {
     [currentUser, me?.name],
   );
   const school = useSchoolGameAccess(currentUser ?? null, { schoolLearner: me?.schoolLearner });
-  // The same gate the games run under (an early pass counts on the tablet, which consumes it).
-  const verdict = mayStartGame({ playerId: currentUser ?? null, gameAccess: testing ? undefined : config.gameAccess, school, allowPass: true });
-  const blocked = testing ? null : verdict.reason;
-  const checking = !testing && verdict.checking;
+  // The same gate the games run under (an early pass counts on the tablet, which consumes it), asked per title.
+  const gateFor = useCallback((invitation) => {
+    const verdict = mayStartGame({ playerId: currentUser ?? null, gameAccess: testing ? undefined : config.gameAccess, school, allowPass: true, gameId: invitation?.title });
+    return { blocked: testing ? null : verdict.reason, checking: !testing && verdict.checking };
+  }, [config.gameAccess, currentUser, school, testing]);
   const onPlay = useCallback(() => {
     navigate(`${basePath}/games/chess-live`, { state: { paidMatch: { gameId: 'chess-live', learnerId: currentUser ?? null } } });
   }, [basePath, currentUser, navigate]);
   // A screen is known to the house by its device id; a page that has none cannot be invited.
   const screenId = useMemo(() => readKioskDeviceId(), []);
-  return screenId ? <TogetherInvites screenId={screenId} soloKeyTap={useSoloKeyTap} player={player} activeNotes={activeNotes} onPlay={onPlay} blocked={blocked} checking={checking} /> : null;
+  return screenId ? <TogetherInvites screenId={screenId} soloKeyTap={useSoloKeyTap} player={player} activeNotes={activeNotes} onPlay={onPlay} gateFor={gateFor} /> : null;
 }
 
 function PianoShell() {

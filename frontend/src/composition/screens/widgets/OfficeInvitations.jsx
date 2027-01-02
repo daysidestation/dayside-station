@@ -81,8 +81,11 @@ function useGameAccessConfig() {
 function useOfficeGameAccess(player) {
   const school = useSchoolGameAccess(player?.id ?? null, { schoolLearner: player?.schoolLearner });
   const config = useGameAccessConfig();
-  const verdict = mayStartGame({ playerId: player?.id ?? null, gameAccess: config.gameAccess, school, configPending: config.pending });
-  return { blocked: verdict.reason, checking: verdict.checking };
+  // Asked of the invitation shown: an admin may keep some games for a player, so the answer depends on the title.
+  return useCallback((invitation) => {
+    const verdict = mayStartGame({ playerId: player?.id ?? null, gameAccess: config.gameAccess, school, configPending: config.pending, gameId: invitation?.title });
+    return { blocked: verdict.reason, checking: verdict.checking };
+  }, [player?.id, config.gameAccess, config.pending, school]);
 }
 
 /**
@@ -92,7 +95,7 @@ function useOfficeGameAccess(player) {
 function OfficeInvitationsHost({ deviceId }) {
   const activeNotes = useHeldNotes();
   const player = useOfficePlayer();
-  const { blocked, checking } = useOfficeGameAccess(player);
+  const gateFor = useOfficeGameAccess(player);
   const { showOverlay, dismissOverlay, fullscreenComponent } = useScreenOverlay();
   const pip = usePip();
   const { isCurrent } = usePianoOwnership();
@@ -110,7 +113,7 @@ function OfficeInvitationsHost({ deviceId }) {
     if (showing) { dismiss('fullscreen'); setTimeout(launch, 150); } else launch();
   }, []);
 
-  return <TogetherInvites screenId={deviceId} soloKeyTap={useSoloKeyTap} player={player} activeNotes={activeNotes} onPlay={onPlay} blocked={blocked} checking={checking} />;
+  return <TogetherInvites screenId={deviceId} soloKeyTap={useSoloKeyTap} player={player} activeNotes={activeNotes} onPlay={onPlay} gateFor={gateFor} />;
 }
 
 /** The pages of the office: its own screen, and the two screens of the office device. */

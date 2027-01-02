@@ -20,34 +20,44 @@ vi.mock('react-router-dom', async (original) => ({ ...(await original()), useNav
 
 import { PianoInvitations } from './PianoApp.jsx';
 
+// The layer asks the host about the invitation it is showing: the answer depends on the title.
+const gateFor = (title) => h.props.gateFor({ title });
+
 beforeEach(() => { h.school = { status: 'loading', unlocked: false }; h.user = 'kid-a'; h.testing = false; h.props = null; h.config = {}; });
 
 describe('PianoInvitations and the school check', () => {
   it('still checking: no Play yet, and no reason', () => {
     render(<PianoInvitations />);
-    expect(h.props).toMatchObject({ checking: true, blocked: null });
+    expect(gateFor('chess')).toEqual({ checking: true, blocked: null });
   });
   it('locked: the reason, no checking', () => {
     h.school = { status: 'ready', unlocked: false };
     render(<PianoInvitations />);
-    expect(h.props).toMatchObject({ checking: false, blocked: 'Finish school first' });
+    expect(gateFor('chess')).toEqual({ checking: false, blocked: 'Finish school first' });
   });
   it('unlocked: Play as before', () => {
     h.school = { status: 'ready', unlocked: true };
     render(<PianoInvitations />);
-    expect(h.props).toMatchObject({ checking: false, blocked: null });
+    expect(gateFor('chess')).toEqual({ checking: false, blocked: null });
   });
   it('games off by an admin: the reason, no Play', () => {
     h.school = { status: 'ready', unlocked: true };
     h.config = { gameAccess: { disabledFor: ['kid-a'] } };
     render(<PianoInvitations />);
-    expect(h.props).toMatchObject({ checking: false, blocked: 'Games are off for this player' });
+    expect(gateFor('chess')).toEqual({ checking: false, blocked: 'Games are off for this player' });
+  });
+  it('a title the admin kept for this player is offered Play; another title is not', () => {
+    h.school = { status: 'ready', unlocked: true };
+    h.config = { gameAccess: { disabledFor: ['kid-a'], allow: { 'kid-a': ['chess'] } } };
+    render(<PianoInvitations />);
+    expect(gateFor('chess')).toEqual({ checking: false, blocked: null });
+    expect(gateFor('checkers')).toEqual({ checking: false, blocked: 'This game is off for this player' });
   });
   it('nobody signed in, or the guest: a game needs a player first', () => {
     for (const user of [null, 'guest']) {
       h.user = user;
       render(<PianoInvitations />);
-      expect(h.props).toMatchObject({ checking: false, blocked: 'Pick who is playing first' });
+      expect(gateFor('chess')).toEqual({ checking: false, blocked: 'Pick who is playing first' });
     }
   });
 });

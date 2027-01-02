@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { mayStartGame } from './gameStartGate.js';
+import { gamesGate, mayStartGame } from './gameStartGate.js';
 
 const ready = { status: 'ready', unlocked: true };
 const off = { disabledFor: ['kid-a'] };
@@ -16,6 +16,18 @@ describe('mayStartGame: may this screen\u2019s player start a game', () => {
   });
   it('a player kept one game under the admin lock may still start games', () => {
     expect(mayStartGame({ playerId: 'kid-a', gameAccess: { disabledFor: ['kid-a'], allow: { 'kid-a': ['tetris'] } }, school: ready }).allowed).toBe(true);
+  });
+  it('a title kept by the admin lock is offered; a title outside the kept list is refused with its own reason', () => {
+    const kept = { disabledFor: ['kid-a'], allow: { 'kid-a': ['chess'] } };
+    expect(mayStartGame({ playerId: 'kid-a', gameAccess: kept, school: ready, gameId: 'chess' })).toEqual({ allowed: true, checking: false, reason: null });
+    expect(mayStartGame({ playerId: 'kid-a', gameAccess: kept, school: ready, gameId: 'checkers' }))
+      .toEqual({ allowed: false, checking: false, reason: 'This game is off for this player' });
+    expect(mayStartGame({ playerId: 'kid-b', gameAccess: kept, school: ready, gameId: 'checkers' }).allowed).toBe(true);
+  });
+  it('a game that is one way of playing another is offered when either id is kept', () => {
+    const kept = { disabledFor: ['kid-a'], allow: { 'kid-a': ['chess'] } };
+    expect(gamesGate({ playerId: 'kid-a', gameAccess: kept, school: ready, gameId: ['chess-live', 'chess'] }).allowed).toBe(true);
+    expect(gamesGate({ playerId: 'kid-a', gameAccess: kept, school: ready, gameId: ['chess-live', 'tetris'] }).reason).toBe('This game is off for this player');
   });
   it('checking, locked, error and unlocked', () => {
     expect(mayStartGame({ playerId: 'kid-b', school: { status: 'loading', unlocked: false } })).toEqual({ allowed: false, checking: true, reason: null });

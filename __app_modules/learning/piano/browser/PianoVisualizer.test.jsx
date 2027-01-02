@@ -361,6 +361,18 @@ describe('PianoVisualizer game launcher', () => {
     expect(launcherState.exitGame).toHaveBeenCalledWith('games-off');
   });
 
+  // The admin kept some games for this player: a game outside that list ends with the games-off reason, not school-locked.
+  it('exits a game outside the games kept for a player, with the games-off reason', () => {
+    appConfig = { gameAccess: { disabledFor: ['kid1'], allow: { kid1: ['tetris'] } } };
+    launcherUserState = { ...launcherUserState, currentUser: 'kid1' };
+    launcherState = { ...launcherState, activeGameId: 'chess-live' };
+    const { queryByTestId } = render(<PianoVisualizer />);
+
+    expect(queryByTestId('game-stub')).toBeNull();
+    expect(launcherState.exitGame).toHaveBeenCalledWith('games-off');
+    expect(launcherState.exitGame).not.toHaveBeenCalledWith('school-locked');
+  });
+
   it('builds one key per released registry game, and omits unreleased ones', () => {
     launcherState = { ...launcherState, isOpen: true };
     const { container } = render(<PianoVisualizer />);

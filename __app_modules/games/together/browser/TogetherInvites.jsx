@@ -21,8 +21,10 @@ const inviteeOf = (player) => (player?.id ? { id: player.id, name: player.name ?
  * @param {(invitation: Object) => void} props.onPlay
  * @param {string|null} [props.blocked]  why this screen cannot play now, in words
  * @param {boolean} [props.checking]  this screen has not yet learned whether it may play: no Play is offered until it has
+ * @param {(invitation: Object) => {blocked: string|null, checking: boolean}} [props.gateFor]  the same, asked of the invitation
+ *   shown (it depends on the title: an admin may keep some games for a player); replaces `blocked` and `checking`
  */
-export default function TogetherInvites({ screenId, player, activeNotes, soloKeyTap, onPlay, blocked = null, checking = false }) {
+export default function TogetherInvites({ screenId, player, activeNotes, soloKeyTap, onPlay, blocked = null, checking = false, gateFor }) {
   const { shown, api, refresh } = useTogether({ screenId });
   useEffect(() => { setHouseScreen(screenId); return () => setHouseScreen(null); }, [screenId]);
 
@@ -41,5 +43,6 @@ export default function TogetherInvites({ screenId, player, activeNotes, soloKey
     return true;
   }, [api, onPlay, player, refresh, screenId]);
 
-  return shown ? <InviteLayer key={shown.id} invitation={shown} activeNotes={activeNotes} soloKeyTap={soloKeyTap} onAnswer={answer} blocked={blocked} checking={checking} /> : null;
+  const gate = shown && gateFor ? gateFor(shown) : { blocked, checking };
+  return shown ? <InviteLayer key={shown.id} invitation={shown} activeNotes={activeNotes} soloKeyTap={soloKeyTap} onAnswer={answer} blocked={gate.blocked} checking={gate.checking} /> : null;
 }
