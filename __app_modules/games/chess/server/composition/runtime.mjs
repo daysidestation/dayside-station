@@ -14,6 +14,7 @@ import { ChessScreens } from "../application/ChessScreens.mjs";
 import { HouseScreens } from "../adapters/devices/HouseScreens.mjs";
 import { createLiveChessRouter } from "../api/liveChess.mjs";
 import { readForUpdate } from "../adapters/persistence/readForUpdate.mjs";
+import { createTogetherRuntime } from "../../../together/server/composition/runtime.mjs";
 
 function noteRung(rungLog, change) {
   try { rungLog?.note?.(change); } catch { /* best-effort: never fails the write */ }
@@ -153,6 +154,18 @@ export function createChessRuntime({configService,dataService,rootLogger,server,
       eventBus, boardGameDay: pianoBoardGameDayService, rootLogger, server, houseScreens, scheduler, isHousehold, sealSecret,
     });
     pianoChessRouter.use('/live', live.router);
+
+    // Invitations between two screens, for every title, beside this router on the piano-games router.
+    // Nothing is mounted without the station's screens: there is nobody to invite.
+    if (houseScreens) {
+      const together = createTogetherRuntime({
+        eventBus, houseScreens, scheduler, rootLogger, server,
+        readTogetherConfig: () => configService.getHouseholdAppConfig(null, 'piano')?.together ?? {},
+        // The live-game side supplies this once a title can be played against a person.
+        games: { start: async () => { throw Object.assign(new Error('not_implemented'), { code: 'not_implemented' }); } },
+      });
+      pianoChessRouter.siblings = { together: together.router };
+    }
 
     return pianoChessRouter;
   }};

@@ -13,6 +13,8 @@ contracts:
     source: __app_modules/games/emulator/api.contract.yml
   - owner: __app_modules/games/party-games
     source: __app_modules/games/party-games/api.contract.yml
+  - owner: __app_modules/games/together
+    source: __app_modules/games/together/api.contract.yml
   - owner: __app_modules/household/agenda
     source: __app_modules/household/agenda/api.contract.yml
   - owner: __app_modules/household/auto

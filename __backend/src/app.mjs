@@ -2761,7 +2761,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     dataService,
     configService,
     logger: rootLogger.child({ module: 'piano-games' }),
-    nativeRouters: { chess: pianoChessRouter },
+    nativeRouters: { chess: pianoChessRouter, ...pianoChessRouter.siblings },
     boardGameDayService: pianoBoardGameDayService,
     aiGateway: scopedGateway(sharedAiGateway, { app: 'piano-games' }),
     rungLog: pianoRungLog,

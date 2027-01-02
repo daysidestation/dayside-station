@@ -32,6 +32,9 @@ import * as producerRecords from '../../../__app_modules/learning/piano/server/a
 import { createChessRouter } from '../../../__app_modules/games/chess/server/api/chess.mjs';
 import { createLiveChessRouter } from '../../../__app_modules/games/chess/server/api/liveChess.mjs';
 import { createChessConfigService } from '../../../__app_modules/games/chess/server/application/ChessConfigService.mjs';
+import { createTogetherRouter } from '../../../__app_modules/games/together/server/api/together.mjs';
+import { lobbyFor } from '../../../__app_modules/games/together/server/application/lobbyModel.mjs';
+import { InvitationService } from '../../../__app_modules/games/together/server/application/InvitationService.mjs';
 import { ChessScreens } from '../../../__app_modules/games/chess/server/application/ChessScreens.mjs';
 import { createLiveChessService } from '../../../__app_modules/games/chess/server/application/LiveChessService.mjs';
 import { NodeApplicationScheduler } from '#adapters/scheduling/NodeApplicationScheduler.mjs';
@@ -39,6 +42,7 @@ import * as sharedScreenPolicy from '#apps/auth/sharedScreen.mjs';
 
 export const pianoOwner = '__app_modules/learning/piano';
 export const chessOwner = '__app_modules/games/chess';
+export const togetherOwner = '__app_modules/games/together';
 export const pianoPrefix = '/api/v1/piano';
 export const gamesPrefix = '/api/v1/piano-games';
 export const fen = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
@@ -102,6 +106,15 @@ export async function pianoChessFixture({ pairedPractice, owner } = {}) {
     screens: { list: () => [{ id: 'tv', name: 'Television' }], isOff: () => false, showing: () => tv.shows,
       load: async (_id, gameId) => { tv.shows = gameId; return true; }, goHome() {} },
     busy: { playing: () => tv.inUse } });
+  // Two screens that can be invited, one of them off, and a game start that records what it was given.
+  const togetherStarts = [];
+  const togetherScreens = { list: () => [{ id: 'piano', name: 'Piano' }, { id: 'office-tv', name: 'Office' }, { id: 'den', name: 'Den' }],
+    nameOf: id => ({ piano: 'Piano', 'office-tv': 'Office', den: 'Den' })[id] ?? null,
+    reach: async id => id === 'den' ? { ok: false, why: 'off' } : { ok: true } };
+  let togetherIds = 0;
+  const together = new InvitationService({ screens: togetherScreens, logger, idFactory: () => 'inv-' + (++togetherIds),
+    announcer: { changed() {}, screenChanged() {} },
+    games: { start: async start => { togetherStarts.push(start); return { gameId: 'live-together' }; } } });
   const gameRecords = [];
   const archives = [];
   const slots = new Map();
@@ -187,16 +200,19 @@ export async function pianoChessFixture({ pairedPractice, owner } = {}) {
         producerRecords, idFactory: () => 'loop-1', logger, pianoLearnCoachService: coach, pianoAttemptStore,
         pianoSpeakerRepair: { start: device => { repairCalls.push(device); return { ok: true, episode: { phase: 'recovering' } }; },
           state: () => ({ ok: true, phase: 'recovering' }) } }));
-      app.use(gamesPrefix, createPianoGamesRouter({ pianoGames: generic, nativeRouters: { chess }, logger }));
+      const togetherRouter = createTogetherRouter({ service: together, screens: togetherScreens, logger, lobbyFor,
+        open: () => ['piano', 'office-tv'].map(id => together.forScreen(id).shown).filter(Boolean) });
+      app.use(gamesPrefix, createPianoGamesRouter({ pianoGames: generic, nativeRouters: { chess, together: togetherRouter }, logger }));
       return app;
     } });
   const observations = inventory({ mounted: capture.mounted, registrations: catalog.inventory() });
   expect(observations.issues).toEqual([]);
-  const rows = observations.rows.filter(row => [pianoOwner, chessOwner].includes(row.sourceOwner));
+  const rows = observations.rows.filter(row => [pianoOwner, chessOwner, togetherOwner].includes(row.sourceOwner));
   expect(rows.filter(row => row.sourceOwner === pianoOwner)).toHaveLength(162);
   expect(rows.filter(row => row.sourceOwner === chessOwner)).toHaveLength(28);
+  expect(rows.filter(row => row.sourceOwner === togetherOwner)).toHaveLength(8);
   expect(rows.every(row => row.mountedBinding && row.observed)).toBe(true);
-  const compiled = compileContracts({ catalog, manifests: loadContractManifests([pianoOwner, chessOwner]), rows: observations.rows });
+  const compiled = compileContracts({ catalog, manifests: loadContractManifests([pianoOwner, chessOwner, togetherOwner]), rows: observations.rows });
   expect(compiled.issues).toEqual([]);
   const selector = ({ surfaceId, channel, operation, variant }) => JSON.stringify([surfaceId, channel, operation, variant]);
   expect(compiled.operations.map(selector).sort()).toEqual(rows.map(selector).sort());
@@ -206,7 +222,7 @@ export async function pianoChessFixture({ pairedPractice, owner } = {}) {
   // The assembly is shared. Each suite attests only its own mounted selectors.
   const operations = compiled.operations.filter(row => row.owner === owner);
   if (owner) {
-    expect([pianoOwner, chessOwner]).toContain(owner);
+    expect([pianoOwner, chessOwner, togetherOwner]).toContain(owner);
     expect(operations.map(selector).sort()).toEqual(rows.filter(row => row.sourceOwner === owner).map(selector).sort());
     TestRunner.getCurrentTest().meta.verifiedSelectors = operations.map(row => row.operationId + (row.variant ? '~' + row.variant : ''));
   }
@@ -230,6 +246,6 @@ export async function pianoChessFixture({ pairedPractice, owner } = {}) {
     observeOutcome(id, 'positive', response);
   };
   return { call: request(capture.result), auth: req => req.set({ Authorization: 'Bearer account-fixture', Host: 'browser.example', Origin: 'https://browser.example', 'X-Forwarded-Proto': 'https' }),
-    app: capture.result, runtime, operations, member, session, config, nativeConfig, preferences, records, attempts, liveChess, tv, repairCalls,
+    app: capture.result, runtime, operations, member, session, config, nativeConfig, preferences, records, attempts, liveChess, tv, repairCalls, together, togetherStarts,
     compiled, validate, validateSuccess, coachFixture, station, seats, origin, db, scoreId, learnFiles, dialogueMode, archives, gameRecords, slots, nativeSlots, removedRecordings };
 }

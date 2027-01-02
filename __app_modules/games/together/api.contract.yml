@@ -1,0 +1,152 @@
+# Reviewed mounted HTTP handlers and inherited authorization.
+version: 1
+owner: __app_modules/games/together
+permissions: []
+operations: []
+operationGroups:
+- defaults: &route0
+    surfaceId: http.piano-games
+    channel: http
+    variant: ""
+    action: piano-games.read
+    access: protected
+    registeredDispatch: {"owner":"piano-games","kind":"data","projectionId":"piano-games.read.response"}
+    permissionRef: {"owner": "__app_modules/learning/piano", "action": "piano-games.read"}
+    documentation: {"resource":"together","group":"Lobby","title":"Read a title's lobby","summary":"List who is waiting to play a title at this screen, the other screens it may invite and whether each can be reached now, then the computer. A screen that cannot be reached is listed with the reason. A failed read of the screen list returns an empty invite list. Requires the household piano-games.read grant."}
+    publication: {"visibility":"withheld","reason":"Review the invitation examples against the installed piano games dispatch and its piano-games.read grant."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The examples illustrate the response without running the installed invitation service."}
+    http: &http0
+      description: "Read the lobby for one title at one screen."
+      responses: {"200":{"description":"Successful response","content":{"application/json":{"schema":{"type":"object","required":["lobby"],"properties":{"lobby":{"type":"object","required":["waiting","invite","computer"],"properties":{"waiting":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"title":{"type":"string","enum":["chess","checkers","connect-four"]},"state":{"type":"string","enum":["waiting","accepted","declined","cancelled","expired","blocked","replaced"]},"from":{"type":"object","properties":{"screenId":{"type":"string"},"screenName":{"type":"string"},"player":{"type":"object","properties":{"id":{"type":["string","null"]},"name":{"type":"string"},"guest":{"type":"boolean"},"color":{"type":"string"}},"required":[]}},"required":["screenId","screenName"]},"to":{"type":"object","properties":{"screenId":{"type":"string"},"screenName":{"type":"string"}},"required":["screenId","screenName"]},"createdAt":{"type":"number"},"expiresAt":{"type":"number"},"timing":{"type":"object","properties":{},"required":[]},"reason":{"type":"string"},"gameId":{"type":"string"}},"required":["id","title","state","from","to","createdAt","expiresAt"]}},"invite":{"type":"array","items":{"type":"object","properties":{"screenId":{"type":"string"},"name":{"type":"string"},"available":{"type":"boolean"},"because":{"type":"string"}},"required":["screenId","name","available"]}},"computer":{"type":"boolean"}}}}},"examples":{"sample":{"value":{"lobby":{"waiting":[{"id":"inv-1","title":"chess","state":"waiting","from":{"screenId":"piano","screenName":"Piano","player":{"id":"mother","name":"Mother","guest":false}},"to":{"screenId":"office-tv","screenName":"Office"},"createdAt":1000,"expiresAt":121000}],"invite":[{"screenId":"office-tv","name":"Office","available":false,"because":"The office is off"}],"computer":true}}}}}}},"400":{"description":"Request refused","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"},"message":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"unknown_title","message":"Unknown title: go"}}}}}},"401":{"description":"Current authentication required"},"403":{"description":"Access refused"}}
+      parameters: [{"name":"title","in":"query","required":true,"schema":{"type":"string","enum":["chess","checkers","connect-four"]},"example":"chess"},{"name":"screenId","in":"query","required":true,"schema":{"type":"string"},"example":"piano"}]
+      security: [{"session":[]},{"sessionCookie":[]}]
+  methods: [GET]
+  paths: &paths0
+  - {"path":"/api/v1/piano-games/together/lobby","id":"together.piano.games.together.lobby"}
+- defaults:
+    <<: *route0
+    documentation: {"resource":"together","group":"Lobby","title":"Check a title's lobby","summary":"Check the request status without returning the body. Requires the household piano-games.read grant."}
+    publication: {"visibility": "withheld", "reason": "Verify mounted HEAD status and authorization for this route."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "The HEAD response has no body to demonstrate."}
+    http:
+      <<: *http0
+      responses: {"200":{"description":"Successful response"},"400":{"description":"Request refused"},"401":{"description":"Current authentication required"},"403":{"description":"Access refused"}}
+  methods: [HEAD]
+  paths: *paths0
+- defaults: &route1
+    surfaceId: http.piano-games
+    channel: http
+    variant: ""
+    action: piano-games.write
+    access: protected
+    registeredDispatch: {"owner":"piano-games","kind":"command","effectTarget":"piano-games.write"}
+    permissionRef: {"owner": "__app_modules/learning/piano", "action": "piano-games.write"}
+    documentation: {"resource":"together","group":"Invitations","title":"Invite a screen to play","summary":"Ask another screen to play a title. The invitation lasts two minutes, each screen has one out at a time and a new one replaces it. A screen that is off or unreachable is refused with 409 screen_unavailable and its why; an unknown screen is 404. A screen that has already invited this one to another title returns 409 earlier_invitation with that invitation. Nothing wakes a screen. Requires the household piano-games.write grant."}
+    publication: {"visibility":"withheld","reason":"Verify invitations with two disposable screens before publishing."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"An invitation changes what the screens of the installation show."}
+    http: &http1
+      description: "Invite another screen to a two-player game."
+      responses: {"200":{"description":"Successful response","content":{"application/json":{"schema":{"type":"object","required":["invitation"],"properties":{"invitation":{"type":"object","properties":{"id":{"type":"string"},"title":{"type":"string","enum":["chess","checkers","connect-four"]},"state":{"type":"string","enum":["waiting","accepted","declined","cancelled","expired","blocked","replaced"]},"from":{"type":"object","properties":{"screenId":{"type":"string"},"screenName":{"type":"string"},"player":{"type":"object","properties":{"id":{"type":["string","null"]},"name":{"type":"string"},"guest":{"type":"boolean"},"color":{"type":"string"}},"required":[]}},"required":["screenId","screenName"]},"to":{"type":"object","properties":{"screenId":{"type":"string"},"screenName":{"type":"string"}},"required":["screenId","screenName"]},"createdAt":{"type":"number"},"expiresAt":{"type":"number"},"timing":{"type":"object","properties":{},"required":[]},"reason":{"type":"string"},"gameId":{"type":"string"}},"required":["id","title","state","from","to","createdAt","expiresAt"]}}},"examples":{"sample":{"value":{"invitation":{"id":"inv-1","title":"chess","state":"waiting","from":{"screenId":"piano","screenName":"Piano","player":{"id":"mother","name":"Mother","guest":false}},"to":{"screenId":"office-tv","screenName":"Office"},"createdAt":1000,"expiresAt":121000}}}}}}},"400":{"description":"Request refused","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"},"message":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"unknown_title","message":"Unknown title: go"}}}}}},"401":{"description":"Current authentication required"},"403":{"description":"Access refused"},"404":{"description":"Unknown screen","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"},"message":{"type":"string"},"why":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"screen_unavailable","message":"Unknown screen","why":"unknown"}}}}}},"409":{"description":"Request refused","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"},"message":{"type":"string"},"why":{"type":"string"},"invitation":{"type":"object","properties":{"id":{"type":"string"},"title":{"type":"string","enum":["chess","checkers","connect-four"]},"state":{"type":"string","enum":["waiting","accepted","declined","cancelled","expired","blocked","replaced"]},"from":{"type":"object","properties":{"screenId":{"type":"string"},"screenName":{"type":"string"},"player":{"type":"object","properties":{"id":{"type":["string","null"]},"name":{"type":"string"},"guest":{"type":"boolean"},"color":{"type":"string"}},"required":[]}},"required":["screenId","screenName"]},"to":{"type":"object","properties":{"screenId":{"type":"string"},"screenName":{"type":"string"}},"required":["screenId","screenName"]},"createdAt":{"type":"number"},"expiresAt":{"type":"number"},"timing":{"type":"object","properties":{},"required":[]},"reason":{"type":"string"},"gameId":{"type":"string"}},"required":["id","title","state","from","to","createdAt","expiresAt"]}},"required":["error"]},"examples":{"unavailable":{"value":{"error":"screen_unavailable","message":"The screen is off","why":"off"}},"earlier":{"value":{"error":"earlier_invitation","message":"That screen has already invited you","invitation":{"id":"inv-1","title":"chess","state":"waiting","from":{"screenId":"office-tv","screenName":"Office"},"to":{"screenId":"piano","screenName":"Piano"},"createdAt":1000,"expiresAt":121000}}}}}}},"502":{"description":"The game could not start","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"},"message":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"game_unavailable","message":"The game could not start"}}}}}}}
+      requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"title":{"type":"string","enum":["chess","checkers","connect-four"]},"from":{"type":"object","properties":{"screenId":{"type":"string"},"player":{"type":"object","properties":{"id":{"type":["string","null"]},"name":{"type":"string"},"guest":{"type":"boolean"},"color":{"type":"string"}},"required":[]}},"required":["screenId"]},"to":{"type":"string"},"timing":{"type":"object","properties":{},"required":[]}},"required":["title","from","to"]},"examples":{"sample":{"value":{"title":"chess","from":{"screenId":"piano","player":{"id":"mother","name":"Mother","guest":false}},"to":"office-tv"}}}}}}
+      parameters: []
+      security: [{"session":[]},{"sessionCookie":[]}]
+  methods: [POST]
+  paths: &paths1
+  - {"path":"/api/v1/piano-games/together/invitations","id":"together.piano.games.together.invitations"}
+- defaults: &route2
+    surfaceId: http.piano-games
+    channel: http
+    variant: ""
+    action: piano-games.write
+    access: protected
+    registeredDispatch: {"owner":"piano-games","kind":"command","effectTarget":"piano-games.write"}
+    permissionRef: {"owner": "__app_modules/learning/piano", "action": "piano-games.write"}
+    documentation: {"resource":"together","group":"Invitations","title":"Cancel an invitation","summary":"The inviting screen withdraws a waiting invitation. Another screen is refused with 403. An invitation that is already answered is 409 already_answered, an expired one 410 and an unknown one 404. Requires the household piano-games.write grant."}
+    publication: {"visibility":"withheld","reason":"Verify invitations with two disposable screens before publishing."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"An invitation changes what the screens of the installation show."}
+    http: &http2
+      description: "Cancel an invitation the inviting screen sent."
+      responses: {"200":{"description":"Successful response","content":{"application/json":{"schema":{"type":"object","required":["invitation"],"properties":{"invitation":{"type":"object","properties":{"id":{"type":"string"},"title":{"type":"string","enum":["chess","checkers","connect-four"]},"state":{"type":"string","enum":["waiting","accepted","declined","cancelled","expired","blocked","replaced"]},"from":{"type":"object","properties":{"screenId":{"type":"string"},"screenName":{"type":"string"},"player":{"type":"object","properties":{"id":{"type":["string","null"]},"name":{"type":"string"},"guest":{"type":"boolean"},"color":{"type":"string"}},"required":[]}},"required":["screenId","screenName"]},"to":{"type":"object","properties":{"screenId":{"type":"string"},"screenName":{"type":"string"}},"required":["screenId","screenName"]},"createdAt":{"type":"number"},"expiresAt":{"type":"number"},"timing":{"type":"object","properties":{},"required":[]},"reason":{"type":"string"},"gameId":{"type":"string"}},"required":["id","title","state","from","to","createdAt","expiresAt"]}}},"examples":{"sample":{"value":{"invitation":{"id":"inv-1","title":"chess","state":"cancelled","from":{"screenId":"piano","screenName":"Piano","player":{"id":"mother","name":"Mother","guest":false}},"to":{"screenId":"office-tv","screenName":"Office"},"createdAt":1000,"expiresAt":121000}}}}}}},"401":{"description":"Current authentication required"},"403":{"description":"Access refused"},"404":{"description":"No such invitation","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"},"message":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"not_found","message":"No such invitation"}}}}}},"409":{"description":"Request refused","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"},"message":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"already_answered","message":"Already answered"}}}}}},"410":{"description":"The invitation has expired","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"},"message":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"expired","message":"The invitation has expired"}}}}}},"502":{"description":"The game could not start","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"},"message":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"game_unavailable","message":"The game could not start"}}}}}}}
+      requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"by":{"type":"string"}},"required":["by"]},"examples":{"sample":{"value":{"by":"piano"}}}}}}
+      parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string"},"example":"inv-1"}]
+      security: [{"session":[]},{"sessionCookie":[]}]
+  methods: [POST]
+  paths: &paths2
+  - {"path":"/api/v1/piano-games/together/invitations/:id/cancel","id":"together.piano.games.together.invitations.id.cancel"}
+- defaults: &route3
+    surfaceId: http.piano-games
+    channel: http
+    variant: ""
+    action: piano-games.write
+    access: protected
+    registeredDispatch: {"owner":"piano-games","kind":"command","effectTarget":"piano-games.write"}
+    permissionRef: {"owner": "__app_modules/learning/piano", "action": "piano-games.write"}
+    documentation: {"resource":"together","group":"Invitations","title":"Answer an invitation","summary":"The invited screen plays or says not now. Playing starts the game and the invitation ends accepted with its game ID; invitee is who sits down (a guest when none is named). Another screen is refused with 403. An invitation that is already answered is 409, an expired one 410 and an unknown one 404. Requires the household piano-games.write grant."}
+    publication: {"visibility":"withheld","reason":"Verify invitations with two disposable screens before publishing."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"An invitation changes what the screens of the installation show."}
+    http: &http3
+      description: "Answer an invitation from the invited screen."
+      responses: {"200":{"description":"Successful response","content":{"application/json":{"schema":{"type":"object","required":["invitation"],"properties":{"invitation":{"type":"object","properties":{"id":{"type":"string"},"title":{"type":"string","enum":["chess","checkers","connect-four"]},"state":{"type":"string","enum":["waiting","accepted","declined","cancelled","expired","blocked","replaced"]},"from":{"type":"object","properties":{"screenId":{"type":"string"},"screenName":{"type":"string"},"player":{"type":"object","properties":{"id":{"type":["string","null"]},"name":{"type":"string"},"guest":{"type":"boolean"},"color":{"type":"string"}},"required":[]}},"required":["screenId","screenName"]},"to":{"type":"object","properties":{"screenId":{"type":"string"},"screenName":{"type":"string"}},"required":["screenId","screenName"]},"createdAt":{"type":"number"},"expiresAt":{"type":"number"},"timing":{"type":"object","properties":{},"required":[]},"reason":{"type":"string"},"gameId":{"type":"string"}},"required":["id","title","state","from","to","createdAt","expiresAt"]}}},"examples":{"sample":{"value":{"invitation":{"id":"inv-1","title":"chess","state":"accepted","from":{"screenId":"piano","screenName":"Piano","player":{"id":"mother","name":"Mother","guest":false}},"to":{"screenId":"office-tv","screenName":"Office"},"createdAt":1000,"expiresAt":121000}}}}}}},"401":{"description":"Current authentication required"},"403":{"description":"Access refused"},"404":{"description":"No such invitation","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"},"message":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"not_found","message":"No such invitation"}}}}}},"409":{"description":"Request refused","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"},"message":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"already_answered","message":"Already answered"}}}}}},"410":{"description":"The invitation has expired","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"},"message":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"expired","message":"The invitation has expired"}}}}}},"502":{"description":"The game could not start","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"},"message":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"game_unavailable","message":"The game could not start"}}}}}}}
+      requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"by":{"type":"string"},"play":{"type":"boolean"},"invitee":{"type":"object","properties":{"id":{"type":["string","null"]},"name":{"type":"string"},"guest":{"type":"boolean"},"color":{"type":"string"}},"required":[]}},"required":["by","play"]},"examples":{"sample":{"value":{"by":"office-tv","play":true,"invitee":{"id":"dad","name":"Dad","guest":false}}},"decline":{"value":{"by":"office-tv","play":false}}}}}}
+      parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string"},"example":"inv-1"}]
+      security: [{"session":[]},{"sessionCookie":[]}]
+  methods: [POST]
+  paths: &paths3
+  - {"path":"/api/v1/piano-games/together/invitations/:id/answer","id":"together.piano.games.together.invitations.id.answer"}
+- defaults: &route4
+    surfaceId: http.piano-games
+    channel: http
+    variant: ""
+    action: piano-games.write
+    access: protected
+    registeredDispatch: {"owner":"piano-games","kind":"command","effectTarget":"piano-games.write"}
+    permissionRef: {"owner": "__app_modules/learning/piano", "action": "piano-games.write"}
+    documentation: {"resource":"together","group":"Invitations","title":"Report that a screen cannot play","summary":"The invited screen says it cannot play right now, with the reason to show the inviter. The invitation ends blocked. Another screen is refused with 403. Requires the household piano-games.write grant."}
+    publication: {"visibility":"withheld","reason":"Verify invitations with two disposable screens before publishing."}
+    stability: "experimental"
+    sandbox: {"support":"unavailable","reason":"An invitation changes what the screens of the installation show."}
+    http: &http4
+      description: "Report that the invited screen cannot play."
+      responses: {"200":{"description":"Successful response","content":{"application/json":{"schema":{"type":"object","required":["invitation"],"properties":{"invitation":{"type":"object","properties":{"id":{"type":"string"},"title":{"type":"string","enum":["chess","checkers","connect-four"]},"state":{"type":"string","enum":["waiting","accepted","declined","cancelled","expired","blocked","replaced"]},"from":{"type":"object","properties":{"screenId":{"type":"string"},"screenName":{"type":"string"},"player":{"type":"object","properties":{"id":{"type":["string","null"]},"name":{"type":"string"},"guest":{"type":"boolean"},"color":{"type":"string"}},"required":[]}},"required":["screenId","screenName"]},"to":{"type":"object","properties":{"screenId":{"type":"string"},"screenName":{"type":"string"}},"required":["screenId","screenName"]},"createdAt":{"type":"number"},"expiresAt":{"type":"number"},"timing":{"type":"object","properties":{},"required":[]},"reason":{"type":"string"},"gameId":{"type":"string"}},"required":["id","title","state","from","to","createdAt","expiresAt"]}}},"examples":{"sample":{"value":{"invitation":{"id":"inv-1","title":"chess","state":"blocked","from":{"screenId":"piano","screenName":"Piano","player":{"id":"mother","name":"Mother","guest":false}},"to":{"screenId":"office-tv","screenName":"Office"},"createdAt":1000,"expiresAt":121000}}}}}}},"401":{"description":"Current authentication required"},"403":{"description":"Access refused"},"404":{"description":"No such invitation","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"},"message":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"not_found","message":"No such invitation"}}}}}},"409":{"description":"Request refused","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"},"message":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"already_answered","message":"Already answered"}}}}}},"410":{"description":"The invitation has expired","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"},"message":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"expired","message":"The invitation has expired"}}}}}},"502":{"description":"The game could not start","content":{"application/json":{"schema":{"type":"object","properties":{"error":{"type":"string"},"message":{"type":"string"}},"required":["error"]},"examples":{"sample":{"value":{"error":"game_unavailable","message":"The game could not start"}}}}}}}
+      requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"by":{"type":"string"},"blocked":{"type":"object","properties":{"reason":{"type":"string"}},"required":[]}},"required":["by"]},"examples":{"sample":{"value":{"by":"office-tv","blocked":{"reason":"Finish school first"}}}}}}}
+      parameters: [{"name":"id","in":"path","required":true,"schema":{"type":"string"},"example":"inv-1"}]
+      security: [{"session":[]},{"sessionCookie":[]}]
+  methods: [POST]
+  paths: &paths4
+  - {"path":"/api/v1/piano-games/together/invitations/:id/report","id":"together.piano.games.together.invitations.id.report"}
+- defaults: &route5
+    surfaceId: http.piano-games
+    channel: http
+    variant: ""
+    action: piano-games.read
+    access: protected
+    registeredDispatch: {"owner":"piano-games","kind":"data","projectionId":"piano-games.read.response"}
+    permissionRef: {"owner": "__app_modules/learning/piano", "action": "piano-games.read"}
+    documentation: {"resource":"together","group":"Screens","title":"Read a screen's invitations","summary":"The invitation a screen shows now, how many wait behind it and the invitation it has out. Requires the household piano-games.read grant."}
+    publication: {"visibility":"withheld","reason":"Review the invitation examples against the installed piano games dispatch and its piano-games.read grant."}
+    stability: "experimental"
+    sandbox: {"support":"example-only","reason":"The examples illustrate the response without running the installed invitation service."}
+    http: &http5
+      description: "Read the invitation queue of one screen."
+      responses: {"200":{"description":"Successful response","content":{"application/json":{"schema":{"type":"object","required":["shown","queued","out"],"properties":{"shown":{"anyOf":[{"type":"object","properties":{"id":{"type":"string"},"title":{"type":"string","enum":["chess","checkers","connect-four"]},"state":{"type":"string","enum":["waiting","accepted","declined","cancelled","expired","blocked","replaced"]},"from":{"type":"object","properties":{"screenId":{"type":"string"},"screenName":{"type":"string"},"player":{"type":"object","properties":{"id":{"type":["string","null"]},"name":{"type":"string"},"guest":{"type":"boolean"},"color":{"type":"string"}},"required":[]}},"required":["screenId","screenName"]},"to":{"type":"object","properties":{"screenId":{"type":"string"},"screenName":{"type":"string"}},"required":["screenId","screenName"]},"createdAt":{"type":"number"},"expiresAt":{"type":"number"},"timing":{"type":"object","properties":{},"required":[]},"reason":{"type":"string"},"gameId":{"type":"string"}},"required":["id","title","state","from","to","createdAt","expiresAt"]},{"type":"null"}]},"queued":{"type":"number"},"out":{"anyOf":[{"type":"object","properties":{"id":{"type":"string"},"title":{"type":"string","enum":["chess","checkers","connect-four"]},"state":{"type":"string","enum":["waiting","accepted","declined","cancelled","expired","blocked","replaced"]},"from":{"type":"object","properties":{"screenId":{"type":"string"},"screenName":{"type":"string"},"player":{"type":"object","properties":{"id":{"type":["string","null"]},"name":{"type":"string"},"guest":{"type":"boolean"},"color":{"type":"string"}},"required":[]}},"required":["screenId","screenName"]},"to":{"type":"object","properties":{"screenId":{"type":"string"},"screenName":{"type":"string"}},"required":["screenId","screenName"]},"createdAt":{"type":"number"},"expiresAt":{"type":"number"},"timing":{"type":"object","properties":{},"required":[]},"reason":{"type":"string"},"gameId":{"type":"string"}},"required":["id","title","state","from","to","createdAt","expiresAt"]},{"type":"null"}]}}},"examples":{"sample":{"value":{"shown":{"id":"inv-1","title":"chess","state":"waiting","from":{"screenId":"piano","screenName":"Piano","player":{"id":"mother","name":"Mother","guest":false}},"to":{"screenId":"office-tv","screenName":"Office"},"createdAt":1000,"expiresAt":121000},"queued":0,"out":null}}}}}},"401":{"description":"Current authentication required"},"403":{"description":"Access refused"}}
+      parameters: [{"name":"screenId","in":"path","required":true,"schema":{"type":"string"},"example":"office-tv"}]
+      security: [{"session":[]},{"sessionCookie":[]}]
+  methods: [GET]
+  paths: &paths5
+  - {"path":"/api/v1/piano-games/together/screens/:screenId","id":"together.piano.games.together.screens.screenId"}
+- defaults:
+    <<: *route5
+    documentation: {"resource":"together","group":"Screens","title":"Check a screen's invitations","summary":"Check the request status without returning the body. Requires the household piano-games.read grant."}
+    publication: {"visibility": "withheld", "reason": "Verify mounted HEAD status and authorization for this route."}
+    stability: "experimental"
+    sandbox: {"support": "unavailable", "reason": "The HEAD response has no body to demonstrate."}
+    http:
+      <<: *http5
+      responses: {"200":{"description":"Successful response"},"401":{"description":"Current authentication required"},"403":{"description":"Access refused"}}
+  methods: [HEAD]
+  paths: *paths5

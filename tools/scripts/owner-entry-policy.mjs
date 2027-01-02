@@ -77,6 +77,7 @@ export const OWNER_ENTRY_POLICY = Object.freeze({
   '__app_modules/games/emulator/browser/screen/ScreenGameShape.jsx': null,
   '__capabilities/household-identity/browser/FamilySelectorShape.jsx': null,
   '__app_modules/games/chess/server/archive-names.mjs': 'adapters',
+  '__app_modules/games/together/server/composition/runtime.mjs': 'composition',
   '__capabilities/playback/browser/volume/TouchVolumeButtons.jsx': null,
   '__capabilities/playback/browser/volume/touchVolumeModel.js': null,
   '__app_modules/learning/school/browser/teacher-panel.mjs': null,

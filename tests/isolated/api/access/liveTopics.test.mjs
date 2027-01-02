@@ -34,6 +34,15 @@ it('lets a TV follow a live chess game, and only follow it', () => {
   expect(sharedScreenArea('GET /api/v1/piano-games/chess/live')).toBe('piano');
 });
 
+it('lets a paired piano screen hear and send nothing on game invitations, and refuses an unpaired client', () => {
+  const piano = screen('kiosk', 'piano');
+  expect(liveTopicRefusal('game-together', piano)).toBeNull();
+  expect(liveTopicRefusal('game-together', screen('office-tv', 'media'))).toBeNull();
+  expect(liveSendRefusal({ topic: 'game-together' }, piano)).toBe('no_permission_for_topic');
+  expect(liveTopicRefusal('game-together', screen('gym', 'fitness'))).toBe('not_open_to_this_screen');
+  expect(liveTopicRefusal('game-together')).toBe('sign_in_or_enrolled_device_required');
+});
+
 it('gives a paired screen its areas, itself and what every screen hears', () => {
   const gym = screen('gym', 'fitness');
   for (const topic of ['fitness', 'vibration', 'doorbell', 'shutdown.state', 'device-mix:gym', 'screen:gym', 'state-gates']) {

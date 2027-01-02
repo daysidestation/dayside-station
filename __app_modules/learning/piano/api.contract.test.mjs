@@ -116,7 +116,7 @@ it('reconciles Piano and native game mounts and preserves personal and administr
   for (const id of ['piano-games.read', 'piano-games.participant.read', 'piano-games.write']) {
     const permission = compiled.permissions.find(p => p.id === id);
     expect(permission.owner).toBe(pianoOwner);
-    expect(permission.sharedWith).toEqual([chessOwner]);
+    expect(permission.sharedWith).toEqual(id === 'piano-games.participant.read' ? [chessOwner] : [chessOwner, '__app_modules/games/together']);
   }
   expect(compiled.permissions.find(p => p.id === 'piano.personal.read').effects).toContain('write');
 }, 90000);
