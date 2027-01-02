@@ -2,9 +2,8 @@
  * What the lobby, or an invitation that was answered, tells the game that opens next. Kept here, in memory, read once:
  * the two hosts of a piano game (the tablet's Games mode and the office screen) open a game with nothing but its id.
  *
- *   { mode: 'invite', toScreen: { id, name } }   offer a game and ask that screen to play it
- *   { mode: 'join', gameId, fromScreen }         the other seat of a game somebody offered and this screen accepted
- *   { mode: 'computer' }                         go straight to the game against the computer, with no lobby
+ *   { mode: 'join', gameId, peer }   the game the station started when an invitation was accepted; `peer` is the other screen
+ *   { mode: 'computer' }             go straight to the game against the computer, with no lobby
  *
  * It is only believed for a short time, so a leftover never starts anything by itself later.
  */

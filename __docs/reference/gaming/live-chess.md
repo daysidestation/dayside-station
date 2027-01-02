@@ -24,28 +24,36 @@ holds the game, and every screen follows it.
 
 ### The lobby and invitations
 
-Two screens of the house play each other: the piano (`piano`) and the office (`office`). Each page checks in every
-second (`POST …/live/invitations/hello`) with who is signed in there. A screen that has not checked in for 10 s is off.
+Two screens of the house play each other. The screens are the devices named in the piano config's `together.screens`
+(for example the kiosk and the office); a screen is known to the station by its device id. Invitations are the
+title-agnostic `together` service (`__app_modules/games/together`), at `/api/v1/piano-games/together`, with the
+`game-together` topic. Chess is one title of it.
 
-- **Lobby.** Chess opens *Who do you want to play?*, a list of choices, each with its key (C4, D4, … the launcher's
-  white keys) and also tappable: *Invite the office* (or the piano), then *Play the computer*. A screen that is off is
-  listed with *The office is off*, and choosing it says so. Playing the computer is Piano Chess exactly as it was.
-- **Invite.** The game is offered as before, and an invitation is sent with it. The inviter's card says *Waiting for the
-  office*, with *Cancel* and *Play the computer*. An invitation lasts 2 minutes (*The office didn't answer*, with *Ask
-  again*). A screen has one out at a time. Leaving the game, cancelling, a no or running out also withdraws the open game.
-- **Someone is waiting.** On the invited screen the invitation takes the front of the screen within about a second,
-  over whatever it shows, with the inviter's picture and name. **Play** is `G5` and **Not now** is `F5`, the same on
-  every screen. They answer only when struck alone, so a chord is not an answer; the card takes no answer in its first
-  0.7 s. `Enter` and `Escape` also answer, on a computer keyboard. A player who is locked out of games (school) is shown
-  the invitation without Play, and the inviter is told they can't play right now.
-- **Play** seats the invited player (or *Guest*) in the inviter's game and opens it on both screens. The game is the
-  one live game described here. **Not now** tells the inviter *Not this time* and leaves the invited screen as it was.
-- **Both at once.** Two screens that invite each other are put in the first one's game.
-- **Play again** from a result is a new invitation to the same screen.
+- **Lobby.** Chess opens *Who do you want to play?*, a list of choices, each with its key (C4, D4, … the piano menus'
+  white keys, `bindNoteSlots` over `SELECTION_NOTES`) and also tappable: *Invite the office* (or the piano), then *Play
+  the computer*. A screen that is off or cannot be reached is listed with *The office is off*, and choosing it says so.
+  Playing the computer is Piano Chess exactly as it was. The lobby is `GET …/together/lobby`.
+- **Invite.** `POST …/together/invitations`. The inviter's card says *Waiting for the office*, with *Cancel* and *Play the
+  computer*. An invitation lasts 2 minutes (*The office didn't answer*, with *Ask again*). A screen has one out at a time.
+  No game exists yet.
+- **Someone is waiting.** On the invited screen the invitation takes the front of the screen within about a second, over
+  whatever it shows, with the inviter's picture and name. **Play** is `C7` (MIDI 96) and **Not now** is `G6` (MIDI 91),
+  the same on every screen. Each answers only as a solo tap: the key must be the only one down for the whole press and
+  is decided when it is let go, so a chord is not an answer. The card takes no answer in its first 0.7 s. The piano keyboard is the only
+  input: nothing reads `Enter` or `Escape`. A player who is locked out of games (school) is shown the invitation without
+  Play, and Not now tells the inviter they can't play right now (`report`).
+- **Play** asks the station to start the game: `games.start` for chess is `LiveChessService.startTogether`, which seats
+  both players at once (the inviter on white unless the invitation says otherwise, the invited player, or *Guest* with id
+  `guest-<screen id>` where nobody is signed in, on the other). Both screens then open that game. The game is the one live
+  game described here, with `kind: 'together'`. **Not now** tells the inviter *Not this time* and leaves the invited
+  screen as it was. A title with no live game yet (checkers, Connect Four) blocks the invitation.
+- **Both at once.** Two screens that invite each other for the same title are put in one game (the earlier invitation's
+  inviter leads).
+- **Play again** from a result of a person game goes back to the lobby, so the other screen is asked again.
 
-Code: `server/application/ScreenInvitations.mjs` (in memory, like the games), the routes in `server/api/liveChess.mjs`,
-and in the browser `invitations/` (`GameInvitations` is mounted by the piano shell and by the office screen) with the
-lobby in `PianoChessGame/ChessLobby.jsx`. Checkers and Connect Four will take the same invitations (`title`).
+Code: `together/server` (`InvitationService`, routes, runtime), the chess composition root's `createTogetherGames` (the
+`games.start` port), and in the browser `together/browser` (`TogetherInvites` is mounted by the piano shell and by the
+office screen; `useTogether`, `InviteLayer`, `useInviteAnswerKeys`) with the lobby in `PianoChessGame/ChessLobby.jsx`.
 
 ### No game time with a friend
 

@@ -66,7 +66,9 @@ import { applyPianoBodyTheme } from "./pianoBodyTheme.js";
 import { Videos } from './PianoKiosk/modes/Videos/Videos.jsx';
 import { Music } from './PianoKiosk/modes/Music/Music.jsx';
 import { Games, PianoRewardCeremonies } from './PianoKiosk/modes/Games/Games.jsx';
-import { GameInvitations } from '../../../games/chess/browser/live.mjs';
+import { TogetherInvites } from '../../../games/together/browser/together.mjs';
+import { readKioskDeviceId } from './PianoKiosk/kioskDeviceIdentity.js';
+import { useSoloKeyTap } from './game-platform/input/useSoloKeyTap.js';
 import useSchoolGameAccess from './PianoKiosk/useSchoolGameAccess.js';
 import { useTestMode } from '../../../../frontend/src/lib/testMode.js';
 import { Exercises } from './PianoKiosk/modes/Exercises/Exercises.jsx';
@@ -218,7 +220,9 @@ function PianoInvitations() {
   const onPlay = useCallback(() => {
     navigate(`${basePath}/games/chess-live`, { state: { paidMatch: { gameId: 'chess-live', learnerId: currentUser ?? null } } });
   }, [basePath, currentUser, navigate]);
-  return <GameInvitations screenId="piano" player={player} activeNotes={activeNotes} onPlay={onPlay} blocked={blocked} />;
+  // A screen is known to the house by its device id; a page that has none cannot be invited.
+  const screenId = useMemo(() => readKioskDeviceId(), []);
+  return screenId ? <TogetherInvites screenId={screenId} soloKeyTap={useSoloKeyTap} player={player} activeNotes={activeNotes} onPlay={onPlay} blocked={blocked} /> : null;
 }
 
 function PianoShell() {

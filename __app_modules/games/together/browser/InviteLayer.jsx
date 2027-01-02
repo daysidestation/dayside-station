@@ -1,0 +1,63 @@
+import { useCallback, useRef, useState } from 'react';
+import ProfileAvatar from '../../../../frontend/src/lib/identity/ProfileAvatar.jsx';
+import { ANSWER_KEY_NAMES } from '../portable/together.mjs';
+import { useInviteAnswerKeys } from './useInviteAnswerKeys.js';
+import './InviteLayer.scss';
+
+const TITLES = { chess: 'chess', checkers: 'checkers', 'connect-four': 'Connect Four' };
+
+/**
+ * Somebody is waiting. The invitation takes the front of the screen and asks one thing, answered with a solo tap of a
+ * piano key (each answer wears its key: C7 plays, G6 is not now) or a tap or a click.
+ *
+ * `blocked` is a reason this screen cannot play now ("Finish school first"): then there is no Play, and Not now says why.
+ * `soloKeyTap` is the host's `useSoloKeyTap` (see `useInviteAnswerKeys`).
+ * `onAnswer(invitation, play, blocked)` resolves to false when the answer did not get through.
+ */
+export default function InviteLayer({ invitation, activeNotes, soloKeyTap, onAnswer, blocked = null }) {
+  const [sending, setSending] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const sendingRef = useRef(false);
+
+  const answer = useCallback(async (play) => {
+    if (sendingRef.current || (play && blocked)) return;
+    sendingRef.current = true;
+    setSending(true);
+    const ok = await onAnswer(invitation, play, play ? null : blocked);
+    setFailed(ok === false);
+    sendingRef.current = false;
+    setSending(false);
+  }, [blocked, invitation, onAnswer]);
+
+  useInviteAnswerKeys({
+    soloKeyTap,
+    activeNotes,
+    onPlay: () => answer(true),
+    onNotNow: () => answer(false),
+  });
+
+  const { from } = invitation;
+  const who = from.player?.name || from.screenName;
+  const title = TITLES[invitation.title] ?? invitation.title;
+  return (
+    <div className="game-invitation" role="alertdialog" aria-live="assertive" aria-label={`${who} wants to play ${title}`}>
+      <section className="game-invitation__card">
+        <ProfileAvatar id={from.player?.id ?? from.screenId} name={who} size={160} />
+        <h2 className="game-invitation__title">{`${who} wants to play ${title}`}</h2>
+        <p className="game-invitation__from">{`From the ${from.screenName.toLowerCase()}`}</p>
+        {blocked && <p className="game-invitation__note" role="status">{blocked}</p>}
+        {failed && <p className="game-invitation__note" role="alert">That didn&apos;t get through. Try again.</p>}
+        <div className="game-invitation__answers">
+          {!blocked && (
+            <button type="button" className="game-invitation__answer game-invitation__answer--play" disabled={sending} onClick={() => answer(true)}>
+              <b>Play</b><i>{`key ${ANSWER_KEY_NAMES.play}`}</i>
+            </button>
+          )}
+          <button type="button" className="game-invitation__answer" disabled={sending} onClick={() => answer(false)}>
+            <b>Not now</b><i>{`key ${ANSWER_KEY_NAMES.notNow}`}</i>
+          </button>
+        </div>
+      </section>
+    </div>
+  );
+}

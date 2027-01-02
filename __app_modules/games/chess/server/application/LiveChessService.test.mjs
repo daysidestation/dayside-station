@@ -734,3 +734,58 @@ describe('LiveChessService', () => {
     });
   });
 });
+
+describe('startTogether', () => {
+  const pair = { host: HOST, hostDeviceId: 'kiosk', guest: GUEST, guestDeviceId: 'office-tv' };
+
+  it('starts the game already playing, the inviter on white, the guest on black', async () => {
+    const h = harness();
+    const game = await h.service.startTogether(pair);
+    expect(game).toMatchObject({ state: 'playing', kind: 'together', host: { id: 'kid-a', color: 'w', visitor: false, guest: false, deviceId: 'kiosk' }, guest: { id: 'kid-b', color: 'b', visitor: false, deviceId: 'office-tv' } });
+    expect(h.announced.at(-1).event).toBe('joined');
+  });
+
+  it('honours the inviter\'s colour and does not swap colours for a pair that just played', async () => {
+    const h = harness();
+    const first = await h.service.startTogether({ ...pair, hostColor: 'b' });
+    expect(first.host.color).toBe('b');
+    await h.service.resign(first.id, { by: 'kid-a' });
+    const again = await h.service.startTogether(pair);
+    expect(again.host.color).toBe('w');
+    await h.service.resign(again.id, { by: 'kid-a' });
+    expect((await h.service.startTogether(pair)).host.color).toBe('w');
+  });
+
+  it('never records a day for a seat nobody is signed in at', async () => {
+    const h = harness();
+    const game = await h.service.startTogether({ ...pair, guest: { id: 'guest-office-tv', name: 'Guest', guest: true } });
+    expect(game.guest).toMatchObject({ id: 'guest-office-tv', name: 'Guest', guest: true, visitor: false });
+    await h.service.move(game.id, { by: 'kid-a', ply: 0, from: 'f2', to: 'f3' });
+    await h.service.move(game.id, { by: 'guest-office-tv', ply: 1, from: 'e7', to: 'e5' });
+    await h.service.move(game.id, { by: 'kid-a', ply: 2, from: 'g2', to: 'g4' });
+    await h.service.move(game.id, { by: 'guest-office-tv', ply: 3, from: 'd8', to: 'h4' });
+    expect((await h.service.get(game.id)).state).toBe('ended');
+    expect(h.day.record).toHaveBeenCalledTimes(1);
+    expect(h.day.record).toHaveBeenCalledWith(expect.objectContaining({ learnerId: 'kid-a', result: 'loss' }));
+  });
+
+  it('seats a visitor-prefixed id and a non-household id without asking anyone', async () => {
+    const h = harness();
+    const game = await h.service.startTogether({ ...pair, guest: { id: 'visitor-9', name: 'Aunt' } });
+    expect(game).toMatchObject({ state: 'playing', guest: { id: 'visitor-9', visitor: false }, asking: [] });
+  });
+
+  it('ends the host\'s earlier game, and refuses a player against themselves', async () => {
+    const h = harness();
+    const first = await h.service.startTogether(pair);
+    const second = await h.service.startTogether({ ...pair, guest: { id: 'kid-c', name: 'Kid C' } });
+    expect((await h.service.get(first.id)).state).toBe('ended');
+    expect(second.state).toBe('playing');
+    await expect(h.service.startTogether({ ...pair, guest: HOST })).rejects.toMatchObject({ code: 'own_game' });
+  });
+
+  it('leaves offers as friend games', async () => {
+    const h = harness();
+    expect((await h.service.offer({ host: HOST })).kind).toBe('friend');
+  });
+});

@@ -185,6 +185,54 @@ export class LiveChessService {
   }
 
   /**
+   * Two screens agreed to play (an invitation was accepted): the game starts already playing, with no offer and no
+   * asking. A trusted in-process call, never routed. `host` is the inviter and plays `hostColor`. A seat with
+   * `guest: true` is nobody signed in (its `id` is made from its screen): it is never recorded on a board-game day,
+   * and is never asked to be in the household. The colours are not swapped for a pair that played
+   * a moment ago: the inviter chose them.
+   */
+  async startTogether({ host, hostDeviceId = null, guest, guestDeviceId = null, hostColor = 'w' } = {}) {
+    const seatOf = (player, deviceId) => {
+      const who = cleanPlayer(player);
+      if (!who) throw new LiveChessError('player_required', 'Both players are required', { status: 400 });
+      return { ...who, visitor: false, guest: player.guest === true, deviceId };
+    };
+    if (hostColor !== 'w' && hostColor !== 'b') throw new LiveChessError('invalid_color', 'A colour is w or b', { status: 400 });
+    const one = seatOf(host, hostDeviceId);
+    const two = seatOf(guest, guestDeviceId);
+    if (one.id === two.id) throw new LiveChessError('own_game', 'A player cannot play themselves', { status: 400 });
+    // One game per host: the one they had is over the moment they start this.
+    const current = this.#activeFor(one.id);
+    if (current) await this.#end(current, current.state === 'open' ? 'withdrawn' : 'left', { winner: null, by: one.id });
+    const now = this.#clock();
+    const game = {
+      id: `live-${this.#idFactory()}`,
+      key: null,
+      kind: 'together',
+      asking: new Map(),
+      refused: new Set(),
+      pass: null,
+      guestSecret: null,
+      state: 'playing',
+      host: { ...one, color: hostColor },
+      guest: { ...two, color: other(hostColor) },
+      record: createGame(),
+      moves: [],
+      result: null,
+      boardGameDay: {},
+      seen: { [one.id]: now, [two.id]: now },
+      away: {},
+      createdAt: now,
+      startedAt: now,
+      endedAt: null,
+      revision: 1,
+    };
+    this.#games.set(game.id, game);
+    this.#log('info', 'chess.live.started-together', { gameId: game.id, host: one.id, guest: two.id, hostColor });
+    return this.#changed('joined', game);
+  }
+
+  /**
    * Takes the guest seat. A visitor only asks for it, and the game stays open
    * until the piano answers, unless the piano asked for a rematch with them.
    * `player.secret` is a visitor's own: nobody else can then act on their request.
@@ -585,7 +633,7 @@ export class LiveChessService {
   #recordDay(game, winner) {
     if (!this.#boardGameDay?.record) return;
     for (const seat of [game.host, game.guest]) {
-      if (seat.visitor) continue;
+      if (seat.visitor || seat.guest) continue;
       const result = winner === null ? 'draw' : (winner === seat.color ? 'win' : 'loss');
       try {
         game.boardGameDay[seat.id] = this.#boardGameDay.record({
@@ -617,7 +665,7 @@ export class LiveChessService {
     const status = describeGame(game.record);
     const now = this.#clock();
     const seat = (s) => (s ? {
-      id: s.id, name: s.name, color: s.color, visitor: s.visitor,
+      id: s.id, name: s.name, color: s.color, visitor: s.visitor, guest: Boolean(s.guest),
       // Which screen the seat is on.
       deviceId: s.deviceId ?? null,
       away: Boolean(game.away[s.id]),
@@ -626,6 +674,7 @@ export class LiveChessService {
     return {
       id: game.id,
       state: game.state,
+      kind: game.kind ?? 'friend',
       revision: game.revision,
       host: seat(game.host),
       guest: seat(game.guest),

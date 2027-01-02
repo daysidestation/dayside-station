@@ -10,11 +10,11 @@ import { createChessResumeStore } from "../adapters/persistence/ChessResumeStore
 import { createChessRouter } from "../api/chess.mjs";
 import { createLiveChessService } from "../application/LiveChessService.mjs";
 import { EventBusLiveChessAnnouncer } from "../adapters/eventbus/EventBusLiveChessAnnouncer.mjs";
-import { ScreenInvitations } from "../application/ScreenInvitations.mjs";
 import { ChessScreens } from "../application/ChessScreens.mjs";
 import { HouseScreens } from "../adapters/devices/HouseScreens.mjs";
 import { createLiveChessRouter } from "../api/liveChess.mjs";
 import { readForUpdate } from "../adapters/persistence/readForUpdate.mjs";
+import { guestIdFor } from "../../../../../shared/contracts/games/together.mjs";
 import { createTogetherRuntime } from "../../../together/server/composition/runtime.mjs";
 
 function noteRung(rungLog, change) {
@@ -60,8 +60,27 @@ export function createChessRungLoggedWriters({ configService, dataService, rungL
   };
 }
 
-/** The screens a piano game can be played on with a person: the ids their pages check in with. */
-export const INVITABLE_SCREENS = Object.freeze([{ id: 'piano', name: 'Piano' }, { id: 'office', name: 'Office' }]);
+/**
+ * The live-game side of invitations: `games.start({ title, inviter, invitee })` starts the accepted game on the service
+ * for that title and resolves to its id. A title with no live game here is refused (the invitation is then blocked).
+ * Together never imports a title: this root hands it the services.
+ */
+export function createTogetherGames({ chess }) {
+  return {
+    async start({ title, inviter, invitee }) {
+      if (title !== 'chess' || !chess) throw new Error(`No live game for ${title}`);
+      const seat = (side) => (side.player?.guest && !side.player.id
+        ? { ...side.player, id: guestIdFor(side.screenId), name: side.player.name || 'Guest' }
+        : side.player);
+      const game = await chess.startTogether({
+        host: seat(inviter), hostDeviceId: inviter.screenId,
+        guest: seat(invitee), guestDeviceId: invitee.screenId,
+        hostColor: inviter.player?.color === 'b' ? 'b' : 'w',
+      });
+      return { gameId: game.id };
+    },
+  };
+}
 
 /** How often the live games are swept (away marks, expired offers, abandoned games). */
 const LIVE_SWEEP_MS = 15_000;
@@ -88,13 +107,12 @@ export function createLiveChessRuntime({ eventBus, boardGameDay = null, rootLogg
     const house = new HouseScreens({ services: houseScreens, newId: () => crypto.randomUUID() });
     screens = new ChessScreens({ games: service, screens: house, busy: house.busy, scheduler, logger });
   }
-  const invitations = new ScreenInvitations({ screens: INVITABLE_SCREENS, liveChess: service, logger });
   const timer = setInterval(() => {
     service.sweep().catch((error) => logger.warn?.('chess.live.sweep-failed', { error: error.message }));
   }, LIVE_SWEEP_MS);
   timer.unref?.();
   server?.once?.('close', () => clearInterval(timer));
-  return { service, screens, invitations, router: createLiveChessRouter({ liveChess: service, screens, invitations, logger }) };
+  return { service, screens, router: createLiveChessRouter({ liveChess: service, screens, logger }) };
 }
 
 export function createChessRuntime({configService,dataService,rootLogger,server,rungLog = null,onEvidenceChanged = null,eventBus = null,isHousehold = null,sealSecret = ''}) {
@@ -166,8 +184,7 @@ export function createChessRuntime({configService,dataService,rootLogger,server,
       const together = createTogetherRuntime({
         eventBus, houseScreens, scheduler, rootLogger, server,
         readTogetherConfig: () => configService.getHouseholdAppConfig(null, 'piano')?.together ?? {},
-        // The live-game side supplies this once a title can be played against a person.
-        games: { start: async () => { throw Object.assign(new Error('not_implemented'), { code: 'not_implemented' }); } },
+        games: createTogetherGames({ chess: live.service }),
       });
       pianoChessRouter.siblings = { together: together.router };
     }

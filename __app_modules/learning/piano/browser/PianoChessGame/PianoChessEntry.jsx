@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from 'react';
-import { getHouseScreen, takeHandoff } from '../../../../games/chess/browser/live.mjs';
+import { getHouseScreen, peekHandoff, takeHandoff } from '../../../../games/together/browser/together.mjs';
 import ChessLobby from './ChessLobby.jsx';
 import { PianoChessGame } from './PianoChessGame.jsx';
 import { playerIdOf } from './PianoLiveChess.jsx';
@@ -15,7 +15,7 @@ import { playerIdOf } from './PianoLiveChess.jsx';
 export function PianoChessEntry(props) {
   const { currentUser = null, playerName = null, activeNotes = null, onPlayPerson = null, houseScreen = null } = props;
   const screenId = houseScreen ?? getHouseScreen();
-  const [computer, setComputer] = useState(() => takeHandoff()?.mode === 'computer');
+  const [computer, setComputer] = useState(() => (peekHandoff()?.mode === 'computer' ? Boolean(takeHandoff()) : false));
   const playComputer = useCallback(() => setComputer(true), []);
   const id = playerIdOf(currentUser);
   const player = useMemo(() => (id && id !== 'guest' ? { id, name: playerName || id } : null), [id, playerName]);

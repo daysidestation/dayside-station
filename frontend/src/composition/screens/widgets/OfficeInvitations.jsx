@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { GameInvitations } from '../../../../../__app_modules/games/chess/browser/live.mjs';
+import { TogetherInvites } from '../../../../../__app_modules/games/together/browser/together.mjs';
 import { useWebSocketSubscription } from '../../../hooks/useWebSocket.js';
 import { useScreenOverlay } from '../../../../../__capabilities/screen-host/browser/overlays.mjs';
 import { usePip } from '../../../../../__capabilities/screen-host/browser/pip.mjs';
 import { usePianoOwnership } from '../../../../../__capabilities/screen-host/browser/piano.mjs';
 import { DaysideAPI } from '../../../lib/api.mjs';
+import { useSoloKeyTap } from '../../../../../__app_modules/learning/piano/browser/game-platform/input/useSoloKeyTap.js';
 import OwnedPiano from './OwnedPiano.jsx';
 
 /** Where the office's piano launcher remembers who is playing (the same key it writes). */
@@ -58,7 +59,7 @@ function useOfficePlayer() {
  * The office's place in the house's games. Somebody waiting to play takes the front of the TV, whatever it shows, and is
  * answered with the keyboard. Play opens the piano on the game, in place of whatever the piano was showing.
  */
-function OfficeInvitationsHost() {
+function OfficeInvitationsHost({ deviceId }) {
   const activeNotes = useHeldNotes();
   const player = useOfficePlayer();
   const { showOverlay, dismissOverlay, fullscreenComponent } = useScreenOverlay();
@@ -78,9 +79,10 @@ function OfficeInvitationsHost() {
     if (showing) { dismiss('fullscreen'); setTimeout(launch, 150); } else launch();
   }, []);
 
-  return <GameInvitations screenId="office" player={player} activeNotes={activeNotes} onPlay={onPlay} />;
+  return <TogetherInvites screenId={deviceId} soloKeyTap={useSoloKeyTap} player={player} activeNotes={activeNotes} onPlay={onPlay} />;
 }
 
-export default function OfficeInvitations({ screenId }) {
-  return screenId === 'office' ? <OfficeInvitationsHost /> : null;
+/** `deviceId` is this screen's id in `together.screens` (the device the page is paired with). */
+export default function OfficeInvitations({ screenId, deviceId = null }) {
+  return screenId === 'office' && deviceId ? <OfficeInvitationsHost deviceId={deviceId} /> : null;
 }

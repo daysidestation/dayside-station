@@ -18,7 +18,7 @@ import './tokens-style.mjs';
 import './components/PianoModePlaceholder.scss';
 import './PianoVisualizer.scss';
 import { gameOwnsEdgeHold, getGameEntry, getLauncherGames } from './gameRegistry.js';
-import { peekHandoff } from '../../../games/chess/browser/live.mjs';
+import { peekHandoff } from '../../../games/together/browser/together.mjs';
 import { buildLauncherSlots } from './game-platform/launcher/launcherNotes.js';
 import { useNoteLauncher } from './game-platform/launcher/useNoteLauncher.js';
 import { comboNotesForKeyboard } from './game-platform/launcher/comboForKeyboard.js';

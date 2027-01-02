@@ -17,11 +17,6 @@ import { sendInternalError } from '#api/utils/internalError.mjs';
  *   POST /:id/resign  → { game }    { by }
  *   POST /:id/leave   → { game }    { by, secret? }
  *   POST /:id/end     → { game }    { by } once the partner has been away long enough
- *   POST /invitations/hello → { view }  { screenId, player?, title? } a screen checks in (every second): the other screens
- *                                   and whether each can be invited, the invitation to answer, the one it sent
- *   POST /invitations → { invitation }  { title, from, to, player, gameId } a screen asks another to play the game it offered
- *   POST /invitations/:id/answer        { screenId, yes, player?, reason? } Play seats the player in the game
- *   POST /invitations/:id/cancel        { screenId }
  *   GET  /:id/screens → { screens } the screens of the house and how this game stands on each: 'opening', 'open',
  *                                   'failed' (it did not open) or null
  *   POST /:id/screens → { screens } { screenId, replace? } shows the game there. 409 `screen_busy` while it is in use
@@ -31,7 +26,7 @@ import { sendInternalError } from '#api/utils/internalError.mjs';
  * catch up), also for someone who is not a player, and 404 for a game the server
  * does not have (the piano re-hosts it).
  */
-export function createLiveChessRouter({ liveChess, screens = null, invitations = null, logger = null }) {
+export function createLiveChessRouter({ liveChess, screens = null, logger = null }) {
   if (!liveChess) throw new Error('createLiveChessRouter requires liveChess');
   const router = express.Router();
 
@@ -48,13 +43,6 @@ export function createLiveChessRouter({ liveChess, screens = null, invitations =
   });
   const body = (req) => req.body || {};
 
-  // One way to wait, invite and answer, for every two-player game. Before the `/:id` routes, which it shares a prefix with.
-  if (invitations) {
-    router.post('/invitations/hello', run((req) => invitations.hello(String(body(req).screenId ?? ''), { player: body(req).player, title: body(req).title }), 'view'));
-    router.post('/invitations', run((req) => invitations.invite(body(req)), 'invitation'));
-    router.post('/invitations/:invitationId/answer', run((req) => invitations.answer(req.params.invitationId, body(req)), 'invitation'));
-    router.post('/invitations/:invitationId/cancel', run((req) => invitations.cancel(req.params.invitationId, body(req)), 'invitation'));
-  }
   router.get('/', (req, res) => res.json({ games: liveChess.list() }));
   router.get('/:id', run((req) => liveChess.get(req.params.id)));
   router.post('/', run((req) => liveChess.offer(body(req))));
