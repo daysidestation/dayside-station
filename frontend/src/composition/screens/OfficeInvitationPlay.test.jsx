@@ -88,11 +88,12 @@ function note(n, velocity = 80) {
 }
 async function tap(n) { note(n); await tick(450); note(n, 0); await tick(0); }
 
-async function setup(initial) {
+async function setup(initial, beforeMount) {
   power = initial;
   boot();
   await pair.tick();
   await tick(24000);
+  beforeMount?.();
   mount(DESK);
   mount(TV);
   await tick(0);
@@ -146,6 +147,25 @@ for (const [main, other, power_] of [[DESK, TV, 'off'], [TV, DESK, 'on']]) {
     expect(board(other)).toBeNull();
   });
 }
+
+it('Play opens the board at once while an earlier page of the office still holds the piano, and a note later changes nothing', async () => {
+  // The page reloaded a moment ago: its earlier instance still holds the lease, so this page's claims are refused (409).
+  await setup('on', () => expect(grants.claim(TV, 'page-before-the-reload')).toBeTruthy());
+  await tick(2500);
+  await invite();
+  await tap(96);
+  expect(answers).toEqual([{ id: 'inv-1', play: true }]);
+  await tick(500);
+  await act(async () => { await vi.dynamicImportSettled(); });
+  await tick(500);
+  await act(async () => { await vi.dynamicImportSettled(); });
+  // No lease yet, and no note has been played since Play.
+  expect(board(TV)?.dataset.gameId).toBe('game-42');
+  // The lease changes hands later: the board stays.
+  await tick(25000);
+  await act(async () => { await vi.dynamicImportSettled(); });
+  expect(board(TV)?.dataset.gameId).toBe('game-42');
+});
 
 it('nobody picked at the office: the invitation says a player is needed first, and the inviter is told the office cannot play', async () => {
   window.localStorage.clear();

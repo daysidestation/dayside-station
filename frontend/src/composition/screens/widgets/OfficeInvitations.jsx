@@ -3,12 +3,11 @@ import { TogetherInvites } from '../../../../../__app_modules/games/together/bro
 import { useWebSocketSubscription } from '../../../hooks/useWebSocket.js';
 import { useScreenOverlay } from '../../../../../__capabilities/screen-host/browser/overlays.mjs';
 import { usePip } from '../../../../../__capabilities/screen-host/browser/pip.mjs';
-import { usePianoOwnership } from '../../../../../__capabilities/screen-host/browser/piano.mjs';
 import { DaysideAPI } from '../../../lib/api.mjs';
 import { useSoloKeyTap } from '../../../../../__app_modules/learning/piano/browser/game-platform/input/useSoloKeyTap.js';
 import useSchoolGameAccess from '../../../../../__app_modules/learning/piano/browser/PianoKiosk/useSchoolGameAccess.js';
 import { mayStartGame } from '../../../../../__app_modules/learning/piano/browser/PianoKiosk/gameStartGate.js';
-import OwnedPiano from './OwnedPiano.jsx';
+import OwnedPiano, { InvitedPiano } from './OwnedPiano.jsx';
 
 /** Where the office's piano launcher remembers who is playing (the same key it writes). */
 const PLAYER_KEY = 'dayside.piano.launcher.user';
@@ -98,16 +97,15 @@ function OfficeInvitationsHost({ deviceId }) {
   const gateFor = useOfficeGameAccess(player);
   const { showOverlay, dismissOverlay, fullscreenComponent } = useScreenOverlay();
   const pip = usePip();
-  const { isCurrent } = usePianoOwnership();
   const open = useRef(null);
-  open.current = { showOverlay, dismissOverlay, fullscreenComponent, pip, isCurrent };
+  open.current = { showOverlay, dismissOverlay, fullscreenComponent, pip };
 
   const onPlay = useCallback(() => {
-    const { showOverlay: show, dismissOverlay: dismiss, fullscreenComponent: showing, pip: pipNow, isCurrent: current } = open.current;
-    const close = () => { if (current()) dismiss('fullscreen'); };
+    const { showOverlay: show, dismissOverlay: dismiss, fullscreenComponent: showing, pip: pipNow } = open.current;
+    const close = () => dismiss('fullscreen');
     const launch = () => {
       pipNow.drop?.(OwnedPiano);
-      show(OwnedPiano, { onClose: close, onSessionEnd: close, initialGame: 'chess-live' }, { mode: 'fullscreen' });
+      show(InvitedPiano, { onClose: close, onSessionEnd: close, initialGame: 'chess-live' }, { mode: 'fullscreen' });
     };
     // Something is already on the screen: it is closed first, and the game opens in its place.
     if (showing) { dismiss('fullscreen'); setTimeout(launch, 150); } else launch();

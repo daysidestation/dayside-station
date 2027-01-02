@@ -118,3 +118,12 @@ export default function OwnedPiano(props) {
     ? <GrantedPiano key={grant.generation} grant={grant} isCurrent={isCurrent} props={props} />
     : <PianoVisualizer {...props} />;
 }
+
+/**
+ * The board of an answered invitation. The station has already seated both players, so it does not wait for the piano
+ * grant: a page whose earlier instance still holds the lease (a reload, up to 24 s) is refused the grant, and the
+ * owned piano renders nothing and is closed for it. This one is no practice session; it ignores the grant both ways.
+ */
+export function InvitedPiano(props) {
+  return <PianoVisualizer {...props} />;
+}
