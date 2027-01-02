@@ -24,8 +24,17 @@ import { LIVE_CHESS_RESULT_REASONS } from "../../portable/liveChess.mjs";
  * result is recorded on the board-game day of each player who belongs to the
  * household (`boardGameDay.record`).
  *
- * The host is always one of the household. The guest may be a VISITOR from
- * outside it, whose id starts `visitor-`, and who has no day to record.
+ * The guest may be a VISITOR: anybody who is not on the household's list
+ * (`isHousehold`), whatever their id looks like. They have no day to record.
+ * While the list cannot be read, everybody is a visitor. A visitor never hosts,
+ * neither a new game nor one that is handed back.
+ *
+ * SOMEBODY AT THE PIANO LETS A VISITOR IN. A visitor who joins is only asking:
+ * they have no seat until the piano answers yes (`answer`). The piano proves
+ * that it is the one that made the offer with the key it offered with, which no
+ * snapshot carries. The game's id is sealed with that key and the station's own
+ * secret, so after a restart only that piano can hand a visitor's game back. The
+ * keys, visitors' secrets and rematches themselves are in memory and go with it.
  *
  * In memory. The deploy gate holds while a piano game is on screen; should the
  * process restart anyway, the piano re-hosts the game from its own move list
@@ -43,6 +52,8 @@ export const LIVE_CHESS_TIMING = Object.freeze({
   offerExpiresAfterMs: 600_000,
   /** An ended game is still served (for the result screen) this long. */
   forgetEndedAfterMs: 600_000,
+  /** Visitors asking to join one offer at the same time. The piano is shown the first. */
+  maxAsking: 4,
   /** Two players' next game swaps colours when it starts this soon after their last one. */
   rematchWindowMs: 3_600_000,
 });
@@ -61,7 +72,7 @@ export class LiveChessError extends Error {
 
 const other = (color) => (color === 'w' ? 'b' : 'w');
 
-/** A visitor's ids are their own, so a visitor can never play as one of the household. */
+/** The ids that the friends page makes. One of these is a visitor's even if the household's list should have it. */
 const VISITOR_PREFIX = 'visitor-';
 
 const invalidVisitor = (message) => new LiveChessError('invalid_visitor', message, { status: 400 });
@@ -70,10 +81,15 @@ const cleanPlayer = (player) => {
   const id = typeof player?.id === 'string' ? player.id.trim() : '';
   if (!id || id.length > 64 || /[\s/\\]/.test(id)) return null;
   const name = typeof player?.name === 'string' && player.name.trim() ? player.name.trim().slice(0, 40) : id;
-  const visitor = id.startsWith(VISITOR_PREFIX);
   if (player.visitor !== undefined && typeof player.visitor !== 'boolean') throw invalidVisitor('visitor is true or false');
-  if (player.visitor && !visitor) throw invalidVisitor(`A visitor's id starts with ${VISITOR_PREFIX}`);
-  return { id, name, visitor };
+  return { id, name };
+};
+/** What no snapshot and no log line carries: a piano's key, and a visitor's secret. */
+const KEY = /^[\w-]{16,64}$/;
+const cleanKey = (key) => {
+  if (key === undefined || key === null) return null;
+  if (typeof key !== 'string' || !KEY.test(key)) throw new LiveChessError('invalid_key', 'A key is 16 to 64 letters, digits, - or _', { status: 400 });
+  return key;
 };
 const isSquare = (value) => typeof value === 'string' && /^[a-h][1-8]$/.test(value);
 
@@ -81,17 +97,21 @@ export class LiveChessService {
   #games = new Map();
   /** `${a}|${b}` (sorted ids) → { white, endedAt }: who had White last time. */
   #pairs = new Map();
-  #announcer; #boardGameDay; #clock; #idFactory; #logger; #timing;
+  #announcer; #boardGameDay; #clock; #idFactory; #seal; #isHousehold; #logger; #timing;
 
   constructor({
     announcer = null, boardGameDay = null,
-    clock = () => Date.now(), idFactory, logger = null, timing = {},
+    // `seal(text)` is a digest that only the station can make, in letters and digits. Without it no game with a visitor
+    // can be handed back. `isHousehold(id)` reads the household's list. Without it everybody is a visitor.
+    clock = () => Date.now(), idFactory, seal = null, isHousehold = null, logger = null, timing = {},
   } = {}) {
     if (typeof idFactory !== 'function') throw new Error('LiveChessService requires idFactory');
     this.#announcer = announcer;
     this.#boardGameDay = boardGameDay;
     this.#clock = clock;
     this.#idFactory = idFactory;
+    this.#seal = seal;
+    this.#isHousehold = isHousehold;
     this.#logger = logger;
     this.#timing = { ...LIVE_CHESS_TIMING, ...timing };
   }
@@ -113,19 +133,40 @@ export class LiveChessService {
    * The piano offers a game. One game per host: offering again while one is open
    * or being played hands that one back. `restore` re-hosts a game the server
    * lost (a restart): the piano's own move list, replayed through the rules.
+   * `key` is the piano's own secret. Without one, no visitor can ask to join.
+   * `rematch` ({ id, key } of the game before) lets the visitor of that game in again.
    */
-  async offer({ host, deviceId = null, restore = null } = {}) {
+  async offer({ host, deviceId = null, key: givenKey = null, restore = null, rematch = null } = {}) {
     const who = cleanPlayer(host);
     if (!who) throw new LiveChessError('player_required', 'A host is required', { status: 400 });
-    if (who.visitor) throw invalidVisitor('A visitor cannot host a game');
-    if (restore) return this.#restore(who, deviceId, restore);
+    if (host.visitor || this.#isVisitor(who.id)) throw invalidVisitor('A visitor cannot host a game');
+    const key = cleanKey(givenKey);
+    if (restore) return this.#restore(who, deviceId, key, restore);
     const current = this.#activeFor(who.id);
-    if (current) return this.#snapshot(current);
+    if (current) {
+      // Another piano let that visitor in, or would answer for that offer, or nobody would.
+      const open = current.state === 'open';
+      const notMine = key && current.key !== key && (open || (current.key && current.guest.visitor));
+      if (!notMine) {
+        if (!this.#hostHere(current)) current.pass = null;
+        return this.#snapshot(current);
+      }
+      if (current.key && this.#hostHere(current)) {
+        throw this.#refuse(current, 'open_elsewhere', 'This player has a game open on another screen', { by: who.id });
+      }
+      await this.#end(current, open ? 'withdrawn' : 'left', { winner: null, by: who.id });
+    }
     const now = this.#clock();
     const game = {
-      id: `live-${this.#idFactory()}`,
+      id: this.#sealedId(`live-${this.#idFactory()}`, who.id, key),
+      key,
+      asking: new Map(),
+      refused: new Set(),
+      // The one visitor who needs no yes, and the secret that shows it is them. Gone for good once the host was silent.
+      pass: this.#passFrom(rematch, who.id),
+      guestSecret: null,
       state: 'open',
-      host: { ...who, color: null, deviceId },
+      host: { ...who, visitor: false, color: null, deviceId },
       guest: null,
       record: createGame(),
       moves: [],
@@ -143,9 +184,15 @@ export class LiveChessService {
     return this.#changed('offered', game);
   }
 
+  /**
+   * Takes the guest seat. A visitor only asks for it, and the game stays open
+   * until the piano answers, unless the piano asked for a rematch with them.
+   * `player.secret` is a visitor's own: nobody else can then act on their request.
+   */
   async join(id, { player, deviceId = null } = {}) {
-    const who = cleanPlayer(player);
+    const who = this.#guestFrom(player);
     if (!who) throw new LiveChessError('player_required', 'A player is required', { status: 400 });
+    const secret = cleanKey(player.secret);
     const game = this.#find(id);
     if (game.state === 'playing' && game.guest?.id === who.id) {
       this.#beat(game, who.id);
@@ -153,12 +200,78 @@ export class LiveChessService {
     }
     if (game.state !== 'open') throw this.#refuse(game, 'not_open', 'This game is not waiting for a player', { by: who.id });
     if (who.id === game.host.id) throw this.#refuse(game, 'own_game', 'You cannot join your own game', { by: who.id });
+    if (!this.#hostHere(game)) game.pass = null;
+    const passes = game.pass?.id === who.id && game.pass.secret === secret;
+    if (who.visitor && !passes) return this.#ask(game, who, deviceId, secret);
+    return this.#seatGuest(game, who, deviceId, secret);
+  }
+
+  /**
+   * The piano says yes or no to a visitor who is asking. `key` is the one it
+   * offered the game with. After a no, that visitor cannot ask for this offer again.
+   */
+  async answer(id, { key, visitor, yes } = {}) {
+    const game = this.#find(id);
+    if (typeof visitor !== 'string' || typeof yes !== 'boolean') {
+      throw new LiveChessError('invalid_answer', 'An answer needs visitor, and yes as true or false', { status: 400, game: this.#snapshot(game) });
+    }
+    if (!game.key || key !== game.key) throw this.#refuse(game, 'not_the_piano', 'Only the piano that offered this game answers');
+    // The same answer sent twice.
+    if (yes ? game.guest?.id === visitor : game.refused.has(visitor)) return this.#snapshot(game);
+    if (game.state !== 'open') throw this.#refuse(game, 'not_open', 'This game is not waiting for a player', { visitor });
+    const asked = this.#asking(game).find((each) => each.who.id === visitor);
+    if (!asked) throw this.#refuse(game, 'not_asking', 'They are not asking any more', { visitor });
+    this.#log('info', 'chess.live.answered', { gameId: game.id, visitor, yes });
+    if (yes) return this.#seatGuest(game, asked.who, asked.deviceId, asked.secret);
+    game.asking.delete(visitor);
+    game.refused.add(visitor);
+    return this.#changed('refused', game);
+  }
+
+  async #ask(game, who, deviceId, secret) {
+    if (game.refused.has(who.id)) throw this.#refuse(game, 'visitor_refused', 'Not this time', { by: who.id });
+    if (!game.key) throw this.#refuse(game, 'nobody_to_ask', 'Nobody at the piano can let a visitor in', { by: who.id });
+    const waiting = this.#asking(game);
+    const asked = waiting.find((each) => each.who.id === who.id);
+    if (asked) {
+      if (asked.secret === secret) asked.seen = this.#clock();
+      return this.#snapshot(game);
+    }
+    if (waiting.length >= this.#timing.maxAsking) throw this.#refuse(game, 'too_many_asking', 'Others are asking already', { by: who.id });
+    game.asking.delete(who.id);
+    game.asking.set(who.id, { who, deviceId, secret, seen: this.#clock() });
+    this.#log('info', 'chess.live.asked', { gameId: game.id, visitor: who.id, waiting: waiting.length });
+    return this.#changed('asked', game);
+  }
+
+  /** The visitors asking now, first come first. One who has been silent too long is not. */
+  #asking(game) {
+    const now = this.#clock();
+    return [...game.asking.values()].filter(({ seen }) => now - seen < this.#timing.awayAfterMs);
+  }
+
+  /**
+   * The visitor whose game `rematch` names, once: the piano shows with that game's key that it played it, and a game
+   * that somebody left or stayed away from gives nothing.
+   */
+  #passFrom(rematch, hostId) {
+    const last = typeof rematch?.id === 'string' ? this.#games.get(rematch.id) : null;
+    if (!last?.key || last.key !== rematch.key || last.host.id !== hostId || !last.guestSecret) return null;
+    if (!RESULT_REASONS.has(last.result?.reason)) return null;
+    const pass = { id: last.guest.id, secret: last.guestSecret };
+    last.guestSecret = null;
+    return pass;
+  }
+
+  async #seatGuest(game, who, deviceId, secret) {
     const hostColor = this.#hostColorFor(game.host.id, who.id);
     const now = this.#clock();
     game.host.color = hostColor;
     game.guest = { ...who, color: other(hostColor), deviceId };
+    game.guestSecret = who.visitor ? secret : null;
     game.state = 'playing';
     game.startedAt = now;
+    game.asking.clear();
     // The host's last beat stands: a stale offer's host shows as away at once.
     game.seen[who.id] = now;
     this.#log('info', 'chess.live.joined', {
@@ -206,8 +319,13 @@ export class LiveChessService {
   }
 
   /** A screen says its player is still there. */
-  async presence(id, { by } = {}) {
+  async presence(id, { by, secret = null } = {}) {
     const game = this.#find(id);
+    if (this.#isVisitorWithoutSeat(game, by)) {
+      const asked = this.#asking(game).find((each) => each.who.id === by);
+      if (asked && asked.secret === secret) asked.seen = this.#clock();
+      return this.#snapshot(game);
+    }
     this.#seat(game, by);
     if (game.state === 'ended') return this.#snapshot(game);
     if (this.#beat(game, by)) return this.#changed('back', game);
@@ -221,9 +339,19 @@ export class LiveChessService {
     return this.#end(game, 'resigned', { winner: other(seat.color), by });
   }
 
-  /** Leaving: an offer nobody took is withdrawn; a game in play ends with no winner. */
-  async leave(id, { by } = {}) {
+  /**
+   * Leaving: an offer nobody took is withdrawn; a game in play ends with no
+   * winner. A visitor who is asking stops asking.
+   */
+  async leave(id, { by, secret = null } = {}) {
     const game = this.#find(id);
+    if (this.#isVisitorWithoutSeat(game, by)) {
+      const asked = game.asking.get(by);
+      if (!asked || asked.secret !== secret) return this.#snapshot(game);
+      game.asking.delete(by);
+      this.#log('info', 'chess.live.stopped-asking', { gameId: game.id, visitor: by });
+      return this.#changed('stopped-asking', game);
+    }
     this.#seat(game, by);
     if (game.state === 'ended') return this.#snapshot(game);
     if (game.state === 'open') return this.#end(game, 'withdrawn', { winner: null, by });
@@ -252,10 +380,22 @@ export class LiveChessService {
         continue;
       }
       if (game.state === 'open') {
-        if (now - game.createdAt >= this.#timing.offerExpiresAfterMs) {
+        const asked = this.#asking(game);
+        // An offer does not run out under somebody who is asking, for as long as one silent request would last.
+        const grace = asked.length ? this.#timing.awayAfterMs : 0;
+        if (now - game.createdAt >= this.#timing.offerExpiresAfterMs + grace) {
           this.#log('info', 'chess.live.swept', { gameId: game.id, reason: 'expired' });
           await this.#end(game, 'expired', { winner: null });
+          continue;
         }
+        const asking = new Set(asked.map(({ who }) => who.id));
+        const silent = [...game.asking.keys()].filter((visitor) => !asking.has(visitor));
+        if (!silent.length) continue;
+        for (const visitor of silent) {
+          game.asking.delete(visitor);
+          this.#log('info', 'chess.live.stopped-asking', { gameId: game.id, visitor, silent: true });
+        }
+        await this.#changed('stopped-asking', game);
         continue;
       }
       const seats = [game.host, game.guest];
@@ -292,10 +432,42 @@ export class LiveChessService {
     return game;
   }
 
+  #isVisitor(id) {
+    if (id.startsWith(VISITOR_PREFIX)) return true;
+    try {
+      return this.#isHousehold?.(id) !== true;
+    } catch (error) {
+      this.#log('warn', 'chess.live.household-unreadable', { error: error.message });
+      return true;
+    }
+  }
+
+  /** Whoever takes the other seat. What they say about `visitor` changes nothing. */
+  #guestFrom(player) {
+    const who = cleanPlayer(player);
+    if (!who) return null;
+    const visitor = this.#isVisitor(who.id);
+    if (player.visitor && !visitor) throw invalidVisitor('This id belongs to one of the household');
+    return { ...who, visitor };
+  }
+
+  #isVisitorWithoutSeat(game, by) {
+    return typeof by === 'string' && by !== '' && by !== game.host.id && by !== game.guest?.id && this.#isVisitor(by);
+  }
+
+  /** The id says nothing about the key, and only the station can tell whether an id and a key belong together. */
+  #sealedId(id, hostId, key) {
+    return key && this.#seal ? `${id}-${this.#seal(`${id}|${hostId}|${key}`)}` : id;
+  }
+
+  #offeredBy(id, hostId, key) {
+    return Boolean(key && this.#seal) && this.#sealedId(id.slice(0, id.lastIndexOf('-')), hostId, key) === id;
+  }
+
   #seat(game, by) {
     if (by && by === game.host.id) return game.host;
     if (by && by === game.guest?.id) return game.guest;
-    throw new LiveChessError('not_a_player', 'Not a player in this game', { status: 403, game: this.#snapshot(game) });
+    throw this.#refuse(game, 'not_a_player', 'Not a player in this game', { by });
   }
 
   #activeFor(playerId) {
@@ -306,8 +478,13 @@ export class LiveChessService {
     return null;
   }
 
+  #hostHere(game) {
+    return this.#clock() - game.seen[game.host.id] < this.#timing.awayAfterMs;
+  }
+
   /** True when the seat was away and is back. */
   #beat(game, playerId) {
+    if (!this.#hostHere(game)) game.pass = null;
     game.seen[playerId] = this.#clock();
     if (!game.away[playerId]) return false;
     delete game.away[playerId];
@@ -326,8 +503,8 @@ export class LiveChessService {
     return new LiveChessError(code, message, { status: 409, game: this.#snapshot(game) });
   }
 
-  async #restore(who, deviceId, restore) {
-    const guest = cleanPlayer(restore.guest);
+  async #restore(who, deviceId, key, restore) {
+    const guest = this.#guestFrom(restore.guest);
     const id = typeof restore.id === 'string' && /^live-[\w-]{1,64}$/.test(restore.id) ? restore.id : null;
     const hostColor = restore.hostColor === 'b' ? 'b' : 'w';
     if (!guest || !id || guest.id === who.id) {
@@ -335,6 +512,10 @@ export class LiveChessService {
     }
     const existing = this.#games.get(id);
     if (existing) return this.#snapshot(existing);
+    if (guest.visitor && !this.#offeredBy(id, who.id, key)) {
+      this.#log('info', 'chess.live.refused', { gameId: id, code: 'approval_required' });
+      throw new LiveChessError('approval_required', 'Only the piano that let this visitor in can hand their game back');
+    }
     let record = createGame();
     const moves = [];
     const list = Array.isArray(restore.moves) ? restore.moves : [];
@@ -352,8 +533,13 @@ export class LiveChessService {
     const now = this.#clock();
     const game = {
       id,
+      key: this.#offeredBy(id, who.id, key) ? key : null,
+      asking: new Map(),
+      refused: new Set(),
+      pass: null,
+      guestSecret: null,
       state: 'playing',
-      host: { ...who, color: hostColor, deviceId },
+      host: { ...who, visitor: false, color: hostColor, deviceId },
       guest: { ...guest, color: other(hostColor), deviceId: restore.guestDeviceId ?? null },
       record,
       moves,
@@ -380,6 +566,7 @@ export class LiveChessService {
     game.state = 'ended';
     game.endedAt = now;
     game.result = { reason, winner, by };
+    game.asking.clear();
     if (game.guest) {
       this.#pairs.set([game.host.id, game.guest.id].sort().join('|'), {
         white: game.host.color === 'w' ? game.host.id : game.guest.id, endedAt: now,
@@ -442,6 +629,9 @@ export class LiveChessService {
       revision: game.revision,
       host: seat(game.host),
       guest: seat(game.guest),
+      // The visitors asking to join, the first one first, and the ids of those this offer said no to.
+      asking: this.#asking(game).map(({ who }) => ({ id: who.id, name: who.name })),
+      refused: game.state === 'open' ? [...game.refused] : [],
       fen: game.record.fen,
       turn: status?.turn ?? 'w',
       check: Boolean(status?.check),

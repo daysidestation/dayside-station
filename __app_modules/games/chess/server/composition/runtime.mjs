@@ -1,3 +1,4 @@
+import { createHmac } from "node:crypto";
 import { createChessResumeService } from "../application/ChessResumeService.mjs";
 import { createStockfishEngine } from "../adapters/StockfishEngineAdapter.mjs";
 import { createStockfishAnalyst } from "../adapters/StockfishAnalysisAdapter.mjs";
@@ -63,10 +64,12 @@ const LIVE_SWEEP_MS = 15_000;
 /**
  * Live chess between the piano and the tablet (LiveChessService), on the house
  * event bus. `boardGameDay` (optional) counts finished games toward the match gate.
+ * `isHousehold(id)` reads the household's list: anybody else plays as a visitor. `sealSecret` is the station's own and
+ * stays the same through a restart. Without it no game with a visitor is handed back after one.
  * `houseScreens` answers the station's own services for its screens (see HouseScreens), and `scheduler` times them;
  * without them a game cannot be shown on a screen.
  */
-export function createLiveChessRuntime({ eventBus, boardGameDay = null, rootLogger, server = null, houseScreens = null, scheduler = null, idFactory = () => crypto.randomUUID().slice(0, 12) }) {
+export function createLiveChessRuntime({ eventBus, boardGameDay = null, rootLogger, server = null, houseScreens = null, scheduler = null, isHousehold = null, sealSecret = '', idFactory = () => crypto.randomUUID().slice(0, 12) }) {
   const logger = rootLogger.child({ module: 'chess-live' });
   let service = null;
   let screens = null;
@@ -74,7 +77,8 @@ export function createLiveChessRuntime({ eventBus, boardGameDay = null, rootLogg
     ? new EventBusLiveChessAnnouncer({ eventBus, games: () => service?.list() ?? [], logger })
     : null;
   const announcer = { changed: (event, game) => { bus?.changed(event, game); screens?.changed(event, game); } };
-  service = createLiveChessService({ announcer, boardGameDay, idFactory, logger });
+  const seal = sealSecret ? (text) => createHmac('sha256', sealSecret).update(`chess-live|${text}`).digest('hex').slice(0, 24) : null;
+  service = createLiveChessService({ announcer, boardGameDay, idFactory, seal, isHousehold, logger });
   if (houseScreens) {
     const house = new HouseScreens({ services: houseScreens, newId: () => crypto.randomUUID() });
     screens = new ChessScreens({ games: service, screens: house, busy: house.busy, scheduler, logger });
@@ -87,7 +91,7 @@ export function createLiveChessRuntime({ eventBus, boardGameDay = null, rootLogg
   return { service, screens, router: createLiveChessRouter({ liveChess: service, screens, logger }) };
 }
 
-export function createChessRuntime({configService,dataService,rootLogger,server,rungLog = null,onEvidenceChanged = null,eventBus = null}) {
+export function createChessRuntime({configService,dataService,rootLogger,server,rungLog = null,onEvidenceChanged = null,eventBus = null,isHousehold = null,sealSecret = ''}) {
   // Chess: server-side Stockfish behind a worker thread + household/user config layers.
   const chessEngine = createStockfishEngine({ logger: rootLogger.child({ module: 'chess-engine' }) });
   // A SECOND engine, never handicapped, for hints and analysis. Separate from
@@ -146,7 +150,7 @@ export function createChessRuntime({configService,dataService,rootLogger,server,
     // Live chess (piano vs tablet) under /live. Counts toward the board-game
     // day, never the ladder: it never touches ladderService.
     const live = createLiveChessRuntime({
-      eventBus, boardGameDay: pianoBoardGameDayService, rootLogger, server, houseScreens, scheduler,
+      eventBus, boardGameDay: pianoBoardGameDayService, rootLogger, server, houseScreens, scheduler, isHousehold, sealSecret,
     });
     pianoChessRouter.use('/live', live.router);
 

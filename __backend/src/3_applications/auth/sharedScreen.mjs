@@ -121,6 +121,7 @@ const piano = {
     'POST /piano-games/:gameId/dialogue', 'POST /piano-games/:gameId/games', 'POST /piano-games/:gameId/history',
     'POST /piano-games/:gameId/move', 'POST /piano-games/:gameId/progress', 'POST /piano-games/chess/analyze',
     'POST /piano-games/chess/games', 'POST /piano-games/chess/history', 'POST /piano-games/chess/live',
+    'POST /piano-games/chess/live/:id/answer',
     'POST /piano-games/chess/live/:id/end', 'POST /piano-games/chess/live/:id/join', 'POST /piano-games/chess/live/:id/leave',
     'POST /piano-games/chess/live/:id/move', 'POST /piano-games/chess/live/:id/presence',
     'POST /piano-games/chess/live/:id/resign', 'POST /piano-games/chess/move', 'POST /piano-games/chess/progress',

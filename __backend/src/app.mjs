@@ -2707,7 +2707,8 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   // connect-four; match + addressing ladders): the gems' piano-rung milestones.
   const { createPianoRungLog } = await import("../../__app_modules/learning/piano/server/composition/rungLog.mjs");
   const pianoRungLog = createPianoRungLog({ dataService, logger: rootLogger.child({ module: 'piano-games' }), onEvidenceChanged: onEarningsEvidenceChanged });
-  const chessRuntime = createChessRuntime({configService,dataService,rootLogger,server,rungLog: pianoRungLog,onEvidenceChanged: onEarningsEvidenceChanged,eventBus});
+  const chessRuntime = createChessRuntime({configService,dataService,rootLogger,server,rungLog: pianoRungLog,onEvidenceChanged: onEarningsEvidenceChanged,eventBus,
+    isHousehold: id => userService.getHouseholdRoster().some(person => person.id === id),sealSecret: grantSecret});
   const pianoBoardGameDayService = createPianoBoardGameDayRuntime({configService,householdId,rootLogger});
   // The native Chess router retains its compatibility endpoints, but their
   // dialogue and rivalry work is delegated to the shared board-game services

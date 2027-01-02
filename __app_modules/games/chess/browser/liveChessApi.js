@@ -9,11 +9,12 @@
 export const LIVE_CHESS_BASE = '/api/v1/piano-games/chess/live';
 
 export function createLiveChessApi(fetchImpl = globalThis.fetch?.bind(globalThis)) {
-  async function call(path, { method = 'GET', body } = {}) {
+  async function call(path, { method = 'GET', body, keepalive } = {}) {
     try {
       const res = await fetchImpl(`${LIVE_CHESS_BASE}${path}`, {
         method,
         ...(body ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {}),
+        ...(keepalive && { keepalive }),
       });
       let payload = null;
       try { payload = await res.json(); } catch { payload = null; }
@@ -23,7 +24,7 @@ export function createLiveChessApi(fetchImpl = globalThis.fetch?.bind(globalThis
       return { game: null, games: null, error: 'network', status: 0, message: error?.message };
     }
   }
-  const post = (path, body) => call(path, { method: 'POST', body });
+  const post = (path, body, options) => call(path, { ...options, method: 'POST', body });
   return {
     list: () => call(''),
     get: (id) => call(`/${encodeURIComponent(id)}`),
@@ -32,7 +33,9 @@ export function createLiveChessApi(fetchImpl = globalThis.fetch?.bind(globalThis
     move: (id, body) => post(`/${encodeURIComponent(id)}/move`, body),
     presence: (id, body) => post(`/${encodeURIComponent(id)}/presence`, body),
     resign: (id, body) => post(`/${encodeURIComponent(id)}/resign`, body),
-    leave: (id, body) => post(`/${encodeURIComponent(id)}/leave`, body),
+    answer: (id, body) => post(`/${encodeURIComponent(id)}/answer`, body),
+    // Said as a page closes, too.
+    leave: (id, body) => post(`/${encodeURIComponent(id)}/leave`, body, { keepalive: true }),
     end: (id, body) => post(`/${encodeURIComponent(id)}/end`, body),
     screens: (id) => call(`/${encodeURIComponent(id)}/screens`),
     showOn: (id, body) => post(`/${encodeURIComponent(id)}/screens`, body),

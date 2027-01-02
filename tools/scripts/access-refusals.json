@@ -1,7 +1,4 @@
 {
-  "__app_modules/games/chess/server/application/LiveChessService.mjs": [
-    "throw new LiveChessError('not_a_player', 'Not a player in this game', { status: 403, game: this.#snapshot(game) });"
-  ],
   "__app_modules/games/emulator/server/api/emulator.mjs": [
     "access.isAdmitted(access.callerOf(req)) ? next() : refuse(req, res, { status: 401, code: 'admission_required' }, route)",
     "return refuse(req, res, { status: 401, code: 'admission_required' }, 'rom', { system, gameId, ticket: !!ticket });",

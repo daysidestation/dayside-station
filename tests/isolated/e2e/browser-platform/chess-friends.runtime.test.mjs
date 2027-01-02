@@ -67,7 +67,8 @@ async function startStation(port = 0, { open = null } = {}) {
   const eventBus = new WebSocketEventBus({ path: '/ws', logger: quiet });
   const scheduler = new NodeApplicationScheduler();
   const house = open && screensOf(eventBus, open);
-  const { service, screens, router } = createLiveChessRuntime({ eventBus, rootLogger: quiet, server, ...(house && {
+  const { service, screens, router } = createLiveChessRuntime({ eventBus, rootLogger: quiet, server, sealSecret: 'the station',
+    isHousehold: (id) => ['alex', 'robin'].includes(id), ...(house && {
     houseScreens: () => house,
     scheduler: { after: (ms, run) => scheduler.after(Math.min(ms, RESULT_MS), run), wait: (ms) => scheduler.wait(ms),
       withDeadline: (work, limit) => scheduler.withDeadline(work, limit) },
@@ -206,6 +207,15 @@ const moves = {
   },
 };
 
+/** The card about a visitor takes no answer in its first moment, so the child presses until it is gone. */
+async function sayAtPiano(page, answer) {
+  const button = page.getByRole('button', { name: answer, exact: true });
+  await expect(async () => {
+    await button.click({ timeout: 1_000 });
+    await expect(button).toBeHidden({ timeout: 300 });
+  }).toPass({ timeout: 10_000 });
+}
+
 let station;
 let house;
 test.afterEach(async () => {
@@ -237,6 +247,11 @@ test('a child at the piano, a visitor in a browser and a TV see one game, also a
   await laptop.page.getByRole('link', { name: 'Play' }).click();
   await laptop.page.getByLabel('What is your name?').fill('Sam');
   await laptop.page.getByRole('button', { name: 'Play' }).click();
+  // The visitor is only asking until the child says yes.
+  await expect(laptop.page.getByText('Asking Alex')).toBeVisible();
+  await expect(piano.page.getByText('Sam wants to play')).toBeVisible();
+  expect(station.chess.list()).toMatchObject([{ state: 'open', guest: null, asking: [{ name: 'Sam' }] }]);
+  await sayAtPiano(piano.page, 'Yes');
   await expect.poll(() => station.chess.list()).toMatchObject([{ state: 'playing', host: { id: 'alex', visitor: false }, guest: { name: 'Sam', visitor: true } }]);
   const { id, guest } = station.chess.list()[0];
   const watching = `${origin}/screen/den-tv?display=app:chess-watch/${id}`;
@@ -303,12 +318,48 @@ test('a child at the piano, a visitor in a browser and a TV see one game, also a
   console.log(`three screens, ms: ${JSON.stringify(timings)}`);
 });
 
+test('a visitor who closes the page stops asking, one who hears no is out, and the next one is told when the game starts', async ({ browser }) => {
+  station = await startStation();
+  const origin = `http://127.0.0.1:${station.port}`;
+  const size = { width: 1280, height: 800 };
+  house = { piano: await screen(browser, origin, size), sam: await screen(browser, origin, size), jo: await screen(browser, origin, size) };
+  const { piano, sam, jo } = house;
+  await piano.page.goto(`${origin}/piano/games/chess-live?user=alex`);
+  await expect(piano.page.getByText('Waiting for a friend')).toBeVisible({ timeout: 30_000 });
+  const { id } = station.chess.list()[0];
+  const asking = () => station.chess.get(id).asking.map(({ name }) => name);
+  const ask = async ({ page }, name) => {
+    await page.goto(`${origin}/chess/friends/${id}`);
+    await page.getByLabel('What is your name?').fill(name);
+    await page.getByRole('button', { name: 'Play' }).click();
+    await expect(page.getByText('Asking Alex')).toBeVisible();
+  };
+  await ask(sam, 'Sam');
+  await ask(jo, 'Jo');
+  expect(asking()).toEqual(['Sam', 'Jo']);
+  await sam.page.reload();
+  await expect.poll(asking).toEqual(['Jo']);
+  await sam.page.getByRole('button', { name: 'Join' }).click();
+  await expect.poll(asking).toEqual(['Jo', 'Sam']);
+
+  await expect(piano.page.getByText('Jo wants to play')).toBeVisible();
+  await sayAtPiano(piano.page, 'No');
+  await expect(jo.page.getByText('Not this time')).toBeVisible();
+  await expect(piano.page.getByText('Sam wants to play')).toBeVisible();
+  await station.chess.join(id, { player: { id: 'robin', name: 'Robin' } });
+  await expect(sam.page.getByText('The game has started with Robin. You can watch.')).toBeVisible();
+  await expect(sam.page.locator('[data-square]')).toHaveCount(64);
+  expect(station.chess.get(id)).toMatchObject({ state: 'playing', guest: { id: 'robin' }, asking: [] });
+});
+
 /** A game two moves in, for a screen that only watches it. */
 async function gameUnderWay(options) {
   station = await startStation(0, options);
   const { chess, port } = station;
-  const { id } = await chess.offer({ host: { id: 'alex', name: 'Alex' } });
+  const key = 'piano-key-0123456789';
+  const { id } = await chess.offer({ host: { id: 'alex', name: 'Alex' }, key });
   await chess.join(id, { player: { id: 'visitor-1', name: 'Sam', visitor: true } });
+  await chess.answer(id, { key, visitor: 'visitor-1', yes: true });
   await chess.move(id, { by: 'alex', ply: 0, from: 'e2', to: 'e4' });
   await chess.move(id, { by: 'visitor-1', ply: 1, from: 'e7', to: 'e5' });
   return { id, origin: `http://127.0.0.1:${port}`, fen: chess.get(id).fen };
