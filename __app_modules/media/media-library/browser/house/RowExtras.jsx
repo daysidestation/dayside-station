@@ -16,7 +16,7 @@ import { useKeyedSubmission } from '@/lib/ui/useKeyedSubmission.js';
 import { IconChevronDown, IconPlayerStopFilled, IconPower, IconArrowBackUp } from '@tabler/icons-react';
 import { startStatusLine, startedByText, rowNotes } from "./houseCopy.js";
 import { useStartedBy } from "./useHouseSignals.js";
-import { useScreenActions, supportsScreenOff } from "./screenActions.js";
+import { useScreenActions, supportsScreenOff, switchOffers } from "./screenActions.js";
 import { ADD_ONLY_COPY } from "../controller/addOnlyCopy.js";
 import { useIntent } from "../peek/useIntent.js";
 import { showsIntent } from "../peek/intent.js";
@@ -155,6 +155,36 @@ function RowNote({ deviceId, note, sending, onPutBack }) {
         </Button>
       )}
     </li>
+  );
+}
+
+/**
+ * On and Off for each screen of a device that the station switches
+ * (status.switches). Nothing when it has none.
+ */
+export function ScreenSwitchControls({ deviceId, name, switches }) {
+  const { switchScreen } = useScreenActions();
+  const [busy, setBusy] = useState(null);
+  const offers = switchOffers(switches);
+  if (!offers.length) return null;
+  const many = new Set(offers.map(offer => offer.screen.id)).size > 1;
+  return (
+    <div className="house-switches" role="group" aria-label={`Screens of ${name}`} data-testid={`fleet-switches-${deviceId}`}>
+      {offers.map(({ screen, on }) => {
+        const key = `${screen.id}:${on ? 'on' : 'off'}`;
+        const words = `${on ? 'Turn on' : 'Turn off'}${many ? ` ${screen.name}` : ''}`;
+        return (
+          <Button key={key} size="compact-sm" variant="default" className="house-action"
+            data-testid={`fleet-switch-${deviceId}-${screen.id}-${on ? 'on' : 'off'}`}
+            aria-label={`${on ? 'Turn on' : 'Turn off'} ${screen.name}`}
+            leftSection={<IconPower size={14} aria-hidden />}
+            loading={busy === key} disabled={busy !== null && busy !== key}
+            onClick={async () => { setBusy(key); try { await switchScreen({ deviceId, screen, on }); } finally { setBusy(null); } }}>
+            {words}
+          </Button>
+        );
+      })}
+    </div>
   );
 }
 

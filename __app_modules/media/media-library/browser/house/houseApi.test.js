@@ -64,6 +64,18 @@ describe('houseApi', () => {
     expect(fetchMock.mock.calls.map(([, options]) => options.signal)).toEqual([signal, signal]);
   });
 
+  it('takes ok:false in a 200 answer from Off as a refusal, with its reason', async () => {
+    fetchMock.mockReturnValueOnce(respond(200, { ok: false, error: 'Still being switched on. Try again in a moment.' }));
+    await expect(houseApi.screenOff('office-tv')).rejects.toMatchObject({
+      message: 'Still being switched on. Try again in a moment.', status: 200, transient: false,
+    });
+  });
+
+  it('keeps the code of a refused switch, such as a call in progress', async () => {
+    fetchMock.mockReturnValueOnce(respond(409, { ok: false, code: 'DEVICE_BUSY', error: 'A call is in progress' }));
+    await expect(houseApi.screenOff('office-tv')).rejects.toMatchObject({ code: 'DEVICE_BUSY', status: 409 });
+  });
+
   it('asks for start status and turns a screen off through the device API', async () => {
     fetchMock.mockReturnValueOnce(respond(200, { ok: true, status: { phase: 'failed' } }));
     fetchMock.mockReturnValueOnce(respond(200, { ok: true }));

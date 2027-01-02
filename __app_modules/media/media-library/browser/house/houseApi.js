@@ -51,6 +51,16 @@ async function call(path, { method = 'GET', body, signal } = {}) {
   return payload;
 }
 
+async function switchScreen(deviceId, action, screenId) {
+  const query = screenId ? `?screen=${encodeURIComponent(screenId)}` : '';
+  const payload = await call(`api/v1/device/${encodeURIComponent(deviceId)}/${action}${query}`);
+  if (payload && typeof payload === 'object' && payload.ok === false) {
+    const { error, code, ...details } = payload;
+    throw new HouseApiError(error || `The screen did not switch ${action}`, { status: 200, code: code ?? null, details, transient: false });
+  }
+  return payload;
+}
+
 const media = (path) => `api/v1/media/${path}`;
 const screen = (id) => media(`screens/${encodeURIComponent(id)}`);
 
@@ -83,7 +93,9 @@ export const houseApi = {
   routineHistory: ({ limit = 50, signal } = {}) => call(media(`routines/history?limit=${limit}`), { signal }),
   routineFlags: ({ signal } = {}) => call(media('routines/flags'), { signal }),
   startStatus: (deviceId, { signal } = {}) => call(`api/v1/device/${encodeURIComponent(deviceId)}/start-status`, { signal }),
-  screenOff: (deviceId) => call(`api/v1/device/${encodeURIComponent(deviceId)}/off`),
+  // A switch can answer 200 with ok:false ("Still being switched on. Try again in a moment."): that is a refusal.
+  screenOff: (deviceId, { screen: screenId } = {}) => switchScreen(deviceId, 'off', screenId),
+  screenOn: (deviceId, { screen: screenId } = {}) => switchScreen(deviceId, 'on', screenId),
 };
 
 export default houseApi;

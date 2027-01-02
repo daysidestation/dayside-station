@@ -32,6 +32,37 @@ function reasonOf(error) {
   return "The screen didn't answer";
 }
 
+/**
+ * Why Off did not turn the screen off. A 200 answer with ok:false carries a
+ * sentence for the person ("Still being switched on. Try again in a moment.").
+ */
+export function offRefusal(error, stopped) {
+  if (error?.code === 'DEVICE_BUSY') return 'A video call is in progress there';
+  if (error?.status === 200 && error?.message) return error.message;
+  return stopped ? 'Playback stopped; the screen is still on' : "The screen didn't answer";
+}
+
+/** Why On or Off did not switch one screen: the station's sentence when it gave one. */
+export function switchRefusal(error) {
+  if (error?.code === 'DEVICE_BUSY') return 'A video call is in progress there';
+  if (error?.message && (error?.status === 200 || error?.status === 400 || error?.status === 409)) return error.message;
+  return "The screen didn't answer";
+}
+
+/**
+ * The switch buttons for a device's screens (status.switches). A screen that
+ * is on offers Off, one that is off offers On, one nobody can read offers both.
+ */
+export function switchOffers(switches) {
+  if (!Array.isArray(switches)) return [];
+  return switches.filter(row => row && typeof row.id === 'string').flatMap(row => {
+    const screen = { id: row.id, name: row.name ?? row.id };
+    if (row.state === 'on') return [{ screen, on: false }];
+    if (row.state === 'off') return [{ screen, on: true }];
+    return [{ screen, on: true }, { screen, on: false }];
+  });
+}
+
 export function useScreenActions({ api = defaultApi } = {}) {
   const peek = useContext(PeekContext);
   const outcomes = useContext(DispatchContext);
@@ -91,13 +122,29 @@ export function useScreenActions({ api = defaultApi } = {}) {
       houseLog.screenOffFailed({ deviceId, stopped, status: error?.status ?? null, error: error?.message });
       report(deviceId, 'screenOff', false, {
         primary: `Couldn't turn ${name} off`,
-        secondary: error?.code === 'DEVICE_BUSY' ? 'A video call is in progress there' : (stopped ? 'Playback stopped; the screen is still on' : "The screen didn't answer"),
+        secondary: offRefusal(error, stopped),
       });
       return false;
     }
   }, [peek, api, report]);
 
-  return { putBack, addOnlyOff, stopAndTurnOff };
+  // One switchable screen of a device (status.switches[]), on or off. A 200
+  // answer with ok:false is a refusal, and its sentence is shown.
+  const switchScreen = useCallback(async ({ deviceId, screen, on }) => {
+    const label = screen?.name ?? 'the screen';
+    try {
+      await (on ? api.screenOn : api.screenOff)(deviceId, { screen: screen?.id });
+      houseLog.screenSwitch({ deviceId, screen: screen?.id ?? null, on });
+      report(deviceId, on ? 'screenOn' : 'screenOff', true, { primary: `Turned ${label} ${on ? 'on' : 'off'}`, secondary: null });
+      return true;
+    } catch (error) {
+      houseLog.screenSwitchFailed({ deviceId, screen: screen?.id ?? null, on, status: error?.status ?? null, code: error?.code ?? null, error: error?.message });
+      report(deviceId, on ? 'screenOn' : 'screenOff', false, { primary: `Couldn't turn ${label} ${on ? 'on' : 'off'}`, secondary: switchRefusal(error) });
+      return false;
+    }
+  }, [api, report]);
+
+  return { putBack, addOnlyOff, stopAndTurnOff, switchScreen };
 }
 
 export default useScreenActions;

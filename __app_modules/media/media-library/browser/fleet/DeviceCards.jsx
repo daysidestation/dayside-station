@@ -14,7 +14,7 @@ import { DispatchContext } from '../cast/DispatchProvider.jsx';
 import { keptCount } from '../cast/phoneKeeps.js';
 import { usePhoneKeeps, useWatchPhoneKeeps } from '../cast/usePhoneKeeps.jsx';
 import { canShowNotes, startStatusLine, wasNameLabel } from '../house/houseCopy.js';
-import { AddOnlyNotice, RowNotes, ScreenStopControl, StartStatusLine, StartedByLine } from '../house/RowExtras.jsx';
+import { AddOnlyNotice, RowNotes, ScreenStopControl, ScreenSwitchControls, StartStatusLine, StartedByLine } from '../house/RowExtras.jsx';
 import { formatLeft } from '../household/householdModel.js';
 import { useMoveHere } from '../household/useMoveHere.js';
 import mediaLog from '../logging/mediaLog.js';
@@ -244,6 +244,7 @@ export function PlayingCard({ device, state: reportedState, now, activity, match
       </div>
       <div className="fleet-card-actions">
         <ActivityControls deviceId={sourceId} activity={activity} />
+        <ScreenSwitchControls deviceId={sourceId} name={name} switches={activity?.status?.switches} />
         {active && (
           <>
             {/* Either word will do: the asked state shows before the device's own answer. */}
@@ -317,6 +318,7 @@ export function DeviceRow({ device, state, now, activity, statesKnown, registere
           <KeptLink deviceId={deviceId} name={name} onOpen={() => push('kept', { deviceId })} />
         )}
         <ActivityControls deviceId={sourceId} activity={activity} />
+        <ScreenSwitchControls deviceId={sourceId} name={name} switches={activity?.status?.switches} />
       </div>
     </li>
   );
