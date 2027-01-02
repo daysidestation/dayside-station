@@ -21,7 +21,8 @@ const METHODS = ['open', 'view', 'act', 'assign', 'pause', 'resume', 'close', 'r
  *   `ref` is whatever the activity wants to be called by.
  * @param {Function} activity.view  `({ ref, part, shared }) → object`, at once. What this part may see, and nothing else:
  *   leave out what belongs to another part, and on a `shared` screen whatever the room may not see. `part` is null for
- *   somebody without one. `screen` in it tells that person's screen what to open.
+ *   somebody without one. `screen` in it tells that person's screen what to open. `state` is `waiting` until it begins and
+ *   `over` once it has ended. Anything else, or none, means that it is going on.
  * @param {Function} activity.act  `({ ref, part, attendee, action })`
  * @param {Function} activity.assign  `({ ref, part, attendee, credit })`: this person takes this part, and leaves the one they had.
  *   `credit` is the person it counts for.

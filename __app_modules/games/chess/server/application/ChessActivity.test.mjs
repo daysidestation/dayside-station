@@ -120,6 +120,18 @@ describe('chess in a gathering', () => {
       .rejects.toMatchObject({ code, kind: 'conflict' });
   });
 
+  it('starts no other game after a restart between the two seats', async () => {
+    const offer = await chess.service.offer({ host: { id: 'alex', name: 'Alex' } });
+    const ref = await chess.activity.open({ activityId: 'act-1', setup: { gameId: offer.id }, holders: [], saved: null });
+    await chess.activity.assign({ ref, part: 'guest', attendee: robin, credit: robin });
+    const saved = JSON.parse(JSON.stringify(chess.activity.save(ref)));
+    const later = station();
+    const again = await later.activity.open({ activityId: 'act-1', setup: null, holders: [holders[1]], saved });
+    await later.activity.resume(again);
+    await expect(later.activity.assign({ ref: again, part: 'host', attendee: alex, credit: alex })).rejects.toMatchObject({ code: 'offer_gone' });
+    expect(later.service.list()).toEqual([]);
+  });
+
   it('never has one person in both seats', async () => {
     const ref = await open();
     await chess.activity.assign({ ref, part: 'guest', attendee: alex, credit: alex });
@@ -155,7 +167,7 @@ describe('chess in a gathering', () => {
     const saved = [];
     chess.activity.onChange(change => saved.push(chess.activity.save(change.ref)));
     await play(ref, mate);
-    expect(saved.at(-1)).toEqual({ game: null, paid: false, over: true });
+    expect(saved.at(-1)).toEqual({ game: null, offerId: null, paid: false, over: true });
     expect(chess.days).toHaveLength(1);
     // Brought back, it is still over: no game starts again and nobody is credited twice.
     const later = station();
@@ -171,7 +183,7 @@ describe('chess in a gathering', () => {
     const ref = await playing(deaf);
     await play(ref, mate, deaf);
     expect(view(ref, 'host', false, deaf)).toMatchObject({ state: 'over', game: { state: 'ended', result: { reason: 'checkmate' } } });
-    expect(deaf.activity.save(ref)).toEqual({ game: null, paid: false, over: true });
+    expect(deaf.activity.save(ref)).toEqual({ game: null, offerId: null, paid: false, over: true });
     await deaf.activity.close(ref);
     expect(deaf.service.get('live-g1').result.reason).toBe('checkmate');
   });
@@ -181,7 +193,7 @@ describe('chess in a gathering', () => {
     const ref = await playing(deaf);
     deaf.service.get = () => { throw new LiveChessError('not_found', 'No such live game', { status: 404 }); };
     expect(view(ref, 'host', false, deaf)).toEqual({ state: 'over', game: null, screen: null });
-    expect(deaf.activity.save(ref)).toEqual({ game: null, paid: false, over: true });
+    expect(deaf.activity.save(ref)).toEqual({ game: null, offerId: null, paid: false, over: true });
     await deaf.activity.close(ref);
   });
 

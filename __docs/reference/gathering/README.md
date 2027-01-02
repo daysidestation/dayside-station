@@ -195,10 +195,22 @@ To add an activity to the page, write its view in the app that owns it and add a
 ### The piano
 
 The piano finds its gathering by itself. The list of open gatherings has no names, so it comes in to each one as a
-screen without a person, to see who is there. It follows the one where its player has a seat in what is open, or else
-the newest one they are in. It keeps looking at the others, but it never leaves a game that its player is in the middle
-of. It does this with its own device id, so only the piano itself follows a gathering, and never a browser that shows
-the piano's page.
+screen without a person, to see who is there. It does this with its own device id, so only the piano itself follows a
+gathering, and never a browser that shows the piano's page.
+
+Something in progress holds the piano, a game and a lesson alike: it is open, its player has a seat in it, it has begun and
+is not over, and somebody else with a seat in it is not away. Whoever only watches does not count. `isInProgress` is the one
+place that says so, and it goes by the `state` in an activity's view: `waiting` before it begins, `over` afterwards.
+
+- While something is in progress in the piano's gathering, the piano stays there.
+- Otherwise it goes to the newest other gathering where something is in progress.
+- When there is none, it stays where its player holds a seat in something that is not over. Without one it goes to where they
+  hold one, or else to the newest gathering they are in.
+
+So a game whose other player is gone is left only for somebody who is really there. Leaving it does not end it: the piano
+can come back to it until chess's own rules end it.
+
+In a gathering:
 
 - It opens what `screen` names, silencing whatever was playing. A child who goes somewhere else afterwards is left alone,
   also when the page is loaded again. A fresh start of the app may go back to the game.

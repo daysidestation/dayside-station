@@ -152,7 +152,7 @@ it('a finished game leaves no saved copy', async () => {
   await act(page, { type: 'move', ply: 1, from: 'e7', to: 'e5' });
   await act(piano, { type: 'move', ply: 2, from: 'g2', to: 'g4' });
   await act(page, { type: 'move', ply: 3, from: 'd8', to: 'h4' });
-  expect(file().activities[0].saved).toEqual({ game: null, paid: true, over: true });
+  expect(file().activities[0].saved).toEqual({ game: null, offerId: null, paid: true, over: true });
   expect(days).toHaveLength(1);
   const later = station(directory);
   await later.start();

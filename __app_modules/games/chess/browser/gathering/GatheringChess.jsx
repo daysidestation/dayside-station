@@ -12,7 +12,7 @@ export default function GatheringChess({ view: { state, game }, part, activity, 
   // The gathering knows who asks, and which game it is.
   const act = useCallback((type, _gameId, { by: _by, ...body }) => ask({ type, ...body }), [ask]);
   const live = useMemo(() => ({ games: [game], act }), [game, act]);
-  if (state === 'waiting' || state === 'open') return <Seats activity={activity} people={people} desk={desk} press={press} busy={busy} />;
+  if (state === 'waiting') return <Seats activity={activity} people={people} desk={desk} press={press} busy={busy} />;
   const plays = part === 'host' || part === 'guest';
   return (
     <div className="gathering-chess">

@@ -66,8 +66,10 @@ const { Games } = await import('./modes/Games/Games.jsx');
 const { default: GatheringScreenListener } = await import('./GatheringScreenListener.jsx');
 const { forgetGatheringGame } = await import('./gatheringGame.js');
 
-const lesson = () => gatheringActivity({ kind: 'lesson', parts: [{ id: 'student', capacity: 1, leads: false, watches: false }],
-  open: ({ activityId }) => activityId, view: ({ part }) => ({ screen: part && { open: 'score', contentId: 'files:song.mxl' } }),
+/** A made-up activity. It says nothing of how far it is. */
+const lesson = () => gatheringActivity({ kind: 'lesson',
+  parts: [{ id: 'student', capacity: 1, leads: false, watches: false }, { id: 'teacher', capacity: 1, leads: true, watches: false }],
+  open: ({ activityId }) => activityId, view: ({ part }) => ({ screen: part === 'student' ? { open: 'score', contentId: 'files:song.mxl' } : null }),
   act() {}, assign() {}, pause() {}, resume() {}, close() {}, release() {}, save: () => null, onChange() {} });
 
 const pass = async (ms = 0) => { await act(async () => { await vi.advanceTimersByTimeAsync(ms); }); };
@@ -116,10 +118,10 @@ async function piano(config = {}, { at = '/' } = {}) {
   return view;
 }
 
-/** Robin starts a gathering on a page, as the friends page does, and brings in Alex's piano. */
-async function start() {
+/** Robin, or somebody else, starts a gathering on a page, as the friends page does, and brings in Alex's piano. */
+async function start(starter = { id: 'robin', name: 'Robin' }) {
   const { service } = station;
-  let { visit, gathering } = await service.start({ attendee: { person: 'robin', name: 'Robin' }, screen: { id: 'page' } });
+  let { visit, gathering } = await service.start({ attendee: { person: starter.id, name: starter.name }, screen: { id: 'page' } });
   const { id } = gathering;
   const robin = gathering.you.attendeeId;
   const view = () => service.viewFor(id, visit);
@@ -135,8 +137,15 @@ async function start() {
       await settle();
       return now.activityId;
     },
-    async lesson() {
+    /** Chess that waits for its second player. */
+    async halfChess() {
+      const { activity } = await service.openActivity(id, { visit, kind: 'chess' });
+      await service.takePart(id, { visit, activityId: activity.id, part: 'host', attendeeId: alexId() });
+      await settle();
+    },
+    async lesson({ taught = false } = {}) {
       const { activity } = await service.openActivity(id, { visit, kind: 'lesson' });
+      if (taught) await service.takePart(id, { visit, activityId: activity.id, part: 'teacher', attendeeId: robin });
       await service.takePart(id, { visit, activityId: activity.id, part: 'student', attendeeId: alexId() });
       await settle();
       return activity.id;
@@ -330,6 +339,11 @@ it('does not open a game that is over, and lets go of it when the gathering ends
 });
 
 const playsAt = (at, id) => { expect(address()).toBe(at); expect(board()).toBe(id && `Board of ${id}, playing`); };
+/** Seconds go by, in which the pages of these gatherings are open and nobody else's. */
+const during = async (seconds, ...gatherings) => {
+  for (let second = 0; second < seconds; second += 1) { await pass(1_000); for (const each of gatherings) each.view(); }
+  await settle();
+};
 const switchTo = async player => { act(() => choose(player)); await settle(); };
 
 it('an abandoned gathering does not keep the piano from the next one', async () => {
@@ -358,15 +372,51 @@ it('stays in its game whatever another gathering opens, and goes there when the 
   const first = await start();
   await first.chess();
   const { id } = first.game();
-  const second = await start();
-  await second.lesson();
-  await pass(30_000);
-  await settle();
+  const second = await start(kim);
+  await second.lesson({ taught: true });
+  await during(40, first, second);
   playsAt('/games/chess-live', id);
   await first.act({ type: 'resign' });
-  await pass(5_000);
-  await settle();
+  await during(6, first, second);
   expect(address()).toBe('/sheetmusic/view/files:song.mxl');
+});
+
+it.each([
+  ['chess that waits for a second player', each => each.halfChess()],
+  ['a made-up activity with nobody else in it', each => each.lesson()],
+])('an abandoned gathering with %s open does not keep the piano from a game', async (_what, leaveOpen) => {
+  await piano();
+  const first = await start();
+  await leaveOpen(first);
+  await during(6, first);
+  const second = await start(kim);
+  await second.chess();
+  await during(6, second);
+  playsAt('/games/chess-live', second.game().id);
+});
+
+it('a game whose other player is away is left for one that is running, and is still there afterwards', async () => {
+  await piano();
+  const first = await start();
+  await first.chess();
+  const { id } = first.game();
+  // Robin's page is gone. With nothing else going on, the piano stays.
+  const second = await start(kim);
+  await during(40, second);
+  playsAt('/games/chess-live', id);
+  await second.lesson({ taught: true });
+  await during(6, second);
+  expect(address()).toBe('/sheetmusic/view/files:song.mxl');
+  expect(leaves()).toEqual([]);
+  expect(station.chess.get(id).state).toBe('playing');
+  await second.end();
+  await during(6, first);
+  act(() => go('/games/chess-live'));
+  await settle();
+  playsAt('/games/chess-live', id);
+  act(() => go('/'));
+  await settle();
+  expect(first.game()).toMatchObject({ id, state: 'playing' });
 });
 
 it('a reload leaves a child who has moved on where they are', async () => {

@@ -94,8 +94,9 @@ export function createChessActivity({ liveChess }) {
     open: ({ activityId, setup, holders, saved }) => asked(async () => {
       const player = part => { const held = holders.find(row => row.part === part); return held ? playerOf(held.attendee) : null; };
       const table = { ref: activityId, players: { host: player('host'), guest: player('guest') },
-        offerId: setup?.gameId ?? null, gameId: null, paid: saved?.paid === true, waits: false, over: saved?.over === true };
-      if (table.offerId) offerOf(table.offerId);
+        offerId: setup?.gameId ?? saved?.offerId ?? null, gameId: null, paid: saved?.paid === true, waits: false, over: saved?.over === true };
+      // After a restart the offer is gone. The rest still comes back, and only the second seat is refused.
+      if (setup?.gameId) offerOf(table.offerId);
       if (saved?.game) {
         const check = ({ host, guest }) => {
           if (!host || host.id !== table.players.host?.id || !guest || guest.id !== table.players.guest?.id) {
@@ -192,7 +193,7 @@ export function createChessActivity({ liveChess }) {
       const game = gameOf(table);
       const { over, paid, players } = table;
       return {
-        state: over ? 'over' : game?.state ?? 'waiting',
+        state: over ? 'over' : !game || game.state === 'open' ? 'waiting' : game.state,
         game,
         screen: part === 'host' && !shared && game
           ? { open: 'chess-live', gameId: game.id, learnerId: players.host.id, paid } : null,
@@ -203,8 +204,8 @@ export function createChessActivity({ liveChess }) {
     save(ref) {
       const table = tables.get(ref);
       const game = gameOf(table);
-      const { paid, over } = table;
-      return { game: isUnderWay(game) ? liveChess.exportGame(game.id) : null, paid, over };
+      const { offerId, paid, over } = table;
+      return { game: isUnderWay(game) ? liveChess.exportGame(game.id) : null, offerId, paid, over };
     },
 
     onChange(listener) { listeners.push(listener); },
