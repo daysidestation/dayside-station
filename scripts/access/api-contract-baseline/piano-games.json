@@ -31,6 +31,8 @@
       {"owner":"__app_modules/games/chess","surfaceId":"http.piano-games","channel":"http","operation":"GET /api/v1/piano-games/chess/live/:id","variant":"","operationId":"chess.piano.games.chess.live.id.get"},
       {"owner":"__app_modules/games/chess","surfaceId":"http.piano-games","channel":"http","operation":"GET /api/v1/piano-games/chess/live/:id/screens","variant":"","operationId":"chess.piano.games.chess.live.id.screens.get"},
       {"owner":"__app_modules/learning/piano","surfaceId":"http.piano-games","channel":"http","operation":"GET /api/v1/piano-games/day/current","variant":"","operationId":"piano.piano.games.day.current.get"},
+      {"owner":"__app_modules/games/together","surfaceId":"http.piano-games","channel":"http","operation":"GET /api/v1/piano-games/together/lobby","variant":"","operationId":"together.piano.games.together.lobby.get"},
+      {"owner":"__app_modules/games/together","surfaceId":"http.piano-games","channel":"http","operation":"GET /api/v1/piano-games/together/screens/:screenId","variant":"","operationId":"together.piano.games.together.screens.screenId.get"},
       {"owner":"__app_modules/learning/piano","surfaceId":"http.piano-games","channel":"http","operation":"HEAD /api/v1/piano-games/:gameId/config","variant":"","operationId":"piano.piano.games.gameId.config.head"},
       {"owner":"__app_modules/learning/piano","surfaceId":"http.piano-games","channel":"http","operation":"HEAD /api/v1/piano-games/:gameId/ladder","variant":"","operationId":"piano.piano.games.gameId.ladder.head"},
       {"owner":"__app_modules/games/chess","surfaceId":"http.piano-games","channel":"http","operation":"HEAD /api/v1/piano-games/chess/config","variant":"","operationId":"chess.piano.games.chess.config.head"},
@@ -38,14 +40,16 @@
       {"owner":"__app_modules/games/chess","surfaceId":"http.piano-games","channel":"http","operation":"HEAD /api/v1/piano-games/chess/live","variant":"","operationId":"chess.piano.games.chess.live.head"},
       {"owner":"__app_modules/games/chess","surfaceId":"http.piano-games","channel":"http","operation":"HEAD /api/v1/piano-games/chess/live/:id","variant":"","operationId":"chess.piano.games.chess.live.id.head"},
       {"owner":"__app_modules/games/chess","surfaceId":"http.piano-games","channel":"http","operation":"HEAD /api/v1/piano-games/chess/live/:id/screens","variant":"","operationId":"chess.piano.games.chess.live.id.screens.head"},
-      {"owner":"__app_modules/learning/piano","surfaceId":"http.piano-games","channel":"http","operation":"HEAD /api/v1/piano-games/day/current","variant":"","operationId":"piano.piano.games.day.current.head"}
+      {"owner":"__app_modules/learning/piano","surfaceId":"http.piano-games","channel":"http","operation":"HEAD /api/v1/piano-games/day/current","variant":"","operationId":"piano.piano.games.day.current.head"},
+      {"owner":"__app_modules/games/together","surfaceId":"http.piano-games","channel":"http","operation":"HEAD /api/v1/piano-games/together/lobby","variant":"","operationId":"together.piano.games.together.lobby.head"},
+      {"owner":"__app_modules/games/together","surfaceId":"http.piano-games","channel":"http","operation":"HEAD /api/v1/piano-games/together/screens/:screenId","variant":"","operationId":"together.piano.games.together.screens.screenId.head"}
     ],
     "sensitive": true,
     "effects": ["read"],
     "serviceId": "piano-games",
     "authority": null,
     "owner": "__app_modules/learning/piano",
-    "sharedWith": ["__app_modules/games/chess"]
+    "sharedWith": ["__app_modules/games/chess","__app_modules/games/together"]
   },
   {
     "id": "piano-games.write",
@@ -73,6 +77,10 @@
       {"owner":"__app_modules/games/chess","surfaceId":"http.piano-games","channel":"http","operation":"POST /api/v1/piano-games/chess/move","variant":"","operationId":"chess.piano.games.chess.move.post"},
       {"owner":"__app_modules/games/chess","surfaceId":"http.piano-games","channel":"http","operation":"POST /api/v1/piano-games/chess/progress","variant":"","operationId":"chess.piano.games.chess.progress.post"},
       {"owner":"__app_modules/games/chess","surfaceId":"http.piano-games","channel":"http","operation":"POST /api/v1/piano-games/chess/quip","variant":"","operationId":"chess.piano.games.chess.quip.post"},
+      {"owner":"__app_modules/games/together","surfaceId":"http.piano-games","channel":"http","operation":"POST /api/v1/piano-games/together/invitations","variant":"","operationId":"together.piano.games.together.invitations.post"},
+      {"owner":"__app_modules/games/together","surfaceId":"http.piano-games","channel":"http","operation":"POST /api/v1/piano-games/together/invitations/:id/answer","variant":"","operationId":"together.piano.games.together.invitations.id.answer.post"},
+      {"owner":"__app_modules/games/together","surfaceId":"http.piano-games","channel":"http","operation":"POST /api/v1/piano-games/together/invitations/:id/cancel","variant":"","operationId":"together.piano.games.together.invitations.id.cancel.post"},
+      {"owner":"__app_modules/games/together","surfaceId":"http.piano-games","channel":"http","operation":"POST /api/v1/piano-games/together/invitations/:id/report","variant":"","operationId":"together.piano.games.together.invitations.id.report.post"},
       {"owner":"__app_modules/learning/piano","surfaceId":"http.piano-games","channel":"http","operation":"PUT /api/v1/piano-games/:gameId/config","variant":"","operationId":"piano.piano.games.gameId.config.put"},
       {"owner":"__app_modules/games/chess","surfaceId":"http.piano-games","channel":"http","operation":"PUT /api/v1/piano-games/chess/config","variant":"","operationId":"chess.piano.games.chess.config.put"}
     ],
@@ -81,6 +89,6 @@
     "serviceId": "piano-games",
     "authority": null,
     "owner": "__app_modules/learning/piano",
-    "sharedWith": ["__app_modules/games/chess"]
+    "sharedWith": ["__app_modules/games/chess","__app_modules/games/together"]
   }
 ]
