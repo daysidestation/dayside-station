@@ -25,9 +25,10 @@ function endedCard(out) {
  *
  * Each other screen is listed by name. One that is off is listed too, and choosing it says so. Inviting one asks it over
  * the together routes, and this screen waits here: when the invitation is answered Play, the station has started the game
- * and `onPerson()` opens it. Someone already waiting for this screen never needs the lobby: their invitation takes the front.
+ * and `onPerson()` opens it. After the screens comes "Let a visitor join" (`onVisitor()`): the visitor offer of the one
+ * live chess game, for somebody who is not in the house. Someone already waiting for this screen never needs the lobby: their invitation takes the front.
  */
-export default function ChessLobby({ screenId, player, activeNotes, onComputer, onPerson }) {
+export default function ChessLobby({ screenId, player, activeNotes, onComputer, onPerson, onVisitor = null }) {
   const { api, out, refresh } = useTogether({ screenId });
   const [lobby, setLobby] = useState(null);
   const [said, setSaid] = useState(null);
@@ -91,8 +92,10 @@ export default function ChessLobby({ screenId, player, activeNotes, onComputer, 
       // A choice that cannot be made still has its key, and choosing it says why.
       onChoose: screen.available ? () => invite(screen) : () => setSaid(screen.because),
     }));
-    return [...screens, computer];
-  }, [computer, invite, lobby, mine, withdraw]);
+    // Somebody from outside the household: the same live chess, offered to whoever asks from the friends page.
+    const visitor = onVisitor ? [{ id: 'visitor', label: 'Let a visitor join', onChoose: onVisitor }] : [];
+    return [...screens, ...visitor, computer];
+  }, [computer, invite, lobby, mine, onVisitor, withdraw]);
 
   let card = { title: 'Who do you want to play?', body: null };
   if (!lobby) card = { title: 'Who do you want to play?', body: 'The station is not answering, so only the computer is here.' };

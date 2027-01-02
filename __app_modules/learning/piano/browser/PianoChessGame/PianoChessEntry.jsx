@@ -20,9 +20,11 @@ export function PianoChessEntry(props) {
   const id = playerIdOf(currentUser);
   const player = useMemo(() => (id && id !== 'guest' ? { id, name: playerName || id } : null), [id, playerName]);
 
+  // A visitor's offer opens the same live game as a person's, with nothing handed over: it offers itself.
+  const onVisitor = useCallback(() => { takeHandoff(); onPlayPerson?.(); }, [onPlayPerson]);
   if (computer || !onPlayPerson || !screenId) return <PianoChessGame {...props} />;
   return (
-    <ChessLobby screenId={screenId} player={player} activeNotes={activeNotes} onComputer={playComputer} onPerson={onPlayPerson} />
+    <ChessLobby screenId={screenId} player={player} activeNotes={activeNotes} onComputer={playComputer} onPerson={onPlayPerson} onVisitor={onVisitor} />
   );
 }
 

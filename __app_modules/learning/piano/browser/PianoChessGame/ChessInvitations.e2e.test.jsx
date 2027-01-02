@@ -139,9 +139,9 @@ describe('chess with a person, end to end', () => {
     await act(async () => { fireEvent.click(button); });
     expect(piano.getByText('The office is off', { selector: '[role=status]' })).toBeTruthy();
     expect(live.list()).toEqual([]);
-    // The lobby is played with the keys: C4 is the first choice on the list, and the last one is the computer.
+    // The lobby is played with the keys: C4 is the first choice on the list, D4 lets a visitor join, E4 is the computer.
     view.rerender(alone(pressed(60)));
-    view.rerender(alone(pressed(62)));
+    view.rerender(alone(pressed(64)));
     await waitFor(() => expect(piano.queryByText('Who do you want to play?')).toBeNull());
   }, 30_000);
 
@@ -244,5 +244,22 @@ describe('chess with a person, end to end', () => {
     await tap(view, (notes) => both(new Map(), notes), 79);
     await tap(view, (notes) => both(new Map(), notes), 77);
     expect(office.getByText('Kid A wants to play chess')).toBeTruthy();
+  }, 30_000);
+
+  it('lets a visitor join from the lobby: the one live chess game offers itself, with no invitation sent', async () => {
+    off.delete('office');
+    live.list().forEach((game) => { if (game.state !== 'ended') live.leave(game.id, { by: game.host.id }); });
+    render(both());
+    const piano = within(screen.getByTestId('piano'));
+    const button = await piano.findByRole('button', { name: /Let a visitor join/ });
+    // What the office shows once it has read its screen (an earlier test may have left it an invitation).
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 1500)); });
+    const officeBefore = screen.getByTestId('office').textContent;
+    await act(async () => { fireEvent.click(button); });
+    await waitFor(() => expect(live.list().filter((game) => game.state === 'open' && game.host.id === 'kid-a')).toHaveLength(1), { timeout: 4000 });
+    // Nothing was sent to another screen: the office shows what it showed before.
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 1200)); });
+    expect(screen.getByTestId('office').textContent).toBe(officeBefore);
+    live.list().forEach((game) => { if (game.state !== 'ended') live.leave(game.id, { by: game.host.id }); });
   }, 30_000);
 });

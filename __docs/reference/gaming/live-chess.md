@@ -11,7 +11,8 @@ holds the game, and every screen follows it.
 - **One Chess, two kinds of opponent.** The Games picker has one Chess. Starting it opens the
   [lobby](#the-lobby-and-invitations), where the opponent is the computer or a person at another screen of the house.
   `chess-live` is that game's way of playing a person, opened by the lobby and never listed in a menu. Somebody outside
-  the household still joins from the friends page, and the piano still lets them in with a yes. The other exception is
+  the household joins from the friends page: *Let a visitor join* in the lobby opens the offer they join, and the piano
+  lets them in with a yes. The other exception is
   [a call](#in-a-call).
 - **What it counts toward:** the match gate (the board-game day) of each player who belongs to the household. Never game
   time, the chess ladder, the chess archive or the resume slot.
@@ -30,8 +31,9 @@ title-agnostic `together` service (`__app_modules/games/together`), at `/api/v1/
 `game-together` topic. Chess is one title of it.
 
 - **Lobby.** Chess opens *Who do you want to play?*, a list of choices, each with its key (C4, D4, … the piano menus'
-  white keys, `bindNoteSlots` over `SELECTION_NOTES`) and also tappable: *Invite the office* (or the piano), then *Play
-  the computer*. A screen that is off or cannot be reached is listed with *The office is off*, and choosing it says so.
+  white keys, `bindNoteSlots` over `SELECTION_NOTES`) and also tappable: *Invite the office* (or the piano), then *Let a
+  visitor join*, then *Play the computer*. *Let a visitor join* opens this game's offer for a [visitor](#visitors) (the
+  card that waits for a friend) and sends no invitation to another screen. A screen that is off or cannot be reached is listed with *The office is off*, and choosing it says so.
   Playing the computer is Piano Chess exactly as it was. The lobby is `GET …/together/lobby`.
 - **Invite.** `POST …/together/invitations`. The inviter's card says *Waiting for the office*, with *Cancel* and *Play the
   computer*. An invitation lasts 2 minutes (*The office didn't answer*, with *Ask again*). A screen has one out at a time.
@@ -40,7 +42,11 @@ title-agnostic `together` service (`__app_modules/games/together`), at `/api/v1/
   whatever it shows, with the inviter's picture and name. **Play** is `C7` (MIDI 96) and **Not now** is `G6` (MIDI 91),
   the same on every screen. Each answers only as a solo tap: the key must be the only one down for the whole press and
   is decided when it is let go, so a chord is not an answer. The card takes no answer in its first 0.7 s. The piano keyboard is the only
-  input: nothing reads `Enter` or `Escape`. A player who is locked out of games (school) is shown the invitation without
+  input: nothing reads `Enter` or `Escape`. While the invitation shows, C7 and G6 are kept from everything else on that
+  screen (the game, the launcher, the note listeners): `maskAnswerKeys()` in `together/browser/keys.mjs`, counted per
+  caller, and applied where each note stream is read (`useWebMidiBLE` on the kiosk, `useMidiSubscription` on the office).
+  The answer itself reads the same stream unmasked (`usePianoAnswerKeys()` on the kiosk, the office widget's own feed).
+  A player who is locked out of games (school) is shown the invitation without
   Play, and Not now tells the inviter they can't play right now (`report`).
 - **Play** asks the station to start the game: `games.start` for chess is `LiveChessService.startTogether`, which seats
   both players at once (the inviter on white unless the invitation says otherwise, the invited player, or *Guest* with id
@@ -53,7 +59,7 @@ title-agnostic `together` service (`__app_modules/games/together`), at `/api/v1/
 
 Code: `together/server` (`InvitationService`, routes, runtime), the chess composition root's `createTogetherGames` (the
 `games.start` port), and in the browser `together/browser` (`TogetherInvites` is mounted by the piano shell and by the
-office screen; `useTogether`, `InviteLayer`, `useInviteAnswerKeys`) with the lobby in `PianoChessGame/ChessLobby.jsx`.
+office screen; `useTogether`, `InviteLayer`, `useInviteAnswerKeys`, `togetherKeys`) with the lobby in `PianoChessGame/ChessLobby.jsx`.
 
 ### No game time with a friend
 
