@@ -82,7 +82,22 @@ function OfficeInvitationsHost({ deviceId }) {
   return <TogetherInvites screenId={deviceId} soloKeyTap={useSoloKeyTap} player={player} activeNotes={activeNotes} onPlay={onPlay} />;
 }
 
-/** `deviceId` is this screen's id in `together.screens` (the device the page is paired with). */
-export default function OfficeInvitations({ screenId, deviceId = null }) {
-  return screenId === 'office' && deviceId ? <OfficeInvitationsHost deviceId={deviceId} /> : null;
+/** The pages of the office: its own screen, and the two screens of the office device. */
+const OFFICE_PAGES = new Set(['office', 'office-tv', 'office-monitor']);
+
+/**
+ * `deviceId` is this page's device (`websocket.guardrails.device`); `pair` is what `useScreenPair` says of it.
+ *
+ * Invitations go to the office device (`together.screens`), which is the first page of its two screens. Only the
+ * main screen shows them, so one invitation is on one screen and is answered once. Until the station says which
+ * screen is main, neither shows them.
+ */
+export default function OfficeInvitations({ screenId, deviceId = null, pair = null }) {
+  if (!OFFICE_PAGES.has(screenId) || !deviceId) return null;
+  if (pair?.paired) {
+    if (!pair.ready || !pair.lead) return null;
+    return <OfficeInvitationsHost deviceId={pair.tv ? deviceId : pair.other} />;
+  }
+  if (pair && pair.ready === false) return null;
+  return <OfficeInvitationsHost deviceId={deviceId} />;
 }

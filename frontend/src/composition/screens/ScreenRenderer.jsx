@@ -628,7 +628,7 @@ function ScreenSurface({ screenId, configLoad, captureBack }) {
                     <ScreenSessionControlsHost stationBinding={binding} controls={sessionControls} source={sessionSource} />
                   )}
                   <PianoResumeOverlay />
-                  <OfficeInvitations screenId={screenId} deviceId={config?.websocket?.guardrails?.device ?? null} />
+                  <OfficeInvitations screenId={screenId} deviceId={config?.websocket?.guardrails?.device ?? null} pair={pair} />
                   <ScreenSubscriptionHandler subscriptions={config.subscriptions} paused={beside} catchUp={pair.tv} />
                   <ScreenScreensaver config={config.screensaver} />
                   <ScreenExit config={config.exit} />
