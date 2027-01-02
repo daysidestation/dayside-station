@@ -7,6 +7,7 @@ import { DEVICE_SCREENS_TOPIC } from '@shared-contracts/media/topics.mjs';
 import { ScreenPairService } from '../../../../__backend/src/3_applications/devices/services/ScreenPairService.mjs';
 import { ScreenGrantService } from '../../../../__backend/src/3_applications/devices/services/ScreenGrantService.mjs';
 import { wsService } from '../../services/WebSocketService.js';
+import { peekHandoff, setHandoff } from '../../../../__app_modules/games/together/browser/handoff.js';
 import { ScreenRenderer } from './ScreenRenderer.jsx';
 
 /**
@@ -33,7 +34,8 @@ const TV = 'office-tv';
 const DESK = 'office-monitor';
 const tick = ms => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
 let refuseGrant = false;
-let power, pair, grants, pages, shown, answers, reports;
+let hangPractice = false;
+let power, pair, grants, pages, shown, answers, reports, leaves;
 const log = { info() {}, warn() {}, error() {}, debug() {} };
 
 function boot() {
@@ -58,7 +60,7 @@ async function api(url, body) {
     const { epoch, revision } = pair.answer(id);
     return { epoch, revision, ...grant };
   }
-  if (url.includes('paired-practice')) return { sequence: 0, checkpoint: null };
+  if (url.includes('paired-practice')) return hangPractice ? new Promise(() => {}) : { sequence: 0, checkpoint: null };
   // A grown-up School does not track: games are open to them whatever the day's schoolwork.
   if (url.endsWith('/users')) return [{ id: 'kid-b', name: 'Kid B', schoolLearner: false }];
   if (url.endsWith('/display-config')) return { parsed: {}, visualizer: { keyboard: { startNote: 28, endNote: 103 } } };
@@ -76,6 +78,8 @@ async function togetherFetch(url, init = {}) {
     shown = null;
     return reply({ invitation });
   }
+  const left = /\/chess\/live\/([^/]+)\/leave$/.exec(url);
+  if (left) { leaves.push({ id: left[1], ...JSON.parse(init.body) }); return reply({ game: { id: left[1], state: 'ended' } }); }
   const reported = /\/invitations\/([^/]+)\/report$/.exec(url);
   if (reported) { reports.push({ id: reported[1], ...JSON.parse(init.body) }); shown = null; return reply({ invitation: { id: reported[1], state: 'blocked' } }); }
   if (url.includes('/piano-games/together/screens/')) return reply({ shown, queued: 0, out: null });
@@ -121,6 +125,9 @@ beforeEach(() => {
   refuseGrant = false;
   answers = [];
   reports = [];
+  leaves = [];
+  hangPractice = false;
+  setHandoff(null);
   shown = null;
   h.api.mockReset().mockImplementation(api);
   globalThis.fetch = vi.fn(togetherFetch);
@@ -191,6 +198,36 @@ it('the keyboard never comes: after 30 s the waiting state says so and the Back 
   await tick(500);
   expect(pages[TV].container.textContent).not.toContain('keyboard is not ready');
   expect(pages[TV].container.textContent).not.toContain('Getting the keyboard ready');
+});
+
+it('Back from the waiting seat leaves the accepted game as the office player and clears the handoff', async () => {
+  await setup('on', () => expect(grants.claim(TV, 'page-before-the-reload')).toBeTruthy());
+  refuseGrant = true;
+  await tick(2500);
+  await play();
+  await tick(31000);
+  expect(leaves).toEqual([]);
+  await tap(91);
+  await tick(500);
+  expect(leaves).toEqual([{ id: 'game-42', by: 'kid-b' }]);
+  expect(peekHandoff()).toBeNull();
+  await tick(5000);
+  expect(leaves).toHaveLength(1);
+});
+
+it('losing the grant while the seat has not opened its board leaves the game once', async () => {
+  hangPractice = true;
+  await setup('on');
+  await tick(2500);
+  await play();
+  await tick(1500);
+  expect(board(TV)).toBeNull();
+  expect(leaves).toEqual([]);
+  refuseGrant = true;
+  await tick(26000);
+  await act(async () => { await vi.dynamicImportSettled(); });
+  expect(leaves).toEqual([{ id: 'game-42', by: 'kid-b' }]);
+  expect(peekHandoff()).toBeNull();
 });
 
 it('with the grant already held, Play opens the board at once', async () => {

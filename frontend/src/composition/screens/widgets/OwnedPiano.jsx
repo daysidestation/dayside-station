@@ -1,9 +1,11 @@
-import React, { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { usePianoOwnership } from '../../../../../__capabilities/screen-host/browser/piano.mjs';
 import getLogger from '../../../lib/logging/Logger.js';
 import { useScreenOverlay } from '../../../../../__capabilities/screen-host/browser/overlays.mjs';
 import { usePip } from '../../../../../__capabilities/screen-host/browser/pip.mjs';
 import { PianoVisualizer, createPairedPractice, readPractice, PairedPracticeContext, takeGame } from '../../../../../__app_modules/learning/piano/browser/widget.mjs';
+import { clearHandoff, unclaimedHandoff } from '../../../../../__app_modules/games/together/browser/together.mjs';
+import { createLiveChessApi } from '../../../../../__app_modules/games/chess/browser/live.mjs';
 import { useWebSocketSubscription } from '../../../hooks/useWebSocket.js';
 import { DataSlot } from '../../../lib/ui/DataSlot.jsx';
 import { dataOutcome } from '../../../lib/ui/dataOutcome.js';
@@ -156,15 +158,24 @@ function KeyboardWaiting({ onClose }) {
  * loss closes it. While the page does not hold the grant yet (an earlier page instance may keep the lease for up to
  * 24 s) it waits, and the board takes the keyboard as soon as the grant arrives. Waiting never ends the game.
  */
-function InvitedSeat({ grant, isCurrent, props }) {
+function InvitedSeat({ grant, isCurrent, props: { seat, ...props } }) {
   const had = useRef(false);
   const current = isCurrent();
   if (current) had.current = true;
   const lost = !current && had.current;
   const { onClose } = props;
-  useEffect(() => { if (lost) onClose?.(); }, [lost, onClose]);
+  // Closing a seat whose board never opened leaves the accepted game, as the board's own unmount would have. Once the
+  // board took the handoff, that unmount is what leaves.
+  const close = useCallback(() => {
+    if (seat && unclaimedHandoff()?.gameId === seat.gameId) {
+      clearHandoff();
+      createLiveChessApi().leave(seat.gameId, { by: seat.by });
+    }
+    onClose?.();
+  }, [seat, onClose]);
+  useEffect(() => { if (lost) close(); }, [lost, close]);
   if (lost) return null;
-  if (!current) return <KeyboardWaiting onClose={onClose} />;
+  if (!current) return <KeyboardWaiting onClose={close} />;
   return grant
     ? <GrantedPiano key={grant.generation} grant={grant} isCurrent={isCurrent} props={props} invited />
     : <PianoVisualizer {...props} />;

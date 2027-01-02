@@ -34,6 +34,17 @@ export function peekHandoff(now = Date.now()) {
   return pending && now - pending.at < BELIEVED_MS ? pending.handoff : null;
 }
 
+/** The handoff no game has taken yet (a game that took it owns leaving it), or null. */
+export function unclaimedHandoff(now = Date.now()) {
+  return pending && now - pending.at < BELIEVED_MS ? pending.handoff : null;
+}
+
+/** Forget the handoff: the game it names is over before any screen took it. */
+export function clearHandoff() {
+  pending = null;
+  taken = null;
+}
+
 /** Which house screen this page is, said by the host that mounts the invitations: 'piano', 'office', or null. */
 let houseScreen = null;
 export const setHouseScreen = (screenId) => { houseScreen = screenId; };

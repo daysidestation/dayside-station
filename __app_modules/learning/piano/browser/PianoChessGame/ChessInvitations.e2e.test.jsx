@@ -43,6 +43,7 @@ vi.mock('../../../../../frontend/src/lib/api.mjs', async (original) => ({
 }));
 
 import { ANSWER_KEYS, ANSWER_KEY_NAMES, TogetherInvites } from '../../../../games/together/browser/together.mjs';
+import { createLiveChessApi } from '../../../../games/chess/browser/live.mjs';
 import { LiveChessService } from '../../../../games/chess/server/application/LiveChessService.mjs';
 import { createTogetherGames } from '../../../../games/chess/server/composition/runtime.mjs';
 import { createTogetherRuntime } from '../../../../games/together/server/composition/runtime.mjs';
@@ -209,6 +210,26 @@ describe('chess with a person, end to end', () => {
     expect(screen.getByTestId('office').querySelector('.piano-visualizer')).toBeTruthy();
     expect(office.queryByText('Showing the news')).toBeNull();
     expect(office.queryByText('Kid A wants to play chess')).toBeNull();
+  }, 30_000);
+
+  it('an office seat that leaves before its board opens ends the game, and the piano sees its partner leave', async () => {
+    off.delete('office');
+    live.list().forEach((game) => { if (game.state !== 'ended') live.leave(game.id, { by: game.host.id }); });
+    const view = render(both());
+    const piano = within(screen.getByTestId('piano'));
+    const office = within(screen.getByTestId('office'));
+    const button = await inviteButton(piano);
+    await act(async () => { fireEvent.click(button); });
+    await office.findByText('Kid A wants to play chess', {}, { timeout: 3000 });
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 800)); });
+    await tap(view, (notes) => both(new Map(), notes), ANSWER_KEYS.play);
+    await waitFor(() => expect(live.list().find((game) => game.state === 'playing')).toBeTruthy(), { timeout: 3000 });
+    const game = live.list().find((each) => each.state === 'playing');
+    expect(await piano.findByText('Playing with you', {}, { timeout: 4000 })).toBeTruthy();
+    // The office's seat never mounted its board; Back leaves the game the way the office's OwnedPiano does.
+    await act(async () => { await createLiveChessApi(socketFetch).leave(game.id, { by: 'kid-b' }); });
+    await waitFor(() => expect(live.list().find((each) => each.id === game.id).state).toBe('ended'), { timeout: 3000 });
+    expect(await piano.findByText('The game was left before the end.', {}, { timeout: 9000 })).toBeTruthy();
   }, 30_000);
 
   it('Not now tells the inviter, who can ask again or play the computer', async () => {

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { TogetherInvites } from '../../../../../__app_modules/games/together/browser/together.mjs';
+import { TogetherInvites, guestIdFor, peekHandoff } from '../../../../../__app_modules/games/together/browser/together.mjs';
 import { useWebSocketSubscription } from '../../../hooks/useWebSocket.js';
 import { useScreenOverlay } from '../../../../../__capabilities/screen-host/browser/overlays.mjs';
 import { usePip } from '../../../../../__capabilities/screen-host/browser/pip.mjs';
@@ -98,18 +98,21 @@ function OfficeInvitationsHost({ deviceId }) {
   const { showOverlay, dismissOverlay, fullscreenComponent } = useScreenOverlay();
   const pip = usePip();
   const open = useRef(null);
-  open.current = { showOverlay, dismissOverlay, fullscreenComponent, pip };
+  open.current = { showOverlay, dismissOverlay, fullscreenComponent, pip, player };
 
   const onPlay = useCallback(() => {
-    const { showOverlay: show, dismissOverlay: dismiss, fullscreenComponent: showing, pip: pipNow } = open.current;
+    const { showOverlay: show, dismissOverlay: dismiss, fullscreenComponent: showing, pip: pipNow, player: seated } = open.current;
+    // The seat the game board will sit in (PianoLiveChess's own rule), so a seat closed before its board opens can leave the game.
+    const handoff = peekHandoff();
+    const seat = handoff?.mode === 'join' ? { gameId: handoff.gameId, by: seated?.id && seated.id !== 'guest' ? seated.id : guestIdFor(deviceId) } : null;
     const close = () => dismiss('fullscreen');
     const launch = () => {
       pipNow.drop?.(OwnedPiano);
-      show(InvitedPiano, { onClose: close, onSessionEnd: close, initialGame: 'chess-live' }, { mode: 'fullscreen' });
+      show(InvitedPiano, { onClose: close, onSessionEnd: close, initialGame: 'chess-live', seat }, { mode: 'fullscreen' });
     };
     // Something is already on the screen: it is closed first, and the game opens in its place.
     if (showing) { dismiss('fullscreen'); setTimeout(launch, 150); } else launch();
-  }, []);
+  }, [deviceId]);
 
   return <TogetherInvites screenId={deviceId} soloKeyTap={useSoloKeyTap} player={player} activeNotes={activeNotes} onPlay={onPlay} gateFor={gateFor} />;
 }
