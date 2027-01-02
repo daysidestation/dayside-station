@@ -13,7 +13,10 @@ function deadline(work, { milliseconds }) {
  * `services()` is asked on every use (the station composes these after games):
  *   devices       listDevices()
  *   displayPower  isDisplayOn(id) → { state }, `'off'` only when the sensor says so
- *   handlers      isFresh(id): whether the screen's page was heard taking commands a moment ago
+ *   handlers      isFresh(id): whether the screen's page was heard taking commands a moment ago; for a device with
+ *                 two screens, whether its main screen's page was
+ *   pairs         screens(id): the two screens of a device that has two, each with `power` and `role`
+ *                 (`'main'` | `'sidecar'` | null); `[]` for any other device
  *
  * Nothing here wakes or loads a screen. A screen that is off stays off.
  */
@@ -58,7 +61,9 @@ export class TogetherScreens {
   /** `{ ok: true }`, or `{ ok: false, why: 'off' | 'unreachable' }`. Any failed or late read is `unreachable`. */
   async reach(id) {
     try {
-      const { displayPower, handlers } = this.#services();
+      const { displayPower, handlers, pairs } = this.#services();
+      const pair = pairs?.screens?.(id) ?? [];
+      if (pair.length) return await this.#reachPair(pair, id, handlers);
       const power = await this.#within(() => displayPower.isDisplayOn(id));
       if (power?.state === 'off') return { ok: false, why: 'off' };
       const fresh = await this.#within(() => handlers.isFresh(id));
@@ -67,6 +72,17 @@ export class TogetherScreens {
       this.#logger.warn?.('together.screens.reach-failed', { id, error: error?.message });
       return { ok: false, why: 'unreachable' };
     }
+  }
+
+  /**
+   * A device with two screens is off only when none of its screens can show the invitation: the main one is neither
+   * on nor online. Before the station knows which is main, the monitor counts as the main one.
+   */
+  async #reachPair(pair, id, handlers) {
+    const main = pair.find(({ role }) => role === 'main') ?? pair[pair.length - 1];
+    const fresh = await this.#within(() => handlers.isFresh(id)) === true;
+    if (fresh) return { ok: true };
+    return { ok: false, why: main.power === 'on' ? 'unreachable' : 'off' };
   }
 
   #within(read) {

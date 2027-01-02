@@ -2751,7 +2751,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     scheduler: new NodeApplicationScheduler(),
     // For showing a live game on a screen. Read on request: most of these are built further down.
     houseScreens: () => ({
-      devices: deviceServices.deviceService, placeOf: id => deviceScreens.placeOf(id), tracker: screenContentTracker, handlers: commandHandlerLivenessService, displayPower: displayPowerCheck,
+      devices: deviceServices.deviceService, placeOf: id => deviceScreens.placeOf(id), tracker: screenContentTracker, handlers: commandHandlerLivenessService, displayPower: displayPowerCheck, pairs: screenPairs,
       readingSessions, readingRooms: () => ({ known: triggerNfcLocationsKnown, rooms: triggerNfcLocations }), arcadeSessions: arcadeGameSessionTracking.sessions,
       hasActiveCall, wakeAndLoad: wakeAndLoadService, sessions: sessionControlService,
     }),

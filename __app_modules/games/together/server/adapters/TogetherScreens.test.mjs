@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { TogetherScreens } from './TogetherScreens.mjs';
 
-function build({ devices, screens, power = { state: 'on' }, fresh = true, logger = { warn: vi.fn() }, withDeadline } = {}) {
+function build({ devices, screens, pair, power = { state: 'on' }, fresh = true, logger = { warn: vi.fn() }, withDeadline } = {}) {
   const wakeAndLoad = { execute: vi.fn(), isLoading: vi.fn() };
   const services = () => ({
     devices: { listDevices: () => devices ?? [
@@ -11,6 +11,7 @@ function build({ devices, screens, power = { state: 'on' }, fresh = true, logger
     ] },
     displayPower: { isDisplayOn: async () => { if (power instanceof Error) throw power; return power; } },
     handlers: { isFresh: () => { if (fresh instanceof Error) throw fresh; return fresh; } },
+    pairs: { screens: (id) => (pair && id === 'office-tv' ? pair : []) },
     wakeAndLoad,
   });
   const screensService = new TogetherScreens({
@@ -19,6 +20,38 @@ function build({ devices, screens, power = { state: 'on' }, fresh = true, logger
   });
   return { screensService, wakeAndLoad, logger };
 }
+
+const pair = (tv, monitor, lead) => [
+  { id: 'tv', name: 'TV', page: 'office-tv', power: tv, role: lead === 'tv' ? 'main' : 'sidecar' },
+  { id: 'monitor', name: 'Monitor', page: 'office-monitor', power: monitor, role: lead === 'monitor' ? 'main' : 'sidecar' },
+];
+
+describe('TogetherScreens on a device with two screens', () => {
+  it('is available with the TV off when the monitor is main and online', async () => {
+    const { screensService } = build({ power: { state: 'off' }, pair: pair('off', 'on', 'monitor') });
+    expect(await screensService.reach('office-tv')).toEqual({ ok: true });
+  });
+
+  it('is off when the main screen is neither on nor online', async () => {
+    const { screensService } = build({ power: { state: 'off' }, fresh: false, pair: pair('off', 'unknown', 'monitor') });
+    expect(await screensService.reach('office-tv')).toEqual({ ok: false, why: 'off' });
+  });
+
+  it('is available with the TV on', async () => {
+    const { screensService } = build({ power: { state: 'on' }, pair: pair('on', 'on', 'tv') });
+    expect(await screensService.reach('office-tv')).toEqual({ ok: true });
+  });
+
+  it('is unreachable when the main screen has power but its page does not answer', async () => {
+    const { screensService } = build({ fresh: false, pair: pair('on', 'on', 'tv') });
+    expect(await screensService.reach('office-tv')).toEqual({ ok: false, why: 'unreachable' });
+  });
+
+  it('does not read the display sensor for a pair', async () => {
+    const { screensService } = build({ power: new Error('sensor read'), pair: pair('off', 'on', 'monitor') });
+    expect(await screensService.reach('office-tv')).toEqual({ ok: true });
+  });
+});
 
 describe('TogetherScreens', () => {
   it('lists only configured ids that are screen devices, and logs the others once', () => {
