@@ -32,6 +32,8 @@ const media = {
     'GET /canvas/current', 'GET /canvas/image/*splat', 'GET /config/player', 'GET /playback-settings', 'GET /livestream/:channel', 'GET /livestream/:channel/listen',
     // A TV shows a live chess game. Playing it stays with `piano`.
     'GET /piano-games/chess/live',
+    // The office's TV reads its own queue of game invitations. Answering them stays with `piano`.
+    'GET /piano-games/together/screens/:screenId',
   ],
   act: [
     // Asks whether a video that stopped is back.
@@ -93,6 +95,7 @@ const piano = {
   view: [
     'GET /piano-games/:gameId/config', 'GET /piano-games/:gameId/ladder', 'GET /piano-games/:gameId/users/:userId/resumable',
     'GET /piano-games/chess/config', 'GET /piano-games/chess/ladder', 'GET /piano-games/chess/live',
+    'GET /piano-games/together/lobby', 'GET /piano-games/together/screens/:screenId',
     'GET /piano-games/chess/live/:id', 'GET /piano-games/chess/users/:userId/resumable', 'GET /piano-games/day/current',
     'GET /piano/activity/desk', 'GET /piano/activity/desk/:userId', 'GET /piano/activity/recent', 'GET /piano/bank',
     'GET /piano/bank/*splat', 'GET /piano/bank/catalog', 'GET /piano/bank/search', 'GET /piano/compositions/shared',
@@ -122,6 +125,8 @@ const piano = {
     'POST /piano-games/:gameId/move', 'POST /piano-games/:gameId/progress', 'POST /piano-games/chess/analyze',
     'POST /piano-games/chess/games', 'POST /piano-games/chess/history', 'POST /piano-games/chess/live',
     'POST /piano-games/chess/live/:id/answer',
+    'POST /piano-games/together/invitations', 'POST /piano-games/together/invitations/:id/cancel',
+    'POST /piano-games/together/invitations/:id/answer', 'POST /piano-games/together/invitations/:id/report',
     'POST /piano-games/chess/live/:id/end', 'POST /piano-games/chess/live/:id/join', 'POST /piano-games/chess/live/:id/leave',
     'POST /piano-games/chess/live/:id/move', 'POST /piano-games/chess/live/:id/presence',
     'POST /piano-games/chess/live/:id/resign', 'POST /piano-games/chess/move', 'POST /piano-games/chess/progress',
@@ -351,9 +356,10 @@ const rows = Object.entries({ ...areas, own }).flatMap(([area, kinds]) => ['view
 
 /** Every reviewed operation, for the inventory, warning mode and tests. */
 export const sharedScreenOperations = () => rows;
-// Some operations serve two areas. The first area listed names it, but a chess game that a TV only shows belongs to `piano`.
+// Some operations serve two areas. The first area listed names it, but a chess game or an invitation queue that a TV only shows belongs to `piano`.
 const areaByOperation = new Map([...rows].reverse().map(row => [row.operation, row.area ?? 'any']))
-  .set('GET /api/v1/piano-games/chess/live', 'piano');
+  .set('GET /api/v1/piano-games/chess/live', 'piano')
+  .set('GET /api/v1/piano-games/together/screens/:screenId', 'piano');
 /** The area that would open this operation to an enrolled screen, `any` for every screen, or null. */
 export const sharedScreenArea = operation => areaByOperation.get(operation) ?? null;
 export const SHARED_SCREEN_AREAS = Object.freeze(Object.keys(areas));

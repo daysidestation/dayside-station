@@ -34,6 +34,34 @@ it('lets a TV follow a live chess game, and only follow it', () => {
   expect(sharedScreenArea('GET /api/v1/piano-games/chess/live')).toBe('piano');
 });
 
+it('opens the game invitations to the paired piano and office screens like the live chess routes beside them', () => {
+  const opens = (areas, method, path) => sharedScreenMatches({ method, path: '/piano-games/together' + path, screenId: 'tablet',
+    grants: sharedScreenGrants('tablet', areas) }).length > 0;
+  const piano = [{ id: 'piano', act: true }];
+  const viewOnly = [{ id: 'piano', act: false }];
+  const tv = [{ id: 'media', act: true }];
+  // The piano reads its lobby and its queue, and asks, answers, cancels and reports.
+  for (const [method, path] of [['GET', '/lobby'], ['GET', '/screens/office-tv']]) {
+    expect(opens(piano, method, path), method + path).toBe(true);
+    expect(opens(viewOnly, method, path), 'view ' + method + path).toBe(true);
+  }
+  for (const path of ['/invitations', '/invitations/inv-1/cancel', '/invitations/inv-1/answer', '/invitations/inv-1/report']) {
+    expect(opens(piano, 'POST', path), path).toBe(true);
+    expect(opens(viewOnly, 'POST', path), 'view ' + path).toBe(false);
+  }
+  // A TV that only shows media reads its own queue, as it reads the live games, and changes nothing.
+  expect(opens(tv, 'GET', '/screens/office-tv')).toBe(true);
+  expect(opens(tv, 'GET', '/lobby')).toBe(false);
+  expect(['/invitations', '/invitations/inv-1/answer'].filter(path => opens(tv, 'POST', path))).toEqual([]);
+  // A screen of another area opens none of it.
+  expect(sharedScreenMatches({ method: 'GET', path: '/piano-games/together/screens/x', screenId: 'gym',
+    grants: sharedScreenGrants('gym', [{ id: 'fitness', act: true }]) })).toEqual([]);
+  // A piano that may not read them is short of its own area, not of the TV's.
+  expect(sharedScreenArea('GET /api/v1/piano-games/together/screens/:screenId')).toBe('piano');
+  expect(sharedScreenArea('GET /api/v1/piano-games/together/lobby')).toBe('piano');
+  expect(sharedScreenArea('POST /api/v1/piano-games/together/invitations/:id/answer')).toBe('piano');
+});
+
 it('lets a paired piano screen hear and send nothing on game invitations, and refuses an unpaired client', () => {
   const piano = screen('kiosk', 'piano');
   expect(liveTopicRefusal('game-together', piano)).toBeNull();
