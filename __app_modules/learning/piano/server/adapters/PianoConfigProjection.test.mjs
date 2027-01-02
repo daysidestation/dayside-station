@@ -49,3 +49,11 @@ it('carries the shared-room page\'s own device block, and nothing else about tha
   expect(projection.display('home').visualizer).toEqual({ keyboard: { startNote: 28 }, on_open: 'piano_open', on_close: 'piano_close' });
   expect(projection.display('other')).not.toHaveProperty('visualizer');
 });
+
+it('serves the together screens map with the display settings', () => {
+  const projection = new PianoConfigProjection({ configService: {
+    getHouseholdAppConfig: () => ({ together: { screens: { 'office-tv': 'Office' } }, bridge_supervisor: { token: 'hidden' } }),
+    getHouseholdTimezone: () => 'UTC',
+  } });
+  expect(projection.display('home').parsed).toEqual({ together: { screens: { 'office-tv': 'Office' } } });
+});
