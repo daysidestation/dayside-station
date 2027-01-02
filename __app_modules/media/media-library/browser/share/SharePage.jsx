@@ -1,8 +1,10 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useSyncExternalStore } from 'react';
 import { ActionIcon, Button, Group, Stack, Text, Textarea, Title } from '@mantine/core';
 import { IconLink, IconPlus, IconScreenShare, IconX } from '@tabler/icons-react';
 import { PlainButton } from "../shared/PlainButton.jsx";
 import { AppThemeProvider } from '@/lib/ui';
+import { getToken } from '@/lib/auth.js';
+import { confirmedStorageOwner, onResourceSessionChange, resourceSession } from '@/lib/resourceSession.js';
 import { stationOrigin } from '@/lib/stationAddress.js';
 import { MEDIA_PACK } from '../theme/mediaTheme.js';
 import useDocumentTitle from '@/hooks/useDocumentTitle.js';
@@ -89,10 +91,25 @@ function ShareContent({ proposal, destinations, onSent, onPick }) {
     ? <ClientIdentityProvider><FleetProvider><PeekProvider>{tabs}</PeekProvider></FleetProvider></ClientIdentityProvider> : tabs;
 }
 
+function shareOwner() {
+  try { return confirmedStorageOwner() || getToken() ? resourceSession() : null; }
+  catch { return resourceSession(); } // Blocked storage cannot establish a signed-out visit.
+}
+
 /** `mark`: the logo's address. `tools`: more buttons in the header. `over`: what stands in place of the share, which keeps its words meanwhile. */
 export default function SharePage({ takeEntry, destinations, mark = '/icon.svg', tools = null, over = null }) {
   useDocumentTitle('Dayside Dispatch');
-  const [proposal, setProposal] = useState(() => readShare(takeEntry()));
+  // A share belongs to the session that received it, including while
+  // another tab is selected. A signed-out visitor can still sign in once.
+  const session = useSyncExternalStore(onResourceSessionChange, resourceSession);
+  const [entry, setEntry] = useState(() => ({ proposal: readShare(takeEntry()), owner: shareOwner() }));
+  const { proposal, owner } = entry;
+  if (owner === null && shareOwner() !== null) setEntry({ proposal, owner: session });
+  const retired = Boolean(proposal.text) && owner !== null && owner !== session;
+  useEffect(() => {
+    if (retired) syncShareLocation(null, 'replace');
+  }, [retired]);
+  const setProposal = next => setEntry({ proposal: next, owner: shareOwner() });
   const [recent, setRecent] = useState(readHistory);
   const [before, setBefore] = useState(null);
   const remove = change => { setBefore(recent); setRecent(change()); };
@@ -121,7 +138,8 @@ export default function SharePage({ takeEntry, destinations, mark = '/icon.svg',
           </Group>
           {over}
           <Stack gap="md" display={over ? 'none' : undefined}>
-          {readable ? <ShareContent proposal={proposal} destinations={destinations} onPick={pick} onSent={entry => { setBefore(null); setRecent(recordShare(entry)); }} />
+          {retired ? <Text role="alert">Sign-in changed. Share again to save a new note.</Text>
+            : readable ? <ShareContent proposal={proposal} destinations={destinations} onPick={pick} onSent={entry => { setBefore(null); setRecent(recordShare(entry)); }} />
             : <ManualEntry problem={proposal.kind === 'empty' ? null : proposal.problem ?? PROBLEM} onSubmit={go} />}
           {!readable && <RecentShares items={recent} onOpen={open}
             onForget={url => { forgetLinks(url); remove(() => forgetShare(url)); }} onClear={() => { forgetLinks(); remove(clearHistory); }}

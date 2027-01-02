@@ -8,7 +8,9 @@ import AlbumDetail from './AlbumDetail.jsx';
 import MusicPlayer from './MusicPlayer.jsx';
 import { toMusicTracks } from './musicTracks.js';
 import { childPath, idSegment, parentPath, queuePath } from '../../contentPaths.js';
-import { SkeletonList } from '../../Skeleton.jsx';
+import { DataSlot } from '../../../../../../../frontend/src/lib/ui/DataSlot.jsx';
+import { dataOutcome } from '../../../../../../../frontend/src/lib/ui/dataOutcome.js';
+import Skeleton, { SkeletonText } from '../../../../../../../frontend/src/lib/ui/Skeleton.jsx';
 
 /**
  * Music mode — a Plexamp-style jukebox over a configured Plex album collection
@@ -76,26 +78,43 @@ function AlbumDetailRoute() {
  */
 function MusicPlayerRoute() {
   const { albumId } = useParams();
+  return <MusicQueue key={albumId} albumId={albumId} />;
+}
+
+function MusicShape() {
+  return <div className="piano-music-player" aria-hidden="true">
+    <div className="piano-music-player__stage">
+      <div className="piano-music-player__art"><Skeleton height="100%" /></div>
+      <div className="piano-music-player__chrome">
+        <div className="piano-music-player__top"><SkeletonText width="40%" /></div>
+        <div className="piano-music-player__bottom"><SkeletonText /></div>
+      </div>
+    </div>
+  </div>;
+}
+
+function MusicQueue({ albumId }) {
   const [sp] = useSearchParams();
   const { pathname } = useLocation();
   const navigate = useNavigate();
-  const { data: tracks } = usePianoList(
+  const { data: tracks, error, refreshing, reload, known } = usePianoList(
     queuePath(albumId),
     (r) => toMusicTracks(r),
   );
   const startIndex = Math.max(0, parseInt(sp.get('track') || '0', 10) || 0);
   const shuffle = sp.get('shuffle') === '1';
 
-  if (tracks === null) return <section className="piano-mode piano-mode--music"><SkeletonList rows={8} /></section>;
-  if (!tracks.length) {
-    return (
-      <div className="piano-mode__placeholder">
+  const outcome = dataOutcome({ data: error && !known ? null : tracks, error });
+  return (
+    <DataSlot componentId="MusicPlayerRoute" regionId="queue" name="tracks" className="piano-music-slot"
+      outcome={outcome} placeholder={MusicShape} refreshing={refreshing} refreshFailed={known && !!error}
+      onRetry={reload} empty={<div className="piano-mode__placeholder">
         No tracks found.{' '}
         <button type="button" onClick={() => navigate(parentPath(pathname))}>Back</button>
-      </div>
-    );
-  }
-  return <MusicPlayer album={{ id: albumId }} tracks={tracks} startIndex={startIndex} shuffle={shuffle} onBack={() => navigate(parentPath(pathname))} />;
+      </div>}>
+      <MusicPlayer album={{ id: albumId }} tracks={tracks} startIndex={startIndex} shuffle={shuffle} onBack={() => navigate(parentPath(pathname))} />
+    </DataSlot>
+  );
 }
 
 export default Music;

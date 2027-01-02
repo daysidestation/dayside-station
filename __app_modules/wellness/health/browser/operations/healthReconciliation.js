@@ -4,11 +4,22 @@ const idOf = row => String(row.uuid ?? row.id);
 /** Acknowledged writes stay above SWR snapshots until a causally newer read. */
 export function createHealthReconciliation() {
   const overlays = new Map();
+  const refusals = new Map();
+  const revoked = (date, epoch) => refusals.has(date) && epoch <= refusals.get(date);
   return {
+    revoked,
+    refuse(date) {
+      refusals.set(date, nextApiResourceEvent());
+      for (const [id, overlay] of overlays) {
+        if (overlay.row?.date === date || (!overlay.row && overlay.sourceDates.has(date))) overlays.delete(id);
+      }
+    },
     beginRead: nextApiResourceEvent,
     acknowledge(operation, result) {
+      if (revoked(operation.date, operation.submittedEpoch)) return;
       const stamp = nextApiResourceEvent();
       for (const row of result.rows || []) {
+        if (revoked(row.date, operation.submittedEpoch)) continue;
         const id = idOf(row), old = overlays.get(id);
         if (old && !old.row && operation.submittedEpoch != null && old.stamp > operation.submittedEpoch) continue;
         if (!old?.row || (old.row.version ?? 0) <= (row.version ?? 0)) overlays.set(id, { row, sourceDates: new Set([...(old?.sourceDates || []), operation.date, old?.row?.date].filter(Boolean)), operationId: operation.id, stamp });
@@ -46,6 +57,6 @@ export function createHealthReconciliation() {
       const projected = [...replacements.values()];
       return { rows: projected, budget: projectRowsBudget(rows, budget, projected), reconciledOperationIds };
     },
-    dispose() { overlays.clear(); },
+    dispose() { overlays.clear(); refusals.clear(); },
   };
 }

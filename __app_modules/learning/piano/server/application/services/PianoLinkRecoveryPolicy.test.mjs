@@ -98,7 +98,7 @@ test('the instrument switched off ends the episode quietly', () => {
 });
 
 test('our own power cycle reading as off does not end the episode', () => {
-  let ep = { ...initialLinkEpisode(), phase: 'recovering', rung: 3, lastAction: 'instrumentPower', checkAt: 2_000_000 };
+  let ep = { ...initialLinkEpisode(), phase: 'recovering', rung: 4, lastAction: 'instrumentPower', checkAt: 2_000_000 };
   const r = decideLink(ep, { ...DEAD, pianoPower: 'off' }, 1_950_000, ALL);
   assert.equal(r.action.type, 'none');
   ep = r.episode;
@@ -163,4 +163,68 @@ test('without the silent verdict the ladder starts at the link cycle with no rea
   const { actions } = run([DEAD, DEAD]);
   assert.equal(actions[1].step.action, 'linkCycle');
   assert.equal(actions[1].reason, undefined);
+});
+
+// A hung adapter (2026-12-31): it answers ping, not its API and not Bluetooth.
+const HUNG = { ...DEAD, adapterDown: true };
+
+test('a hung adapter gets one link cycle, then a person, and the piano is never switched off', () => {
+  const { actions, ep } = run(Array(200).fill(HUNG));
+  assert.deepEqual(attempts(actions), ['linkCycle'], 'one link cycle in 100 minutes: cycling the radio drops the speaker');
+  const gaveUp = actions.filter((a) => a.type === 'gave-up');
+  assert.equal(gaveUp[0].reason, 'adapter-unreachable');
+  assert.equal(gaveUp.filter((a) => a.notify).length, 1);
+  assert.equal(linkPublicState(ep), 'needs-help');
+});
+
+test('an adapter that is only restarting is given its grace before anyone is told', () => {
+  const { actions } = run([HUNG, HUNG, HUNG, HUNG, HUNG, OK]);
+  assert.ok(actions.some((a) => a.type === 'waiting'));
+  assert.equal(actions.filter((a) => a.type === 'gave-up').length, 0);
+  assert.equal(actions.at(-1).type, 'recovered');
+});
+
+test('a hung adapter with its own plug is power-cycled after the grace, capped per hour', () => {
+  const opts = { ...ALL, adapterPowerAvailable: true };
+  const { actions } = run(Array(12).fill(HUNG), { options: opts });
+  assert.deepEqual(attempts(actions), ['linkCycle', 'adapterPower']);
+  const at = actions.findIndex((a) => a.step?.action === 'adapterPower');
+  assert.ok((at - 1) * TICK >= 3 * 60_000, 'not before the grace is over');
+  const long = run(Array(118).fill(HUNG), { options: { ...opts, giveUpBackoffMs: 0 } });
+  assert.equal(attempts(long.actions).filter((a) => a === 'adapterPower').length, 2);
+});
+
+test('a piano left silent by the adapter power cycle goes on to its own power', () => {
+  const ep = { ...initialLinkEpisode(), phase: 'recovering', rung: 3, droppedAt: 1, checkAt: 0, lastAction: 'adapterPower' };
+  const r = decideLink(ep, { ...SILENT, adapterDown: false }, 1_000_000, ALL);
+  assert.equal(r.action.step.action, 'instrumentPower');
+});
+
+test('an adapter that answers again restarts the ladder at once; an unread one does not', () => {
+  const { ep, t } = run(Array(12).fill(HUNG));
+  assert.equal(ep.phase, 'needs-help');
+  assert.equal(decideLink(ep, { ...DEAD, adapterDown: null }, t, ALL).action.type, 'none');
+  assert.equal(decideLink(ep, { ...DEAD, adapterDown: false }, t, ALL).action.step.action, 'linkCycle');
+});
+
+test('an adapter that answers never has its power cut', () => {
+  const { actions } = run(Array(30).fill({ ...DEAD, adapterDown: false }), { options: { ...ALL, adapterPowerAvailable: true } });
+  assert.deepEqual(attempts(actions), ['linkCycle', 'adapterReset', 'instrumentPower']);
+});
+
+// Android's MIDI service hung (2027-01-01): the tablet accepts reconnects and never runs them.
+const FROZEN = { ...DEAD, adapterDown: false, tabletStuck: true };
+
+test('a frozen tablet: no rung runs, it is given time to restart itself, then a person is told once', () => {
+  const { actions } = run(Array(100).fill(FROZEN));
+  assert.deepEqual(attempts(actions), []);
+  const at = actions.findIndex((a) => a.type === 'gave-up');
+  assert.equal(actions[at].reason, 'tablet-stuck');
+  assert.ok((at - 1) * TICK >= 10 * 60_000);
+  assert.equal(actions.filter((a) => a.notify).length, 1);
+});
+
+test('a tablet found frozen after the box came back is a second thing to tell a person', () => {
+  const { actions } = run([...Array(40).fill(HUNG), ...Array(60).fill(FROZEN)]);
+  assert.deepEqual(actions.filter((a) => a.notify).map((a) => a.reason), ['adapter-unreachable', 'tablet-stuck']);
 });

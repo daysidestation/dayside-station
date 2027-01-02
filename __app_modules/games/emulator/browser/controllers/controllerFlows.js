@@ -43,6 +43,8 @@ const bridgeSays = (api) => { const e = api.current()?.lastError; return e ? ` (
 const connected = (address) => (s) => findDevice(s, address)?.connected === true;
 
 async function settle(api, signal, action, body, predicate, ms) {
+  // A device change can abort the flow while the preceding scan stop is pending.
+  if (signal?.aborted) throw aborted();
   const after = await api.command(action, body);
   return api.waitFor(predicate, ms, { after, signal });
 }
@@ -137,6 +139,7 @@ const NO_START_MS = 10000;
 
 async function pair(api, signal, address, prompts) {
   await waitOutBonding(api, signal, address);
+  if (signal?.aborted) throw aborted();
   if (findDevice(api.current(), address)?.bond === 'bonded') return;
   let after;
   try {
@@ -216,6 +219,7 @@ async function reacquire(api, signal, target, deadline, prompts) {
  */
 export async function runControllerFlow({ mode, device, api, signal, report, prompts }) {
   let address = device.address;
+  let searched = false;
   const step = (id, status, extra) => report(id, status, extra);
   try {
     if (mode === 'connect') {
@@ -242,6 +246,7 @@ export async function runControllerFlow({ mode, device, api, signal, report, pro
     if (mode === 'fix' || mode === 'repair') {
       step('forget', 'active');
       await waitOutBonding(api, signal, address);
+      if (signal?.aborted) throw aborted();
       if (findDevice(api.current(), address)?.bond === 'bonded') {
         await api.command('scan/stop').catch(() => {});
         await settle(api, signal, 'unpair', { address }, (s) => { const d = findDevice(s, address); return !d || d.bond === 'none'; }, 15000)
@@ -250,6 +255,7 @@ export async function runControllerFlow({ mode, device, api, signal, report, pro
       step('forget', 'done');
       const endsAt = Date.now() + SEARCH_MS;
       step('search', 'active', { endsAt });
+      searched = true;
       address = await reacquire(api, signal, { address, name: device.name }, endsAt, prompts);
       step('search', 'done');
       step('pair', 'done');
@@ -268,7 +274,7 @@ export async function runControllerFlow({ mode, device, api, signal, report, pro
     return address;
   } catch (error) {
     if (signal?.aborted || isAbort(error)) {
-      await api.command('scan/stop').catch(() => {});
+      if (searched) await api.command('scan/stop').catch(() => {});
       throw aborted();
     }
     if (error instanceof FlowError) throw error;

@@ -59,7 +59,7 @@ it('observes configured household input identity independently of acknowledgemen
   for (const current of ['offline', 'ungranted', 'granted']) {
     status = current;
     const report = inspectBoundBrokerInputs(inputs);
-    expect(report.mounted).toEqual([{ ...selector, status }]);
+    expect(report.mounted).toEqual([{ ...selector, householdId: 'home', status }]);
     expect(report.opaque).toHaveLength(status === 'granted' ? 0 : 1);
   }
   expect(inspectBoundBrokerInputs({ ...inputs, closed: true }).mounted).toEqual([]);

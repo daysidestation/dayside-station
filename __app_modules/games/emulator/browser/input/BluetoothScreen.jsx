@@ -16,6 +16,10 @@
  * so every host gets the same keys. Every device word comes from input.yml or
  * the device; nothing names one.
  */
+import { dataOutcome } from '@/lib/ui/dataOutcome.js';
+import { DataSlot } from '@/lib/ui/DataSlot.jsx';
+import { useLoadingRegion } from '@/lib/ui/useLoadingRegion.js';
+import { SkeletonText } from '@/lib/ui/Skeleton.jsx';
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import getLogger from '@/lib/logging/Logger.js';
 import { defaultFocus, useScreenNav } from './useScreenNav.js';
@@ -57,6 +61,15 @@ export function BluetoothScreen({
   const [editPending, setEditPending] = useState(false);
   const [edit, setEdit] = useState(null); // { address, draft, keyedBy, picked, by, saving, error }
   const bt = bluetooth || {};
+  const available = !!bluetooth;
+  const known = Array.isArray(bt.inventory);
+  const [expired, setExpired] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    if (!available || known) return undefined;
+    const timer = setTimeout(() => setExpired(true), 10000);
+    return () => clearTimeout(timer);
+  }, [available, known, attempt]);
   const rb = bt.remoteButtons || null;
   const scan = bt.scan;
   const scanning = !!scan && scan.phase !== 'done';
@@ -73,6 +86,8 @@ export function BluetoothScreen({
   const heardDevices = useMemo(() => [...heardRef.current.map.values()], [heardRef.current.map]);
 
   const rows = useMemo(() => pairedRows(bt.inventory, controllers), [bt.inventory, controllers]);
+  const inventoryOutcome = dataOutcome({ data: known ? rows : null, error: expired });
+  const inventoryTiming = useLoadingRegion('BluetoothScreen', 'inventory', bluetooth ? inventoryOutcome : null);
   const hints = useMemo(() => pairHints(controllers, bt.inventory), [controllers, bt.inventory]);
   const nearby = useMemo(
     () => nearbyRows(heardDevices, { showAll, inventory: bt.inventory, controllers, highlightId: view.highlightId || null, order: heardRef.current.order }),
@@ -318,7 +333,10 @@ export function BluetoothScreen({
               <DeviceList
                 rows={rows}
                 selected={address}
-                checking={!Array.isArray(bt.inventory)}
+                checking={!known}
+                timing={inventoryTiming}
+                failed={expired}
+                onRetry={() => { setExpired(false); setAttempt(n => n + 1); bt.requestInventory?.(); }}
                 onSelect={(r) => { setSelected(r.address); logger().info('bluetooth-screen.select', { address: r.address }); }}
                 hints={hints}
                 onGuide={(h) => setView({ name: 'guide', id: h.id })}
@@ -331,6 +349,10 @@ export function BluetoothScreen({
                 <p className="bts-status-line bts-tone-info">{pairView(bt.pairing, pairingName(bt.pairing.device, controllers)).text}</p>
               ) : null}
             </div>
+            {inventoryOutcome === 'loading' && (
+              <DataSlot className="bts-split-page" timing={inventoryTiming} outcome="loading"
+                name="device details" placeholder={DevicePageShape} />
+            )}
             {row ? (
               <div className="bts-split-page">
                 <DevicePage
@@ -418,3 +440,12 @@ export function BluetoothScreen({
 }
 
 export default BluetoothScreen;
+
+function DevicePageShape() {
+  return (
+    <section className="bts-page" aria-hidden="true">
+      <header className="bts-page-head"><h4 className="bts-page-name"><SkeletonText width="12ch" /></h4></header>
+      <div className="bts-page-face"><SkeletonText width="50%" /></div>
+    </section>
+  );
+}

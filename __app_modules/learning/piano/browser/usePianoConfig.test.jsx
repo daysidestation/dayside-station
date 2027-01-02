@@ -45,3 +45,10 @@ it('keeps the visualizer open through a manual retry of missing settings', async
   unmount();
   expect(closes()).toHaveLength(1);
 });
+
+it('stops after a refused configuration', async () => {
+  api.mockRejectedValueOnce({ status: 403 });
+  const { result } = renderHook(() => usePianoConfig());
+  await waitFor(() => expect(result.current.configRefused).toBe(true));
+  expect(result.current.configFailed).toBe(true);
+});

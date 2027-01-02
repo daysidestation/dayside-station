@@ -2,7 +2,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createIdleSessionSnapshot } from '@shared-contracts/media/shapes.mjs';
 import { createSessionStore } from "./sessionStore.js";
-import { attachPersistence, attachLogging, attachSlowStartWatchdog } from "./attachments.js";
+import { attachNames, attachPersistence, attachLogging, attachSlowStartWatchdog } from "./attachments.js";
+import { add, playNow } from "./queueOps.js";
 import mediaLog from "../logging/mediaLog.js";
 
 vi.mock("../logging/mediaLog.js", () => {
@@ -178,5 +179,44 @@ describe('attachSlowStartWatchdog', () => {
     detach();
     vi.advanceTimersByTime(60_000);
     expect(store.getSnapshot().state).toBe('loading');
+  });
+});
+
+describe('attachNames', () => {
+  const titles = (store) => store.getSnapshot().queue.items.map(({ title, naming }) => (naming ? '…' : title));
+
+  it('reads the name of what was queued by its id alone, once, and until then it is being read', async () => {
+    const store = makeStore();
+    const answers = new Map();
+    const read = vi.fn((contentId) => new Promise((resolve, reject) => answers.set(contentId, { resolve, reject })));
+    const detach = attachNames(store, { read });
+    store.replace(playNow(store.getSnapshot(), { contentId: 'plex:1' }));
+    store.replace(add(store.getSnapshot(), { contentId: 'plex:2' }));
+    store.replace(add(store.getSnapshot(), { contentId: 'plex:2' }));
+    store.replace(add(store.getSnapshot(), { contentId: 'plex:3', title: 'Known' }));
+    store.replace(add(store.getSnapshot(), { contentId: 'plex:4' }));
+    expect(read.mock.calls).toEqual([['plex:1'], ['plex:2'], ['plex:4']]);
+    expect(titles(store)).toEqual(['…', '…', '…', 'Known', '…']);
+    answers.get('plex:1').resolve({ title: 'Arrival', thumbnail: '/a.jpg', duration: 90 });
+    answers.get('plex:2').resolve({ title: 'Nova' });
+    // Could not be read: it is not being read any more.
+    answers.get('plex:4').reject(new Error('no'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(titles(store)).toEqual(['Arrival', 'Nova', 'Nova', 'Known', 'plex:4']);
+    expect(store.getSnapshot().queue.items[0]).toMatchObject({ thumbnail: '/a.jpg', duration: 90 });
+    expect(store.getSnapshot().currentItem?.naming).toBeFalsy();
+    detach();
+  });
+
+  it('goes on with what a reload brought back, and leaves a name the player told', async () => {
+    const store = makeStore();
+    store.replace(playNow(store.getSnapshot(), { contentId: 'plex:1' }));
+    let answer;
+    const detach = attachNames(store, { read: () => new Promise((resolve) => { answer = resolve; }) });
+    store.dispatch({ type: 'NAME_ITEM', contentId: 'plex:1', info: { title: 'From the player' } });
+    answer({ title: 'Later' });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(titles(store)).toEqual(['From the player']);
+    detach();
   });
 });

@@ -201,3 +201,19 @@ describe('DrillProgress', () => {
     expect(container.querySelector('.drill-cluster__label')).toBeNull();
   });
 });
+
+it('holds a new projection, clearing old pills on change and retaining them on refresh failure', async () => {
+  const pending = Promise.withResolvers();
+  learning.mockReturnValueOnce(pending.promise).mockResolvedValueOnce({ ok: false, status: 503 })
+    .mockReturnValueOnce(new Promise(() => {}));
+  const props = { programId: 'scale-drill-3x3', userId: 'first' };
+  const page = render(<DrillProgress {...props} />);
+  expect(page.container.querySelector('.ds-slot--loading .drill-progress__rail')).toBeVisible();
+  pending.resolve(drill([step(1), step(2)]));
+  await screen.findByText('G major');
+  page.rerender(<DrillProgress {...props} reloadKey={1} />);
+  await screen.findByText('Retry');
+  expect(screen.getByText('G major')).toBeVisible();
+  page.rerender(<DrillProgress {...props} userId="second" />);
+  expect(screen.queryByText('G major')).toBeNull();
+});

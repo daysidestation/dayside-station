@@ -6,8 +6,8 @@
 @use "../../../../../frontend/src/styles/breakpoints" as *;
 @use "../theme/ink" as *;
 
-// The controls of the app on a screen stand on this page and on the device's own.
-.fleet-view, .fleet-app-controls {
+// What is on a screen and the controls of its app stand on this page and on the device's own.
+.fleet-view, .fleet-app-controls, .peek-in-use {
   --fleet-hi: var(--media-text);
   --fleet-mid: var(--media-muted);
   --fleet-dim: color-mix(in srgb, var(--media-muted) 85%, var(--media-ink));
@@ -39,6 +39,13 @@
   .fleet-cards { grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr)); column-gap: 48px; }
   // Two beside each other at most: a card alone does not stretch over the page.
   .fleet-cards > :only-child { max-width: 560px; }
+}
+@include tablet-only {
+  // The device list sits below this shelf. A late third card must fit the same row.
+  .fleet-partway .fleet-cards {
+    grid-template-columns: repeat(var(--fleet-partway-columns), minmax(0, 1fr));
+    column-gap: var(--ds-space-md);
+  }
 }
 @include desktop-up {
   .fleet-page { display: grid; grid-template-columns: clamp(440px, 36vw, 560px) minmax(0, 1fr); gap: 0 56px; align-items: start; }

@@ -24,6 +24,7 @@
   background: var(--piano-surface, #1f1f26);
   color: var(--piano-text, #f2efe6);
   text-align: center;
+  overflow-wrap: anywhere;
 
   .piano-avatar { width: 6rem; height: 6rem; font-size: 1.75rem; }
 }
@@ -38,6 +39,17 @@
   margin: 0;
   font-size: 1.25rem;
   opacity: 0.8;
+}
+
+/* The two answers about a visitor: the largest things on the card. */
+.piano-live-chess__answers {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1rem;
+  width: min(100%, 24rem);
+  margin-top: 0.75rem;
+
+  .pg-btn { min-height: 4.5rem; font-size: 1.75rem; }
 }
 
 .piano-live-chess__actions {

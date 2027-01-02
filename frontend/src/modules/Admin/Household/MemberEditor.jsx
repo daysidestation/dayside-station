@@ -1,4 +1,10 @@
-import React, { useState, useCallback, useContext } from 'react';
+import React, { useState, useCallback, useContext, useLayoutEffect, useRef } from 'react';
+import { DataSlot } from '../../../lib/ui/DataSlot.jsx';
+import { dataOutcome } from '../../../lib/ui/dataOutcome.js';
+import { ErrorState } from '../../../lib/ui/states.jsx';
+import { useRetryRegion } from '../../../lib/ui/useRetryRegion.js';
+import { SkeletonText } from '../../../lib/ui/Skeleton.jsx';
+import { useLoadingRegion } from '../../../lib/ui/useLoadingRegion.js';
 import { SectionCard } from '../../../lib/ui/cards.jsx';
 import { useParams } from 'react-router-dom';
 import {
@@ -19,6 +25,7 @@ import EditorReadRegion from '../shared/EditorReadRegion.jsx';
 import { useUnsavedGuard } from '../shared/useUnsavedGuard.js';
 import GuardedLink from '../shared/GuardedLink.jsx';
 import { adminDraftOwnerKey, clearAdminDraft, useAdminDraftState } from '../shared/useAdminDraftState.js';
+import { HeldPage } from '../../Auth/heldRoute.jsx';
 import { PublicAuthContext } from '../../Auth/PublicAuthContext.jsx';
 import { useAdminSessionKey } from '../shared/useAdminSessionKey.js';
 
@@ -34,15 +41,53 @@ function MemberEditor() {
   const { username } = useParams();
   const sessionKey = useAdminSessionKey();
   const householdId = useContext(PublicAuthContext)?.data?.householdId;
-  return <MemberEditorSession key={JSON.stringify([sessionKey, householdId, username])} username={username} sessionKey={sessionKey} householdId={householdId} />;
+  return (
+    <HeldPage>
+      <MemberEditorSession key={JSON.stringify([sessionKey, householdId, username])}
+        username={username} sessionKey={sessionKey} householdId={householdId} />
+    </HeldPage>
+  );
+}
+
+function MemberAccessShape() {
+  return <div aria-hidden="true"><SkeletonText width="min(100%, 40ch)" /></div>;
 }
 
 function MemberEditorSession({ username, sessionKey, householdId }) {
-  const { data, loading, error, reload } = useApiResource(`/api/v1/admin/household/members/${username}`);
+  const { data, loading, error, reload, refresh } = useApiResource(`/api/v1/admin/household/members/${username}`, {
+    dedupe: false, label: 'member profile',
+  });
+  const access = useApiResource('api/v1/admin/access', { dedupe: false, label: 'member access', retryTransient: false });
+  const policy = access.data;
+  const sameHousehold = policy?.householdId && (!householdId || policy.householdId === householdId);
+  // Only off and warn explicitly authorize editing the legacy profile roles.
+  const legacy = sameHousehold && (policy.mode === 'off' || policy.mode === 'warn');
+  const person = sameHousehold && policy.catalogAvailable === true && policy.mode === undefined &&
+    Array.isArray(policy.subjects) && policy.subjects.find(row => row?.kind === 'person' && row.profileKey === username);
+  const known = Boolean(legacy || person?.id);
+  const outcome = dataOutcome({ data: known ? policy : null, loading: access.loading, error: access.error || !known });
+  const timing = useLoadingRegion('MemberEditorSession', 'access', outcome);
+  const refreshing = known && access.loading;
+  useLoadingRegion('MemberEditorSession', 'access', refreshing ? 'loading' : access.error ? 'failed' : outcome === 'loading' ? null : outcome, 'refresh');
+  const { regionProps, retry } = useRetryRegion(access.reload, refreshing);
+  const confirmed = known && !access.loading && !access.error;
+  const roleAccess = (
+    <DataSlot componentId="MemberEditorSession" regionId="access" name="role access"
+      outcome={outcome} timing={timing} placeholder={MemberAccessShape} onRetry={access.reload}
+      style={{ minHeight: '2lh' }}>
+      {person?.id ? <Anchor component={GuardedLink} inert={confirmed ? undefined : ''}
+        to={'/admin/household/access/assignments?' + new URLSearchParams({ household: policy.householdId, person: person.id })}>
+        Review role assignments and membership sources
+      </Anchor> : <Text size="sm">Profile roles are managed on the Auth tab.</Text>}
+    </DataSlot>
+  );
 
-  const { data: access } = useApiResource('api/v1/admin/access', { dedupe: false, label: 'member access', retryTransient: false });
-  // In off and warn (`mode` is set) today's checks still read the profile's roles, so they stay editable here.
-  const person = access?.catalogAvailable === true && access.mode === undefined && (!householdId || access.householdId === householdId) && access.subjects?.find(row => row.kind === 'person' && row.profileKey === username);
+  // Keep a refresh warning below the editor so it cannot displace a focused field.
+  const accessWarning = (
+    <div {...regionProps}>
+      {known && access.error && <ErrorState title="Couldn’t refresh role access" error={access.error} onRetry={retry} />}
+    </div>
+  );
 
   const back = (
     <Anchor
@@ -59,23 +104,34 @@ function MemberEditorSession({ username, sessionKey, householdId }) {
     <EditorReadRegion
       key={JSON.stringify([sessionKey, username])}
       label="Member editor"
-      loading={loading && !data}
-      error={!data && error}
+      count={7}
+      loading={loading && !data?.member}
+      refreshing={Boolean(data?.member && loading)}
+      refreshFailed={data?.member && error}
+      empty={!loading && !error && !data?.member && 'Member not found'}
+      error={!data?.member && error}
       errorTitle="Error loading member profile"
       reload={reload}
       back={back}
     >
-      {data?.member && <MemberDraft username={username} sessionKey={sessionKey} initialProfile={data.member} authStatus={data.authStatus} place={data.place} accessLink={person && '/admin/household/access/assignments?' + new URLSearchParams({ household: access.householdId, person: person.id })} />}
+      {data?.member && <MemberDraft username={username} sessionKey={sessionKey} householdId={householdId}
+        refreshProfile={refresh} profileReady={!loading && !error}
+        initialProfile={data.member} authStatus={data.authStatus} place={data.place}
+        roleAccess={roleAccess} accessWarning={accessWarning} legacy={legacy} confirmed={confirmed} />}
     </EditorReadRegion>
   );
 }
 
-function MemberDraft({ username, sessionKey, initialProfile, authStatus, place, accessLink }) {
+function MemberDraft({ username, sessionKey, householdId, initialProfile, authStatus, place,
+  roleAccess, accessWarning, legacy, confirmed, refreshProfile, profileReady }) {
+  const [saving, setSaving] = useState(null);
+  const savingRoles = saving === 'roles';
+  const editable = confirmed && legacy && profileReady && !savingRoles;
+  const managed = confirmed && !legacy;
   const { generateInvite } = useAdminHousehold();
 
-  const draftKey = adminDraftOwnerKey('member', sessionKey, username);
+  const draftKey = adminDraftOwnerKey('member', sessionKey, householdId, username);
   const [profile, setProfile, original, setOriginal] = useAdminDraftState(draftKey, initialProfile);
-  const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
   const [inviteUrl, setInviteUrl] = useState(null);
   const [recipientCode, setRecipientCode] = useState(null);
@@ -83,9 +139,29 @@ function MemberDraft({ username, sessionKey, initialProfile, authStatus, place, 
 
   const dirty = JSON.stringify(profile) !== JSON.stringify(original);
 
+  const rolesChanged = JSON.stringify(profile.roles) !== JSON.stringify(original.roles);
+  const saveBlocked = rolesChanged && !editable;
+
+  // A successful read can revoke a role while another tab has a draft.
+  // Rebase only roles, before a permission change can unlock the old list.
+  const latestRead = useRef(initialProfile);
+  useLayoutEffect(() => {
+    if (savingRoles || !profileReady || latestRead.current === initialProfile) return;
+    latestRead.current = initialProfile;
+    if (JSON.stringify(original.roles) === JSON.stringify(initialProfile.roles)) return;
+    setOriginal({ ...original, roles: initialProfile.roles });
+    setProfile(current => ({ ...current, roles: initialProfile.roles }));
+  }, [initialProfile, original, profileReady, savingRoles, setOriginal, setProfile]);
+
+  // A recheck can return a managed assignment after a legacy edit. Keep all
+  // other fields, including changes restored by browser Back and Forward.
+  useLayoutEffect(() => {
+    if (managed && rolesChanged) setProfile(current => ({ ...current, roles: original.roles }));
+  }, [managed, rolesChanged, original, setProfile]);
+
   // Unsaved-changes guard: beforeunload + guarded Admin navigation (audit C1)
   const clearDraft = useCallback(() => clearAdminDraft(draftKey), [draftKey]);
-  useUnsavedGuard(dirty, { label: `member:${username}`, onDiscard: clearDraft });
+  useUnsavedGuard(dirty, { label: 'member', onDiscard: clearDraft });
 
   const handleGenerateInvite = useCallback(async () => {
     setInviteLoading(true);
@@ -135,17 +211,40 @@ function MemberDraft({ username, sessionKey, initialProfile, authStatus, place, 
   }
 
   const handleSave = useCallback(async () => {
-    setSaving(true);
+    if (saveBlocked) return;
+    setSaving(rolesChanged ? 'roles' : 'profile');
     setError(null);
     try {
-      await DaysideAPI(`/api/v1/admin/household/members/${username}`, profile, 'PUT');
-      setOriginal(JSON.parse(JSON.stringify(profile)));
+      // The server merges fields. A display-name edit must never replay a
+      // stale roles array, even if the access check is still outstanding.
+      const changes = { ...profile };
+      if (!rolesChanged) delete changes.roles;
+      const saved = await DaysideAPI(`/api/v1/admin/household/members/${username}`, changes, 'PUT');
+      const acknowledged = Object.hasOwn(saved?.member ?? {}, 'roles') ? saved.member.roles : profile.roles;
+      if (rolesChanged) {
+        // A GET overlapping this write can carry pre-commit roles, even if
+        // delivered later. Supersede it and unlock only after a fresh read.
+        setOriginal({ ...profile, roles: acknowledged });
+        setProfile(current => ({ ...current, roles: acknowledged }));
+        try {
+          await refreshProfile({ followSuperseding: true });
+        } catch {
+          // EditorReadRegion owns read errors and Retry. The PUT succeeded.
+        }
+      } else {
+        // This patch omitted roles, so retain any concurrent profile update.
+        const roles = latestRead.current !== initialProfile ? latestRead.current.roles : acknowledged;
+        setOriginal({ ...profile, roles });
+        if (JSON.stringify(roles) !== JSON.stringify(profile.roles)) {
+          setProfile(current => ({ ...current, roles }));
+        }
+      }
     } catch (err) {
       setError(err.message || 'Failed to save profile');
     } finally {
-      setSaving(false);
+      setSaving(null);
     }
-  }, [username, profile]);
+  }, [username, profile, initialProfile, refreshProfile, saveBlocked, rolesChanged, setOriginal, setProfile]);
 
   const handleRevert = useCallback(() => {
     setProfile(JSON.parse(JSON.stringify(original)));
@@ -173,7 +272,8 @@ function MemberDraft({ username, sessionKey, initialProfile, authStatus, place, 
           </Group>
         )}
         dirty={dirty}
-        saving={saving}
+        saving={Boolean(saving)}
+        saveDisabled={saveBlocked}
         onSave={handleSave}
         onRevert={handleRevert}
       />
@@ -190,7 +290,7 @@ function MemberDraft({ username, sessionKey, initialProfile, authStatus, place, 
         </Alert>
       )}
 
-      {accessLink && <Anchor component={GuardedLink} to={accessLink}>Review role assignments and membership sources</Anchor>}
+      {roleAccess}
       <Divider />
 
       {/* Tabbed editor */}
@@ -421,27 +521,21 @@ function MemberDraft({ username, sessionKey, initialProfile, authStatus, place, 
             <SectionCard variant="form" title="Roles">
               <MultiSelect
                 label="Assigned Roles"
-                description={accessLink ? "Legacy profile roles. Review verified membership and permission bundles in Identity & Access." : "Controls what this user can access. A change signs them out everywhere."}
-                readOnly={Boolean(accessLink)}
+                description="Changing profile roles signs this person out everywhere."
+                readOnly={!editable}
+                // Reserve the remove button's width when a pill is read-only.
+                styles={{ pill: editable ? {} : { paddingInlineEnd: '2em' } }}
                 data={AVAILABLE_ROLES}
                 value={(getField('roles') || []).filter(role => !MEMBERSHIP_ROLES.includes(role))}
-                onChange={(value) => updateField('roles', [...value, ...(getField('roles') || []).filter(role => MEMBERSHIP_ROLES.includes(role))])}
+                onChange={(value) => editable && updateField('roles', [...value, ...(getField('roles') || []).filter(role => MEMBERSHIP_ROLES.includes(role))])}
                 placeholder="Select roles"
                 searchable
                 clearable
               />
             </SectionCard>
 
-            {!accessLink && <SectionCard variant="form" title="Place in the household">
-              <Group gap="sm">
-                <Badge variant="light" data-testid="member-place">{placeOf(original, place)}</Badge>
-                <Text size="sm" c="dimmed">Owner and Administrator are set by the owner.</Text>
-                <Anchor component={GuardedLink} size="sm" to={`/admin/access/person/${encodeURIComponent(username)}`}>Change it on this person’s Access page</Anchor>
-              </Group>
-            </SectionCard>}
-
             {/* Auth Status Section */}
-            <SectionCard variant="form" title="Auth Status">
+            <SectionCard variant="form" title="Auth Status" data-member-auth-status>
               <Stack gap="xs">
                 <Group gap="sm">
                   <Text size="sm" c="dimmed" w={120}>Password set:</Text>
@@ -526,9 +620,18 @@ function MemberDraft({ username, sessionKey, initialProfile, authStatus, place, 
                 )}
               </Stack>
             </SectionCard>
+
+            {legacy && <SectionCard variant="form" title="Place in the household" inert={editable ? undefined : ''}>
+              <Group gap="sm">
+                <Badge variant="light" data-testid="member-place">{placeOf(original, place)}</Badge>
+                <Text size="sm" c="dimmed">Owner and Administrator are set by the owner.</Text>
+                <Anchor component={GuardedLink} size="sm" to={`/admin/access/person/${encodeURIComponent(username)}`}>Change it on this person’s Access page</Anchor>
+              </Group>
+            </SectionCard>}
           </Stack>
         </Tabs.Panel>
       </Tabs>
+      {accessWarning}
     </Stack>
   );
 }

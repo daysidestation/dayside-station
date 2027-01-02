@@ -233,13 +233,15 @@ All properties map 1:1 to CSS flexbox. No abstraction layer.
 | Property | CSS equivalent | Default |
 |----------|---------------|---------|
 | `direction` | `flex-direction` | `row` |
-| `grow` | `flex-grow` | `1` |
+| `grow` | `flex-grow` | `0` |
 | `shrink` | `flex-shrink` | `1` |
-| `basis` | `flex-basis` | `auto` |
+| `basis` | `flex-basis` | `0` for siblings sharing growth, otherwise `auto` |
 | `gap` | `gap` | — |
 | `justify` | `justify-content` | — |
 | `align` | `align-items` | `stretch` |
 | `overflow` | `overflow` | — |
+
+When two or more siblings have positive `grow`, those siblings start at zero basis so their proportions stay steady as widgets load. Any explicit `basis` wins. Use `basis: auto` to include the content size before sharing the remaining space.
 
 Panels nest arbitrarily. The root `layout` node fills the screen container.
 

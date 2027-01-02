@@ -1,4 +1,4 @@
-import { useLoadingRegion } from '#frontend/lib/ui/useLoadingRegion.js';
+import { useBankRead } from './useBankRead.js';
 import { DataSlot } from '#frontend/lib/ui/DataSlot.jsx';
 import { BankShape } from '../LaunchShapes.jsx';
 /**
@@ -11,46 +11,33 @@ import { BankShape } from '../LaunchShapes.jsx';
  * does: every confirm sheet waits for a finger at the garage reader, so this
  * page cannot spend, give or cash out anything on its own.
  */
-import { useEffect, useMemo, useState } from 'react';
-import getLogger from '@/lib/logging/Logger.js';
 import { marketApi } from '../market/marketApi.js';
 import { BankIdentityProvider } from './identityContext.js';
 import BankApp from './BankApp.jsx';
 import './StandaloneBank.scss';
 
 export default function StandaloneBank({ person = null }) {
-  const logger = useMemo(() => getLogger().child({ component: 'economy-bank-standalone' }), []);
-  const [roster, setRoster] = useState(null);
-  const [rosterFailed, setRosterFailed] = useState(false);
-  const [attempt, retry] = useState(0);
+  // A different launch must never reuse names or pending replies from this visit.
+  return <Roster key={person} person={person} />;
+}
 
-  useEffect(() => {
-    let live = true;
-    marketApi.people().catch(() => ({ ok: false, code: 'offline' })).then((r) => {
-      if (!live) return;
-      if (!r.ok) logger.warn('bank.standalone.people-failed', { code: r.code });
-      const valid = r.ok && Array.isArray(r.value);
-      setRosterFailed(!valid);
-      if (valid) setRoster(r.value);
-    });
-    logger.info('bank.standalone.mounted', { person });
-    return () => { live = false; };
-  }, [logger, person, attempt]);
+async function readPeople() {
+  const result = await marketApi.people().catch(() => ({ ok: false }));
+  return result.ok && !Array.isArray(result.value) ? { ok: false } : result;
+}
 
-  const timing = useLoadingRegion('bank', 'roster',
-    roster ? (roster.length ? 'loaded' : 'empty') : rosterFailed ? 'failed' : 'loading');
-  const retryRoster = () => {
-    setRosterFailed(false);
-    retry(n => n + 1);
-  };
+function Roster({ person }) {
+  const { data: roster, outcome, reload } = useBankRead(readPeople);
+  // A direct link can still read the account when there are no faces to display.
+  const bank = roster && (
+    <BankIdentityProvider value={null}>
+      <BankApp config={{ people: roster }} roster={roster} deviceId="browser" initialPerson={person} />
+    </BankIdentityProvider>
+  );
   return (
-    <div className="bank-standalone">
-      {roster ? (
-        <BankIdentityProvider value={null}>
-          <BankApp key={person} config={{ people: roster }} roster={roster} deviceId="browser" initialPerson={person} />
-        </BankIdentityProvider>
-      ) : <DataSlot timing={timing} name="bank" outcome={rosterFailed ? 'failed' : 'loading'}
-        placeholder={BankShape} onRetry={retryRoster} />}
-    </div>
+    <DataSlot className="bank-standalone" componentId="bank" regionId="roster" name="bank"
+      outcome={outcome} placeholder={BankShape} onRetry={reload} empty={bank}>
+      {bank}
+    </DataSlot>
   );
 }

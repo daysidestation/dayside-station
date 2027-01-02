@@ -60,6 +60,7 @@ it.each([false,true])('checks current browser and phone destination grants witho
   const snapshot = vi.fn(() => null);
   const post = vi.fn(async()=>({ status:200, data:{ ok:true, launched:true } }));
   const fleet = { state:vi.fn(async()=>({ kind:'ok',state:{ content:{ready:true,kioskInForeground:true}, power:{state:'on'} } })),powerOn:vi.fn() };
+  const wakeVolume = { wake: vi.fn(async (_id, powerOn) => ({ power: await powerOn(), volume: Promise.resolve({ ok: true }) })) };
   const capture = await captureExpressAssembly({ Router:express.Router,catalog:runtime.catalog,
     policyRuntime:()=>({runtime,primary:'home',enforce}), assemble:()=>{
       const router = express.Router();
@@ -76,7 +77,7 @@ it.each([false,true])('checks current browser and phone destination grants witho
       router.use('/api/v1',permissionGate({requireAdmission:enforce, roles:{},appRoutes:enforce?{media:['device/*']}:{},
         inheritedAdmission:(...args)=>runtime.inheritedAdmission(...args)}));
       router.use('/api/v1/device',createDeviceApiRouter({configService,householdId:'home',shareTargets:[{id:room}],
-        deviceServices:{},fleetService:fleet,sessionControlService:{getSnapshot:snapshot},callControl:{hasActive:active},
+        deviceServices:{},fleetService:fleet,wakeVolume,sessionControlService:{getSnapshot:snapshot},callControl:{hasActive:active},
         httpClient:{get:vi.fn(),post,delete:vi.fn()},otpRegistry:registry,phoneNfcTokenCheck:(id,key)=>id==='phone'&&key===issue.credential}));
       const access = express.Router();
       mountAdministration(access,administration,{path:'/access'});
@@ -137,6 +138,7 @@ it.each([false,true])('checks current browser and phone destination grants witho
   fleet.powerOn.mockResolvedValueOnce({ kind: 'ok' });
   await browser().send({ ...body, dispatchId: randomUUID() }).expect(503);
   expect(fleet.powerOn).toHaveBeenCalledWith(room, 'monitor');
+  expect(wakeVolume.wake).toHaveBeenCalledWith(room, expect.any(Function));
   expect(post).toHaveBeenCalledTimes(2);
   const sleeping = { kind: 'ok', state: { power: { state: 'on', displays: { tv: 'off' } } } };
   const awake = { kind: 'ok', state: { power: { state: 'on', displays: { tv: 'on' } },

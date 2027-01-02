@@ -21,7 +21,7 @@ describe('DeviceList', () => {
     const { rerender } = render(<DeviceList rows={[]} onSearch={vi.fn()} />);
     expect(screen.getByText('No Bluetooth devices paired yet.')).toBeTruthy();
     rerender(<DeviceList rows={[]} checking onSearch={vi.fn()} />);
-    expect(screen.getByText('Checking Bluetooth…')).toBeTruthy();
+    expect(document.querySelector('.ds-slot--loading .bts-device .ds-skeleton')).toBeTruthy();
   });
 });
 

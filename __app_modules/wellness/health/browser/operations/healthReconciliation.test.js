@@ -52,3 +52,19 @@ it('retains every old location across moves, destination edits, and deletion',()
  r.acknowledge({id:'delete',date:c},{rows:[],removedIds:['x']});
  expect(r.reconcile({date:a,rows:[{...row('x',1,100),date:a}]}).rows).toEqual([]);
 });
+
+it('retires only the denied day and accepts its newly submitted writes after recovery', () => {
+  const reconciliation = createHealthReconciliation();
+  const other = '2026-10-26';
+  const before = { id: 'before', date, submittedEpoch: reconciliation.beginRead() };
+  reconciliation.acknowledge(before, { rows: [row('old', 2, 200)] });
+  const kept = { ...row('kept', 2, 100), date: other };
+  reconciliation.acknowledge({ id: 'kept', date: other }, { rows: [kept] });
+  reconciliation.refuse(date);
+  reconciliation.acknowledge(before, { rows: [row('late', 3, 300)] });
+  expect(reconciliation.reconcile({ date, rows: [] }).rows).toEqual([]);
+  expect(reconciliation.reconcile({ date: other, rows: [] }).rows).toEqual([kept]);
+  const next = row('next', 1, 50);
+  reconciliation.acknowledge({ id: 'after', date, submittedEpoch: reconciliation.beginRead() }, { rows: [next] });
+  expect(reconciliation.reconcile({ date, rows: [] }).rows).toEqual([next]);
+});

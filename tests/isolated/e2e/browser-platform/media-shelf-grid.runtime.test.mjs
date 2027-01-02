@@ -155,6 +155,180 @@ test.describe('far down the shelf', () => {
     return row;
   };
 
+  test('an unavailable shelf keeps its titles and reports a failed refresh', async ({ page }) => {
+    test.setTimeout(90000);
+    const refresh = [];
+    page.on('console', message => {
+      const match = message.text().match(/^\[Logger\] ui\.loading\.complete (.*)$/);
+      if (!match) return;
+      const event = JSON.parse(match[1]);
+      if (event.componentId === 'BrowsePage' && event.waitType === 'refresh') refresh.push(event.outcome);
+    });
+    let restoring = false;
+    const held = Promise.withResolvers();
+    const probe = await openHeld(page, {
+      name: 'shelf-unavailable', width: 360, url: '/library/catalog/movies',
+      answer: url => restoring && url.pathname.endsWith('/library/shelf/movies') ? held.promise : answer(url),
+    });
+    const row = await goTo(page, 400);
+    await row.locator('.result-row-main').click();
+    await expect(page).toHaveURL(/plex\/1400$/);
+    restoring = true;
+    await page.goBack();
+    await expect(row).toBeInViewport();
+    await probe.settle();
+    held.resolve({ items: [], total: 0, unavailable: ['plex:6'] });
+    await expect.poll(() => refresh).toEqual(['failed']);
+    await expect(row.locator('.result-row-main')).toContainText('sample film with a name');
+    await expect(page.getByTestId('browse-dispatch-play')).toBeEnabled();
+  });
+
+  for (const width of [360, 1440]) {
+    test(`a cold shelf keeps its navigation through failure and an empty Retry at ${width}`, async ({ page }) => {
+      // Capture the first committed header before Playwright can miss a quick response.
+      await page.addInitScript(() => {
+        window.shelfFrames = [];
+        const sample = () => {
+          const slot = document.querySelector('[data-testid="browse-view-loading"] .ds-slot__body');
+          const selectors = ['.browse-page-title', '.browse-header--bare', '.browse-panels'];
+          const shapes = selectors.map(s => document.querySelector(s + ' .ds-skeleton'));
+          if (!slot || !shapes.every(Boolean)) return;
+          const [fade] = slot.getAnimations();
+          const visible = shapes.map(node => node.checkVisibility({ visibilityProperty: true, opacityProperty: true }));
+          window.shelfFrames.push({ delay: fade?.effect.getTiming().delay, time: fade?.currentTime ?? 0, visible });
+        };
+        new MutationObserver(sample).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-hold-shelf'] });
+      });
+      const first = Promise.withResolvers();
+      const slow = Promise.withResolvers();
+      const retry = Promise.withResolvers();
+      let reads = 0;
+      const probe = await openHeld(page, {
+        width, name: 'shelf-empty', url: '/library/catalog/movies',
+        answer: url => url.pathname.endsWith('/library/shelf/movies')
+          ? [first, slow, retry][reads++].promise : answer(url),
+      });
+      const loading = page.getByTestId('browse-view-loading');
+      await expect(loading.locator('.result-row-main').first()).toBeVisible();
+      await probe.settle();
+      const anchors = ['[data-testid="media-dock"]', '.media-nav-item--active', '.browse-page-title', '.browse-panels'];
+      const before = await probe.places(anchors);
+      await page.evaluate(() => { window.shifts = []; });
+      const list = await probe.places(['.browse-view .ds-slot']);
+      const frames = await page.evaluate(() => window.shelfFrames);
+      expect(frames[0].visible).toEqual([false, false, false]);
+      expect(frames.at(-1).visible).toEqual([true, true, true]);
+      expect(frames.at(-1).time).toBeGreaterThanOrEqual(frames.at(-1).delay);
+      first.resolve({ status: 503 });
+      const button = page.getByTestId('browse-view-error').getByRole('button', { name: 'Retry' });
+      await expect(button).toBeVisible();
+      probe.expectStill(list, await probe.places(Object.keys(list)));
+      probe.expectStill(before, await probe.places(anchors));
+      await page.evaluate(() => { window.shelfFrames = []; });
+      await button.press('Enter');
+      await expect(loading).toBeVisible();
+      await probe.settle();
+      const delayed = await page.evaluate(() => window.shelfFrames);
+      expect(delayed[0].delay).toBe(140);
+      expect(delayed[0].time).toBeLessThan(140);
+      expect(delayed[0].visible).toEqual([false, false, false]);
+      expect(delayed.at(-1).time).toBeGreaterThanOrEqual(140);
+      expect(delayed.at(-1).visible).toEqual([true, true, true]);
+      slow.resolve({ status: 503 });
+      await expect(button).toBeVisible();
+      await page.evaluate(() => { window.shelfFrames = []; });
+      retry.resolve({ ...shelf, items: [], total: 0 });
+      await button.press('Enter');
+      await expect(page.getByTestId('browse-empty')).toBeVisible();
+      const fast = await page.evaluate(() => window.shelfFrames);
+      console.log(JSON.stringify({ width, delayed: [delayed[0], delayed.at(-1)], fast: fast[0] }));
+      expect(fast[0].delay).toBe(140);
+      expect(fast.every(frame => frame.visible.every(value => !value))).toBe(true);
+      await probe.settle();
+      probe.expectStill(before, await probe.places(anchors));
+      await probe.expectNoShift();
+    });
+
+    test(`a restored shelf withdraws denied titles through Retry at ${width}`, async ({ page }) => {
+      test.setTimeout(90000);
+      const events = [];
+      page.on('console', message => {
+        const match = message.text().match(/^\[Logger\] ui\.loading\.complete (.*)$/);
+        if (!match) return;
+        const event = JSON.parse(match[1]);
+        if (event.componentId === 'BrowsePage') events.push(event);
+      });
+      const refusal = Promise.withResolvers();
+      const retry = Promise.withResolvers();
+      let restored = false;
+      let reads = 0;
+      const probe = await openHeld(page, {
+        name: 'shelf-denial', width, url: '/library/catalog/movies',
+        answer: url => {
+          if (!url.pathname.endsWith('/library/shelf/movies')) return answer(url);
+          if (!restored) return { ...answer(url), shelf: { ...shelf.shelf, title: 'Private films' } };
+          if (!reads++) return refusal.promise;
+          return retry.promise.then(() => {
+            const result = answer(url);
+            return { ...result, items: result.items.map(row => ({ ...row, title: 'Fresh ' + row.id })) };
+          });
+        },
+      });
+      const row = await goTo(page, 400);
+      await row.locator('.result-row-main').click();
+      await expect(page).toHaveURL(/plex\/1400$/);
+      restored = true;
+      await page.goBack();
+      await expect(row).toBeInViewport();
+      await expect.poll(() => reads).toBe(1);
+      await expect(page.getByTestId('browse-page-title')).toHaveText('Private films');
+      await page.getByTestId('browse-dispatch-more').click();
+      const queue = page.getByTestId('browse-dispatch-queue');
+      await expect(queue).toBeVisible();
+      await expect(queue).toContainText('Add to Queue');
+      await expect(queue).toBeEnabled();
+      const withdrawn = async () => {
+        await expect(queue).toHaveCount(0);
+        await expect(page.getByTestId('browse-dispatch-header')).toHaveCount(0);
+        await expect(page.getByTestId('browse-panels')).toHaveCount(0);
+        await expect(page.getByText('Private films', { exact: true })).toHaveCount(0);
+        await expect(page).not.toHaveTitle(/Private films/);
+        await expect(page.getByRole('navigation', { name: 'Breadcrumb' })).toBeVisible();
+      };
+      await probe.settle();
+      const anchors = ['[data-testid="media-dock"]', '.media-nav-item--active', '.media-canvas'];
+      const before = await probe.places(anchors);
+      await page.evaluate(() => { window.shifts = []; });
+      refusal.resolve({ status: 403 });
+      const error = page.getByTestId('browse-view-error');
+      await expect(error.getByRole('alert')).toBeVisible();
+      await expect(page.getByText(/sample film with a name/)).toHaveCount(0);
+      await withdrawn();
+      await error.getByRole('button', { name: 'Retry' }).press('Enter');
+      await expect(page.getByTestId('browse-view-loading')).toBeVisible();
+      await probe.settle();
+      await expect(row).toHaveCount(0);
+      await withdrawn();
+      await expect(page.getByTestId('browse-view-loading').locator('[aria-hidden=true] :is(button:enabled,input:enabled,a[href],[tabindex="0"])')).toHaveCount(0);
+      const after = await probe.places(anchors);
+      probe.expectStill(before, after);
+      await expect.poll(() => events.filter(e => e.waitType === 'refresh').map(e => e.outcome)).toEqual(['failed']);
+      retry.resolve();
+      await expect(row.locator('.result-row-main')).toContainText('Fresh plex:1400');
+      await expect(page.getByTestId('browse-page-title')).toHaveText('Movies');
+      await expect(page.getByTestId('browse-dispatch-play')).toBeEnabled();
+      await expect(queue).toHaveCount(0);
+      await probe.settle();
+      probe.expectStill(before, await probe.places(anchors));
+      await probe.expectNoShift();
+      console.log(JSON.stringify({ width, before, after, events }));
+      expect(events.at(-1)).toMatchObject({ waitType: 'api', outcome: 'loaded' });
+      expect(events.at(-1).visibleMs).toBeGreaterThan(0);
+      expect(events.every(e => !e.missing)).toBe(true);
+      expect(new Set(events.map(e => e.waitId)).size).toBe(events.length);
+    });
+  }
+
   for (const width of [390, 1440]) {
     test(`Back from a film under S comes to the same film, at ${width}`, async ({ page }) => {
       test.setTimeout(180_000);

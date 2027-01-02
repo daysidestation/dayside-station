@@ -1,3 +1,4 @@
+import { HealthShape } from './shapes.jsx';
 import { useSchoolApi } from '../../runtime/useSchoolApi.js';
 import { SchoolSelect } from '../../portal/SchoolSelect.jsx';
 import { SchoolButton } from '../../portal/SchoolButton.jsx';
@@ -72,27 +73,26 @@ export default function SystemHealthPanel({ kids = [] }) {
   const periodList = useMemo(() => (Array.isArray(periods.data) ? periods.data : []), [periods.data]);
   const [learnerId, setLearnerId] = useState(kids[0]?.id ?? null);
   const [periodId, setPeriodId] = useState(null);
-  // Kids/periods often arrive after this component mounts (they're fetched
-  // by the workspace shell / this panel's own read) — pick a default the
-  // moment each becomes available, rather than only on first mount.
-  useEffect(() => { if (!learnerId && kids.length) setLearnerId(kids[0].id); }, [kids, learnerId]);
+  // Keep a valid choice across refreshes. When a list returns without that
+  // choice, use its default before issuing another versions read.
+  const hasLearner = kids.some(kid => kid.id === learnerId);
+  const hasPeriod = periodList.some(period => period.periodId === periodId);
   useEffect(() => {
-    if (!periodId && periodList.length) setPeriodId(currentPeriodId(periodList));
-  }, [periodId, periodList]);
+    if (!hasLearner && kids.length) setLearnerId(kids[0].id);
+  }, [kids, hasLearner]);
+  useEffect(() => {
+    if (!hasPeriod && periodList.length) setPeriodId(currentPeriodId(periodList));
+  }, [periodList, hasPeriod]);
 
-  // No learner/period selected yet resolves to an empty list rather than
-  // skipping the fetch conditionally — usePanelFetch's hook order must stay
-  // fixed regardless of selection state.
+  const canReadVersions = Boolean(learnerId && periodId) && hasLearner && hasPeriod;
   // `{versions: [...]}` always has the `versions` key, even when the array
   // is empty — never treated as usePanelFetch's 'empty' state (that would
   // route an empty read through PanelFrame's generic empty copy instead of
   // the reassuring sentence below, exactly the bug this shape avoids for
   // bank health too).
   const versions = usePanelFetch(
-    () => (learnerId && periodId
-      ? schoolApi.reportCardFrozenVersions({ learnerId, periodId })
-      : Promise.resolve({ ok: true, status: 200, data: { versions: [] } })),
-    { deps: [learnerId, periodId], panel: 'system-health-versions' },
+    () => schoolApi.reportCardFrozenVersions({ learnerId, periodId }),
+    { enabled: canReadVersions, deps: [learnerId, periodId], panel: 'system-health-versions' },
   );
   const versionRows = versions.data?.versions ?? [];
   const learnerName = kids.find((k) => k.id === learnerId)?.name ?? learnerId;
@@ -102,10 +102,10 @@ export default function SystemHealthPanel({ kids = [] }) {
 
   return (
     <>
-      <PanelFrame componentId="SystemHealthPanel" regionId="Quiz-bank-health"
+      <PanelFrame componentId="SystemHealthPanel" regionId="Quiz-bank-health" reserve placeholder={HealthShape}
         title="Quiz bank health"
         state={banks.state}
-        retry={banks.retry}
+        resource={banks}
         alwaysRender
         unavailableCopy="Bank health is not available on this install."
       >
@@ -148,10 +148,10 @@ export default function SystemHealthPanel({ kids = [] }) {
         {periods.state !== 'loading' && periods.state !== 'error' && kids.length > 0 && !periodList.length && (
           <p className="teacher-panel__empty">No academic periods configured — versions are period-scoped.</p>
         )}
-        <PanelFrame componentId="SystemHealthPanel" regionId="Superseded-report-card-versions"
+        <PanelFrame componentId="SystemHealthPanel" regionId="Superseded-report-card-versions" reserve placeholder={HealthShape}
           title="Superseded report-card versions"
-          state={versions.state}
-          retry={versions.retry}
+          state={canReadVersions ? versions.state : 'ok'}
+          resource={canReadVersions ? versions : null}
           alwaysRender
           unavailableCopy="Report-card versions are not available on this install."
         >
@@ -159,7 +159,7 @@ export default function SystemHealthPanel({ kids = [] }) {
               an error banner and a reassuring "all clear" must never render
               side by side (the exact contradiction this panel exists to
               prevent). */}
-          {versions.state === 'ok' && periodId && (
+          {canReadVersions && versions.state === 'ok' && (
             versionRows.length ? (
               <ul className="teacher-health__list" data-testid="system-health-frozen-versions">
                 {versionRows.map(({ version, record }) => (

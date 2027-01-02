@@ -1,6 +1,6 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { DaysideAPI } from '@/lib/api.mjs'
-import { patchApiResource, peekApiResource, readApiResource } from '@/lib/hooks/useApiResource.js'
+import { beginIndependentApiRead, patchApiResource, peekApiResource } from '@/lib/hooks/useApiResource.js'
 import { HEALTH_CONTEXT_PATH } from '../../healthCache.js'
 import { useHealthSessionGuard } from '../../operations/HealthOperationsProvider.jsx'
 
@@ -15,21 +15,39 @@ export function canEditLayout(server) {
 
 export function useLayoutSave(owner, server) {
   const active = useHealthSessionGuard()
-  const currentOwner = useRef(null)
+  // A switch back to the same name starts a different editing session.
+  const session = useMemo(() => ({ owner }), [owner])
+  const currentSession = useRef(null)
   const [state, setState] = useState({})
   useLayoutEffect(() => {
-    currentOwner.current = owner
+    currentSession.current = session
     setState({})
-    return () => { currentOwner.current = null }
-  }, [owner])
+    return () => { currentSession.current = null }
+  }, [session])
 
-  const confirmed = () => owner && active() && currentOwner.current === owner && context()?.userId === owner
+  const current = () => owner && active() && currentSession.current === session
+  const confirmed = () => current() && context()?.userId === owner
+  // A refused GET evicts context. Only a fresh read can restore proof for a write.
+  const matchesCache = () => context() === undefined || context()?.userId === owner
 
   async function refresh() {
-    if (!confirmed()) throw conflict()
-    const next = await readApiResource(HEALTH_CONTEXT_PATH, { freshMs: 0, followSuperseding: true })
-    if (!confirmed() || next?.userId !== owner || !canEditLayout(next.dashboard)) throw conflict()
-    return next.dashboard
+    if (!current() || !matchesCache()) throw conflict()
+    // Validate before publishing. An ordinary cached GET publishes before it resolves.
+    const read = beginIndependentApiRead(HEALTH_CONTEXT_PATH)
+    try {
+      const next = await DaysideAPI(HEALTH_CONTEXT_PATH)
+      if (next?.ok === false) throw Object.assign(new Error('Reload failed'), { status: next.status, body: next })
+      if (next?.userId !== owner) throw Object.assign(conflict(), { code: 'access_denied' })
+      if (!read.current() || !current() || !matchesCache() || !canEditLayout(next.dashboard)) throw conflict()
+      patchApiResource(HEALTH_CONTEXT_PATH, () => next, { create: true })
+      return next.dashboard
+    } catch (error) {
+      // Leaving Settings cannot cancel a current refusal for the same account.
+      if (active() && matchesCache()) read.fail(error)
+      throw error
+    } finally {
+      read.release()
+    }
   }
 
   async function write(draft) {
@@ -56,12 +74,12 @@ export function useLayoutSave(owner, server) {
     setState({ owner, pending: true })
     try {
       const next = await operation()
-      if (currentOwner.current === owner) setState({})
+      if (currentSession.current === session) setState({})
       return next
     } catch (error) {
       // A failed read leaves the original conflict unresolved. Retrying must
       // read again, never submit the stale draft as another PUT.
-      if (currentOwner.current === owner) {
+      if (currentSession.current === session) {
         setState({ owner, error: operation === refresh ? Object.assign(conflict(), { reloadFailed: true }) : error })
       }
       throw error

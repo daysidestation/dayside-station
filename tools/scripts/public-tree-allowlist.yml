@@ -169,6 +169,9 @@ largeText:
   - __capabilities/media-service/android/media-service/shell/src/main/java/dev/daysidestation/dayside/cap/mediaservice/shell/KeepStore.java
   - __capabilities/media-service/android/media-service/shell/src/main/java/dev/daysidestation/dayside/cap/mediaservice/shell/NowPlayingActivity.java
   - __capabilities/widgets/android/widgets/shell/src/main/java/dev/daysidestation/dayside/cap/widgets/shell/PhoneHomeActivity.java
+  # Hand-written, grown past 100 KB (2027-01-01) with the food log loading and
+  # retry tests. Authored, not data.
+  - __app_modules/wellness/health/browser/today/TodayView.test.jsx
   # Authored, grown past 100 KB (2026-12-10 review): the README's floor plan diagram (an example
   # house drawn by hand; past 100 KB because it embeds eight of the integration logos above),
   # three reference docs, the media-service capability's tests and the piano learning coach policy.

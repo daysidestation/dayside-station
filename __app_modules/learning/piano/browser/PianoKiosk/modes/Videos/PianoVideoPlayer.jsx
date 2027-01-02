@@ -1,5 +1,5 @@
 // PianoVideoPlayer.jsx
-import { useRef, useState, useEffect, useLayoutEffect, useCallback, useMemo, Suspense, lazy } from 'react';
+import { useRef, useState, useEffect, useLayoutEffect, useCallback, useMemo } from 'react';
 import { usePlayerController as usePlayerController } from "../../../../../../../__capabilities/playback/browser/controller.mjs";
 import getLogger from '../../../../../../../frontend/src/lib/logging/Logger.js';
 import { usePianoMidi, usePianoMidiNotes } from '../../PianoMidiContext.jsx';
@@ -37,20 +37,18 @@ import { checkInRoots } from '../../../../portable/practice/lessonKey.mjs';
 import { useHumanNotes, humanActiveNotes } from '../../useHumanNotes.js';
 import { usePianoUser } from '../../PianoUserContext.jsx';
 import { isPersistentUser } from '../../pianoUser.js';
-import { SkeletonStage } from '../../Skeleton.jsx';
-
-// Player is heavy — code-split it so the menu/other modes don't pay for it.
-const Player = lazy(() => import("../../../../../../media/media-library/browser/playback.mjs"));
+import PianoPlayerCode from './PianoPlayerCode.jsx';
 
 const EMPTY_NOTES = new Map();
 /** How long the end of a lesson waits for the credit answer before ending as before. */
 export const END_POST_DEADLINE_MS = 10000;
 
 /** Custom student video player for a single piano lecture, with MIDI play-along. */
-export default function PianoVideoPlayer({ lecture, source, course = null, onBack, isSequential = false, speedEnabled = false, engagementTimeoutSeconds = 90, engagementGateEnabled = true, onAutoAdvance = null, completionThresholdPercent = 90, presenceLadder = null, splitOverMinutes = null, onStopForDay = null }) {
+export default function PianoVideoPlayer({ lecture, source, course = null, onBack, isSequential = false, speedEnabled = false, speedLookup, engagementTimeoutSeconds = 90, engagementGateEnabled = true, onAutoAdvance = null, completionThresholdPercent = 90, presenceLadder = null, splitOverMinutes = null, onStopForDay = null }) {
   const playerRef = useRef(null);
   const ctrl = usePlayerController(playerRef);
-  const { el: mediaEl, timedOut } = useResolvedMediaEl(playerRef);
+  const codeReady = useRef(false);
+  const { el: mediaEl, timedOut } = useResolvedMediaEl(playerRef, undefined, codeReady);
   // Read through a ref, not a dep: `mediaEl` is republished by the 100ms poll
   // on every element swap, and a [mediaEl] dep on the clear callback rebuilds
   // the memoized player element below — which hands Player a new `play` object
@@ -368,7 +366,7 @@ export default function PianoVideoPlayer({ lecture, source, course = null, onBac
   // re-keys and the rebuild costs a render rather than a remount.
   const playerEl = useMemo(() => (
     <PlayerBoundary onBack={onBack}>
-      <Suspense fallback={<SkeletonStage />}>
+      <PianoPlayerCode ready={codeReady}>{Player => (<>
         {/* focused = the minimal shader (Player suppresses its own overlays; the
             piano chrome provides the controls). `seconds` carries OUR computed
             resumeSecondsFor(lecture) explicitly, and `resume:false` suppresses
@@ -378,7 +376,7 @@ export default function PianoVideoPlayer({ lecture, source, course = null, onBac
             re-watch "jumpscare"). Passing our value for BOTH the completed and
             in-progress cases means there's only ever one source of truth. */}
         <Player ref={playerRef} play={playSpec} controlPolicy={controlPolicy} clear={handlePlayerClear} />
-      </Suspense>
+      </>)}</PianoPlayerCode>
     </PlayerBoundary>
   ), [playSpec, controlPolicy, handlePlayerClear, onBack]);
 
@@ -648,6 +646,7 @@ export default function PianoVideoPlayer({ lecture, source, course = null, onBac
             loop={loop}
             isSequential={isSequential}
             speedEnabled={controlPolicy.allowSpeed}
+            speedLookup={speedLookup}
             furthestWatched={furthestWatched}
             gateOpen={gateOpen || Boolean(partBreak)}
             partMarks={enforced ? partMarks(split) : null}

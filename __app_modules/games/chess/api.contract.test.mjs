@@ -28,7 +28,9 @@ it('reconciles native Chess shared actions and protects live games and participa
   validateSuccess('post', root + '/live', host, offered);
   const gamePath = root + '/live/' + offered.body.game.id;
   const before = liveChess.list();
-  await auth(call.post(gamePath + '/resign')).send({ by: 'stranger' }).expect(403);
+  const notPlaying = await auth(call.post(gamePath + '/resign')).send({ by: 'stranger' }).expect(409);
+  validate('post', root + '/live/{id}/resign', { by: 'stranger' }, notPlaying);
+  expect(notPlaying.body.error).toBe('not_a_player');
   session.current = false;
   await auth(call.post(gamePath + '/leave')).send({ by: 'player' }).expect(403);
   session.current = true;
@@ -86,6 +88,45 @@ it('shows a live game on a screen for a signed-in person, and asks before it rep
   await liveChess.leave(id, { by: 'player' });
   const over = await auth(call.post(url)).send({ screenId: 'tv' }).expect(409);
   expect(over.body).toEqual(examples('post', 409).over.value);
+}, 90000);
+
+it('lets a visitor into a live game only on the yes of the piano that offered it', async () => {
+  const { call, auth, liveChess, validate, validateSuccess } = await pianoChessFixture({ owner: chessOwner });
+  const key = 'piano-key-0123456789';
+  const offer = { host: { id: 'player', name: 'Player' }, deviceId: 'piano', key };
+  const offered = await auth(call.post(gamesPrefix + '/chess/live')).send(offer).expect(200);
+  validate('post', gamesPrefix + '/chess/live', offer, offered);
+  expect(JSON.stringify(offered.body)).not.toContain(key);
+  const url = gamesPrefix + '/chess/live/' + offered.body.game.id;
+  const documented = gamesPrefix + '/chess/live/{id}/answer';
+  const visitor = { player: { id: 'visitor-1', name: 'Visitor', visitor: true, secret: 'visitor-secret-0123456789' } };
+  const asked = await auth(call.post(url + '/join')).send(visitor).expect(200);
+  validate('post', gamesPrefix + '/chess/live/{id}/join', visitor, asked);
+  expect(asked.body.game).toMatchObject({ state: 'open', guest: null, asking: [{ id: 'visitor-1', name: 'Visitor' }] });
+  expect(JSON.stringify(asked.body)).not.toContain(visitor.player.secret);
+  // Another browser with the same id cannot take the request back, and another screen cannot take the offer over.
+  const other = await auth(call.post(url + '/leave')).send({ by: 'visitor-1' }).expect(200);
+  expect(other.body.game.asking).toHaveLength(1);
+  const beat = { by: 'visitor-1', secret: visitor.player.secret };
+  validateSuccess('post', gamesPrefix + '/chess/live/{id}/presence', beat, await auth(call.post(url + '/presence')).send(beat).expect(200));
+  const second = { ...offer, key: 'another-key-0123456789' };
+  const elsewhere = await auth(call.post(gamesPrefix + '/chess/live')).send(second).expect(409);
+  validate('post', gamesPrefix + '/chess/live', second, elsewhere);
+  expect(elsewhere.body.error).toBe('open_elsewhere');
+  const yes = { key, visitor: 'visitor-1', yes: true };
+  await call.post(url + '/answer').send(yes).expect(401);
+  const forged = { ...yes, key: 'another-key-0123456789' };
+  validate('post', documented, forged, await auth(call.post(url + '/answer')).send(forged).expect(409));
+  await auth(call.post(url + '/answer')).send({ key, visitor: 'visitor-1' }).expect(400);
+  await auth(call.post(gamesPrefix + '/chess/live/live-unknown/answer')).send(yes).expect(404);
+  expect(liveChess.get(offered.body.game.id)).toMatchObject({ state: 'open', guest: null });
+  const answered = await auth(call.post(url + '/answer')).send(yes).expect(200);
+  validateSuccess('post', documented, yes, answered);
+  expect(answered.body.game).toMatchObject({ state: 'playing', guest: { id: 'visitor-1', visitor: true }, asking: [] });
+  const restore = { ...offer, restore: { id: 'live-restored', guest: visitor.player, hostColor: 'w', moves: [] } };
+  const refused = await auth(call.post(gamesPrefix + '/chess/live')).send(restore).expect(409);
+  validate('post', gamesPrefix + '/chess/live', restore, refused);
+  expect(refused.body.error).toBe('approval_required');
 }, 90000);
 
 it('documents replayed dialogue and guest history/progress through native Chess', async () => {

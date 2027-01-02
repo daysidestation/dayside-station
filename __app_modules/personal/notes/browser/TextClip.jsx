@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Button, Group, Loader, SegmentedControl, Stack, Text, TextInput } from '@mantine/core';
 import getLogger from '@/lib/logging/Logger.js';
 import { ArticleText } from './ArticleText.jsx';
+import { useClipKey, useCurrentNote } from './useNoteSession.js';
 import { ClipNotebook } from './ClipNotebook.jsx';
 import { paragraphs, plain } from './clipWords.js';
 import { useClipNotebooks } from './clipNotebooks.js';
@@ -26,7 +27,14 @@ const asCopied = text => plain(text).split(/\r\n|\r|\n/).map(line => line.trim()
  * The station finds a title for them, and the layout of lines that no rule can place. The person sees what is saved, and can
  * take the words as they were copied.
  */
-export default function TextClip({ text, html, source, deciding, saving, problem, onSave }) {
+export default function TextClip(props) {
+  const key = useClipKey(props.source, props.text, props.html);
+  if (!key) return <Text role="alert">Sign-in changed. Share again to save a new note.</Text>;
+  return <Clip key={key} {...props} />;
+}
+
+function Clip({ text, html, source, deciding, saving, problem, onSave }) {
+  const current = useCurrentNote();
   const [name, setName] = useState(() => firstLine(text));
   // Null until it is laid out, which takes a moment; '' when it cannot be.
   const [body, setBody] = useState(null);
@@ -57,7 +65,7 @@ export default function TextClip({ text, html, source, deciding, saving, problem
       return title;
     });
     const placing = laid.current.then(async ({ how, sure }) => {
-      const better = sure ? null : await askLayout(text, { signal: stop.signal }).catch(() => null);
+      const better = sure || left() ? null : await askLayout(text, { signal: stop.signal }).catch(() => null);
       if (better && !left()) { found.current.body = better; setBody(better); }
       return { how, asked: !sure, placed: Boolean(better) };
     });
@@ -74,6 +82,7 @@ export default function TextClip({ text, html, source, deciding, saving, problem
     // A note is not changed after it is saved, so its title and layout may still arrive.
     setSaveWaits(true);
     await Promise.race([asking.current, wait(SAVE_WAITS)]);
+    if (!current()) return;
     setSaveWaits(false);
     const answer = found.current;
     const words = (!typed.current && answer.title) || name.trim() || firstLine(text);

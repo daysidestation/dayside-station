@@ -7,7 +7,7 @@ import { ChapterList, useChapters } from '../../../../../__capabilities/playback
 // "Resume on … · 42:10") and whose ▾ opens the destination list
 // (search/DestinationList.jsx) for this one play; the header's destination
 // stays. "Play here" and "Play on…" are rows of that list, not buttons.
-import { reportingLabel } from '../fleet/reportingLabel.js';
+import { reportingNote } from '../fleet/reportingLabel.js';
 import { FleetContext } from '../fleet/FleetProvider.jsx';
 import React, { useContext, useEffect, useRef, useState } from 'react';
 import { Text, Button, Group, Loader, Menu, Switch } from '@mantine/core';
@@ -128,7 +128,7 @@ export function ItemActionRow(props) {
   return readingOf(props.item) || holdsGames(props.item) ? <ReadActionRow {...props} /> : <PlayActionRow {...props} />;
 }
 
-/** "Resume here · 26:00": the time goes under the words where there is no room beside them. */
+/** "Resume here · 26:00": on a phone the time is only read out, since what is left stands above. */
 function TimedLabel({ words, time }) {
   return (
     <span className="detail-play-timed">
@@ -231,8 +231,11 @@ function PlayActionRow({
   const plainLabel = cont ? `${cont.label}${elsewhere ? ` on ${whereName}` : where.source === 'ask' ? ' on…' : ' here'}`
     : resume ? resume.words : sentence;
   const shuffleLabel = shuffles ? destinationLabels(where, { verb: 'Shuffle' }).sentence : null;
-  const playLabel = on ? `Start over on ${on.name}` : reportingLabel(shuffled ? shuffleLabel : plainLabel, fleet, where.targetIds);
-  // The saved time is drawn whole, on a second line when the first has no room.
+  const playLabel = on ? `Start over on ${on.name}` : shuffled ? shuffleLabel : plainLabel;
+  // Its device's answer comes after the button is drawn: the words stay as they were and the note is a small line in the
+  // height the button has, so nothing under it moves.
+  const note = on ? null : reportingNote(fleet, where.targetIds);
+  // The saved time stands beside the words; a phone only reads it out.
   const playTime = on || shuffled ? null : resume?.time ?? null;
   // The Shuffle switch flips the label; the other one is laid in the same
   // cell, unseen, so the control keeps the wider width and nothing beside it
@@ -274,6 +277,8 @@ function PlayActionRow({
           <Button
             data-testid={ids.play}
             className="detail-play-primary"
+            // The note is its own line, drawn without a separator: it is read out after the words.
+            aria-label={note ? `${playLabel}${playTime ? ` · ${playTime}` : ''} · ${note}` : undefined}
             ref={playRef}
             onKeyDown={(e) => { if (e.key === 'Enter' && e.repeat) e.preventDefault(); }}
             leftSection={starting ? <Loader size={18} /> : on ? <IconRotate size={18} /> : elsewhere ? <IconCast size={18} /> : <IconPlayerPlayFilled size={18} />}
@@ -293,6 +298,7 @@ function PlayActionRow({
               {playTime ? (
                 <TimedLabel words={playLabel} time={playTime} />
               ) : <span className="detail-play-words">{playLabel}</span>}
+              {note && <span className="detail-play-note" data-testid={`${ids.play}-note`}>{note}</span>}
               {spareLabel && spareLabel !== playLabel && (
                 <span className="detail-play-label-spare" aria-hidden="true" data-testid={`${ids.play}-spare`}>{spareLabel}</span>
               )}

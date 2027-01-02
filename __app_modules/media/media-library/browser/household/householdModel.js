@@ -165,6 +165,8 @@ export function toItem(entry) {
   const item = { id, title: entry.title ?? null, thumbnail: entry.thumbnail ?? null, type: entry.type ?? null };
   // The shape of its picture, as the server said it (browse/artShape.js).
   if (entry.art) item.art = entry.art;
+  // A chapter: the part of its recording that it is.
+  if (entry.segment) item.segment = entry.segment;
   // What it is, where the server or its library says so (shared/itemVerbs.js).
   if (entry.terms) item.terms = entry.terms;
   if (entry.libraryKind) item.libraryKind = entry.libraryKind;

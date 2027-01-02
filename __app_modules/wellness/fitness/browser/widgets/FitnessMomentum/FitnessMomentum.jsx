@@ -1,6 +1,8 @@
 import { IconHourglassHigh } from '@tabler/icons-react';
 import React, { useContext, useLayoutEffect, useEffect, useMemo, useRef, useState } from 'react';
-import { useScreenData } from "../../../../../../__capabilities/screen-host/browser/data.mjs";
+import { DataSlot } from '@/lib/ui/DataSlot.jsx';
+import { dataOutcome } from '@/lib/ui/dataOutcome.js';
+import { useScreenDataState, useScreenDataRefetch } from "../../../../../../__capabilities/screen-host/browser/data.mjs";
 import { useFitnessScreen } from "../../useFitnessScreen.js";
 import { resolveUserDisplayName } from "../../hooks/fitness/DisplayNameResolver.js";
 import { Skeleton } from '@/lib/ui/Skeleton.jsx';
@@ -89,13 +91,13 @@ function WeekBar({ week, label, maxRings, index, loading }) {
       <span className="fitness-momentum__weekbar" title={loading ? '' : `${week.rings.toLocaleString()} rings`}>
         <span
           className={`fitness-momentum__weekfill${loading ? ' is-placeholder' : ''}`}
-          style={{ height: `${fillPct.toFixed(1)}%` }}
+          style={{ '--fill': `${fillPct.toFixed(1)}%` }}
         >
           {fracs.map(({ z, frac }) => (
             <span
               key={z}
               className="fitness-momentum__weekseg"
-              style={{ height: `${(frac * 100).toFixed(1)}%`, background: ZONE_VAR[z] }}
+              style={{ height: `${(frac * fillPct).toFixed(2)}%`, background: ZONE_VAR[z] }}
             />
           ))}
         </span>
@@ -242,18 +244,22 @@ function Hero({ rings, loading }) {
   );
 }
 
-/** Four people's cards, for the moment before anyone on this screen is known. */
+/** Use the configured column and week counts when already known. */
 export function MomentumShape() {
-  const weeks = Array.from({ length: 4 }, () => ({ rings: 0 }));
+  const { roster, compareWeeks, householdLabel } = useFitnessScreen();
+  const { loading, view, selectable = [] } = useContext(FitnessRewardsContext);
+  const count = roster?.length || 4;
+  const weeks = Array.from({ length: compareWeeks || 4 }, () => ({ rings: 0 }));
   return (
     <div className="fitness-momentum screen-surface" aria-hidden="true">
       <div className="fitness-momentum__headline">
         <span className="fitness-momentum__flame">🔥</span>
-        <span className="fitness-momentum__window">this week</span>
+        <span className="fitness-momentum__house">{householdLabel || 'Your household'}</span>
+        <span className="fitness-momentum__window">· this week</span>
         <span className="fitness-momentum__house-rings fitness-momentum__house-rings--skel" />
       </div>
-      <div className="fitness-momentum__cards" style={{ '--cols': 4 }}>
-        {[1, 2, 3, 4].map(n => (
+      <div className="fitness-momentum__cards" style={{ '--cols': count }}>
+        {Array.from({ length: count }, (_, n) => (
           <div key={n} className="fitness-momentum__card">
             <span className="fitness-momentum__who">
               <span className="fitness-momentum__face"><Skeleton circle className="fitness-momentum__avatar" /></span>
@@ -261,7 +267,7 @@ export function MomentumShape() {
             </span>
             <Hero loading />
             <WeekBars weeks={weeks} loading />
-            <RailPlaceholder />
+            {(loading || view?.learners?.length || selectable.length) ? <RailPlaceholder /> : null}
           </div>
         ))}
       </div>
@@ -270,13 +276,18 @@ export function MomentumShape() {
 }
 
 export default function FitnessMomentum() {
+  const { roster } = useFitnessScreen();
+  return <MomentumCards key={JSON.stringify(roster?.map(member => member.id))} />;
+}
+
+function MomentumCards() {
   // The 'sessions' source returns a wrapped object ({ sessions, total, ... }),
   // not a bare array (see FitnessSessionsWidget) — unwrap before computing.
-  // Before the first fetch resolves it is null/undefined → render a right-sized
-  // skeleton (same layout as loaded) so hydration doesn't reflow the cards.
-  const rawSessions = useScreenData('sessions');
+  // A settled null means there are no sessions. Only a pending source waits.
+  const { data: rawSessions, loading: fetching, failed } = useScreenDataState('sessions');
+  const refetch = useScreenDataRefetch();
   const { view, error, scope, loading: reading, paused, selectable = [], selectRider } = useContext(FitnessRewardsContext);
-  const sessionsKnown = rawSessions != null;
+  const sessionsKnown = rawSessions !== undefined || (!fetching && !failed);
   // The last good card for THIS week, painted until the fresh reads land. Another week's is dropped.
   const weekStart = mondayWeekStart();
   const cached = useMemo(() => readCache(CARD_CACHE_KEY, { version: CARD_CACHE_VERSION, week: weekStart }), [weekStart]);
@@ -319,11 +330,17 @@ export default function FitnessMomentum() {
     ),
     [rawSessions, roster, householdLabel, compareWeeks, zoneRingRates],
   );
-  // Fresh sessions win; before them, the kept card; with neither, the placeholder (fresh, empty).
-  // A roster not known yet keeps the kept cards too, so the row never starts empty and fills late.
-  const fromCache = (!sessionsKnown || !fresh.members.length) && Boolean(cached?.data?.members?.length);
+  // Never substitute another roster's cards, including during a rosterless start.
+  const fromCache = !sessionsKnown && fresh.members.length > 0 &&
+    cached?.data?.members?.length === fresh.members.length &&
+    fresh.members.every((member, i) => cached.data.members[i].id === member.id);
   const data = fromCache ? cached.data : fresh;
-  const loading = !sessionsKnown && !fromCache;
+  const known = sessionsKnown || fromCache;
+  const rows = Array.isArray(rawSessions) ? rawSessions : rawSessions?.sessions;
+  const outcome = dataOutcome({
+    data: known ? data : null, error: failed, loading: fetching,
+    isEmpty: () => !fromCache && !rows?.length,
+  });
 
   // Retain ring history only. Economy owns the authorized, in-memory snapshot.
   useEffect(() => {
@@ -340,42 +357,26 @@ export default function FitnessMomentum() {
     weekStartMs: data.household.weekStartMs,
   });
   useEffect(() => { logger.info('momentum.render', JSON.parse(shown)); }, [shown]);
-  const foot = JSON.stringify({
-    state: view ? 'ready' : reserveRails ? 'loading' : error?.status === 403 ? 'refused' : error ? 'failed' : 'unavailable',
-    silver: Object.fromEntries([...purseById].map(([id, purse]) => [id, purse.available])),
-    onTheWay: Object.fromEntries([...purseById].filter(([, purse]) => purse.onTheWay).map(([id, purse]) => [id, purse.onTheWay])),
-    gems: Object.fromEntries([...purseById].filter(([, purse]) => purse.gems.length).map(([id, purse]) => [id, purse.gems.map(c => `${c.contestId}:${c.status}`)])),
-    without: data.members.map(m => m.id).filter(id => !purseById.has(id)),
-  });
-  useEffect(() => { logger.info('momentum.silver', JSON.parse(foot)); }, [foot]);
-
   const { household, members } = data;
   const rewards = useRewardEpisodes(members.map((m) => m.id));
-  if (loading && !members.length) return <MomentumShape />;
 
   const hasRail = (id) => purseById.has(id) || reserveRails || (selectable.includes(id) && !paused);
   const anyRail = members.some((m) => hasRail(m.id));
   const anyActive = household.weeks.some((w) => w.rings > 0);
 
-  return (
+  const cards = (
     <div className="fitness-momentum screen-surface">
       <div className="fitness-momentum__headline">
         <span className="fitness-momentum__flame">🔥</span>
         <span className="fitness-momentum__house">{household.label}</span>
         <span className="fitness-momentum__window">· this week</span>
-        {/* The empty-state, once we KNOW there's no data (never during load). It sits in the
-            headline's own line, so it never pushes the cards down when the read lands. */}
-        {!loading && !anyActive && (
+        {!anyActive && (
           <span className="fitness-momentum__zero">Let’s get moving — no rings yet this week.</span>
         )}
-        {loading
-          ? <span className="fitness-momentum__house-rings fitness-momentum__house-rings--skel" aria-hidden="true" />
-          : (
-            <span className="fitness-momentum__house-rings" title="Household rings this week">
-              <RingIcon size="1.1em" spin="once" label={`${household.rings} household rings this week`} />
-              <span>{household.rings.toLocaleString()}</span>
-            </span>
-          )}
+        <span className="fitness-momentum__house-rings" title="Household rings this week">
+          <RingIcon size="1.1em" spin="once" label={`${household.rings} household rings this week`} />
+          <span>{household.rings.toLocaleString()}</span>
+        </span>
         {view && !paused && (
           <button type="button" className="fitness-momentum__gems-chip" onClick={openBoard} aria-label="Open weekly rewards">
             <GemIcon size="1em" color="#19dff5" solid /> Fitness rewards
@@ -401,8 +402,8 @@ export default function FitnessMomentum() {
               </span>
               <span className="fitness-momentum__name">{nameById.get(m.id) || m.name}</span>
             </span>
-            <Hero rings={m.rings} loading={loading} />
-            <WeekBars weeks={m.weeks} loading={loading} />
+            <Hero rings={m.rings} />
+            <WeekBars weeks={m.weeks} />
             {purseById.has(m.id)
               ? <Rail purse={purseById.get(m.id)} name={nameById.get(m.id) || m.name} onOpen={event => openBoard(event, selectable.includes(m.id) ? m.id : null)} />
               : reserveRails ? <RailPlaceholder /> : selectable.includes(m.id) && !paused && (
@@ -426,5 +427,12 @@ export default function FitnessMomentum() {
         />
       )}
     </div>
+  );
+  return (
+    <DataSlot componentId="FitnessMomentum" regionId="sessions" name="weekly rings" className="fitness-momentum-slot"
+      outcome={outcome} placeholder={MomentumShape} empty={cards} onRetry={() => refetch('sessions')}
+      refreshing={known && fetching} refreshFailed={known && failed}>
+      {cards}
+    </DataSlot>
   );
 }

@@ -351,12 +351,14 @@ export function sittingDevices(deviceIds, nameFor) {
 
 const NOW_WORDS = { playing: 'Playing now', paused: 'Paused now' };
 
+/** One chapter of a longer recording (`plex:778418#20`, a song of a concert). */
+const isChapter = (row) => /#\d+$/.test(String(row?.contentId ?? ''));
+
 /** How far an item got: "Playing now", "Finished", "Stopped 10 min before the end"; null when nobody knows, or it had not begun. A place on another device says which.
- * Nothing for what ran beside a workout (`surface`: the app of its sitting), nor for one chapter of a longer video
- * (`plex:778418#20`, a song of a concert): the place is in the whole video, whose end nobody was on the way to. */
+ * Nothing for what ran beside a workout (`surface`: the app of its sitting), nor for a chapter: the place is in the whole video, whose end nobody was on the way to. */
 export function placeWords(row, nameFor, surface = null) {
   if (NOW_WORDS[row?.now]) return NOW_WORDS[row.now];
-  if (surface === 'fitness' || String(row?.contentId ?? '').includes('#')) return null;
+  if (surface === 'fitness' || isChapter(row)) return null;
   const place = row?.place;
   if (!place) return null;
   const there = place.deviceId ? nameFor?.(place.deviceId) ?? null : null;
@@ -368,10 +370,11 @@ export function placeWords(row, nameFor, surface = null) {
   return `Stopped ${left < 30 ? 'under a minute' : formatLeft(place.playhead, place.duration).replace(/ left$/, '')} before the end${on}`;
 }
 
-/** Where a play from History starts: the place the server's rule gives, the one the row tells; else the beginning. */
+/** Where a play from History starts: the place the server's rule gives, the one the row tells; else the beginning.
+ * A chapter's place is in its whole recording: it starts at its own beginning (`segment`). */
 export function playStart(row) {
   const place = row?.place;
-  return { startAt: place && !place.finished ? place.playhead : 0 };
+  return { startAt: place && !place.finished && !isChapter(row) ? place.playhead : 0 };
 }
 
 /**
@@ -468,7 +471,7 @@ export function isPlayableSitting(sitting) {
 }
 
 function asLeaf(row) {
-  return { id: row.contentId, title: itemTitle(row), thumbnail: row.thumbnail ?? null, type: row.type ?? null, itemType: 'leaf' };
+  return { id: row.contentId, title: itemTitle(row), thumbnail: row.thumbnail ?? null, type: row.type ?? null, itemType: 'leaf', ...(row.segment ? { segment: row.segment } : {}) };
 }
 
 /** A media sitting whose items are all episodes of one show (or one season). */

@@ -19,6 +19,7 @@ import { useMediaQuery } from '@mantine/hooks';
 import { CoverArtSet } from "../shared/CoverArtSet.jsx";
 import { CoverArt, CoverArtShape } from "../shared/CoverArt.jsx";
 import { PlainButton } from "../shared/PlainButton.jsx";
+import { ReadSlot } from "../shared/ReadSlot.jsx";
 import { useEnded } from "../shared/waits.jsx";
 import { Button } from '@/lib/ui/Button.jsx';
 import { Select } from '@/lib/ui/Select.jsx';
@@ -565,11 +566,11 @@ export function HistoryView() {
           <Title order={1} className="history-title">History</Title>
           <DeviceFilter devices={devices} value={device} onChange={choose} pending={outcome === 'loading' && !device} />
         </div>
-        <DataSlot componentId="HistoryView" regionId="History" name="history" outcome={outcome} placeholder={HistoryShape} onRetry={retry} refreshFailed={stale}
+        <ReadSlot error={readError} componentId="HistoryView" regionId="History" name="history" outcome={outcome} placeholder={HistoryShape} onRetry={retry} refreshFailed={stale}
           className="history-days" data-testid={outcome === 'loading' ? 'history-loading' : outcome === 'failed' || stale ? 'history-error' : 'history-days'}
           empty={<p className="history-empty" data-testid="history-empty">{device ? noneOn(device) : EMPTY_COPY}</p>}>
           {body}
-        </DataSlot>
+        </ReadSlot>
       </CoverArtSet>
       {pane}
       {overlays}

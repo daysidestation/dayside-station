@@ -7,8 +7,8 @@
 // `path` holds the last successful payload. A cache hit on mount (or on any
 // later re-run of the fetch effect — path change, `reload()`) serves the
 // cached value immediately with `loading: false`, while a `revalidating` flag
-// reports that a background refresh is in flight. Requests at the same path
-// share in-flight work by default. A non-SWR reader that remounts per account
+// reports that a background refresh is in flight. Within a session, requests
+// at the same path share in-flight work by default. A non-SWR reader that remounts per account
 // can pass `dedupe: false` to issue independent requests. SWR entries still
 // use the path as their cache key.
 //
@@ -17,14 +17,15 @@
 // enabled SWR reader of that path. Each hook still owns its refresh waiter
 // and disposes it when the hook changes scope or its read is superseded.
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { onResourceSessionChange, resourceSession } from '../resourceSession.js';
 import { DaysideAPI } from '../api.mjs';
 import { createAppLogger } from '../ui/createAppLogger.js';
 
 const defaultLogger = createAppLogger('ds');
 const NO_RESULT = Symbol('no accepted result');
 
-// Bound growth: this cache is process-lifetime, not per-session-cleared. The
-// realistic worst case today is date-keyed paths (health nutrilist/budget per
+// Bound growth within a session. The realistic worst case today is
+// date-keyed paths (health nutrilist/budget per
 // day) as a user pages through history — tens of entries in a long session,
 // not thousands. 100 entries comfortably covers that while capping memory for
 // a kiosk tab left open for days. Eviction is LRU by access/write recency.
@@ -32,8 +33,88 @@ const MAX_CACHE_ENTRIES = 100;
 const swrCache = new Map();
 
 const activeCacheReads = new Map();
+const independentReads = new Map();
+
+// A reconciliation GET has its own transport but competes for the same
+// snapshot. Only the newest admitted read may patch or revoke that path.
+// Hold tokens only while requests are pending, even for unregistered paths.
+export function beginIndependentApiRead(path) {
+  const scope = registrationFor(path);
+  const epoch = scope?.epoch;
+  const retired = retireCachedRead(path);
+  // A cold reader still needs an answer, even across successive handoffs.
+  const displaced = independentReads.get(path)?.displaced || (retired && !swrCache.has(path));
+  const token = { displaced };
+  const current = () => independentReads.get(path) === token && scope === registrationFor(path) && scope?.epoch === epoch;
+  independentReads.set(path, token);
+  // Speculative warming must not displace an explicit read.
+  if (prefetchBatch) prefetchBatch.queue = prefetchBatch.queue.filter(key => key !== path);
+  inFlight.delete(path);
+  if (retired) publishToReaders(path, displaced ? 'start' : 'reset', null);
+  return {
+    current,
+    fail(error) {
+      if (!current() || reportApiResourceRefusal(path, error)) return;
+      independentReads.delete(path);
+      if (displaced) publishToReaders(path, 'failure', error);
+    },
+    release() {
+      if (!current()) return;
+      independentReads.delete(path);
+      // A private lookup may finish without patching the shared snapshot.
+      if (displaced) publishToReaders(path, 'resume');
+    },
+  };
+}
+
 const cacheReaders = new Map();
 const refreshListeners = new Set();
+const inactiveReaders = new Set();
+
+// Also retire copies held outside the cache (for example, acknowledged edits).
+export function onApiResourceRefused(clear) {
+  inactiveReaders.add(clear);
+  return () => inactiveReaders.delete(clear);
+}
+
+// An independent reconciliation GET must invalidate the same readers and
+// persistence as a mounted GET. Call only for a still-current request.
+export function reportApiResourceRefusal(path, error) {
+  if (!accessDenied(error)) return false;
+  independentReads.delete(path);
+  inFlight.delete(path);
+  retireCachedRead(path);
+  revokeSnapshot(path, error);
+  publishToReaders(path, 'failure', error);
+  return true;
+}
+
+const refusalCodes = new Set([
+  'unauthenticated', 'forbidden', 'strong_sign_in_required', 'authentication_required',
+  'authorization_denied', 'access_denied', 'permission_denied', 'unauthorized',
+]);
+
+export function accessDenied(error) {
+  return error?.status === 401 || error?.status === 403 ||
+    refusalCodes.has(error?.code) || refusalCodes.has(error?.body?.code) ||
+    refusalCodes.has(error?.error) || refusalCodes.has(error?.body?.error);
+}
+
+// Only an accepted denial revokes the snapshot. Leave the failing read in
+// place so joined refresh waiters receive the actual error, not an abort.
+function revokeSnapshot(path, error) {
+  swrCache.delete(path);
+  for (const clear of inactiveReaders) clear(path, error);
+  const scope = registrationFor(path);
+  if (!scope) return;
+  scope.restored.delete(path);
+  scope.pending.delete(path);
+  const owner = scope.owner ?? scope.requestedOwner;
+  for (const previous of matchingRefusals(scope.refusals, path, owner)) scope.refusals.delete(previous);
+  const refusal = { path, owner, source: scope.id };
+  scope.refusals.add(refusal);
+  if (scope.owner != null) removeRefusedRow(scope, refusal, scope.owner);
+}
 
 function retireCachedRead(path) {
   const read = activeCacheReads.get(path);
@@ -87,8 +168,8 @@ function cacheSet(path, value, { persist = true, fetchedAt = Date.now() } = {}) 
 
 // ---- Persistence ------------------------------------------------------------
 // Opt-in, per app: registerResourcePersistence({ store, prefixes }) restores
-// the paths under `prefixes` from disk into this cache (so a reopened page
-// paints its last-seen data on the first frame) and writes every later cache
+// paths under `prefixes` into a private buffer until the owner is confirmed.
+// A matching claim warms the shared cache and writes every later cache
 // write back, batched. Restored entries carry no fetchedAt: they are stale by
 // definition, so every reader revalidates and the prefetcher refetches them.
 // Memory LRU eviction leaves disk alone; the store prunes itself on load.
@@ -97,14 +178,48 @@ const PERSIST_MAX_ENTRY_BYTES = 512 * 1024;
 const registrations = new Set();
 const ownerListeners = new Set();
 
+// A store can outlive a registration that is still discovering its owner.
+// Its next registration must not restore a row awaiting removal.
+const storeRefusals = new WeakMap();
+
+// A failed owner claim may leave an earlier owner's rows on disk. Only a
+// matching owner and path can supersede a refusal. Each operation captures
+// its own token so a late success cannot remove a newer refusal.
+function matchingRefusals(refusals, path, owner) {
+  return [...refusals].filter(refusal => refusal.path === path && refusal.owner === owner);
+}
+
+async function removeRefusedRow(scope, refusal, owner) {
+  if (refusal.removing || owner == null || (refusal.owner != null && refusal.owner !== owner)) return;
+  refusal.owner = owner;
+  refusal.removing = true;
+  try {
+    const removed = await scope.store.remove(refusal.path, owner);
+    if (removed === true) scope.refusals.delete(refusal);
+  } catch { /* Keep the refusal until a successful retry or replacement. */ }
+  finally { refusal.removing = false; }
+}
+
+onResourceSessionChange(() => {
+  // A pending restore and queued writes both belong to the previous owner.
+  // Require another explicit store claim before persisting fresh answers.
+  for (const scope of registrations) {
+    scope.epoch++;
+    scope.confirmed = false;
+    clearTimeout(scope.timer);
+    scope.timer = null;
+    scope.pending.clear();
+  }
+  forgetApiResources(() => true);
+});
+
 function registrationFor(path) {
   for (const registration of registrations) if (registration.matches(path)) return registration;
 }
 
 function schedulePersist(path, value) {
   const scope = registrationFor(path);
-  // The stored owner can support a warm read while the app verifies the
-  // current identity. That disk identity alone cannot authorize new writes.
+  // The stored identity alone cannot authorize writes.
   if (!scope?.confirmed) return;
   scope.pending.set(path, value);
   if (!scope.timer) scope.timer = setTimeout(scope.flush, PERSIST_FLUSH_MS);
@@ -118,11 +233,15 @@ function schedulePersist(path, value) {
  */
 export function forgetApiResources(matches) {
   let dropped = false;
+  for (const scope of registrations) {
+    for (const path of scope.restored.keys()) if (matches(path)) scope.restored.delete(path);
+  }
   for (const path of swrCache.keys()) {
     if (!matches(path)) continue;
     dropped = true;
     swrCache.delete(path);
   }
+  for (const path of independentReads.keys()) if (matches(path)) independentReads.delete(path);
   for (const path of inFlight.keys()) if (matches(path)) inFlight.delete(path);
   retirePrefetches(matches);
   for (const path of activeCacheReads.keys()) if (matches(path)) retireCachedRead(path);
@@ -141,8 +260,12 @@ export function registerResourcePersistence({ store, prefixes, owner, timeoutMs 
     scope.prefixes.some(existing => existing.startsWith(prefix) || prefix.startsWith(existing))))) {
     throw new Error('Resource persistence registrations overlap');
   }
+  const refusals = storeRefusals.get(store) ?? new Set();
+  storeRefusals.set(store, refusals);
   const scope = {
-    store, prefixes: [...prefixes], pending: new Map(), epoch: 0, owner: undefined, confirmed: false,
+    store, id: Symbol(), requestedOwner: owner, refusals,
+    prefixes: [...prefixes], pending: new Map(), restored: new Map(),
+    epoch: 0, owner: undefined, confirmed: false,
     matches: path => typeof path === 'string' && scope.prefixes.some(prefix => path.startsWith(prefix)),
     flush: () => {
       clearTimeout(scope.timer);
@@ -152,7 +275,15 @@ export function registerResourcePersistence({ store, prefixes, owner, timeoutMs 
         let bytes;
         try { bytes = JSON.stringify(value)?.length ?? 0; } catch { continue; }
         if (bytes > PERSIST_MAX_ENTRY_BYTES) store.remove(path, scope.owner);
-        else store.put(path, value, bytes, scope.owner);
+        else {
+          // A refusal before owner confirmation may now match one that
+          // already existed. The new write supersedes both on commit.
+          const prior = matchingRefusals(refusals, path, scope.owner);
+          const write = store.put(path, value, bytes, scope.owner);
+          if (prior.length) Promise.resolve(write).then(applied => {
+            if (applied === true) prior.forEach(token => refusals.delete(token));
+          }, () => { /* Keep the refusal when the replacement fails. */ });
+        }
       }
       scope.pending.clear();
     },
@@ -162,15 +293,29 @@ export function registerResourcePersistence({ store, prefixes, owner, timeoutMs 
 
   function resetReaders() {
     scope.epoch++;
+    scope.restored.clear();
     clearTimeout(scope.timer);
     scope.timer = null;
     scope.pending.clear();
     return forgetApiResources(scope.matches);
   }
+  function removeRefusedRows(diskOwner, retired = false) {
+    for (const refusal of refusals) {
+      if (!scope.matches(refusal.path) || (retired && refusal.source !== scope.id)) continue;
+      removeRefusedRow(scope, refusal, diskOwner);
+    }
+  }
   function setOwner(next) {
     if (!registrations.has(scope) || !next) return false;
     scope.confirmed = true;
-    if (scope.owner === next) return false;
+    if (scope.owner === next) {
+      // A live read (especially the confirming context) may have won the race.
+      for (const [path, value] of scope.restored) {
+        if (!swrCache.has(path)) cacheSet(path, value, { persist: false, fetchedAt: null });
+      }
+      scope.restored.clear();
+      return false;
+    }
     scope.owner = next;
     const dropped = resetReaders();
     if (store.claimOwner) store.claimOwner(next);
@@ -178,10 +323,14 @@ export function registerResourcePersistence({ store, prefixes, owner, timeoutMs 
       store.clear();
       store.setOwner(next);
     }
+    // Confirmation may precede (or outlive the timeout of) the disk read.
+    removeRefusedRows(scope.owner);
     return dropped;
   }
   async function restore() {
     const epoch = scope.epoch;
+    // A remove can finish after load captured its rows but before it resolves.
+    const blockedAtStart = new Set(refusals);
     let timer;
     let loaded;
     try {
@@ -191,21 +340,29 @@ export function registerResourcePersistence({ store, prefixes, owner, timeoutMs 
     } catch { /* use the network when storage fails */ }
     finally { clearTimeout(timer); }
     try {
-      if (!registrations.has(scope) || epoch !== scope.epoch) return 0;
+      if (!registrations.has(scope) || epoch !== scope.epoch) {
+        removeRefusedRows(loaded?.owner, true);
+        return 0;
+      }
       scope.owner = loaded?.owner ?? null;
-      if (owner) {
-        const matchesDisk = owner === scope.owner;
-        setOwner(owner);
-        if (!matchesDisk) return 0;
+      // IndexedDB can still hold the last visitor's answers even when the
+      // registration itself was created after the new visitor signed in.
+      if (scope.owner && Array.isArray(loaded.entries)) {
+        const blocked = new Set();
+        for (const refusal of [...blockedAtStart, ...refusals]) {
+          if (refusal.owner == null || refusal.owner === scope.owner) blocked.add(refusal.path);
+        }
+        for (const { path, value } of [...loaded.entries].reverse()) {
+          if (blocked.has(path)) continue;
+          if (scope.matches(path) && !swrCache.has(path)) {
+            scope.restored.set(path, value);
+          }
+        }
       }
-      if (!loaded?.owner) return 0;
-      let restored = 0;
-      for (const { path, value } of [...loaded.entries].reverse()) {
-        if (!scope.matches(path) || swrCache.has(path)) continue;
-        cacheSet(path, value, { persist: false, fetchedAt: null });
-        restored++;
-      }
-      return restored;
+      removeRefusedRows(scope.owner);
+      const count = scope.restored.size;
+      if (owner) setOwner(owner);
+      return owner && owner !== loaded?.owner ? 0 : count;
     } catch { return 0; }
   }
   function dispose() {
@@ -260,6 +417,10 @@ function issueRequest(path, timeoutMs, deadline) {
   })]);
   const request = response.then(result => {
     if (signal.aborted) throw new DOMException('Resource GET cancelled', 'AbortError');
+    // Some endpoints return a typed failure inside a successful HTTP response.
+    if (result?.ok === false && accessDenied(result)) {
+      throw Object.assign(new Error('Access denied'), { status: result.status, body: result });
+    }
     if (result && typeof result === 'object') networkStarts.set(result, issuedEvent);
     return result;
   });
@@ -376,6 +537,7 @@ function readCachedResource(path, { join, dedupe, attach, prefetch, warm = false
     },
   };
   retireCachedRead(path);
+  independentReads.delete(path);
   activeCacheReads.set(path, read);
   first.cacheRead = read;
   attach?.(read);
@@ -392,6 +554,7 @@ function readCachedResource(path, { join, dedupe, attach, prefetch, warm = false
     if (!ownsPath() || !hasInterest()) return;
     read.accepted = true;
     if (kind === 'success') cacheSet(path, value);
+    else if (accessDenied(value)) revokeSnapshot(path, value);
     publishToReaders(path, kind, value);
   };
   read.promise = requestWithRetry(getRequest, { join, isCurrent: canRetry, onRetry, getDeadline: () => deadline }).then(result => {
@@ -489,6 +652,7 @@ export function isApiResourceFresh(path, maxAgeMs = PREFETCH_FRESH_MS) {
 
 /** Read one resource now and publish its accepted snapshot to mounted SWR readers. */
 export async function readApiResource(path, { freshMs = PREFETCH_FRESH_MS, timeoutMs, followSuperseding = false } = {}) {
+  const session = resourceSession();
   const startingEntry = swrCache.get(path);
   const scope = registrationFor(path);
   const epoch = scope?.epoch;
@@ -504,6 +668,7 @@ export async function readApiResource(path, { freshMs = PREFETCH_FRESH_MS, timeo
     try {
       result = await read.promise;
     } catch (error) {
+      if (resourceSession() !== session) throw refreshAbortError();
       // A replaced read can reject with its original transport error when it
       // was already in transient backoff. Only an accepted failure belongs to
       // this reader; otherwise the caller may follow the replacement read.
@@ -514,6 +679,7 @@ export async function readApiResource(path, { freshMs = PREFETCH_FRESH_MS, timeo
       }
       throw error;
     }
+    if (resourceSession() !== session) throw refreshAbortError();
     if (!read.accepted) {
       if (followSuperseding) {
         if (scope !== registrationFor(path) || scope?.epoch !== epoch) throw refreshAbortError();
@@ -553,6 +719,7 @@ export function patchApiResource(path, update, { create = false } = {}) {
   if (!cached && !create) return false;
   const next = update(cached?.value);
   if (next === undefined) return false;
+  independentReads.delete(path);
   inFlight.delete(path);
   retireCachedRead(path);
   cacheSet(path, next, { fetchedAt: cached?.fetchedAt });
@@ -571,7 +738,7 @@ export function patchApiResource(path, update, { create = false } = {}) {
 export function prefetchApiResources(paths, { onDone, onIdle, signal, timeoutMsForPath } = {}) {
   if (signal?.aborted) return 0;
   discardPrefetchBatch();
-  const queue = [...new Set(paths)].filter(path => path && !isApiResourceFresh(path) && !prefetchInFlight.has(path));
+  const queue = [...new Set(paths)].filter(path => path && !isApiResourceFresh(path) && !prefetchInFlight.has(path) && !independentReads.has(path));
   const batch = {
     queue, onDone, onIdle: typeof onIdle === 'function' ? onIdle : null, signal, timeoutMsForPath,
     cancel: () => { if (prefetchBatch === batch) discardPrefetchBatch(); },
@@ -596,14 +763,21 @@ export function resetApiResourceCache(path) {
     swrCache.clear();
     retirePrefetches(() => true);
     for (const key of activeCacheReads.keys()) retireCachedRead(key);
+    independentReads.clear();
     inFlight.clear();
-    for (const scope of registrations) scope.pending.clear();
+    for (const scope of registrations) {
+      scope.pending.clear();
+      scope.restored.clear();
+    }
     discardPrefetchBatch();
     Object.assign(prefetchStats, { queued: 0, completed: 0, failed: 0 });
     return;
   }
+  const displaced = independentReads.get(path)?.displaced;
+  independentReads.delete(path);
+  registrationFor(path)?.restored.delete(path);
   swrCache.delete(path);
-  if (retireCachedRead(path)) publishToReaders(path, 'reset');
+  if (retireCachedRead(path) || displaced) publishToReaders(path, 'reset');
   inFlight.delete(path);
   schedulePersist(path, undefined);
 }
@@ -695,6 +869,8 @@ export function useApiResource(path, {
       cancelRefresh();
       setData(NO_RESULT);
       setError(null);
+      setLoading(Boolean(enabled));
+      setRevalidating(false);
       if (enabled) requestReload(null, true);
     };
     refreshListeners.add(notify);
@@ -707,11 +883,26 @@ export function useApiResource(path, {
     };
   }, [path, enabled, requestReload, cancelRefresh, poll]);
 
+  // Disabled readers can keep their last answer, even while path is null.
+  // Listen only for revocation without retaining a request or joining retries.
+  useEffect(() => {
+    if (!swr || !resultPath || (enabled && path)) return undefined;
+    const clear = key => {
+      if (key === resultPath) setData(NO_RESULT);
+    };
+    inactiveReaders.add(clear);
+    return () => { inactiveReaders.delete(clear); };
+  }, [swr, enabled, path, resultPath]);
+
   // Cached snapshots and their outcomes are shared by enabled readers. An
   // observer still owns its own awaitable refresh and error clearing policy.
   useEffect(() => {
     if (!swr || !enabled || !path) return undefined;
     const reader = { retryTransient, notify: (kind, value) => {
+      if (kind === 'resume') {
+        requestReload(null, true);
+        return;
+      }
       if (kind === 'reset') {
         activeRead.current?.supersede(null);
         setLoading(false);
@@ -733,7 +924,7 @@ export function useApiResource(path, {
       if (kind !== 'failure') {
         setData(value);
         setResultPath(path);
-      } else if (clearsData(clearDataOnError, value)) setData(NO_RESULT);
+      } else if (accessDenied(value) || clearsData(clearDataOnError, value)) setData(NO_RESULT);
       if (kind === 'patch') {
         requestReload(null, true);
         return;
@@ -789,7 +980,8 @@ export function useApiResource(path, {
     const lease = swr ? null : createRequestLease();
     const scope = registrationFor(path);
     const epoch = scope?.epoch;
-    const isCurrent = () => live && reloadRequest === requestedReload.current &&
+    const session = resourceSession();
+    const isCurrent = () => live && session === resourceSession() && reloadRequest === requestedReload.current &&
       scope === registrationFor(path) && scope?.epoch === epoch;
     const releaseRead = () => {
       if (activeRead.current === readState) activeRead.current = null;
@@ -854,7 +1046,7 @@ export function useApiResource(path, {
         if (!isCurrent()) return;
         if (cacheRead && !cacheRead.accepted) { retireRead(); return; }
         if (!cacheRead) {
-          if (clearsData(clearDataOnError, err)) setData(NO_RESULT);
+          if (accessDenied(err) || clearsData(clearDataOnError, err)) setData(NO_RESULT);
           setError(err);
           setLoading(false);
         }

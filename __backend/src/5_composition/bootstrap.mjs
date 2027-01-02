@@ -182,6 +182,7 @@ import { createNoOpDisplayPowerCheck } from "../../../__capabilities/home-contro
 
 import { WakeAndLoadService } from '#apps/devices/services/WakeAndLoadService.mjs';
 import { SendScreens } from '#apps/devices/services/SendScreens.mjs';
+import { WakeVolume } from '#apps/devices/services/WakeVolume.mjs';
 import { HubSpeakerLoad } from '#apps/devices/services/HubSpeakerLoad.mjs';
 import { TranscodePrewarmService } from '#apps/devices/services/TranscodePrewarmService.mjs';
 import { DispatchIdempotencyService } from '#apps/devices/services/DispatchIdempotencyService.mjs';
@@ -1114,7 +1115,7 @@ export async function createDeviceServices(config) {
  * @param {import('#apps/devices/services/GameLoads.mjs').GamePort} [config.games] - Sending games to screens
  * @param {Object} [config.playLedger] - Media play ledger (nowPlaying), a second source of truth before a playback timeout
  * @param {Object} [config.logger] - Logger instance
- * @returns {{ wakeAndLoadService: WakeAndLoadService, hubSpeakerLoad: HubSpeakerLoad, displayPowerCheck: import("../../../__capabilities/home-control/server/application/ports/IDisplayPowerCheck.mjs").IDisplayPowerCheck }}
+ * @returns {{ wakeAndLoadService: WakeAndLoadService, wakeVolume: WakeVolume, hubSpeakerLoad: HubSpeakerLoad, displayPowerCheck: import("../../../__capabilities/home-control/server/application/ports/IDisplayPowerCheck.mjs").IDisplayPowerCheck }}
  */
 export function createWakeAndLoadService(config) {
   const {
@@ -1159,6 +1160,9 @@ export function createWakeAndLoadService(config) {
   // Which of a device's screens a send means, and turning to it.
   const sendScreens = deviceScreens && screenPairs
     ? new SendScreens({ screens: deviceScreens, pairs: screenPairs, deviceOf: id => deviceService.get(id), clock, scheduler, logger }) : null;
+  // One for every wake, so a newer one ends an earlier one's wait for a television that is still starting.
+  const wakeVolume = new WakeVolume({ devices: deviceService, displayPower: powerCheck,
+    scheduler, newId: crypto.randomUUID, logger });
   // Application service
   const wakeAndLoadService = new WakeAndLoadService({ contentRequiresCamera, sendScreens,
     isPagedDocument: createPagedDocumentPolicy(contentCatalog),
@@ -1180,6 +1184,7 @@ export function createWakeAndLoadService(config) {
         .map((entry) => entry.contentId)
       : null,
     hubSpeakerLoad,
+    wakeVolume,
     games,
     clock,
     createDispatchId: crypto.randomUUID,
@@ -1188,7 +1193,7 @@ export function createWakeAndLoadService(config) {
   });
 
   // hubSpeakerLoad also warms a picked speaker (POST /device/:id/prepare).
-  return { wakeAndLoadService, hubSpeakerLoad, displayPowerCheck: powerCheck };
+  return { wakeAndLoadService, wakeVolume, hubSpeakerLoad, displayPowerCheck: powerCheck };
 }
 
 /**

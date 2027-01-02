@@ -137,6 +137,12 @@ export function matchSite({ pattern }, address) {
 /** Chrome's name for the access a mapping needs to read its site. */
 export const siteAccess = ({ pattern }) => ({ origins: [`${pattern.scheme}://${pattern.host.replace(/:\d+$/, '')}/*`] });
 
+/** The pages a mapping is for, as Chrome's match pattern. It can name no port and no # part, so it may take in a page too many. */
+export function sitePages({ pattern }) {
+  const path = pattern.parts.map(part => part.literal ?? '*').join('').replace(/#.*/, '');
+  return `*://${pattern.host.replace(/:\d+$/, '')}${path.startsWith('/') ? '' : '/'}${path}*`.replace(/\*{2,}$/, '*');
+}
+
 /**
  * Runs inside the page, so it is whole in itself. For each value, the first choice that finds something:
  * `{ value, rule }`. `several` says the choice found more than one recording and cannot tell which is meant.
@@ -207,7 +213,7 @@ export function applyMapping(mapping, address, found) {
   return { share, steps };
 }
 
-const KEY = 'sites';
+export const KEY = 'sites';
 /** Every mapping kept, as text. One that no longer reads is kept too, so the person can mend it. */
 export async function savedSites(browser) {
   const list = (await browser.storage.local.get(KEY))[KEY];
@@ -215,6 +221,9 @@ export async function savedSites(browser) {
 }
 export const saveSites = (browser, list) => browser.storage.local.set({ [KEY]: list });
 export const parsed = text => { try { return parseMapping(text); } catch { return null; } };
+
+/** Where the person's own mappings apply, as Chrome's match patterns. */
+export const taughtPages = async browser => (await savedSites(browser)).map(parsed).filter(Boolean).map(sitePages);
 
 /** Mappings in one file are separated by a line of dashes. */
 export const joinSites = list => list.map(text => text.trim() + '\n').join('---\n');

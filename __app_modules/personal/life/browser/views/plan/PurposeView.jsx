@@ -17,6 +17,11 @@ export function PurposeView({ username }) {
   const { plan, loading, error, refetch, setPurpose } = useLifePlan(username);
   const [editVisit, setEditVisit] = useState(null);
   const [draft, setDraft] = useState('');
+  // A read refusal also withdraws the statement copied into the editor.
+  if (!plan && editVisit) {
+    setEditVisit(null);
+    setDraft('');
+  }
   const validDraft = Boolean(draft.trim());
   const [submittedVisit, setSubmittedVisit] = useState(null);
   const { run: submit, saving, failure } = useSheetSubmission(null);

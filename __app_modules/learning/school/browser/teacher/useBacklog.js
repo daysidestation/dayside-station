@@ -13,11 +13,19 @@ import { teacherLog } from "./teacherLog.js";
 const countOf = (response, pick) => (response.ok ? pick(response.data) : null);
 // A 404 is an install without that feature — absent, not broken.
 const broken = (response) => !response.ok && response.status !== 404;
+const retain = response => broken(response) && response.status !== 401 && response.status !== 403;
+async function readCount(load) {
+  try {
+    return await load();
+  } catch (error) {
+    return { ok: false, status: error?.status ?? 0 };
+  }
+}
 const STALE_AFTER_MS = 2_000;
 
 export function useBacklog({ pollMs = 60_000 } = {}) {
   const schoolApi = useSchoolApi();
-  const [counts, setCounts] = useState({ review: null, prints: null, quizzes: null, total: 0, failed: false });
+  const [counts, setCounts] = useState({ review: null, prints: null, quizzes: null, total: 0, failed: false, pending: true, settled: false });
   const alive = useRef(true);
   // The 60s poll and an onChanged refresh can overlap; only the latest read
   // may land, or a slow older answer puts back a count the teacher cleared.
@@ -30,18 +38,12 @@ export function useBacklog({ pollMs = 60_000 } = {}) {
     if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
     const mine = ++seq.current;
     startedAt.current = Date.now();
-    let review; let prints; let quizzes;
-    try {
-      [review, prints, quizzes] = await Promise.all([
-        schoolApi.lifecycleReview(), schoolApi.printPending(), schoolApi.quizRequests(),
-      ]);
-    } catch (error) {
-      // A read that throws (offline) flags the strip and keeps the last counts.
-      if (!alive.current || mine !== seq.current) return;
-      teacherLog.fetch('backlog-failed', { error: error?.message ?? String(error) });
-      setCounts((current) => ({ ...current, failed: true }));
-      return;
-    }
+    setCounts(current => current.pending ? current : { ...current, pending: true });
+    const [review, prints, quizzes] = await Promise.all([
+      readCount(() => schoolApi.lifecycleReview()),
+      readCount(() => schoolApi.printPending()),
+      readCount(() => schoolApi.quizRequests()),
+    ]);
     if (!alive.current || mine !== seq.current) return;
     const next = {
       review: countOf(review, (d) => (d?.items ?? []).length),
@@ -52,7 +54,17 @@ export function useBacklog({ pollMs = 60_000 } = {}) {
     };
     const failed = [review, prints, quizzes].some(broken);
     if (failed) teacherLog.fetch('backlog-failed', { reviewStatus: review.status, printStatus: prints.status, quizStatus: quizzes.status });
-    setCounts({ ...next, total: (next.review ?? 0) + (next.prints ?? 0) + (next.quizzes ?? 0), failed });
+    setCounts(current => {
+      // Each source may fail independently. Keep the last answer for that
+      // source while still accepting successful updates (including zero).
+      const counts = {
+        review: retain(review) ? current.review : next.review,
+        prints: retain(prints) ? current.prints : next.prints,
+        quizzes: retain(quizzes) ? current.quizzes : next.quizzes,
+      };
+      const total = (counts.review ?? 0) + (counts.prints ?? 0) + (counts.quizzes ?? 0);
+      return { ...counts, total, failed, pending: false, settled: current.settled || !failed || total > 0 };
+    });
   }, [schoolApi]);
 
   useEffect(() => {

@@ -94,3 +94,12 @@ describe('Music mode', () => {
     expect(api).toHaveBeenCalledWith('api/v1/queue/plex:80962');
   });
 });
+
+it('separates a queue rejection from an empty now-playing deep link', async () => {
+  api.mockRejectedValueOnce(new Error('private')).mockResolvedValueOnce({ items: [] });
+  renderMusic({}, '/music/22/play');
+  expect((await screen.findByRole('alert')).textContent).not.toContain('private');
+  fireEvent.click(screen.getByText('Retry'));
+  expect(await screen.findByText(/No tracks found/)).toBeTruthy();
+  expect(screen.getByText('Back')).toBeTruthy();
+});

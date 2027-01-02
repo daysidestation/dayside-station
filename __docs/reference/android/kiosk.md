@@ -736,7 +736,7 @@ only way in: nothing here is offered to the page bridge or the WebSocket.
 | Method | Path | Body / query | Answer |
 |---|---|---|---|
 | GET | `/debug/info` | | `device`, `model`, `sdkInt`, `elapsedRealtimeMs` |
-| GET | `/debug/screenshot` | | `image/png` bytes of the WebView's own drawing when the web kiosk is in front; on a native-home build, otherwise, of the Dayside window in front (the home, the kid space, the phone screens), through `WindowCapture` (PixelCopy). A game or another app in front answers 409 `game_in_front` / `not_in_front` |
+| GET | `/debug/screenshot` | | `image/png` bytes of what the screen shows of the WebView when the web kiosk is in front (its own drawing when the screen is dark); on a native-home build, otherwise, of the Dayside window in front (the home, the kid space, the phone screens), through `WindowCapture` (PixelCopy). A game or another app in front answers 409 `game_in_front` / `not_in_front` |
 | POST | `/debug/eval` | `{js, timeoutMs?}` | `{result}`: the script's value from the live page, as JSON |
 | POST | `/debug/touch` | `{from:{x,y}, to?:{x,y}, ms?, page?}` | A finger on the Dayside screen in front. `x` and `y` go from 0 to 1, of the window, or of its web page with `page`. With `to` it moves there in `ms` |
 | POST | `/debug/keys` | `{key}` or `{text}` | A key, or words, typed on the Dayside screen in front |
@@ -770,9 +770,10 @@ Errors, beyond `401` and a malformed body's `400`:
 | sound | 502 | `sound_unreachable` | The URL could not be reached while its redirects were followed |
 | sound | 200 | `sound_failed` | The player could not prepare the URL within 10 seconds |
 
-**Screenshot.** The WebView is drawn into a bitmap on the main thread. That is the
-page's own drawing: a video surface, WebGL content or another app's window may be
-black or absent.
+**Screenshot.** The screen's own pixels where the WebView is, as a person in front of it
+sees them. Behind a dark screen there are none, so the WebView draws itself into a bitmap:
+parts of that can come out squeezed. A video surface, WebGL content or another app's window
+may be black or absent.
 
 **Eval.** The script runs in the live page with no reload. A returned Promise is
 waited for. `timeoutMs` is a whole number from 100 to 60000 and defaults to

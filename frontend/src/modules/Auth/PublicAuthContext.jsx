@@ -1,6 +1,7 @@
 import { stationUnavailable, watchStation } from '../Station/stationSession.js';
 import { isPublicDisplay } from '../Station/isPublicDisplay.js';
-import { BootSurface } from '../../lib/ui/BootSurface.jsx';
+import { useLoadingRegion } from '../../lib/ui/useLoadingRegion.js';
+import { BootSurface, BootTiming } from '../../lib/ui/BootSurface.jsx';
 import { createContext, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Navigate, useLocation, useNavigationType } from 'react-router-dom';
 import { daysideApiResponse } from '../../lib/api.mjs';
@@ -51,7 +52,7 @@ export function SetupCheck({ children, fallback = null }) {
       if (typeof needsSetup !== 'boolean' || (setupAdmin != null && typeof setupAdmin !== 'string')) {
         throw new Error('The public context has an invalid setup state.');
       }
-      if (isCurrent()) setSessionUser(user);
+      if (isCurrent()) setSessionUser(user, householdId, sessionMode, browserAccess?.signedIn);
       if (isCurrent()) setFeaturesOff(Array.isArray(off) && off.length ? off : NONE);
       if (isCurrent()) setDemo(isDemo === true);
       if (isCurrent()) settle({ owner: JSON.stringify([householdId, user?.sub, user?.hid]), data: {
@@ -94,11 +95,14 @@ export function SetupCheck({ children, fallback = null }) {
     const timer = setTimeout(() => void reload(), CHECK_MS);
     return () => clearTimeout(timer);
   }, [waiting, current, reload]);
+  // After startup the mounted gates own the visible recheck or held page.
+  const booting = pending && (!released || setup || (display && !holding));
+  const timing = useLoadingRegion('SetupCheck', 'context', booting ? 'loading'
+    : bypass ? 'cancelled' : current?.error ? 'failed' : 'loaded', 'api', false, visit.current);
   if (display && (unavailable || !released || (!current && !holding) || waiting || /^\/(?:$|(?:admin|setup|invite|settings|pair)(?:\/|$))/i.test(pathname))) {
-    return <BootSurface />;
+    return <BootTiming.Provider value={timing}><BootSurface /></BootTiming.Provider>;
   }
-  if (!released && !bypass) return fallback;
-  if (setup && !current) return fallback;
+  if (booting) return <BootTiming.Provider value={timing}>{fallback}</BootTiming.Provider>;
   if (setup && (!answer?.needsSetup || answer.setupAdmin)) return <Navigate to="/" replace />;
   if (!setup && !bypass && answer?.needsSetup && !answer.setupAdmin) return <Navigate to="/setup" replace />;
 

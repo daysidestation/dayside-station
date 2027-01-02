@@ -1062,6 +1062,25 @@ describe('TodayView — fixing the day from the capture toast', () => {
     expect(screen.queryByRole('button', { name: 'Move to Yesterday' })).toBeNull();
   });
 
+  it('keeps denied names out of the entire DOM after a held move is rejected', async () => {
+    const held = Promise.withResolvers();
+    const byDate = {};
+    apiMock.mockImplementation(dayApi({ items: [eggs], byDate, move: () => held.promise }));
+    r(<HealthOperationsProvider userId="fixture"><TodayView /></HealthOperationsProvider>);
+    await screen.findByText('Eggs');
+    fireEvent.click(await screen.findByRole('button', { name: 'Breakfast actions' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Move all of Breakfast to Dinner' }));
+    await waitFor(() => expect(moveCalls()).toHaveLength(1));
+    byDate[today] = Object.assign(new Error('Denied'), { status: 403 });
+    await act(async () => window.dispatchEvent(new Event('focus')));
+    expect(await screen.findByText('Food log failed to load')).toBeTruthy();
+    // A second denial would clear a leaked error again and mask the bug.
+    byDate[today] = [row('new', 'New food')];
+    await act(async () => held.reject(Object.assign(new Error('Changed'), { status: 409 })));
+    expect(document.body.outerHTML).not.toMatch(/Eggs|Couldn't move|Undo move/);
+    expect(moveCalls()).toHaveLength(1);
+  });
+
   it('a refused move keeps the capture Undo and the day buttons', async () => {
     apiMock.mockImplementation(dayApi({ move: () => { throw Object.assign(new Error('This entry changed.'), { status: 409 }); } }));
     await captureFood();
@@ -1806,4 +1825,116 @@ it('keeps an empty meal visible through a pending skip and failed retry', async 
   await act(async () => skip.reject(new Error('offline')));
   expect(await screen.findByText('Could not save. Try again.')).toBeVisible();
   expect(screen.getByRole('button', { name: /Skipped Breakfast/ })).toBeEnabled();
+});
+
+it('settles one food log clock for a delayed read, a refused refresh and an empty retry', async () => {
+  resetApiResourceCache();
+  loggedEvents.length = 0;
+  const initial = Promise.withResolvers();
+  const retry = Promise.withResolvers();
+  const answers = [initial.promise, null, retry.promise];
+  apiMock.mockReset().mockImplementation(async path => {
+    if (path === 'api/v1/health/day?date=' + localTodayISO()) {
+      const reply = answers.shift();
+      if (reply === null) throw Object.assign(new Error('Refused'), { status: 403 });
+      return reply || { items: [] };
+    }
+    return baseApi()(path);
+  });
+  r(<TodayView />);
+  const complete = () => loggedEvents.filter(([name, data]) => name === 'ui.loading.complete'
+    && data.componentId === 'DiarySession' && data.regionId === 'foodLog').map(([, data]) => [data.waitType, data.outcome]);
+  await act(async () => initial.resolve({ items: NUTRILIST_WITH_ROW.data, budget: BUDGET }));
+  expect(complete()).toEqual([['api', 'loaded']]);
+  await act(async () => window.dispatchEvent(new Event('focus')));
+  expect(await screen.findByText('Food log failed to load')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+  expect(document.querySelector('[aria-label="Food log"] .ds-slot--loading .ds-skeleton')).toBeTruthy();
+  await act(async () => retry.resolve({ items: [], budget: BUDGET }));
+  expect(complete()).toEqual([['api', 'loaded'], ['refresh', 'failed'], ['api', 'empty']]);
+});
+
+it('reports a long food log wait once and excludes hidden time from visible milliseconds', async () => {
+  resetApiResourceCache();
+  loggedEvents.length = 0;
+  const held = Promise.withResolvers();
+  apiMock.mockReset().mockImplementation(path => path === 'api/v1/health/day?date=' + localTodayISO()
+    ? held.promise : baseApi()(path));
+  vi.useFakeTimers();
+  const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+  try {
+    const { container } = r(<TodayView />);
+    const events = event => loggedEvents.filter(([name, data]) => name === event
+      && data.componentId === 'DiarySession' && data.regionId === 'foodLog').map(([, data]) => data);
+    const tick = ms => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+    await tick(140);
+    const start = new Event('animationstart', { bubbles: true });
+    Object.defineProperty(start, 'animationName', { value: 'ds-slot-appear' });
+    fireEvent(container.querySelector('[aria-label="Food log"] .ds-slot__body'), start);
+    await tick(60);
+    hidden.mockReturnValue(true);
+    fireEvent(document, new Event('visibilitychange'));
+    await tick(250);
+    hidden.mockReturnValue(false);
+    fireEvent(document, new Event('visibilitychange'));
+    await tick(10050);
+    expect(events('ui.loading.pending')).toHaveLength(1);
+    await act(async () => held.resolve({ items: [], budget: BUDGET }));
+    expect(events('ui.loading.complete')).toMatchObject([{ outcome: 'empty', elapsedMs: 10500, visibleMs: 10110 }]);
+  } finally {
+    hidden.mockRestore();
+    vi.useRealTimers();
+  }
+});
+
+it.each([[200, true], [503, true], [503, false]])('keeps a displaced cold Retry recoverable through numeric reconciliation (%i, Retry resolves first %s)', async (status, retryFirst) => {
+  resetApiResourceCache();
+  const date = localTodayISO();
+  const food = { uuid: 'eggs', name: 'OldEggs', date, mealTime: 'morning', kind: 'item', grams: 100, calories: 200, version: 1 };
+  const before = { items: [food], budget: BUDGET };
+  const saved = { items: [{ ...food, name: 'FreshEggs', version: 2 }], budget: BUDGET };
+  const write = Promise.withResolvers();
+  const retry = Promise.withResolvers();
+  const reconciliation = Promise.withResolvers();
+  const answers = [before, 403, retry.promise, reconciliation.promise];
+  let writes = 0;
+  apiMock.mockReset().mockImplementation(async (path, body, method) => {
+    if (method === 'PUT') { writes++; return write.promise; }
+    if (path !== 'api/v1/health/day?date=' + date) return baseApi()(path);
+    const answer = answers.shift();
+    if (answer === 403) throw Object.assign(new Error('Denied'), { status: 403 });
+    return answer ?? saved;
+  });
+  r(<HealthOperationsProvider userId="fixture"><TodayView /></HealthOperationsProvider>);
+  const adjust = await screen.findByRole('button', { name: /Adjust calories of OldEggs/ });
+  fireEvent.keyDown(adjust, { key: 'ArrowRight' });
+  fireEvent.keyDown(adjust, { key: 'Enter' });
+  expect(writes).toBe(1);
+  await act(async () => window.dispatchEvent(new Event('focus')));
+  const pending = () => document.querySelector('[aria-label="Food log"] .ds-slot--loading .ds-skeleton');
+  fireEvent.click(await screen.findByRole('button', { name: 'Retry' }));
+  expect(pending()).toBeTruthy();
+  await act(async () => write.resolve({ affectedIds: ['eggs'], versions: { eggs: 2 } }));
+  expect(answers).toHaveLength(0);
+  expect(pending()).toBeTruthy();
+  if (retryFirst) {
+    await act(async () => retry.resolve(before));
+    expect(document.body.outerHTML).not.toContain('OldEggs');
+    expect(pending()).toBeTruthy();
+  }
+  if (status === 503) {
+    await act(async () => reconciliation.reject(Object.assign(new Error('Busy'), { status })));
+    if (!retryFirst) await act(async () => retry.resolve(before));
+    expect(pending()).toBeNull();
+    expect(screen.getByText('Food log failed to load')).toBeTruthy();
+    expect(document.body.outerHTML).not.toContain('OldEggs');
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Retry refresh' }));
+  } else {
+    await act(async () => reconciliation.resolve(saved));
+  }
+  await waitFor(() => expect(screen.getByRole('button', { name: /Adjust calories of FreshEggs/ }).disabled).toBe(false));
+  expect(document.body.outerHTML).not.toContain('OldEggs');
+  expect(screen.queryByText('Retry refresh')).toBeNull();
+  expect(writes).toBe(1);
 });

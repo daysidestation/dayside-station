@@ -108,7 +108,7 @@ async function meetingStep(operation) {
 }
 
 function createMeetings({ householdId, configService, shareTargets, httpClient, callControl, sessionControlService,
-  phoneNfcTokenCheck, otpRegistry, deviceServices }, screenCatalog, fleet) {
+  phoneNfcTokenCheck, otpRegistry, deviceServices, wakeVolume = null }, screenCatalog, fleet) {
   function target(id) {
     if (!householdId || householdId !== configService?.getDefaultHouseholdId?.() || !httpClient
         || !shareTargets?.some(t => t.id === id)) return null;
@@ -145,7 +145,8 @@ function createMeetings({ householdId, configService, shareTargets, httpClient, 
           const result = await meetingStep(deviceServices.deviceService.get(id)?.setScreen(true));
           return result?.ok ? { kind: 'ok' } : null;
         }
-        const wake = await meetingStep(fleet.powerOn(id, displayId));
+        const turnOn = () => fleet.powerOn(id, displayId);
+        const wake = await meetingStep(wakeVolume ? wakeVolume.wake(id, turnOn).then(({ power }) => power) : turnOn());
         return wake?.result?.ok === false ? null : wake;
       },
       keepOn: (id, displayId) => deviceServices.deviceService?.get(id)?.keepOn(displayId),

@@ -8,8 +8,10 @@ import { useNav } from './NavProvider.jsx';
 const LIBRARY = 'Dayside Library';
 
 export function PageName() {
-  const { pageName, arrival } = useNav();
+  const { pageName, arrival, params } = useNav();
   const [said, setSaid] = useState('');
+  // A withdrawn shelf title must not be announced again on the next page.
+  if (params?.shelf && said && said !== pageName) setSaid('');
   const told = useRef(arrival);
   useEffect(() => {
     const before = document.title;

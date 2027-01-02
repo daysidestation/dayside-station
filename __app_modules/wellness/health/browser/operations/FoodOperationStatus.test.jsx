@@ -16,3 +16,14 @@ it('can dismiss a no-food outcome without repeatedly resending an unchanged sent
  expect(screen.queryByRole('alert')).toBeNull();
  expect(send).toHaveBeenCalledTimes(1);
 });
+
+it('offers only a read retry for a revoked saved operation, without the old food name', () => {
+  const operation = {
+    kind: 'mutation', phase: 'error', revoked: true, label: 'AckEggs',
+    response: { committed: true }, error: 'Could not refresh AckEggs',
+  };
+  render(<MantineProvider><FoodOperationStatus operation={operation} /></MantineProvider>);
+  expect(screen.queryByText(/AckEggs/)).toBeNull();
+  expect(screen.getByRole('button', { name: 'Retry refresh' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+});

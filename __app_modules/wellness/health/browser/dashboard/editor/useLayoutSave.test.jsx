@@ -164,3 +164,81 @@ it('surfaces a conflict to a diary writer while the editor is saving', async () 
   expect(DaysideAPI).toHaveBeenCalledTimes(1)
   expect(diary.result.current.error).toMatchObject({ status: 409 })
 })
+
+it('requires fresh owner proof after refusal and never retries the write during a delayed reload', async () => {
+  const retry = Promise.withResolvers()
+  DaysideAPI.mockRejectedValueOnce({ status: 401 }).mockReturnValueOnce(retry.promise)
+  const { result } = renderHook(() => useLayoutSave('alice', server))
+  const draft = edit(startDraft(server), { type: 'reset' })
+  await act(async () => {
+    await expect(result.current.reload()).rejects.toMatchObject({ status: 401 })
+    await expect(result.current.save(draft)).rejects.toMatchObject({ status: 409 })
+  })
+  expect(read()).toBeUndefined()
+  let reloading
+  act(() => { reloading = Promise.allSettled([result.current.reload()]) })
+  expect(result.current.pending).toBe(true)
+  expect(read()).toBeUndefined()
+  expect(DaysideAPI.mock.calls.map(([path]) => path)).toEqual([HEALTH_CONTEXT_PATH, HEALTH_CONTEXT_PATH])
+  await act(async () => {
+    retry.resolve({ ...alice, dashboard: winner })
+    expect(await reloading).toEqual([{ status: 'fulfilled', value: winner }])
+  })
+  expect(read()).toEqual({ ...alice, dashboard: winner })
+  expect(result.current.error).toBeNull()
+})
+
+it.each([true, false])('never publishes another account on reload (evicted %s)', async evicted => {
+  if (evicted) resetApiResourceCache(HEALTH_CONTEXT_PATH)
+  DaysideAPI.mockResolvedValueOnce({ userId: 'bob', dashboard: winner })
+  const { result } = renderHook(() => useLayoutSave('alice', server))
+  await act(async () => { await expect(result.current.reload()).rejects.toMatchObject({ status: 409 }) })
+  expect(DaysideAPI).toHaveBeenCalledOnce()
+  expect(read()).toBeUndefined()
+  expect(result.current.error).toMatchObject({ reloadFailed: true })
+})
+
+it('drops a delayed layout reload when another account has taken over', async () => {
+  const retry = Promise.withResolvers()
+  DaysideAPI.mockReturnValueOnce(retry.promise)
+  const { result, rerender } = renderHook(owner => useLayoutSave(owner, server), { initialProps: 'alice' })
+  let reloading
+  act(() => { reloading = result.current.reload() })
+  const bob = { userId: 'bob', dashboard: server }
+  primeApiResource(HEALTH_CONTEXT_PATH, bob)
+  rerender('bob')
+  await act(async () => {
+    retry.resolve({ ...alice, dashboard: winner })
+    await expect(reloading).rejects.toMatchObject({ status: 409 })
+  })
+  expect(read()).toEqual(bob)
+  expect(result.current.error).toBeNull()
+})
+
+it('still revokes the same account when the editor closes before refusal', async () => {
+  const request = Promise.withResolvers()
+  DaysideAPI.mockReturnValueOnce(request.promise)
+  const { result, unmount } = renderHook(() => useLayoutSave('alice', server))
+  let reloading
+  act(() => { reloading = result.current.reload() })
+  unmount()
+  request.reject({ status: 403 })
+  await expect(reloading).rejects.toMatchObject({ status: 403 })
+  expect(read()).toBeUndefined()
+})
+
+it('retires an old reload across a switch back to the original owner', async () => {
+  const request = Promise.withResolvers()
+  DaysideAPI.mockReturnValueOnce(request.promise)
+  const { result, rerender } = renderHook(owner => useLayoutSave(owner, server), { initialProps: 'alice' })
+  let reloading
+  act(() => { reloading = result.current.reload() })
+  rerender('bob')
+  rerender('alice')
+  await act(async () => {
+    request.resolve({ ...alice, dashboard: winner })
+    await expect(reloading).rejects.toMatchObject({ status: 409 })
+  })
+  expect(read()).toEqual(alice)
+  expect(result.current.error).toBeNull()
+})

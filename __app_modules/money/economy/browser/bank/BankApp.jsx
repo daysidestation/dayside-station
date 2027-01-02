@@ -22,6 +22,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Button } from '@/lib/ui/Button.jsx';
 import getLogger from '@/lib/logging/Logger.js';
+import { DataSlot } from '#frontend/lib/ui/DataSlot.jsx';
+import Skeleton from '#frontend/lib/ui/Skeleton.jsx';
+import { useBankIdentity } from './identityContext.js';
 import { useBank, useIdle } from './useBank.js';
 import { makeNamer, doorPeople, giveTargets } from './people.js';
 import { CoinTile, Face, PausedScreen } from './components.jsx';
@@ -60,7 +63,16 @@ function normalizeScreens(list, here) {
     .filter((s) => s.id && s.id !== here);
 }
 
-export default function BankApp({ config = {}, roster = [], deviceId = null, initialPerson = null, onMount }) {
+// A host can replace the reader without replacing the widget. Never carry
+// an account, pending confirmation or parent proof across that boundary.
+export default function BankHost(props) {
+  const reader = useBankIdentity()?.registerIdentify;
+  const [session, setSession] = useState({ reader, visit: 0 });
+  if (session.reader !== reader) setSession({ reader, visit: session.visit + 1 });
+  return <BankApp key={JSON.stringify([session.visit, props.initialPerson])} {...props} />;
+}
+
+function BankApp({ config = {}, roster = [], deviceId = null, initialPerson = null, onMount }) {
   const logger = useMemo(() => getLogger().child({ component: 'economy-bank' }), []);
   // `initialPerson`: the standalone page's `/app/bank/<id>` opens straight into that bank.
   const [person, setPerson] = useState(initialPerson || null);
@@ -68,7 +80,14 @@ export default function BankApp({ config = {}, roster = [], deviceId = null, ini
   const [sheet, setSheet] = useState(null);
   const [busy, setBusy] = useState(false);
   const [grownUp, setGrownUp] = useState(false);
-  const { bank, error, refresh } = useBank(person);
+  const { bank, loading, error, outcome, refresh } = useBank(person);
+  // If a refresh revoked access, even a later successful retry must start
+  // without the previous confirmation or its idle lock.
+  if (!bank && sheet) {
+    setSheet(null);
+    setBusy(false);
+    setScreen('home');
+  }
 
   const nameOf = useMemo(() => makeNamer(config, roster), [config, roster]);
   const people = useMemo(() => doorPeople(config), [config]);
@@ -118,17 +137,9 @@ export default function BankApp({ config = {}, roster = [], deviceId = null, ini
 
   const common = { bank, person, nameOf, confirm, onBack: () => go('home'), onGo: go };
   const screenLabel = (id) => screens.find((s) => s.id === id)?.label || id;
-  let body = null;
-  if (error && !bank) {
-    body = (
-      <div className="bank-screen">
-        <p className="bank-preview is-refused">{error.message || 'The bank is not answering.'}</p>
-        <Button variant="primary" onClick={refresh}>Try again</Button>
-      </div>
-    );
-  } else if (!bank) {
-    body = <p className="bank-loading" role="status">Opening your bank…</p>;
-  } else if (bank.paused && PAUSED_PICTURES[screen]) {
+  let body;
+  if (!bank) body = null;
+  else if (bank.paused && PAUSED_PICTURES[screen]) {
     body = <PausedScreen title={PAUSED_PICTURES[screen].title} picture={PAUSED_PICTURES[screen].picture()} onBack={() => go('home')} />;
   } else if (screen === 'buy') body = <Buy {...common} />;
   else if (screen === 'remote') body = <Remote {...common} screens={screens} />;
@@ -139,7 +150,7 @@ export default function BankApp({ config = {}, roster = [], deviceId = null, ini
   else if (screen === 'cashout') body = <CashOut {...common} confirming={!!sheet} />;
   else body = <Home key={person} bank={bank} onGo={go} screenLabel={screenLabel} confirm={confirm} canRemote={screens.length > 0} onChanged={refresh} />;
 
-  const onHome = !!bank && screen === 'home' && !(error && !bank);
+  const onHome = !!bank && screen === 'home';
   const pausedScreen = !!bank?.paused && !!PAUSED_PICTURES[screen];
   // Said once, here, for every screen: never a form a child fills in only to be told no.
   const banner = pausedScreen ? null : bank && (bank.mode === 'off' || bank.configValid === false)
@@ -168,8 +179,14 @@ export default function BankApp({ config = {}, roster = [], deviceId = null, ini
         <Button variant="secondary" className="bank-done" onClick={() => close('done')}>Done</Button>
       </header>
       {banner && <p className={`bank-banner${bank?.paused && bank.mode !== 'off' && bank.configValid !== false ? ' bank-banner--paused' : ''}`} role="status">{banner}</p>}
-      <main className="bank-body">{body}</main>
-      {sheet && (
+      <main className="bank-body">
+        <DataSlot key={person} componentId="BankApp" regionId="account" name="your bank"
+          outcome={outcome} placeholder={AccountShape} onRetry={refresh}
+          refreshing={!!bank && loading} refreshFailed={!!bank && !!error}>
+          {body}
+        </DataSlot>
+      </main>
+      {sheet && bank && (
         <ConfirmSheet key={sheet.sheetKey} {...sheet} bank={bank} nameOf={nameOf} onDone={sheetDone} onCancel={sheetCancel} onSettled={sheetSettled} onBusyChange={setBusy} />
       )}
       {left != null && (
@@ -178,6 +195,19 @@ export default function BankApp({ config = {}, roster = [], deviceId = null, ini
           <p className="bank-idle__text">Your bank closes in {left} {left === 1 ? 'second' : 'seconds'}. Touch anywhere to keep it open.</p>
         </div>
       )}
+    </div>
+  );
+}
+
+function AccountShape() {
+  return (
+    <div className="bank-home" aria-hidden="true">
+      <div className="bank-coins-hero"><Skeleton height="6em" /></div>
+      <div className="bank-time-card"><Skeleton height="6em" width="100%" /></div>
+      <div className="bank-tiles">
+        {Array.from({ length: 5 }, (_, i) => <Skeleton key={i} className="bank-tile" />)}
+      </div>
+      <div className="bank-today"><Skeleton height="2em" /></div>
     </div>
   );
 }

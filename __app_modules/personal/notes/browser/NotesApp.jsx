@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { matchPath, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
-import { AppChrome, useCompactViewport } from '@/lib/ui';
+import { AppChrome, dataOutcome, useCompactViewport } from '@/lib/ui';
 import { useHotkey } from '@/lib/hooks/useHotkey.js';
 import LoginScreen from '@/modules/Auth/LoginScreen.jsx';
 import getLogger from '@/lib/logging/Logger.js';
@@ -8,6 +8,8 @@ import useDocumentTitle from '@/hooks/useDocumentTitle.js';
 import { DaysideAPI } from '@/lib/api.mjs';
 import { subscribeToken } from '@/lib/auth.js';
 import { phoneNotSignedIn, phoneRefusedWords } from '@/lib/phoneSignIn.js';
+import { useLoadingRegion } from '@/lib/ui/useLoadingRegion.js';
+import { useNoteSession, useCurrentNote, useClipKey } from './useNoteSession.js';
 import NotebookRail, { NotebookSelect } from './NotebookRail.jsx';
 import NoteList from './NoteList.jsx';
 import { noteKey } from '../shared/noteKey.mjs';
@@ -49,6 +51,15 @@ function captureDraft(body, notebooks, filed) {
 }
 
 export default function NotesApp() {
+  const location = useLocation();
+  const captureKey = useClipKey(location.key);
+  return <SessionNotes key={useNoteSession()} allowCapture={Boolean(captureKey)} />;
+}
+
+function SessionNotes({ allowCapture }) {
+  const current = useCurrentNote();
+  const editingId = useRef(null);
+  const [reading, setReading] = useState(true);
   const [notebooks, setNotebooks] = useState(null);
   // False when the notes service files nothing in notebooks: the rail, the picker and the notebook field go away.
   const [filed, setFiled] = useState(true);
@@ -114,10 +125,13 @@ export default function NotesApp() {
     setLoadIssue(null);
     const sorted = list => list.notes.toSorted((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0));
     const load = () => {
+      if (!current()) return;
+      setReading(true);
+      setLoadIssue(null);
       stopWaiting?.();
       stopWaiting = null;
       // A search only refetches the whole list when a save or trash has changed it.
-      const refreshAll = query && allNotesStale.current;
+      const refreshAll = query && (allNotesStale.current || !allNotes);
       Promise.all([
         DaysideAPI(path, {}, 'GET', { signal: controller.signal }),
         DaysideAPI(`${base}/notebooks`, {}, 'GET', { signal: controller.signal }),
@@ -126,6 +140,7 @@ export default function NotesApp() {
         if (controller.signal.aborted) return;
         if (attempt) logger().info('notes.load.recovered', { attempts: attempt });
         setLoadIssue(null);
+        setReading(false);
         setNotes(sorted(list));
         if (!query || whole) {
           setAllNotes(sorted(whole ?? list));
@@ -135,9 +150,17 @@ export default function NotesApp() {
         setFiled(folders.supported !== false);
       }).catch(error => {
         if (controller.signal.aborted || error?.name === 'AbortError') return;
+        setReading(false);
         attempt += 1;
         const status = error?.status ?? null;
         logger().warn('notes.load.failed', { status, attempt });
+        if (status === 403 || (status === 401 && !phoneNotSignedIn(error))) {
+          resetReader();
+          setNote(null);
+          setNotebooks(null);
+          setAllNotes(null);
+          setFolder('');
+        }
         if (status === 503 && Array.isArray(error.body?.missing) && error.body.missing.length) {
           setNotes(null);
           setLoadIssue({ kind: 'setup', missing: error.body.missing });
@@ -180,6 +203,7 @@ export default function NotesApp() {
   }
 
   function editDraft(initial) {
+    editingId.current = null;
     originalDraft.current = initial;
     setDraft(initial);
   }
@@ -192,6 +216,13 @@ export default function NotesApp() {
   }
 
   useEffect(() => {
+    if (!allowCapture && searchParams.has('new')) {
+      // A link may still be waiting for notebooks when the owner changes.
+      const cleaned = new URLSearchParams(searchParams);
+      cleaned.delete('new');
+      setSearchParams(cleaned, { replace: true });
+      return;
+    }
     if (!notebooks || busy || handledCapture.current === locationKey) return;
     const capture = captureDraft(searchParams.get('new'), notebooks, filed);
     if (!capture) return;
@@ -200,11 +231,12 @@ export default function NotesApp() {
     resetReader();
     setNote(null);
     originalDraft.current = null;
+    editingId.current = null;
     setDraft(capture);
     const cleaned = new URLSearchParams(searchParams);
     cleaned.delete('new');
     setSearchParams(cleaned, { replace: true });
-  }, [notebooks, filed, busy, dirty, locationKey, searchParams, setSearchParams]);
+  }, [allowCapture, notebooks, filed, busy, dirty, locationKey, searchParams, setSearchParams]);
 
   function openNote(id) {
     if (!leaveEditor()) return;
@@ -216,7 +248,7 @@ export default function NotesApp() {
   // Once Notes is open to this person, so that a link works after signing in too.
   const opened = notebooks !== null;
   useEffect(() => {
-    if (!opened) return;
+    if (!opened || (draft && addressed && editingId.current && [editingId.current, noteKey(editingId.current)].includes(addressed))) return;
     if (note && addressed && [note.id, noteKey(note.id)].includes(addressed)) return;
     // Back or Forward, with something being written.
     if (!addressed && !note && !opening && !detailError) return;
@@ -229,7 +261,7 @@ export default function NotesApp() {
 
   async function readNote(id) {
     resetReader();
-    setNote(null);
+    if (note?.id !== id) setNote(null);
     setOpening(id);
     const controller = new AbortController();
     readRequest.current = controller;
@@ -237,7 +269,10 @@ export default function NotesApp() {
       const result = await DaysideAPI(notePath(id), {}, 'GET', { signal: controller.signal });
       if (!controller.signal.aborted) setNote(result);
     } catch (error) {
-      if (!controller.signal.aborted) setDetailError({ error, id });
+      if (!controller.signal.aborted) {
+        if ([401, 403, 404].includes(error.status) && !phoneNotSignedIn(error)) setNote(null);
+        setDetailError({ error, id });
+      }
     } finally {
       if (!controller.signal.aborted) setOpening(null);
     }
@@ -280,11 +315,13 @@ export default function NotesApp() {
 
   async function save(event) {
     event.preventDefault();
-    if (busy) return;
+    if (busy || loadIssue?.kind === 'refused') return;
     setBusy(true);
     setActionError(null);
     try {
-      const saved = await DaysideAPI(note ? notePath(note.id) : base, draft, note ? 'PUT' : 'POST');
+      const id = editingId.current;
+      const saved = await DaysideAPI(id ? notePath(id) : base, draft, id ? 'PUT' : 'POST');
+      if (!current()) return;
       setNote(saved);
       setDraft(null);
       if (!note) goTo(saved.id);
@@ -309,6 +346,7 @@ export default function NotesApp() {
     setTidying(true);
     setActionError(null);
     const laid = await layOut(body, { written: true }).catch(() => ({ body, how: 'none', sure: false }));
+    if (!current() || controller.signal.aborted) return;
     change('body', body, laid.body);
     const [named, placed] = await Promise.all([
       askTitle(body, controller.signal).catch(() => null).then(found => { if (found) change('title', title, found); return found; }),
@@ -323,10 +361,12 @@ export default function NotesApp() {
 
   async function trash() {
     if (busy || !window.confirm(`Move “${note.title}” to the trash?`)) return;
+    resetReader();
     setBusy(true);
     setActionError(null);
     try {
       await DaysideAPI(notePath(note.id), {}, 'DELETE');
+      if (!current()) return;
       setNote(null);
       goTo(null, { replace: true });
       allNotesStale.current = true;
@@ -346,6 +386,15 @@ export default function NotesApp() {
   const source = note?.sourceUrl && URL.canParse(note.sourceUrl) ? new URL(note.sourceUrl) : null;
   const sourceHref = source && ['http:', 'https:'].includes(source.protocol) ? source.href : null;
   const retry = () => setRevision(value => value + 1);
+
+  // List and reader can each leave the compact viewport before their requests settle.
+  const listOutcome = dataOutcome({ data: notes, error: loadIssue });
+  const scope = JSON.stringify([query, revision]);
+  const listTiming = useLoadingRegion('NoteList', 'list', listOutcome, 'api', false, scope);
+  useLoadingRegion('NoteList', 'list', reading && notes ? 'loading' : loadIssue ? 'failed' : listOutcome === 'loading' ? 'cancelled' : listOutcome, 'refresh', false, scope);
+  const articleOutcome = opening && !note ? 'loading' : detailError ? 'failed' : note ? 'loaded' : 'cancelled';
+  const articleTiming = useLoadingRegion('NoteReader', 'article', articleOutcome, 'api', false, addressed);
+  useLoadingRegion('NoteReader', 'article', opening && note ? 'loading' : articleOutcome === 'loading' ? 'cancelled' : articleOutcome, 'refresh', false, addressed);
 
   // Something being written stays open, whoever may not read the list.
   if (loadIssue?.kind === 'refused' && !draft) {
@@ -412,7 +461,7 @@ export default function NotesApp() {
   }
 
   return <AppChrome app="Notes" width="wide" onBrandNavigate={navigateFromBrand}><section className={`notes-app${compact ? ' notes-app--single' : ''}`} aria-label="Notes">
-    {!compact && filed && <NotebookRail notebooks={notebooks} notes={allNotes ?? notes} folder={folder} onSelect={selectFolder} />}
+    {!compact && filed && <NotebookRail loading={listOutcome === 'loading'} timing={listTiming} notebooks={notebooks} notes={allNotes ?? notes} folder={folder} onSelect={selectFolder} />}
     {showList && <NoteList ref={searchRef}
       title={(folder && notebookName(folder)) || 'All notes'}
       picker={compact && filed ? <NotebookSelect notebooks={notebooks} notes={allNotes ?? notes} folder={folder} onSelect={selectFolder} /> : null}
@@ -422,7 +471,9 @@ export default function NotesApp() {
       onSearchSubmit={() => setQuery(search.trim())}
       onSearchClear={() => { setSearch(''); setQuery(''); }}
       notes={visibleNotes}
-      loading={!visibleNotes && !loadIssue}
+      outcome={listOutcome}
+      timing={listTiming}
+      onRetry={retry}
       reconnecting={loadIssue?.kind === 'reconnecting'}
       selectedId={note?.id ?? opening}
       busy={busy}
@@ -434,11 +485,14 @@ export default function NotesApp() {
     {showReader && <NoteReader
       onBack={compact ? backToList : null}
       draft={draft}
+      refusal={loadIssue?.kind === 'refused' ? loadIssue.words : null}
+      onCheck={retry}
       onDraftChange={setDraft}
       onSave={save}
       onCancel={() => { if (leaveEditor()) { setDraft(null); setActionError(null); } }}
       busy={busy}
       opening={opening}
+      timing={articleTiming}
       detailError={detailError}
       onRetry={() => readNote(detailError.id)}
       note={note}
@@ -451,8 +505,10 @@ export default function NotesApp() {
       notebookName={notebookName}
       sourceHref={sourceHref}
       onEdit={() => {
+        resetReader();
         setActionError(null);
         editDraft({ title: note.title ?? '', body: note.body ?? '', notebookId: filed ? note.notebookId ?? '' : null });
+        editingId.current = note.id;
       }}
       onTidy={tidy}
       tidying={tidying}

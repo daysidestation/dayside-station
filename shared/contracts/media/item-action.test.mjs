@@ -54,6 +54,14 @@ it('an entry keeps where it starts', () => {
   expect(sent.collectionItems[1]).toEqual({ contentId: 'plex:1', title: 'Song 1' });
 });
 
+it('a chapter keeps the part of its recording that it is', () => {
+  const chapters = many(50).map((entry, i) => ({ ...entry, contentId: `plex:70349${i}#1${i}`, segment: { start: 2882.1 + i, end: 2999.4 + i } }));
+  const sent = compactCollection({ kind: 'playNow', operationId: 'op', tappedAt: 1, item: chapters[0], collectionItems: chapters });
+  expect(decodeItemAction(JSON.stringify(sent)).collectionItems[1]).toMatchObject({ contentId: 'plex:703491#11', segment: { start: 2883.1, end: 3000.4 } });
+  // Fifty chapters still go into one address.
+  expect(encodeURIComponent(JSON.stringify(sent.collectionItems)).length).toBeLessThan(7000);
+});
+
 it('decoding applies the shared context to every entry and drops the shared field', () => {
   const wire = JSON.stringify(compactCollection({ kind: 'playNow', operationId: 'op', tappedAt: 1, item: { contentId: 'plex:0' }, collectionItems: many(2) }));
   const decoded = decodeItemAction(wire);

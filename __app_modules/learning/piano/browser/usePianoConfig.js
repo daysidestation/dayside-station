@@ -27,6 +27,7 @@ export function usePianoConfig() {
   // The household zone, served beside the file. Learn reads the study day on it.
   const [timezone, setTimezone] = useState(null);
   const pianoConfigRef = useRef(null);
+  const [configRefused, setConfigRefused] = useState(false);
   const [configFailed, setConfigFailed] = useState(false);
   const [request, setRequest] = useState(0);
   const retryConfig = () => setRequest(value => value + 1);
@@ -34,6 +35,7 @@ export function usePianoConfig() {
   useEffect(() => {
     let cancelled = false;
     setConfigFailed(false);
+    setConfigRefused(false);
 
     const fetchGamesConfig = async (attempt = 0) => {
       try {
@@ -46,10 +48,16 @@ export function usePianoConfig() {
         }
         return pianoAppConfig?.visualizer ?? {};
       } catch (err) {
+        if (cancelled) return null;
+        if (err.status === 401 || err.status === 403) {
+          setConfigRefused(true);
+          setConfigFailed(true);
+          return null;
+        }
         if (attempt < CONFIG_RETRY_DELAYS.length && !cancelled) {
           logger.warn('games-config-retry', { attempt: attempt + 1, error: err.message });
           await new Promise(r => setTimeout(r, CONFIG_RETRY_DELAYS[attempt]));
-          return fetchGamesConfig(attempt + 1);
+          return cancelled ? null : fetchGamesConfig(attempt + 1);
         }
         logger.warn('games-config-failed', { error: err.message, attempts: attempt + 1 });
         return null;
@@ -99,5 +107,5 @@ export function usePianoConfig() {
     };
   }, [logger]);
 
-  return { gamesConfig, deviceConfig, appConfig, timezone, configFailed, retryConfig };
+  return { gamesConfig, deviceConfig, appConfig, timezone, configFailed, configRefused, retryConfig };
 }

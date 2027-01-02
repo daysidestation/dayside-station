@@ -52,6 +52,7 @@ export async function createMediaApiRuntime({ configService, mediaProgressMemory
       contentCatalog: contentServices.contentCatalog,
       markContentWatched: contentServices.markContentWatched,
       completionRules: contentServices.completionRules ?? null,
+      chapterWindowOf: contentServices.chapterWindowOf,
       // Fleet device-state first, then play/log sessions — the only live view
       // of browsers and kiosks.
       nowPlaying: new CompositeNowPlayingReader([

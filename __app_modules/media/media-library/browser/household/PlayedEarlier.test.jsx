@@ -220,3 +220,91 @@ describe('PlayedEarlier refresh (review)', () => {
     for (const i of [0, 1, 2, 3]) expect(screen.getByTestId(`played-earlier-${i}`)).not.toHaveTextContent(/\d+#\d+/);
   });
 });
+
+describe('PlayedEarlier access changes', () => {
+  const page = id => <MantineProvider><PlayedEarlier screenId={id} /></MantineProvider>;
+  const ten = Array.from({ length: 10 }, (_, i) => ({ ...rows[0], contentId: 'plex:' + i }));
+  const read = fn => apiMock.mockImplementation(path => path.includes('/played-earlier') ? fn(path) : Promise.resolve({ items: [] }));
+
+  it.each([401, 403])('withdraws rows, menu and more on %i through revalidation and remount', async status => {
+    const next = Promise.withResolvers();
+    read(async () => ({ items: ten }));
+    const view = render(page('den'));
+    await screen.findByTestId('played-earlier-9');
+    read(async () => { throw Object.assign(new Error('refused'), { status }); });
+    act(() => invalidateApiResources(path => path.includes('/played-earlier')));
+    await screen.findByRole('alert');
+    expect(screen.queryByRole('button', { name: /Open Song/ })).toBeNull();
+    expect(screen.queryByTestId('played-earlier-0-more')).toBeNull();
+    expect(screen.queryByTestId('played-earlier-more')).toBeNull();
+    read(() => next.promise);
+    act(() => invalidateApiResources(path => path.includes('/played-earlier')));
+    expect(screen.queryByText('Song B')).toBeNull();
+    view.unmount();
+    render(page('den'));
+    expect(screen.getByTestId('played-earlier-loading')).toBeVisible();
+    await act(async () => next.resolve({ items: [rows[1]] }));
+    expect(screen.getByTestId('played-earlier-0')).toHaveTextContent('Song A');
+  });
+
+  it('keeps Show more in place without skipping a page during a longer read or Retry', async () => {
+    const more = Promise.withResolvers();
+    const retry = Promise.withResolvers();
+    const limits = [];
+    read(path => {
+      limits.push(path.split('limit=')[1]);
+      if (limits.length === 1) return Promise.resolve({ items: ten });
+      return limits.length === 2 ? more.promise : retry.promise;
+    });
+    render(page('den'));
+    const button = await screen.findByTestId('played-earlier-more');
+    fireEvent.click(button);
+    expect(button).toBeDisabled();
+    fireEvent.click(button);
+    await act(async () => more.reject(new Error('unavailable')));
+    expect(button).toBeInTheDocument();
+    expect(button).toBeDisabled();
+    expect(screen.getByTestId('played-earlier-9')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(button).toBeDisabled();
+    await act(async () => retry.resolve({ items: [...ten, rows[1]] }));
+    expect(screen.getByTestId('played-earlier-10')).toBeVisible();
+    expect(screen.queryByTestId('played-earlier-more')).toBeNull();
+    expect(limits).toEqual(['10', '30', '30']);
+  });
+
+  it('retires the shorter page when Show more is refused, including on return', async () => {
+    const more = Promise.withResolvers();
+    read(path => path.includes('limit=10') ? Promise.resolve({ items: ten }) : more.promise);
+    const view = render(page('den'));
+    fireEvent.click(await screen.findByTestId('played-earlier-more'));
+    expect(screen.getByTestId('played-earlier-9')).toBeVisible();
+    await act(async () => more.reject(Object.assign(new Error('refused'), { status: 403 })));
+    expect(screen.queryByTestId('played-earlier-0')).toBeNull();
+    expect(screen.getByRole('alert')).toBeVisible();
+    view.unmount();
+    read(() => new Promise(() => {}));
+    render(page('den'));
+    expect(screen.queryByTestId('played-earlier-0')).toBeNull();
+  });
+
+  it.each(['screen', 'person'])('conceals the previous %s and ignores its late answer', async change => {
+    const { answersAreFor } = await import('./personsAnswers.js');
+    answersAreFor('first');
+    const late = Promise.withResolvers();
+    const next = Promise.withResolvers();
+    read(async () => ({ items: ten }));
+    const view = render(page('den'));
+    await screen.findByTestId('played-earlier-9');
+    read(() => late.promise);
+    fireEvent.click(screen.getByTestId('played-earlier-more'));
+    read(() => next.promise);
+    if (change === 'person') act(() => answersAreFor('second'));
+    else view.rerender(page('other'));
+    expect(screen.queryByTestId('played-earlier-0')).toBeNull();
+    await act(async () => late.resolve({ items: ten }));
+    expect(screen.queryByTestId('played-earlier-0')).toBeNull();
+    await act(async () => next.resolve({ items: [] }));
+    expect(screen.getByTestId('played-earlier-empty')).toBeVisible();
+  });
+});

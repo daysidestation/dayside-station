@@ -56,6 +56,14 @@ describe('Play from a saved spot', () => {
     expect(recordLocal.mock.calls[0][0].startOver).toBeFalsy();
   });
 
+  it('a chapter of a recording begins where it does in it, and offers no Start over', async () => {
+    const segment = { start: 928, end: 1100 };
+    const { result } = renderHook(() => useContentDispatch());
+    await act(async () => { result.current.dispatchLeafVerb('playNow', 'plex:1#4', { title: 'Carol', segment }, { startAt: 0 }); await Promise.resolve(); });
+    expect(controller.getSnapshot().currentItem).toMatchObject({ contentId: 'plex:1#4', segment, seconds: 928, resume: false });
+    expect(recordLocal.mock.calls[0][0].startOver).toBeFalsy();
+  });
+
   it('an aimed Play carries the spot and Start over to a Media screen', async () => {
     aim = { targetIds: ['office-tv'], mode: 'fork' };
     const { result } = renderHook(() => useContentDispatch(), { wrapper: withFleet });

@@ -78,6 +78,12 @@ export function itemLabels(item, destination, { title = null, resume = false } =
   return destinationLabels(destination, { verb: title ? `${at.to} ${title}` : at.verb });
 }
 
+/** What a ▶'s tooltip says: only what a press does. The row beside it already names the item. */
+export function playHint(item, destination) {
+  if (destination?.source === 'ask') return `Choose where to ${wordsAt(item, true).to.toLowerCase()}`;
+  return itemLabels(item, destination).sentence;
+}
+
 /** Played once more: "Listen again", and named "Listen to Dune again". Several kinds together are played. */
 export function againLabels(items, title) {
   const [first, ...rest] = items.map(verbsOf);

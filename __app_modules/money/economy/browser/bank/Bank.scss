@@ -100,7 +100,6 @@
 }
 
 .bank-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 1em 1.2em 1.2em; }
-.bank-loading { font-size: 1.2em; color: var(--bank-mid); text-align: center; margin-top: 20vh; }
 
 // Faces: real photos, initials only on a broken image.
 .bank-face {
@@ -618,7 +617,7 @@
 // Grown-up panel
 .bank-parent {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(18em, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 18em), 1fr));
   gap: 0.8em;
   > * { min-width: 0; overflow: hidden; }
   &__form { display: flex; flex-direction: column; gap: 0.4em; align-items: flex-start; max-width: 100%; }
@@ -874,4 +873,69 @@
   section { padding: 0.6em 0; }
   section + section { border-top: 1px solid var(--bank-line); }
   .bank-sheet__actions { flex-wrap: wrap; margin-top: 0.4em; }
+}
+
+.bank-body > .ds-slot { flex: 1; }
+.bank-head__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bank-head .bank-check { min-height: 2em; white-space: nowrap; }
+.bank-head.is-under-sheet .bank-check { visibility: hidden; }
+.bank-gift-preview, .bank-save-preview {
+  align-self: stretch;
+  justify-content: center;
+  flex: none;
+  .ds-slot__body { justify-content: center; }
+  .ds-slot__body > :only-child { flex: none; }
+}
+.bank-gift-preview { height: 3em; overflow: auto; }
+.bank-save-preview { height: 5em; overflow: auto; }
+.bank-save-space { height: 2.6em; font-size: 1.15em; flex: none; }
+@container (width < 40em) {
+  .bank-head { gap: 0.4em; padding-inline: 0.5em; }
+  .bank-head .bank-check, .bank-head .bank-done { padding-inline: 0.4em; min-width: auto; font-size: 0.75em; }
+  .bank-head__name { font-size: 1em; }
+  .bank-head__balances { font-size: 0.6em; }
+  .bank-save, .bank-give, .bank-cashout {
+    font-size: 0.65em;
+    .bank-split { grid-template-columns: minmax(0, 1fr); grid-template-rows: 20em minmax(22em, 1fr); }
+    .bank-split__controls { overflow: auto; }
+    .bank-gift { font-size: 0.65em; }
+    .bank-save-preview { height: 7em; }
+    .bank-gift-preview { height: 4em; }
+  }
+}
+
+.bank-door__reader {
+  width: 100%;
+  height: 16em;
+  justify-content: center;
+  .ds-slot__body { justify-content: center; }
+  .ds-slot__body > :only-child { flex: none; }
+  .bank-door__note { min-height: 1.4em; }
+}
+@container (width < 40em) {
+  .bank-app > .bank-door { font-size: 0.85em; }
+  .bank-door__reader { height: 21em; }
+}
+.bank-cashout {
+  .bank-split__picture > .ds-slot__body { align-self: stretch; }
+  .ds-slot__stale { position: absolute; top: 0; }
+  .bank-split__picture { position: relative; }
+}
+
+// A stale proof makes the panel inert. Keep its recovery control in view
+// even when the list extends below the bottom of the kiosk.
+.bank-app--parent .bank-body > .ds-slot > .ds-slot__stale {
+  position: sticky;
+  bottom: 0;
+  background: var(--bank-sky);
+  padding: 0.5em;
+}
+
+// Keep a failed account refresh out of the grid sizing calculation.
+@container (width >= 40em) {
+  .bank-app:not(.bank-app--parent) .bank-body > .ds-slot {
+    position: relative;
+    padding-bottom: 2.6em;
+    > .ds-slot__stale { position: absolute; bottom: 0; }
+  }
 }

@@ -151,7 +151,7 @@ it('observes installed offline subscriptions before compilation and starts legac
   const key = { surfaceId: 'household-mqtt', channel: 'mqtt', operation: 'subscribe households/one/buttons' };
   try {
     const report = inputs.surfaceInventory();
-    expect(report.mounted).toEqual([{ ...key, status: 'offline' }]);
+    expect(report.mounted).toEqual([{ ...key, householdId: 'one', status: 'offline' }]);
     expect(report.opaque).toEqual([expect.objectContaining({ ...key, reason: 'broker_input_unavailable', status: 'offline' })]);
     expect(f.connect).not.toHaveBeenCalled();
     // Compile an unrelated HTTP owner from its mounted operation. The broker

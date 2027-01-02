@@ -1,6 +1,6 @@
 import { createHash, generateKeyPairSync, sign } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium } from '@playwright/test';
@@ -10,6 +10,9 @@ import request from 'supertest';
 import { createStarterLibraryStation } from '#composition/starterLibrary.mjs';
 import viteConfig from '../../../_infrastructure/config/vitest.config.mjs';
 import { pictureBookFixture } from '../../../_fixtures/starter-library/picturePacks.mjs';
+import { readRealPacks } from '../../../_fixtures/starter-library/realPacks.mjs';
+import source from '../../../../__capabilities/starter-library/packs/first-activities/source.json';
+import { buildActivityBook } from '../../../../tools/scripts/starter-library/first-activities.mjs';
 import { fixture } from '../../../_fixtures/starter-library/catalogFixture.mjs';
 import { readerApplication } from '../../../_lib/starter-library/readerApplication.mjs';
 import { ManagedPackStore } from '../../../../__capabilities/starter-library/server/adapters/ManagedPackStore.mjs';
@@ -59,12 +62,13 @@ function bookCandidate({ invalidOrder = false, invalidJson = false, omitTranscri
 }
 
 async function station(root, options = {}) {
-  const { pack, book, files, release } = bookCandidate(options);
+  const { pack, book, files, release } = options.candidate ?? bookCandidate(options);
   const key = generateKeyPairSync('ed25519');
   const [dataRoot, mediaRoot, policyRoot] = ['data', 'media', 'policy'].map(name => join(root, name));
-  await Promise.all([dataRoot, mediaRoot, policyRoot].map(dir => mkdir(dir, { mode: 0o700 })));
+  await Promise.all([dataRoot, mediaRoot, policyRoot].map(dir => mkdir(dir, { recursive: true, mode: 0o700 })));
+  const personalRoot = options.personalRoot ?? dataRoot;
   const configService = {
-    getDataDir: () => dataRoot, getMediaDir: () => mediaRoot, getDefaultHouseholdId: () => 'fixture',
+    getDataDir: () => personalRoot, getMediaDir: () => mediaRoot, getDefaultHouseholdId: () => 'fixture',
     getPath: () => null, getHouseholdAppConfig: () => ({}),
   };
   const artifacts = new Map();
@@ -108,7 +112,7 @@ async function station(root, options = {}) {
     expect(await runtime.reviewUpdates.importReviewBundle(encodeCanonicalJson({ ...payload, signature })))
       .toMatchObject({ accepted: true });
   }
-  return { app: readerApplication({ runtime, configService, dataRoot, mediaRoot }),
+  return { app: readerApplication({ runtime, configService, dataRoot: personalRoot, mediaRoot }),
     runtime, book, pack, files, release, install, confirmOwnerReview, withdraw, mediaRoot, dataRoot };
 
 }
@@ -123,17 +127,19 @@ async function withStation(run, options) {
 }
 
 async function read(http, book) {
+  const path = '/api/v1/play/' + book.alias.replace(':', '/');
+  const { title, totalPages } = book.metadata;
   const play = (await http.get(path).expect(200)).body;
-  expect(play).toMatchObject({ id: book.alias, format: 'readable_paged', totalPages: 2, resumable: false });
+  expect(play).toMatchObject({ id: book.alias, format: 'readable_paged', totalPages, resumable: false });
   expect(play.manifestUrl).toMatch(/^\/api\/v1\/starter-library\/books\/[a-f0-9]{64}\//);
   const response = await http.get(play.manifestUrl).expect('Cache-Control', 'no-store').expect(200);
-  expect(response.body).toMatchObject({ title: 'Two colors', totalPages: 2 });
+  expect(response.body).toMatchObject({ title, totalPages });
   return { play, manifest: response.body };
 }
 
 async function expectUnavailable(http, play, manifest) {
   expect((await http.get(listing).expect(200)).body.items).toEqual([]);
-  await http.get(path).expect(404);
+  await http.get('/api/v1/play/' + play.id.replace(':', '/')).expect(404);
   await http.get(play.manifestUrl).expect(404);
   await http.get(play.thumbnail).expect(404);
   for (const page of manifest.pages) await http.get(page.url).expect(404);
@@ -276,41 +282,53 @@ function bookBrowserEntry() {
   };
 }
 
+async function inBrowser({ app, book }, root, run) {
+  const server = app.listen(0, '127.0.0.1');
+  let vite, browser;
+  try {
+    await once(server, 'listening');
+    const origin = 'http://127.0.0.1:' + server.address().port;
+    const http = request(server);
+    const { play, manifest } = await read(http, book);
+    const { plugins, resolve, esbuild, oxc } = viteConfig;
+    vite = await createViteServer({
+      configFile: false, root: process.cwd(), cacheDir: join(root, 'vite-cache'),
+      plugins: [...plugins, bookBrowserEntry()], resolve, esbuild, oxc,
+      optimizeDeps: { noDiscovery: true, include: [
+        'react', 'react/jsx-runtime', 'react/jsx-dev-runtime', 'react-dom', 'react-dom/client',
+        'prop-types', 'dash-video-element', 'hls.js', 'scripture-guide',
+      ] },
+      server: { host: '127.0.0.1', port: 0, proxy: { '/api': origin } },
+    });
+    await vite.listen();
+    const browserOrigin = 'http://127.0.0.1:' + vite.httpServer.address().port;
+    browser = await chromium.launch({ args: ['--disable-background-networking', '--disable-component-update', '--disable-sync'] });
+    const context = await browser.newContext({ serviceWorkers: 'block' });
+    const external = [], requests = [];
+    await context.route('**/*', route => {
+      const url = new URL(route.request().url());
+      if (url.origin !== browserOrigin) {
+        external.push(url.origin);
+        return route.abort();
+      }
+      if (url.pathname.startsWith('/api/')) requests.push(url.pathname);
+      return route.continue();
+    });
+    const page = await context.newPage();
+    await page.goto(browserOrigin + '/fixture');
+    await run({ page, http, play, manifest, requests });
+    expect(external).toEqual([]);
+  } finally {
+    await browser?.close();
+    await vite?.close();
+    await new Promise(resolve => server.close(resolve));
+  }
+}
+
 it('opens through the native player offline and closes the open book after disable and withdrawal', () =>
-  withStation(async ({ app, runtime, book, pack, withdraw }, root) => {
-    const server = app.listen(0, '127.0.0.1');
-    let vite, browser;
-    try {
-      await once(server, 'listening');
-      const origin = 'http://127.0.0.1:' + server.address().port;
-      const http = request(server);
-      const { play, manifest } = await read(http, book);
-      const { plugins, resolve, esbuild, oxc } = viteConfig;
-      vite = await createViteServer({
-        configFile: false, root: process.cwd(), cacheDir: join(root, 'vite-cache'),
-        plugins: [...plugins, bookBrowserEntry()], resolve, esbuild, oxc,
-        optimizeDeps: { noDiscovery: true, include: [
-          'react', 'react/jsx-runtime', 'react/jsx-dev-runtime', 'react-dom', 'react-dom/client',
-          'prop-types', 'dash-video-element', 'hls.js', 'scripture-guide',
-        ] },
-        server: { host: '127.0.0.1', port: 0, proxy: { '/api': origin } },
-      });
-      await vite.listen();
-      const browserOrigin = 'http://127.0.0.1:' + vite.httpServer.address().port;
-      browser = await chromium.launch({ args: ['--disable-background-networking', '--disable-component-update', '--disable-sync'] });
-      const context = await browser.newContext({ serviceWorkers: 'block' });
-      const external = [], requests = [];
-      await context.route('**/*', route => {
-        const url = new URL(route.request().url());
-        if (url.origin !== browserOrigin) {
-          external.push(url.origin);
-          return route.abort();
-        }
-        if (url.pathname.startsWith('/api/')) requests.push(url.pathname);
-        return route.continue();
-      });
-      const page = await context.newPage();
-      await page.goto(browserOrigin + '/fixture');
+  withStation((station, root) =>
+    inBrowser(station, root, async ({ page, http, play, manifest, requests }) => {
+      const { runtime, book, pack, withdraw } = station;
       await page.getByRole('button', { name: 'Two colors' }).click();
       const first = page.getByRole('img', { name: 'Green and cream stripes.' });
       await first.waitFor({ timeout: 30000 });
@@ -359,12 +377,67 @@ it('opens through the native player offline and closes the open book after disab
       await page.getByText('Page unavailable', { exact: true }).waitFor({ timeout: 12000 });
       expect(await first.count()).toBe(0);
       await expectUnavailable(http, play, manifest);
-      expect(external).toEqual([]);
       if (evidence) await page.screenshot({ path: join(evidence, 'book-withdrawn.png') });
-    } finally {
-      await browser?.close();
-      await vite?.close();
-      await new Promise(resolve => server.close(resolve));
-    }
-  }), 90000
+    })), 90000
 );
+
+async function snapshotTree(root) {
+  const entries = await readdir(root, { recursive: true, withFileTypes: true });
+  return Promise.all(entries.filter(entry => entry.isFile()).map(entry => join(entry.parentPath, entry.name))
+    .sort().map(async file => [file, await readFile(file, 'utf8')]));
+}
+
+it('reads all four activities offline and closes old URLs without touching household records', async () => {
+  const root = await mkdtemp(join(await realpath(tmpdir()), 'starter-activities-'));
+  try {
+    const outputRoot = join(root, 'media/img/proposal');
+    await mkdir(outputRoot, { recursive: true });
+    const { manifest: graph } = await buildActivityBook(source, {
+      outputRoot, fontPath: '__backend/assets/fonts/atkinson-hyperlegible/AtkinsonHyperlegible-Regular.ttf',
+    });
+    const [{ pack, files, records }] = await readRealPacks(outputRoot, ['first-activities']);
+    const [book] = pack.items;
+    expect(book.alias).toBe('starter:book/first-activities');
+    const release = fixture.signFixture({
+      value: { ...fixture.catalog, packs: [pack] }, review: { ...fixture.completeReview, records },
+    });
+    const personalRoot = join(root, 'personal');
+    const target = await station(root, { candidate: { pack, book, files, release }, personalRoot, skipInstall: true });
+    await mkdir(personalRoot, { recursive: true });
+    for (const name of ['chores', 'ledger', 'journal', 'progress']) {
+      await writeFile(join(personalRoot, name + '.json'), '[]');
+    }
+    const before = await snapshotTree(personalRoot);
+    expect(await target.install()).toMatchObject({ status: 'installed' });
+    await inBrowser(target, root, async ({ page, http, play, manifest }) => {
+      expect(manifest.credits.map(c => c.assetId).sort()).toEqual(book.assets.map(a => a.id).sort());
+      await page.getByRole('button', { name: graph.title }).click();
+      for (const [i, { title, text, description }] of source.entries()) {
+        const entry = manifest.pages[i];
+        expect(entry).toMatchObject({ index: i + 1, description, transcript: title + '\n\n' + text });
+        const response = await http.get(entry.url).expect(200);
+        expect(response.body.equals(files.get(book.assets.find(a => a.id === graph.pages[i].imageId).path))).toBe(true);
+        if (i) await page.getByRole('button', { name: 'Next page' }).click();
+        const picture = page.getByRole('img', { name: description });
+        await picture.waitFor();
+        await expect.poll(() => picture.evaluate(img => img.naturalWidth)).toBe(1200);
+        for (const width of [375, 1280]) {
+          await page.setViewportSize({ width, height: 850 });
+          expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+          const evidence = process.env.SL12_EVIDENCE_DIR;
+          if (evidence) await page.screenshot({ path: join(evidence, 'activities-' + width + '-' + i + '.png') });
+        }
+      }
+      expect(await snapshotTree(personalRoot)).toEqual(before);
+      expect(await target.runtime.starterPacks.disablePack(pack.id, owner)).toMatchObject({ disabled: true });
+      await expectUnavailable(http, play, manifest);
+      expect(await target.install()).toMatchObject({ status: 'installed' });
+      await http.get(manifest.pages[1].url).expect(200);
+      await target.withdraw(book.assets.find(a => a.id === graph.pages[1].descriptionId));
+      await expectUnavailable(http, play, manifest);
+    });
+    expect(await snapshotTree(personalRoot)).toEqual(before);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+}, 90000);

@@ -126,3 +126,12 @@ it('can reload an empty roster from the keyboard', async () => {
   await act(async () => result.current.retryRoster());
   expect(result.current.users).toEqual(ROSTER);
 });
+
+it('stops after a refused roster and withholds the checkpoint identity', async () => {
+  const { DaysideAPI } = await import('../../../../../../frontend/src/lib/api.mjs');
+  DaysideAPI.mockClear().mockRejectedValueOnce({ status: 403 });
+  const { result } = renderHook(() => useLauncherUser({ learnerId: 'test-user' }));
+  await act(async () => vi.advanceTimersByTimeAsync(3000));
+  expect(DaysideAPI).toHaveBeenCalledTimes(1);
+  expect(result.current).toMatchObject({ users: [], currentUser: null, rosterStatus: 'refused' });
+});

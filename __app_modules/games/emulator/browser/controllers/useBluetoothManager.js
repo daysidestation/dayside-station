@@ -1,3 +1,4 @@
+import { useLoadingRegion } from '@/lib/ui/useLoadingRegion.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import getLogger from '../../../../../frontend/src/lib/logging/Logger.js';
 import { createBluetoothClient } from '../input/bluetoothClient.js';
@@ -21,26 +22,34 @@ export function useBluetoothManager({ deviceId, client: injected }) {
   const client = useMemo(() => injected || createBluetoothClient({ deviceId }), [deviceId, injected]);
   const logger = useMemo(() => getLogger().child({ component: 'bluetooth-manager' }), []);
   const [snapshot, setSnapshot] = useState({ state: null, fresh: false, readError: null });
+  const refresh = useLoadingRegion('ControllerManager', 'devices', null, 'refresh');
   const latest = useRef({ state: null, readAt: 0, fresh: false });
+  const retry = useRef(null);
   const waiters = useRef(new Set());
 
   useEffect(() => {
-    const abort = new AbortController();
+    if (!deviceId) return undefined;
+    let active;
     let timer;
     let failures = 0;
     latest.current = { state: null, readAt: 0, fresh: false };
     logger.info('bluetooth-manager.open', { deviceId });
     const notify = () => { for (const w of [...waiters.current]) w.check(); };
     const poll = async () => {
+      const abort = new AbortController();
+      active = abort;
+      if (latest.current.state) refresh.begin();
       const startedAt = Date.now();
       try {
         const state = await client.state({ signal: abort.signal });
         if (abort.signal.aborted) return;
+        refresh.finish('loaded');
         failures = 0;
         latest.current = { state, readAt: startedAt, fresh: true };
         setSnapshot({ state, fresh: true, readError: null });
       } catch (error) {
         if (abort.signal.aborted) return;
+        refresh.finish('failed');
         failures += 1;
         if (failures >= STALE_AFTER_FAILURES || !latest.current.state) {
           latest.current = { ...latest.current, fresh: false };
@@ -48,16 +57,29 @@ export function useBluetoothManager({ deviceId, client: injected }) {
         }
         logger.sampled('bluetooth-manager.read-failed', { deviceId, error: error.message }, { maxPerMinute: 4, aggregate: true });
       } finally {
-        if (!abort.signal.aborted) { notify(); timer = setTimeout(poll, POLL_MS); }
+        if (!abort.signal.aborted) {
+          notify();
+          timer = setTimeout(poll, POLL_MS);
+        }
       }
+    };
+    // The error stays visible during a background poll. An explicit retry
+    // supersedes it even when the transport ignores cancellation.
+    retry.current = () => {
+      clearTimeout(timer);
+      active.abort();
+      refresh.finish('cancelled');
+      setSnapshot(prev => ({ ...prev, readError: null }));
+      poll();
     };
     poll();
     return () => {
-      abort.abort(); clearTimeout(timer);
+      retry.current = null;
+      active.abort(); clearTimeout(timer);
       for (const w of [...waiters.current]) w.cancel();
       logger.info('bluetooth-manager.close', { deviceId });
     };
-  }, [client, deviceId, logger]);
+  }, [client, deviceId, logger, refresh]);
 
   const api = useMemo(() => ({
     current: () => latest.current.state,
@@ -94,5 +116,5 @@ export function useBluetoothManager({ deviceId, client: injected }) {
     },
   }), [client, deviceId, logger]);
 
-  return { ...snapshot, api };
+  return { ...snapshot, api, retry: () => retry.current?.() };
 }

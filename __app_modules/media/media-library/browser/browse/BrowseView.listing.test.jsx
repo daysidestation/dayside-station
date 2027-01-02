@@ -203,6 +203,12 @@ describe('Browse item listings', () => {
     expect(screen.getByTestId('browse-view-loading').querySelector('.browse-listing > .browse-look')).not.toBeNull();
   });
 
+  it.each([[401, /^Sign in to see this listSign in$/], [403, /^This browser can’t see this list$/]])('a list that was refused (%s) is not one that failed', async (status, said) => {
+    DaysideAPI.mockImplementation(async (url) => { if (url.includes('/all/')) throw Object.assign(new Error('no'), { status }); return ANSWERS[url]; });
+    show(LIBRARY);
+    expect(within(await screen.findByTestId('browse-view-error')).getByRole('alert')).toHaveTextContent(said);
+  });
+
   it('a list that could not be read keeps its space, says so, and Retry reads it again', async () => {
     DaysideAPI.mockImplementation(async (url) => { if (url.includes('/all/')) throw new Error('down'); return ANSWERS[url]; });
     show(LIBRARY);

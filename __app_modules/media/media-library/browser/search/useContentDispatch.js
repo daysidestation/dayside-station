@@ -194,8 +194,10 @@ export function useContentDispatch() {
     // PLAY.4a: `startAt` is an explicit start the person chose (a screen's
     // spot, or 0 for the beginning) and rides the item. A play that continues
     // from a saved spot offers Start over with its confirmation.
-    if (kind === 'playNow' && Number.isFinite(opts.startAt)) input = { ...input, seconds: opts.startAt, resume: false };
-    const resumedFrom = kind === 'playNow' && Number.isFinite(opts.startAt) && opts.startAt > 0 ? opts.startAt : null;
+    // A chapter always begins where it does in its recording, and has no other beginning to start over from.
+    const startAt = input.segment?.start ?? opts.startAt;
+    if (kind === 'playNow' && Number.isFinite(startAt)) input = { ...input, seconds: startAt, resume: false };
+    const resumedFrom = kind === 'playNow' && !input.segment && opts.startAt > 0 ? opts.startAt : null;
     const operationId = createOperationId();
     // `opts.targetIds`: a one-off destination for this action only (Add to
     // this queue, STEER.1b/AC7; Play here) — the aim itself is never read or

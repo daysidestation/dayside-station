@@ -209,7 +209,10 @@ describe('GamePlayer calls through the host', () => {
   it('a library that does not load is explained in plain words', async () => {
     api.mockRejectedValue(new Error('HTTP 404 {"error":"nope"}'));
     render(<GamePlayer host={{ deviceId: null }} renderShell={shell} />);
-    expect(await screen.findByText(/Video games are not available right now/)).toBeInTheDocument();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t load games');
+    api.mockResolvedValueOnce(library('none'));
+    fireEvent.click(screen.getByText('Retry'));
+    expect(await screen.findByTestId('shell')).toBeInTheDocument();
     expect(document.body.textContent).not.toContain('404');
   });
 
@@ -427,4 +430,30 @@ describe('GamePlayer for a game that was sent', () => {
     render(<GamePlayer host={host()} renderShell={shell} onMount={onMount} />);
     await waitFor(() => expect(onMount).toHaveBeenCalledWith({ failed: true }));
   });
+});
+
+it('retries a failed save list without offering an earlier game’s saves', async () => {
+  const first = Promise.withResolvers(), next = Promise.withResolvers();
+  const lib = library('battery');
+  lib.games.push({ ...lib.games[0], id: 'b', title: 'Second' });
+  api.mockImplementation(async path => {
+    if (path.endsWith('/library')) return lib;
+    if (path.includes('/saves/')) return path.endsWith('/b') ? next.promise : first.promise;
+    return {};
+  });
+  const identity = { canVerify: () => true, resolvePerson: userId => userId && ({ userId, name: userId }) };
+  render(<GamePlayer host={{ identity }} renderShell={shell} />);
+  fireEvent.click(await screen.findByText('Example Quest'));
+  await screen.findByTestId('console');
+  await act(async () => { first.reject(new Error('offline')); });
+  expect(screen.getByRole('alert')).toBeTruthy();
+  api.mockResolvedValueOnce({ users: ['first'] });
+  fireEvent.click(screen.getByText('Retry'));
+  await screen.findByText('first');
+  await act(async () => consoleProps.last.onExit());
+  fireEvent.click(screen.getByText('Second'));
+  await screen.findByTestId('console');
+  expect(screen.queryByText('first')).toBeNull();
+  await act(async () => { next.resolve({ users: [] }); });
+  expect(screen.getByText('No saved games yet')).toBeTruthy();
 });

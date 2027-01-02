@@ -18,6 +18,7 @@ import { daysIn } from "../../../domain/services/dayWords.mjs";
 import { isShownNow } from "../../../domain/services/ListVisibility.mjs";
 import { QueueService } from "../../../domain/services/QueueService.mjs";
 import { sequenceQueue, shuffleItems } from "../../../domain/utils/stationSequence.mjs";
+import { markByChance, picksByChance } from "./chancePick.mjs";
 import { ItemSelectionService } from "../../../domain/services/ItemSelectionService.mjs";
 import {
   listItemMatchesDay,
@@ -1244,6 +1245,7 @@ export class ListAdapter {
           }
         }
 
+        if (task && picksByChance(item)) task = markByChance(task);
         // Params belong to this item's own type, so they go only to an item that is itself
         // an app; an item pointing at a nested list never stamps them onto that list's apps.
         const isApp = resolved.adapter.source === 'app';

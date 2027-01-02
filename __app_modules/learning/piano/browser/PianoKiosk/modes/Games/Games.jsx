@@ -372,8 +372,10 @@ function AuthorizedGameHost({ earlyPass = null }) {
   // hole. Adjusting state during render (rather than in an effect) so the new
   // game never mounts for a frame before the gate replaces it.
   const [gatedGameId, setGatedGameId] = useState(gameId);
+  const rematch = useRef(null);
   if (gatedGameId !== gameId) {
     setGatedGameId(gameId);
+    rematch.current = null;
     setGatePending(gateEnabled && !arrivedPaid);
     setMatchId((value) => value + 1);
   }
@@ -437,7 +439,7 @@ function AuthorizedGameHost({ earlyPass = null }) {
   // instead of restarting itself.
   const passOpen = Boolean(passSession);
   const matchGate = useMemo(
-    () => ({ armed: gateEnabled || passOpen, requestRematch, registerCompletion }),
+    () => ({ armed: gateEnabled || passOpen, requestRematch, registerCompletion, rematch }),
     [gateEnabled, passOpen, registerCompletion, requestRematch],
   );
 

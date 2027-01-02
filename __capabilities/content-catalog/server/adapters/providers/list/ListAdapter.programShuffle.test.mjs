@@ -58,3 +58,20 @@ describe('ListAdapter — shuffle on a single-pick program slot', () => {
     expect(plex.loadPlayableItemFromKey).toHaveBeenCalled();
   });
 });
+
+describe('what a programme starts with is said to be chance when chance picked it', () => {
+  const first = async (slot) => {
+    const { adapter } = makeAdapter(slot);
+    return (await adapter.resolvePlayables('program:office', { applySchedule: false }))[0];
+  };
+  const queue = { play: undefined, queue: { contentId: 'plex:364980' } };
+  it.each([
+    ['a shuffled slot', { shuffle: true }, true],
+    ['a slot that picks at random', { strategy: 'discovery' }, true],
+    ['a shuffled queue', { ...queue, shuffle: true }, true],
+    ['the newest one', { strategy: 'freshvideo' }, undefined],
+    ['a strategy nobody knows', { strategy: 'constructor' }, undefined],
+    ['the next one', {}, undefined],
+    ['a queue in its order', queue, undefined],
+  ])('%s', async (_, slot, said) => { expect((await first(slot)).byChance).toBe(said); });
+});

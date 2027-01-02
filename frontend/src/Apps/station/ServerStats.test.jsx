@@ -39,3 +39,23 @@ it('retries errors and shows only recognized metrics', async () => {
   expect(screen.queryByText('secret')).toBeNull();
   expect(screen.getAllByText('Unavailable').length).toBeGreaterThan(0);
 });
+
+it('holds the readings and removes known metrics on a refused refresh', async () => {
+  const first = Promise.withResolvers();
+  DaysideAPI.mockReturnValueOnce(first.promise).mockRejectedValueOnce({ status: 403 });
+  const { container } = mount('one');
+  expect(container.querySelectorAll('.ds-slot--loading .station-grid dd')).toHaveLength(4);
+  first.resolve({ info: [{ key: 'machineUp', value: '9 h' }] });
+  await screen.findByText('9 h');
+  fireEvent.click(screen.getByRole('button', { name: 'Refresh server' }));
+  await waitFor(() => expect(screen.queryByText('9 h')).toBeNull());
+});
+
+it('treats an empty metric list as a confirmed answer without rendering invented values', async () => {
+  DaysideAPI.mockResolvedValueOnce({ info: [] });
+  const { container } = mount('one');
+  expect(await screen.findByText('Server unavailable')).toBeVisible();
+  expect(container.querySelector('.station-snapshot.ds-slot--empty')).toBeTruthy();
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(screen.getByRole('button', { name: 'Retry server' })).toBeEnabled();
+});

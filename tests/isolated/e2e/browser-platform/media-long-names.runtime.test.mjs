@@ -8,13 +8,15 @@ import { answerFor, CASES, LONG_DEVICE_NAME, serveHousehold } from './library-ca
 test.use({ serviceWorkers: 'block' });
 
 const DETAIL = '/library/item/plex:101';
+// The device with the long name reports: one that does not is said to, over its name.
+const REPORTS = { 'hall-tablet': { state: 'idle' } };
 // What the first screen plays when the names are long (`filmOn`).
 const LONG_TITLE = /^Playing The Remarkably Long/;
 const homePlay = (page) => page.getByTestId('home-tile-carry-on-plex:101-play');
 
 async function open(page, baseURL, { width, largeText, longNames = true, spot = null }, url, ready) {
   await page.setViewportSize({ width, height: 780 });
-  await serveHousehold(page, new URL(baseURL).origin, { signedIn: true, firstUseCard: false, playing: longNames, longNames });
+  await serveHousehold(page, new URL(baseURL).origin, { signedIn: true, firstUseCard: false, playing: longNames, longNames, states: REPORTS });
   if (spot) await page.route('**/api/v1/media/household/carry-on**', (route) => route.fulfill({ json: {
     degraded: false, nowOn: [], items: [{ contentId: 'plex:101', title: 'The Paper Kite', type: 'movie', duration: 5400, playhead: spot, percent: 40, finished: false, lastPlayed: new Date().toISOString(), deviceId: 'fleet:den-tv' }],
   } }));
@@ -98,12 +100,13 @@ for (const [width, largeText] of [[360, false], [390, false], [360, true], [390,
 
   for (const [spot, clock] of [[600, '10:00'], [4222, '1:10:22']]) {
     for (const longNames of [false, true]) {
-      test(`an item at ${size} with ${clock} saved, to play ${longNames ? 'on a long-named device' : 'here'}: the time is whole`, async ({ page, baseURL }) => {
+      test(`an item at ${size} with ${clock} saved, to play ${longNames ? 'on a long-named device' : 'here'}: ${width < 768 ? 'the time is read out, not drawn' : 'the time is whole'}`, async ({ page, baseURL }) => {
         await open(page, baseURL, { ...at, longNames, spot }, DETAIL, 'detail-view');
         const play = page.getByTestId('detail-play-now');
         await expect(play).toHaveAccessibleName(`Resume ${longNames ? `on ${LONG_DEVICE_NAME}` : 'here'} · ${clock}`);
+        if (width < 768) expect((await play.locator('.detail-play-time').boundingBox()).width).toBeLessThanOrEqual(1);
         // Polled: the label slides in as the button's loading sign goes.
-        await expect.poll(() => play.evaluate((button) => {
+        if (width >= 768) await expect.poll(() => play.evaluate((button) => {
           const time = button.querySelector('.detail-play-time');
           const digits = document.createRange();
           digits.selectNodeContents(time.lastChild);
@@ -143,11 +146,13 @@ for (const [width, largeText] of [[360, false], [390, false], [360, true], [390,
       // The results stay where they are when the destination changes, and the header follows it.
       const before = await results.boundingBox();
       await chip.click();
+      // The devices that are on stand first; the others are under More.
+      await page.getByTestId('dest-list-more').click();
       await page.getByTestId('dest-list-row-kitchen').click();
-      await expect(chip).toHaveText('Plays on Kitchen');
+      await expect(chip).toHaveText('Plays on Kitchen · Not reporting');
       expect(await results.boundingBox()).toEqual(before);
       await page.getByTestId('search-mode-close').click();
-      await expect(page.getByTestId('media-dock').getByTestId('search-destination-chip')).toHaveText('Plays on Kitchen');
+      await expect(page.getByTestId('media-dock').getByTestId('search-destination-chip')).toHaveText('Plays on Kitchen · Not reporting');
     });
   }
 }
@@ -155,7 +160,7 @@ for (const [width, largeText] of [[360, false], [390, false], [360, true], [390,
 // The first tile on an ordinary phone: Up next opens with one film in each shape of cover.
 const NEAR_NAME = 'Living Room TV';
 async function openLead(page, baseURL, { width, shape, away, resume }) {
-  const conditions = { signedIn: true, playing: false, longNames: away };
+  const conditions = { signedIn: true, playing: false, longNames: away, states: REPORTS };
   const { art, thumbnail } = CASES.find((entry) => entry.art?.shape === shape);
   const film = { contentId: 'plex:101', title: 'The Paper Kite', type: 'movie', duration: 5400, art, thumbnail,
     ...(resume ? { reason: 'unfinished', playhead: 600, percent: 11, finished: false } : { reason: 'next-episode' }) };
@@ -228,6 +233,46 @@ for (const width of [320, 360, 390]) {
         for (const side of ['x', 'y', 'width', 'height']) expect(after[side], side).toBeCloseTo(before[side], 0);
         const sign = await play.locator('.home-tile-play-sign > *').boundingBox();
         expect(sign.x + sign.width / 2).toBeCloseTo(after.x + after.width / 2, 0);
+      });
+    }
+  }
+}
+
+// The longest name a device of an ordinary house has.
+const USUAL_LONG_NAME = 'Upstairs Bedroom Speaker';
+for (const width of [360, 412, 900]) {
+  for (const [verb, spot] of [['Play', null], ['Resume', 4222]]) {
+    for (const name of [USUAL_LONG_NAME, LONG_DEVICE_NAME]) {
+      test(`${verb} at ${width}px on a device that does not report, "${name}": two lines at most, inside the button`, async ({ page, baseURL }) => {
+        await page.setViewportSize({ width, height: 780 });
+        await serveHousehold(page, new URL(baseURL).origin, { signedIn: true, firstUseCard: false, playing: false, longNames: name });
+        await page.route('**/api/v1/media/household/carry-on**', (route) => route.fulfill({ json: { degraded: false, nowOn: [], items: spot === null ? []
+          : [{ contentId: 'plex:101', title: 'The Paper Kite', type: 'movie', duration: 5400, playhead: spot, percent: 78, finished: false, lastPlayed: new Date().toISOString(), deviceId: 'fleet:den-tv' }] } }));
+        await page.goto(DETAIL);
+        const play = page.getByTestId('detail-play-now');
+        await expect(play).toHaveAccessibleName(new RegExp(`^${verb} on ${name}`));
+        await expect(page.getByTestId('detail-play-now-note')).toBeVisible();
+        await play.evaluate(() => document.fonts.ready);
+        await page.waitForTimeout(400);
+        const seen = await play.evaluate((button) => {
+          const box = button.getBoundingClientRect();
+          const parts = [...button.querySelectorAll('.detail-play-words, .detail-play-note')].filter((el) => !el.closest('[aria-hidden]')).map((el) => {
+            const range = document.createRange();
+            range.selectNodeContents(el);
+            return { lines: new Set([...range.getClientRects()].map((rect) => Math.round(rect.top))).size, box: el.getBoundingClientRect() };
+          });
+          return {
+            lines: parts.reduce((sum, part) => sum + part.lines, 0), height: box.height,
+            above: Math.min(...parts.map((part) => part.box.top)) - box.top, below: box.bottom - Math.max(...parts.map((part) => part.box.bottom)),
+            aside: Math.min(...parts.map((part) => box.right - part.box.right)),
+          };
+        });
+        if (process.env.PLAY_SHOTS) await page.screenshot({ path: `${process.env.PLAY_SHOTS}/play-${verb}-${width}-${name === LONG_DEVICE_NAME ? 'very-long' : 'long'}.png` });
+        expect(seen.lines).toBe(2);
+        expect(seen.height).toBeCloseTo(44, 0);
+        for (const side of ['above', 'below']) expect(seen[side], side).toBeGreaterThanOrEqual(4);
+        expect(seen.aside).toBeGreaterThanOrEqual(4);
+        expect(await pastTheirEdge(page)).toEqual([]);
       });
     }
   }

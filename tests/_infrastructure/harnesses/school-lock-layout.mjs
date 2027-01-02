@@ -87,7 +87,12 @@ try {
   const page = await browser.newPage();
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
-  await page.route('**/*', route => new URL(route.request().url()).pathname.startsWith('/api/') ? route.fulfill({ status: 404, body: '' }) : route.continue());
+  const face = '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400"><rect width="400" height="400" fill="#4a7"/><circle cx="200" cy="200" r="120" fill="#fd9"/></svg>';
+  await page.route('**/*', route => {
+    const { pathname } = new URL(route.request().url());
+    if (pathname.startsWith('/api/v1/static/')) return route.fulfill({ contentType: 'image/svg+xml', body: face });
+    return pathname.startsWith('/api/') ? route.fulfill({ status: 404, body: '' }) : route.continue();
+  });
   for (const [width, height] of [[1280, 800], [1024, 600], [1920, 1080]]) {
     await page.setViewportSize({ width, height });
     await page.goto(origin);
@@ -97,12 +102,13 @@ try {
       const box = el => { const r = el.getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top, b: r.bottom, w: r.width, h: r.height, x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2 }; };
       const rows = [...document.querySelectorAll('.school-status-board__row')].map(row => {
         const q = s => row.querySelector(`.school-status-board__${s}`);
-        return { count: box(q('count')), number: box(q('count').firstElementChild), room: box(q('pins-room')), pins: box(q('pins')) };
+        return { count: box(q('count')), number: box(q('count').firstElementChild), room: box(q('pins-room')), pins: box(q('pins')), face: box(q('rail').querySelector('img')) };
       });
       return { rows, off: box(document.querySelector('.school-selfservice__screen-off')), key: box(document.querySelector('.school-selfservice__key')), pad: box(document.querySelector('.school-selfservice__key').parentElement) };
     });
     const near = (a, b, what) => assert.ok(Math.abs(a - b) <= 1.5, `${width}x${height} ${what}: ${a} and ${b}`);
-    for (const { count, number, room, pins } of seen.rows) {
+    for (const { count, number, room, pins, face } of seen.rows) {
+      near(face.w, face.h, 'the face is round');
       near(number.x, count.x, 'the count is centered'); near(number.y, count.y, 'the count is centered');
       near(pins.x, room.x, 'the discs are centered'); near(pins.y, room.y, 'the discs are centered');
       near(room.l, seen.rows[0].room.l, 'one divider for every child');

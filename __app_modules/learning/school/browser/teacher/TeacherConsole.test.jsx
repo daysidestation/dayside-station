@@ -1,3 +1,4 @@
+import { Profiler } from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -6,6 +7,17 @@ import TeacherConsoleView from "./TeacherConsole.jsx";
 import PianoProgramsPanel from "../../../piano/browser/teacher-programs.mjs";
 import { localDay, shiftDay } from "./teacherDates.js";
 
+const events = vi.hoisted(() => []);
+vi.mock('#frontend/lib/ui/createAppLogger.js', async importOriginal => {
+  const original = await importOriginal();
+  return { ...original, createAppLogger(app) {
+    const log = original.createAppLogger(app);
+    return { ...log, info(event, data) {
+      if (event === 'ui.loading.complete') events.push(data);
+      log.info(event, data);
+    } };
+  } };
+});
 const TeacherConsole = () => <BrowserRouter><MantineProvider><TeacherConsoleView PianoProgramsPanel={PianoProgramsPanel} /></MantineProvider></BrowserRouter>;
 
 vi.mock("../schoolApi.js", () => {
@@ -221,6 +233,24 @@ describe('TeacherConsole workspace', () => {
     await waitFor(() => expect(screen.getByRole('status').textContent).toContain('Action-queue totals unavailable'));
   });
 
+  it('retries failed quiz counts with the queue panel, then times a separate refresh', async () => {
+    window.history.pushState({}, '', '/school/teacher/queue');
+    const failure = { ok: false, status: 503 };
+    schoolApi.quizRequests.mockResolvedValueOnce(failure).mockResolvedValueOnce(failure);
+    events.length = 0;
+    await ready();
+    await screen.findByText(/Action-queue totals unavailable/);
+    const panel = within(document.getElementById('queue-quiz'));
+    fireEvent.click(await panel.findByRole('button', { name: 'Retry' }));
+    await panel.findByText('No quiz requests waiting.');
+    await waitFor(() => expect(screen.queryByText(/Action-queue totals unavailable/)).toBeNull());
+    schoolApi.quizRequests.mockResolvedValueOnce(failure);
+    act(() => document.dispatchEvent(new Event('visibilitychange')));
+    await screen.findByText(/Action-queue totals unavailable/);
+    expect(events.filter(e => e.regionId === 'Backlog').map(e => [e.waitType, e.outcome]))
+      .toEqual([['api', 'failed'], ['api', 'empty'], ['refresh', 'failed']]);
+  });
+
   it('the queue badge and dashboard strip show one backlog count', async () => {
     // One read per cold load (see the test above); one-shots, because this
     // file never resets its mocks. A second read would fall back to empty
@@ -298,8 +328,53 @@ describe('TeacherConsole workspace', () => {
     expect(teacherWorkspaceApi.adjustGrade).toHaveBeenLastCalledWith('ses_1', expect.objectContaining({ apply: true, adjustedBy: 'teacher' }));
   });
 
+  it('times a held failed session and a retry that finds no session', async () => {
+    window.history.pushState({}, '', '/school/teacher/students/user_4/history/sessions/ses_m');
+    const first = Promise.withResolvers();
+    teacherWorkspaceApi.session.mockReturnValueOnce(first.promise);
+    events.length = 0;
+    await ready();
+    await screen.findByLabelText('Loading session');
+    await act(async () => first.resolve({ ok: false, status: 503 }));
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    await screen.findByText(/not present in the available learner-history window/);
+    expect(events.filter(e => e.componentId === 'SessionInspector').map(e => e.outcome)).toEqual(['failed', 'empty']);
+  });
+
   // The fetch first, then a link: opening a tab after an async fetch is what
   // popup blockers refuse.
+  it('opens a marked sheet clicked at first commit, before passive effects', async () => {
+    localStorage.setItem('school-teacher-claim', 'teacher');
+    const created = URL.createObjectURL;
+    URL.createObjectURL = vi.fn(() => 'blob:early');
+    try {
+      teacherWorkspaceApi.session.mockResolvedValueOnce({ ok: true, data: {
+        schema: 'school.teacher-session/v3', sessionId: 'ses_m',
+        state: { learnerId: 'user_4', state: 'graded' }, events: [],
+        artifacts: [{ artifactId: 'a1', kind: 'worksheet', availability: 'regenerable' }],
+      } });
+      teacherWorkspaceApi.artifactPostview.mockResolvedValueOnce({ ok: true, data: new Blob(['%PDF']) });
+      window.history.pushState({}, '', '/school/teacher/students/user_4/history/sessions/ses_m');
+      events.length = 0;
+      let clicked = false;
+      render(<Profiler id="first-commit" onRender={() => {
+        const button = screen.queryByText('See the marked sheet');
+        if (!clicked && button) {
+          clicked = true;
+          button.click();
+        }
+      }}><TeacherConsole /></Profiler>);
+      await waitFor(() => expect(teacherWorkspaceApi.artifactPostview).toHaveBeenCalledWith('a1', 'teacher'));
+      expect(await screen.findByRole('link', { name: 'Open the marked sheet (PDF)' })).toHaveAttribute('href', 'blob:early');
+      for (const componentId of ['SchoolPanels', 'SessionInspector']) {
+        expect(events.filter(e => e.componentId === componentId && ['Console', 'Lines'].includes(e.regionId))
+          .map(e => e.outcome)).toEqual(['loaded']);
+      }
+    } finally {
+      URL.createObjectURL = created;
+    }
+  });
+
   it('shows the child\'s marked sheet after a fetch, as a link', async () => {
     localStorage.setItem('school-teacher-claim', 'teacher');
     const created = URL.createObjectURL;

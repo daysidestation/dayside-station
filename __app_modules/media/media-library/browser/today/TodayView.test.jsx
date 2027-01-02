@@ -456,6 +456,14 @@ describe('TodayView: Something for now', () => {
     expect(dispatchLeafVerb.mock.calls[0][3]).toEqual({ entry: expect.objectContaining({ point: 'home', section: 'picks' }) });
   });
 
+  it.each([null, 'picks'])('a refused read is not a failed one, on Today and opened whole (%s)', async (section) => {
+    const respond = apiMock.getMockImplementation();
+    apiMock.mockImplementation((path, ...args) => (path === PICKS ? Promise.reject(Object.assign(new Error('no'), { status: 401 })) : respond(path, ...args)));
+    renderHome({ section });
+    const said = (await screen.findByText('Sign in to see Something for now')).closest('[role=alert]');
+    expect(said).toHaveTextContent(/^Sign in to see Something for nowSign in$/);
+  });
+
   it('a failed read keeps the section\'s space under its heading, and Retry reads it again', async () => {
     const respond = apiMock.getMockImplementation();
     let fail = true;

@@ -68,6 +68,15 @@ node tools/cli/identity-access.cli.mjs inventory --build "$BUILD" --since "$SINC
 
 An installation with one household installs its route rules only once `iam.release_revision` is set. Without it, the coverage check lists every route as pending. In the rehearsal copy, set it to any placeholder such as `capture` and restart: no release matches, so the application answers 503 while the operator commands still work. Replace it with the published revision afterwards.
 
+The inventory's `coverage` lists each uncovered interval in `gaps` (UTC milliseconds, `start` inclusive and `end` exclusive) and their total in `missingMs`. Overlapping writer windows count once. To inspect a gap, rerun the inventory against an archived log store with the same UTC bounds and evidence, then read the result.
+
+```sh
+node tools/cli/identity-access.cli.mjs inventory --log-store "$ARCHIVED_LOGSTORE" --since "$SINCE" --until "$UNTIL" --evidence "$DAYSIDE_ACCESS_EVIDENCE" > "$PRIVATE/archive.json"
+jq '.coverage | {gaps, missingMs, missingActivities, reasons}' "$PRIVATE/archive.json"
+```
+
+Reconcile the original writer windows against the live store and rerun the release inventory over seven complete days. A single uncovered millisecond blocks promotion.
+
 Stop promotion unless both the coverage check and release inventory exit zero. Record their actual results in each household’s private acceptance record under `rehearsals.release-inventory`. Use `sourceCheckExitCode` for coverage, `exitCode` for inventory, `build` for the running image digest and `sourceDigest` for the baked source digest from preview. Mark `passed` true only after both succeed on that build. A missing source digest blocks activation.
 
 Repeat the following read-only check even when promotion is blocked. It returns redacted inventory selectors and one preview per household and surface. Missing observations count as opaque. Exit 2 means at least one gate remains closed. Set `DAYSIDE_DATA_PATH` to the absolute path of the quiescent rehearsal data tree. The check compares content and filesystem metadata before and after each preview. The `previewWrites` count measures changed entries, including directory changes. It cannot detect external effects. An unreadable snapshot or symlink produces a null count and blocks readiness.

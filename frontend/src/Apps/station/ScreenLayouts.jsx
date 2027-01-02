@@ -1,3 +1,7 @@
+import { DataSlot } from '../../lib/ui/DataSlot.jsx';
+import { SkeletonText } from '../../lib/ui/Skeleton.jsx';
+import { useLoadingRegion } from '../../lib/ui/useLoadingRegion.js';
+import { denied, stationRead } from './stationRead.js';
 import { Button } from '@mantine/core';
 import { IconDeviceDesktop, IconDeviceDesktopPlus, IconRectangle, IconRectangleVertical } from '@tabler/icons-react';
 import { Link } from 'react-router-dom';
@@ -16,24 +20,34 @@ function Layout({ screen: { name, resolution } }) {
   </li>;
 }
 
+function LayoutRowsShape() {
+  return <ul aria-hidden="true">
+    {[0, 1, 2].map(i => <li key={i}><SkeletonText width="75%" /><SkeletonText width="6ch" /></li>)}
+  </ul>;
+}
+
 export function ScreenLayouts({ resource, headingRef }) {
-  const { loading, data, error, reload } = resource;
-  const screens = !error && !loading && Array.isArray(data?.screens) ? data.screens : null;
+  const screens = Array.isArray(resource.data?.screens) ? resource.data.screens : null;
+  const state = stationRead(resource, screens);
+  const timing = useLoadingRegion('ScreenLayouts', 'layouts', state.outcome);
+  // The server may already be visible below this panel. Keep only its geometry.
+  if (denied(resource.error)) return <div className="station-layouts" inert="" aria-hidden="true">
+    <h3 />
+    <div className="station-fleet-list" />
+  </div>;
   return <section className="station-layouts" aria-labelledby="station-layouts-title">
     <h3 id="station-layouts-title" ref={headingRef} tabIndex={-1}>
       Screen layouts{screens && <span aria-hidden="true">{screens.length}</span>}
     </h3>
     <div className="station-fleet-list">
-      {loading ? <p role="status">Loading screen layouts…</p>
-        : !screens ? <>
-          <p role="alert">Screen layouts unavailable</p>
-          <Button aria-label="Retry screen layouts" variant="subtle" onClick={reload}>Retry</Button>
-        </> : <>
-          {screens.length
-            ? <ul>{screens.map(screen => <Layout key={screen.id} screen={screen} />)}</ul>
-            : <p>No saved screen layouts</p>}
-          <Link to={screensPath}><IconDeviceDesktopPlus aria-hidden="true" size={28} />Pair screens</Link>
-        </>}
+      <DataSlot className="station-layout-rows" componentId="ScreenLayouts" regionId="layouts"
+        {...state} timing={timing} name="screen layouts" placeholder={LayoutRowsShape}
+        refused={<><span>Screen layouts unavailable</span>
+          <Button aria-label="Retry screen layouts" variant="subtle" onClick={resource.reload}>Retry</Button></>}
+        empty={<p>No saved screen layouts</p>}>
+        <ul>{screens?.map(screen => <Layout key={screen.id} screen={screen} />)}</ul>
+      </DataSlot>
+      {screens && <Link to={screensPath}><IconDeviceDesktopPlus aria-hidden="true" size={28} />Pair screens</Link>}
     </div>
   </section>;
 }

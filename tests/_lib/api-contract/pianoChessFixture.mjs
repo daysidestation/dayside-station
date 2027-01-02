@@ -94,7 +94,8 @@ export async function pianoChessFixture({ pairedPractice, owner } = {}) {
     readUserConfig: user => nativeConfig.get(user),
     readUserConfigForUpdate: user => ({ found: nativeConfig.has(user), value: structuredClone(nativeConfig.get(user) ?? null) }),
     writeUserConfig: (user, value) => nativeConfig.set(user, structuredClone(value)) });
-  const liveChess = createLiveChessService({ idFactory: () => 'match-1', clock: () => 1000, logger });
+  const liveChess = createLiveChessService({ idFactory: () => 'match-1', clock: () => 1000, logger,
+    isHousehold: id => ['player', 'other'].includes(id) });
   // One screen, in use while `inUse` says so. It shows whatever it is sent.
   const tv = { inUse: false, shows: null };
   const chessScreens = new ChessScreens({ games: liveChess, scheduler: new NodeApplicationScheduler(), clock: () => 1000, logger,
@@ -193,7 +194,7 @@ export async function pianoChessFixture({ pairedPractice, owner } = {}) {
   expect(observations.issues).toEqual([]);
   const rows = observations.rows.filter(row => [pianoOwner, chessOwner].includes(row.sourceOwner));
   expect(rows.filter(row => row.sourceOwner === pianoOwner)).toHaveLength(162);
-  expect(rows.filter(row => row.sourceOwner === chessOwner)).toHaveLength(27);
+  expect(rows.filter(row => row.sourceOwner === chessOwner)).toHaveLength(28);
   expect(rows.every(row => row.mountedBinding && row.observed)).toBe(true);
   const compiled = compileContracts({ catalog, manifests: loadContractManifests([pianoOwner, chessOwner]), rows: observations.rows });
   expect(compiled.issues).toEqual([]);

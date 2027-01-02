@@ -888,8 +888,13 @@ test('directory clears bottom tabs', async ({ page, context }) => {
   }
   const panel = page.getByRole('complementary', { name: 'Household' });
   await expect(panel.getByRole('list', { name: 'Integrations' }).getByRole('link')).toHaveCount(9);
-  await expect(panel.locator('img[data-loaded="true"]')).toHaveCount(5);
-  await expect(panel.getByRole('link', { name: 'Casey' }).getByText('C', { exact: true })).toBeVisible();
+  const portraits = panel.getByRole('list', { name: 'Members' }).locator('img.piano-avatar');
+  await expect.poll(() => portraits.evaluateAll(images =>
+    images.filter(image => image.complete && image.naturalWidth > 0).length)).toBe(5);
+  // The fixture returns 404 for both Casey and the household fallback picture.
+  const fallback = panel.getByRole('link', { name: 'Casey' }).locator('span.piano-avatar');
+  await expect(fallback).toBeVisible();
+  await expect(fallback).toBeEmpty();
 });
 
 test('desktop launcher tabs and settings are easy to target', async ({ page, context }) => {

@@ -1,13 +1,15 @@
+import { DataSlot } from '../../../lib/ui/DataSlot.jsx';
+import { dataOutcome } from '../../../lib/ui/dataOutcome.js';
 import { ListShape } from '../../../lib/ui/LoadingLayouts.jsx';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Anchor, TextInput, UnstyledButton } from '@mantine/core';
+import { Anchor, Button, TextInput, UnstyledButton } from '@mantine/core';
 import { IconSearch } from '@tabler/icons-react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { EnforcementStatus } from '../../../../../__app_modules/household/supervision/browser/index.js';
 import { DaysideAPI } from '../../../lib/api.mjs';
 import { useRefreshableRead } from '../../../lib/hooks/useRefreshableRead.js';
 import { useVisibleRefresh } from '../../../lib/hooks/useVisibleRefresh.js';
-import { createAppLogger, EmptyState, ErrorState, LoadingState } from '@/lib/ui';
+import { createAppLogger, EmptyState } from '@/lib/ui';
 import { useRetryRegion } from '../../../lib/ui/useRetryRegion.js';
 import { runWithFeedback } from '../shared/feedback.js';
 import { useAdminRoster } from '../shared/useAdminRoster.js';
@@ -34,26 +36,23 @@ function useFleet() {
   const [fleet, setFleet] = useState({ data: null, error: null });
   const [loading, setLoading] = useState(true);
   const read = useCallback(async (isCurrent, signal) => {
+    setLoading(true);
+    setFleet(previous => ({ ...previous, error: null }));
     try {
       const data = await DaysideAPI('/api/v1/fleet/devices', {}, 'GET', { signal });
       if (isCurrent()) setFleet({ data, error: null });
     } catch (error) {
       if (!isCurrent()) return;
       logger.warn('fleet.read.failed', { error: error.message });
-      setFleet(previous => ({ ...previous, error }));
+      setFleet(previous => ({ data: [401, 403].includes(error.status) ? null : previous.data, error }));
+    } finally {
+      if (isCurrent()) setLoading(false);
     }
   }, []);
   const { reload, poll } = useRefreshableRead(read);
-  // A read someone is waiting for. A poll changes nothing on screen until it answers.
-  const load = useCallback(async () => {
-    setLoading(true);
-    setFleet(previous => ({ ...previous, error: null }));
-    await reload();
-    setLoading(false);
-  }, [reload]);
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { reload(); }, [reload]);
   useVisibleRefresh({ intervalMs: POLL_MS, reload, poll });
-  return { ...fleet, loading, reload: load };
+  return { ...fleet, loading, reload };
 }
 
 /** Timed Stop, what each device made of it, and the Breaks running now. */
@@ -78,8 +77,8 @@ function useStops() {
       if (!isCurrent()) return;
       setStatus(answer);
       setNowMs(Date.now());
-    } catch {
-      if (isCurrent()) setStatus(null);
+    } catch (error) {
+      if (isCurrent() && [401, 403].includes(error.status)) setStatus(null);
     }
   }, [readBreaks]);
   const { reload, poll } = useRefreshableRead(read);
@@ -161,7 +160,7 @@ export default function DevicesIndex() {
           <header className="devices__head">
             <div>
               <h1>Devices</h1>
-              {everything && <p>{headline({ playing: everything.playing, looks: [...everything.looks, ...stops.breaks] })}</p>}
+              <p>{everything && headline({ playing: everything.playing, looks: [...everything.looks, ...stops.breaks] })}</p>
             </div>
             <nav className="devices__links" aria-label="Device tools">
               <Anchor component={Link} to="/admin/household/hardware-check">Hardware check</Anchor>
@@ -170,66 +169,69 @@ export default function DevicesIndex() {
             </nav>
           </header>
 
-          {everything && (
-            <div className="devices__tools">
-              <div className="devices__tabs" role="group" aria-label="Kind of device">
-                {TABS.map(({ id, label }) => (
-                  <UnstyledButton key={id} aria-pressed={tab === id} onClick={() => setTab(id)}>{label}<span>{everything.counts[id]}</span></UnstyledButton>
-                ))}
-              </div>
-              <TextInput className="devices__find" type="search" aria-label="Find a device" placeholder="Find a device" value={search}
-                leftSection={<IconSearch size={16} aria-hidden="true" />} onChange={event => setSearch(event.currentTarget.value)} />
-            </div>
-          )}
-
-          <section aria-label="Devices" {...regionProps}>
-            {fleet.error && <ErrorState label="Devices" error={fleet.error} onRetry={retry} />}
-            {!devices && !fleet.error && <LoadingState componentId="DevicesIndex" regionId="list"
-              placeholder={DevicesIndexListShape} label="devices" />}
-            {shown?.playing.length > 0 && (
-              <Section title="Playing now">
-                {shown.playing.map(device => <PlayingRow key={device.id} device={device} selected={selected} busy={busy === device.id} onTransport={transport} />)}
-              </Section>
-            )}
-            {(breaks.length > 0 || looks.length > 0) && (
-              <Section title="Needs a look">
-                {breaks}
-                {looks.map(row => <LookRow key={row.cause} row={row} selected={selected} />)}
-              </Section>
-            )}
-            {shown?.used.length > 0 && (
-              <Section title="Used in the last 24 hours" aside={<UseMarks now={now} />}>
-                {shown.used.map(device => <UsedRow key={device.id} device={device} now={now} selected={selected} />)}
-              </Section>
-            )}
-            {shown?.idle.length > 0 && (
-              <section className="devices__section">
-                <h2>Not in use</h2>
-                <RestingList devices={shown.idle} now={now} selected={selected} />
-            </section>
-          )}
-          {shown?.boards.length > 0 && (
-            <FoldedSection title="Boards" line={boardsLine(shown.boards)} open={narrowed}>
-              <RestingList devices={shown.boards} now={now} selected={selected} />
-            </FoldedSection>
-          )}
-          {shown?.other.length > 0 && (
-            <FoldedSection title="Other gear" line={namesLine(shown.other)} open={narrowed}>
-              <RestingList devices={shown.other} now={now} selected={selected} />
-            </FoldedSection>
-          )}
-
-          {nothing && (narrowed
-            ? <EmptyState title="No device matches" hint="Try another word or tab." />
-            : <EmptyState title="No devices found" hint="Add a device to get started." />)}
-          </section>
-
-          {!narrowed && <StationEquipment names={names} />}
           {!narrowed && (
             <FoldedSection title="Stop controls" line={stops.status?.locked ? 'Timed Stop requested' : stops.status ? 'No active timed Stop' : 'Not available'}>
               <EnforcementStatus {...stops.status?.enforcement} nowMs={stops.nowMs} />
             </FoldedSection>
           )}
+          {!narrowed && <StationEquipment names={names} />}
+
+          <div className="devices__tools">
+            <div className="devices__tabs" role="group" aria-label="Kind of device">
+              {TABS.map(({ id, label }) => (
+                <UnstyledButton key={id} aria-pressed={tab === id} onClick={() => setTab(id)}>{label}<span>{everything?.counts[id]}</span></UnstyledButton>
+              ))}
+            </div>
+            <TextInput className="devices__find" type="search" aria-label="Find a device" placeholder="Find a device" value={search}
+              leftSection={<IconSearch size={16} aria-hidden="true" />} onChange={event => setSearch(event.currentTarget.value)} />
+          </div>
+
+          <section aria-label="Devices" {...regionProps}>
+            <DataSlot componentId="DevicesIndex" regionId="list" name="devices"
+              outcome={dataOutcome({ data: devices, error: fleet.error, loading: fleet.loading })}
+              placeholder={DevicesIndexListShape} refreshing={fleet.loading} refreshFailed={Boolean(devices && fleet.error)}
+              refused={fleet.error && <div role={devices ? 'alert' : undefined}>
+                <span>Devices failed to load</span> <Button size="compact-sm" onClick={retry}>Retry</Button>
+              </div>}
+              empty={<EmptyState title="No devices found" hint="Add a device to get started." />}>
+              {shown?.playing.length > 0 && (
+                <Section title="Playing now">
+                  {shown.playing.map(device => <PlayingRow key={device.id} device={device} selected={selected} busy={busy === device.id} onTransport={transport} />)}
+                </Section>
+              )}
+              {looks.length > 0 && (
+                <Section title="Needs a look">
+                  {looks.map(row => <LookRow key={row.cause} row={row} selected={selected} />)}
+                </Section>
+              )}
+              {shown?.used.length > 0 && (
+                <Section title="Used in the last 24 hours" aside={<UseMarks now={now} />}>
+                  {shown.used.map(device => <UsedRow key={device.id} device={device} now={now} selected={selected} />)}
+                </Section>
+              )}
+              {shown?.idle.length > 0 && (
+                <section className="devices__section">
+                  <h2>Not in use</h2>
+                  <RestingList devices={shown.idle} now={now} selected={selected} />
+                </section>
+              )}
+              {shown?.boards.length > 0 && (
+                <FoldedSection title="Boards" line={boardsLine(shown.boards)} open={narrowed}>
+                  <RestingList devices={shown.boards} now={now} selected={selected} />
+                </FoldedSection>
+              )}
+              {shown?.other.length > 0 && (
+                <FoldedSection title="Other gear" line={namesLine(shown.other)} open={narrowed}>
+                  <RestingList devices={shown.other} now={now} selected={selected} />
+                </FoldedSection>
+              )}
+
+              {nothing && (narrowed
+                ? <EmptyState title="No device matches" hint="Try another word or tab." />
+                : <EmptyState title="No devices found" hint="Add a device to get started." />)}
+            </DataSlot>
+            {breaks.length > 0 && <Section title="Breaks">{breaks}</Section>}
+          </section>
         </div>
 
         {open && (

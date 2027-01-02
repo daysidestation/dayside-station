@@ -461,6 +461,11 @@ at 1080p, the same ceiling Plex offers. Audio only, and the sound beside every
 rung, is the original track (never a dub), mp4 (AAC) before Opus, highest
 bitrate. A video with no addressable sound announces no rung.
 
+The manifest names 8-bit VP9 in full (`vp09.00.31.08`, the level from the frame
+and its rate), never the bare `vp9` both sources report: a browser's
+`decodingInfo` calls that ambiguous and answers "not supported", and dash.js then
+drops the picture and plays the sound alone.
+
 yt-dlp's list is filtered before mapping: progressive `https` files only (no
 `m3u8_native` variants, no storyboards), mp4 picture and m4a sound only (their
 index is an mp4 `sidx`; webm's Cues are not read), no `-drc` sound and nothing

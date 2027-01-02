@@ -1,7 +1,7 @@
 import { pageSelection } from '../../../../../shared/contracts/pageSelection.mjs';
 import { bookmarkletSettings } from './bookmarklet.js';
-import { hasScreens } from './known-sites.js';
-import { mapped } from './site-mapping.js';
+import { hasScreens, knownSite, SITE_PATTERNS } from './known-sites.js';
+import { KEY, mapped, taughtPages } from './site-mapping.js';
 import { pagePosition, pausePage } from './page-media.js';
 import { pageHtml } from './page-text.js';
 import { siteSettings } from './site-settings.js';
@@ -80,5 +80,12 @@ export default {
       const found = selection ? await selected(tab, context.browser) : null;
       return openShare({ text: selection && (found?.text || selection), url: link || url, title: link ? '' : title, tab: link ? null : tab }, context, along(found));
     },
+  }, {
+    // The share view opens on its Screen tab for these addresses.
+    id: 'screen', label: 'Send to a screen', contexts: ['media'],
+    sites: async browser => [...SITE_PATTERNS, ...await taughtPages(browser)], follows: KEY,
+    // A player set into another site's page is what was pointed at, not the page around it.
+    run: ({ frameUrl, url, title, tab }, context) =>
+      openShare(frameUrl && !knownSite(url, title) && knownSite(frameUrl) ? { url: frameUrl } : { url, title, tab }, context),
   }],
 };

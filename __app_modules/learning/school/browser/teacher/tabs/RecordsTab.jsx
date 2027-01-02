@@ -1,12 +1,14 @@
+import { DataSlot, SkeletonText } from '#frontend/lib/ui';
+import { dataOutcome } from '#frontend/lib/ui/dataOutcome.js';
+import { HistoryShape, InsightsShape, ReportCardShape, PacingShape } from '../panels/shapes.jsx';
 import { useSchoolApi } from '../../runtime/useSchoolApi.js';
-import { SchoolButton } from '../../portal/SchoolButton.jsx';
 /**
  * Records — grades, mastery, printouts (spec §4.2), learner + period scoped.
  * The evidence tree and tutor-insight views reuse the module's existing
  * presentational components (CurriculumHistoryOverview /
  * InstructionalInsightsOverview) — same read models, teacher-side chrome.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 
 import { curriculumTitles } from "../curriculumTitles.js";
 import { usePanelFetch } from "../usePanelFetch.js";
@@ -19,17 +21,32 @@ import PeriodSelect from "../panels/PeriodSelect.jsx";
 import { currentPeriodId } from "../panels/currentPeriodId.js";
 import CurriculumHistoryOverview from "../../progress/CurriculumHistoryOverview.jsx";
 import InstructionalInsightsOverview from "../../progress/InstructionalInsightsOverview.jsx";
+
+function PeriodShape() {
+  return <div className="teacher-reports__period" aria-hidden="true">
+    Academic period
+    <span className="teacher-period-select"><SkeletonText width="12em" /></span>
+  </div>;
+}
+
+// These panels start only after the period has been chosen. Keep their
+// normal footprint so the remaining reports stay at their jump targets.
+function PeriodPanelSpace({ title, Shape }) {
+  return <section className="teacher-panel" aria-hidden="true">
+    <h2 className="teacher-panel__title">{title}</h2>
+    <div className="ds-slot__held"><Shape /></div>
+  </section>;
+}
+
 export default function RecordsTab({ learnerId }) {
   const schoolApi = useSchoolApi();
   const periods = usePanelFetch(() => schoolApi.periods(), { panel: 'periods' });
-  const [periodId, setPeriodId] = useState(null);
+  const [selected, setPeriodId] = useState(null);
   const [frozenRefresh, setFrozenRefresh] = useState(0);
   const historyRef = useRef(null);
   const recordsRef = useRef(null);
   const periodList = useMemo(() => (Array.isArray(periods.data) ? periods.data : []), [periods.data]);
-  useEffect(() => {
-    if (!periodId && periodList.length) setPeriodId(currentPeriodId(periodList));
-  }, [periodId, periodList]);
+  const periodId = periodList.some(period => period.periodId === selected) ? selected : currentPeriodId(periodList);
 
   const history = usePanelFetch(
     () => schoolApi.progress({ learnerId, periodId: periodId ?? undefined }),
@@ -90,62 +107,53 @@ export default function RecordsTab({ learnerId }) {
 
   return (
     <div className="teacher-tab teacher-tab--records">
-      {/* The periods read is the tab's spine — a failure must surface as a
-          named error with a retry, never a silently missing selector, and
-          an empty config gets its own explicit copy (spec §4.3). */}
-      {periods.state === 'error' && (
-        <p className="teacher-panel__error">
-          Couldn&rsquo;t load the academic periods.
-          <SchoolButton variant="plain" type="button" className="teacher-panel__retry" onClick={periods.retry}>Retry</SchoolButton>
-        </p>
-      )}
-      {periods.state === 'empty' && (
-        <p className="teacher-panel__empty">No academic periods configured — records are period-scoped.</p>
-      )}
-      {periodList.length > 0 && (
+      <DataSlot componentId="RecordsTab" regionId="Periods" className="teacher-reports__selector"
+        name="the academic periods" placeholder={PeriodShape} onRetry={periods.retry}
+        outcome={dataOutcome({ data: periods.state === 'empty' ? [] : periods.data, loading: periods.state === 'loading', error: periods.error })}
+        refreshing={periods.refreshing} refreshFailed={Boolean(periods.stale && periods.error)}
+        empty={<p className="teacher-panel__empty">No academic periods configured — records are period-scoped.</p>}>
         <label className="teacher-reports__period" id="report-sections" tabIndex={-1}>
           Academic period
           <PeriodSelect periods={periodList} value={periodId} onChange={setPeriodId} />
         </label>
-      )}
+      </DataSlot>
       <details className="teacher-reports__jump" id={periodList.length ? undefined : 'report-sections'}>
         <summary>Jump to a report</summary>
         <nav className="teacher-reports__links" aria-label="Report sections" tabIndex={-1}>
-          {periodId && <><a href="#report-grades">Grades</a><a href="#report-pacing">Pacing</a></>}
+          <a href={periodId ? '#report-grades' : undefined} aria-disabled={!periodId}>Grades</a>
+          <a href={periodId ? '#report-pacing' : undefined} aria-disabled={!periodId}>Pacing</a>
           <a href="#report-curriculum" onClick={() => { historyRef.current.open = true; }}>Curriculum history</a>
           <a href="#report-tutor">Tutor insights (all time)</a>
           <a href="#report-records" onClick={() => { recordsRef.current.open = true; }}>Official records</a>
         </nav>
       </details>
-      {periodId && (
-        <>
-          <div className="teacher-reports__anchor" id="report-grades" tabIndex={-1}>
-            <ReportCardView learnerId={learnerId} periodId={periodId} periodLabel={periodLabel} closed={closed} />
-          </div>
-          <div className="teacher-reports__anchor" id="report-pacing" tabIndex={-1}>
-            <PacingPanel learnerId={learnerId} periodId={periodId} periodLabel={periodLabel} />
-          </div>
-        </>
-      )}
+      <div className="teacher-reports__anchor" id="report-grades" tabIndex={-1}>
+        {periodId ? <ReportCardView learnerId={learnerId} periodId={periodId} periodLabel={periodLabel} closed={closed} />
+          : <PeriodPanelSpace title="Report card" Shape={ReportCardShape} />}
+      </div>
+      <div className="teacher-reports__anchor" id="report-pacing" tabIndex={-1}>
+        {periodId ? <PacingPanel learnerId={learnerId} periodId={periodId} periodLabel={periodLabel} />
+          : <PeriodPanelSpace title="Progress & pacing" Shape={PacingShape} />}
+      </div>
       {/* Every course, unit and lesson with recorded work — 100+ nodes for one
           child, so it folds (audit 2026-10-29: Reports ran to ~15,000px). */}
       <details className="teacher-panel teacher-fold teacher-records-history teacher-reports__anchor" id="report-curriculum" ref={historyRef}>
         <summary><h3 className="teacher-panel__title">Curriculum history</h3><span>{periodLabel ?? 'All periods'}</span></summary>
-        <PanelFrame componentId="RecordsTab" regionId="Recorded-work"
+        <PanelFrame componentId="RecordsTab" regionId="Recorded-work" reserve placeholder={HistoryShape}
           title="Recorded work"
           hideTitle
           state={history.state}
-          retry={history.retry}
+          resource={history}
           emptyCopy="No recorded evidence yet."
         >
           {history.data?.curriculumHistory && <CurriculumHistoryOverview history={history.data.curriculumHistory} resolveTitle={resolveNodeTitle} />}
         </PanelFrame>
       </details>
       <div className="teacher-reports__anchor" id="report-tutor" tabIndex={-1}>
-        <PanelFrame componentId="RecordsTab" regionId="Tutor-insights"
+        <PanelFrame componentId="RecordsTab" regionId="Tutor-insights" reserve placeholder={InsightsShape}
           title="Tutor insights"
           state={insights.state}
-          retry={insights.retry}
+          resource={insights}
           emptyCopy="No tutor insights yet."
         >
           <p className="teacher-reports__scope">Across all academic periods</p>

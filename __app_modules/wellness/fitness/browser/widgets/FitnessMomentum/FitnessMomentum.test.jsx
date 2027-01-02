@@ -1,4 +1,4 @@
-import { render, fireEvent } from '@testing-library/react';
+import { render, fireEvent, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 
@@ -15,13 +15,20 @@ const sessions = [{
 }];
 const STANDINGS = { mode: 'live', learners: [{ learnerId: 'user_1', name: 'User_1', available: 27 }], contests: [], goals: [] };
 let standings = STANDINGS;
+const info = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/ui/createAppLogger.js', () => ({ createAppLogger: () => ({ info }) }));
+let failed = false;
+let rosterOverride;
+const retry = vi.fn();
 let sessionsPayload = { sessions, total: 1 };
 vi.mock("../../../../../../__capabilities/screen-host/browser/data/useScreenData.js", () => ({
   useScreenData: () => sessionsPayload,
+  useScreenDataState: () => ({ data: sessionsPayload ?? undefined, failed, loading: !failed && !sessionsPayload }),
+  useScreenDataRefetch: () => retry,
 }));
 vi.mock("../../useFitnessScreen.js", () => ({
   useFitnessScreen: () => ({
-    roster: [
+    roster: rosterOverride ?? [
       { id: 'user_1', name: 'User_1', group_label: 'Dad' },
       { id: 'user_2', name: 'User_2' },
     ],
@@ -279,4 +286,61 @@ describe('FitnessMomentum — nothing moves when the reads land', () => {
     expect(container.querySelectorAll('.fitness-momentum__hero--skel')).toHaveLength(2);
     expect(container.querySelector('button.fitness-momentum__rail')).toBeNull();
   });
+});
+
+it('settles missing sessions, retry and refresh failure without leaking cached riders', async () => {
+  localStorage.clear();
+  info.mockClear();
+  sessionsPayload = null;
+  rosterOverride = [];
+  const view = render(<FitnessMomentum />);
+  try {
+    failed = true;
+    view.rerender(<FitnessMomentum />);
+    fireEvent.click(view.getByText('Retry'));
+    expect(retry).toHaveBeenCalledWith('sessions');
+    failed = false;
+    sessionsPayload = { sessions };
+    rosterOverride = [{ id: 'user_1', name: 'First' }];
+    view.rerender(<FitnessMomentum />);
+    expect(view.getByText('First')).toBeTruthy();
+    failed = true;
+    view.rerender(<FitnessMomentum />);
+    expect(view.getByText('First')).toBeTruthy();
+    expect(view.getByText(/Couldn’t refresh/)).toBeTruthy();
+    view.unmount();
+    failed = false;
+    sessionsPayload = null;
+    rosterOverride = [{ id: 'next', name: 'Next' }];
+    const next = render(<FitnessMomentum />);
+    expect(next.queryByText('First')).toBeNull();
+    expect(next.container.querySelector('.fitness-momentum__hero--skel')).toBeTruthy();
+    await waitFor(() => expect(info).toHaveBeenCalledWith('ui.loading.complete', expect.objectContaining({ outcome: 'failed' })));
+  } finally { rosterOverride = undefined; failed = false; }
+});
+
+it('settles an empty answer once and only draws the current roster when it arrives later', () => {
+  localStorage.clear();
+  info.mockClear();
+  rosterOverride = [];
+  sessionsPayload = null;
+  const view = render(<FitnessMomentum />);
+  try {
+    expect(view.container.querySelectorAll('.fitness-momentum__card')).toHaveLength(4);
+    sessionsPayload = { sessions: [] };
+    view.rerender(<FitnessMomentum />);
+    expect(view.container.querySelector('.ds-slot--empty')).toBeTruthy();
+    expect(view.container.querySelector('.fitness-momentum__card')).toBeNull();
+    expect(info.mock.calls.filter(([event]) => event === 'ui.loading.complete')).toEqual([
+      ['ui.loading.complete', expect.objectContaining({ componentId: 'FitnessMomentum', regionId: 'sessions',
+        waitType: 'api', outcome: 'empty', missing: false, visibleMs: 0 })],
+    ]);
+    rosterOverride = [{ id: 'user_1', name: 'First' }];
+    view.rerender(<FitnessMomentum />);
+    expect(view.getByText('First')).toBeTruthy();
+    rosterOverride = [{ id: 'user_2', name: 'Second' }];
+    view.rerender(<FitnessMomentum />);
+    expect(view.queryByText('First')).toBeNull();
+    expect(view.getByText('Second')).toBeTruthy();
+  } finally { rosterOverride = undefined; }
 });

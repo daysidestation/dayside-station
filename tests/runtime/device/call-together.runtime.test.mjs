@@ -67,7 +67,7 @@ test.afterAll(async () => { await browser?.close(); server?.closeAllConnections(
 test.beforeEach(async () => {
   answer = 'drop-in'; tv = null; plays = []
   let next = 0
-  chess = new LiveChessService({ idFactory: () => `g${next += 1}`,
+  chess = new LiveChessService({ idFactory: () => `g${next += 1}`, isHousehold: id => !id.startsWith('visitor-'),
     announcer: { changed: (event, game) => { for (const socket of sockets.values()) if (socket.asked.has('chess-live')) socket.send(JSON.stringify({ topic: 'chess-live', event, game })) } } })
   context = await browser.newContext({ viewport: { width: 1280, height: 720 } })
   lease = createCallLease({ sockets, devices: ['den-tv', 'tablet'], open: async () => { tv = await context.newPage(); await tv.goto(origin + '/den-tv') } })

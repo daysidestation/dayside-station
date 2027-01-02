@@ -1,8 +1,18 @@
 // PianoVideoChrome.jsx
 import { useRef } from 'react';
+import { DataSlot } from '../../../../../../../frontend/src/lib/ui/DataSlot.jsx';
+import { dataOutcome } from '../../../../../../../frontend/src/lib/ui/dataOutcome.js';
+import Skeleton from '../../../../../../../frontend/src/lib/ui/Skeleton.jsx';
+
 import TransportButton from '../../transport/TransportButton.jsx';
 import VolumeControl from '../../transport/VolumeControl.jsx';
 import LoopGroup from '../../transport/LoopGroup.jsx';
+
+function SpeedShape() {
+  return <div className="piano-tbtn piano-video-chrome__btn--rate" aria-hidden="true">
+    <Skeleton height="1em" width="2ch" />
+  </div>;
+}
 
 const fmt = (s) => {
   let v = Number.isFinite(s) && s > 0 ? Math.floor(s) : 0;
@@ -19,7 +29,7 @@ export default function PianoVideoChrome({
   // must be permitted AND the content type must be one where speed is
   // meaningful. Default false so a new tab or an unrecognised course never
   // hands a child a 2× button on a lesson they are supposed to play along with.
-  speedEnabled = false,
+  speedEnabled = false, speedLookup,
   furthestWatched = 0,
   gateOpen = false,
   // A lesson in parts: where each part ends (percent) and which one is playing.
@@ -73,8 +83,13 @@ export default function PianoVideoChrome({
         <TransportButton icon="skip-forward-15" label="15" labelFirst ariaLabel="Forward 15 seconds" className="piano-video-chrome__btn" disabled={gateOpen || forwardDisabled} onPress={() => onSkip(15)} />
         <TransportButton icon="skip-forward-30" label="30" labelFirst ariaLabel="Forward 30 seconds" className="piano-video-chrome__btn" disabled={gateOpen || forwardDisabled} onPress={() => onSkip(30)} />
         <div className="piano-video-chrome__spacer" />
-        {speedEnabled && !isSequential && (
-          <TransportButton label={`${rate}×`} ariaLabel="Playback speed" className="piano-video-chrome__btn piano-video-chrome__btn--rate" disabled={gateOpen} onPress={onCycleRate} />
+        {!isSequential && (speedLookup || speedEnabled) && (
+          <DataSlot componentId="PianoVideoChrome" regionId="speed" className="piano-video-chrome__btn--rate"
+            name="speed" outcome={dataOutcome({ data: speedEnabled ? true : speedLookup?.loading || speedLookup?.failed ? null : [],
+              error: speedLookup?.failed })} placeholder={SpeedShape} empty="reserve"
+            onRetry={speedLookup?.retry}>
+            <TransportButton label={`${rate}×`} ariaLabel="Playback speed" className="piano-video-chrome__btn piano-video-chrome__btn--rate" disabled={gateOpen} onPress={onCycleRate} />
+          </DataSlot>
         )}
         <LoopGroup
           className="piano-video-chrome__loop"
