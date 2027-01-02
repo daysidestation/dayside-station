@@ -208,11 +208,14 @@ const moves = {
 };
 
 /** The card about a visitor takes no answer in its first moment, so the child presses until it is gone. */
-async function sayAtPiano(page, answer) {
+// Answers the visitor named on the card. A retry waits for that name to go, not the button: after a no, the next
+// visitor's card shows the same button, and clicking it again would answer them too.
+async function sayAtPiano(page, answer, visitor) {
   const button = page.getByRole('button', { name: answer, exact: true });
+  const card = page.getByText(`${visitor} wants to play`);
   await expect(async () => {
-    await button.click({ timeout: 1_000 });
-    await expect(button).toBeHidden({ timeout: 300 });
+    if (await card.isVisible()) await button.click({ timeout: 1_000 });
+    await expect(card).toBeHidden({ timeout: 300 });
   }).toPass({ timeout: 10_000 });
 }
 
@@ -251,7 +254,7 @@ test('a child at the piano, a visitor in a browser and a TV see one game, also a
   await expect(laptop.page.getByText('Asking Alex')).toBeVisible();
   await expect(piano.page.getByText('Sam wants to play')).toBeVisible();
   expect(station.chess.list()).toMatchObject([{ state: 'open', guest: null, asking: [{ name: 'Sam' }] }]);
-  await sayAtPiano(piano.page, 'Yes');
+  await sayAtPiano(piano.page, 'Yes', 'Sam');
   await expect.poll(() => station.chess.list()).toMatchObject([{ state: 'playing', host: { id: 'alex', visitor: false }, guest: { name: 'Sam', visitor: true } }]);
   const { id, guest } = station.chess.list()[0];
   const watching = `${origin}/screen/den-tv?display=app:chess-watch/${id}`;
@@ -343,7 +346,7 @@ test('a visitor who closes the page stops asking, one who hears no is out, and t
   await expect.poll(asking).toEqual(['Jo', 'Sam']);
 
   await expect(piano.page.getByText('Jo wants to play')).toBeVisible();
-  await sayAtPiano(piano.page, 'No');
+  await sayAtPiano(piano.page, 'No', 'Jo');
   await expect(jo.page.getByText('Not this time')).toBeVisible();
   await expect(piano.page.getByText('Sam wants to play')).toBeVisible();
   await station.chess.join(id, { player: { id: 'robin', name: 'Robin' } });
