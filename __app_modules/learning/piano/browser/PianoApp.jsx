@@ -15,7 +15,7 @@ import {
   usePianoRoster,
 } from './PianoKiosk/PianoConfig.jsx';
 import { resolvePianoConfig } from './PianoKiosk/pianoConfigModel.js';
-import { PianoMidiProvider, usePianoMidi, usePianoMidiNotes } from './PianoKiosk/PianoMidiContext.jsx';
+import { PianoMidiProvider, usePianoMidi, usePianoMidiNotes, usePianoAnswerKeys } from './PianoKiosk/PianoMidiContext.jsx';
 import { PianoUserProvider } from './PianoKiosk/PianoUserContext.jsx';
 import { ApproverUnlockProvider, useApproverUnlock } from './PianoKiosk/ApproverUnlockContext.jsx';
 import ApproverAreaGate from './PianoKiosk/ApproverAreaGate.jsx';
@@ -206,7 +206,8 @@ function ScreensaverDriver() {
  */
 function PianoInvitations() {
   const { basePath } = usePianoKioskConfig();
-  const { activeNotes } = usePianoMidiNotes();
+  // The unmasked feed: while the invitation shows, games and the launcher read the stream without C7 and G6.
+  const activeNotes = usePianoAnswerKeys();
   const { users, currentUser } = usePianoUser();
   const navigate = useNavigate();
   const testing = useTestMode();

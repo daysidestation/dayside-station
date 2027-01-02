@@ -5,4 +5,5 @@ export { TOGETHER_POLL_MS, useTogether } from './useTogether.js';
 export { useInviteAnswerKeys } from './useInviteAnswerKeys.js';
 export { getHouseScreen, peekHandoff, setHandoff, setHouseScreen, takeHandoff } from './handoff.js';
 export { ANSWER_KEYS, ANSWER_KEY_NAMES, isAnswerKey, TITLES } from '../portable/together.mjs';
+export { dropMasked, isMasked, maskAnswerKeys, subscribeMask } from './togetherKeys.js';
 export { guestIdFor } from '../../../../shared/contracts/games/together.mjs';

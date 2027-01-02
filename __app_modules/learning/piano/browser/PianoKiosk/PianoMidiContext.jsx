@@ -148,6 +148,17 @@ export function usePianoMidiOptional() {
   return useContext(PianoMidiContext) ?? null;
 }
 
+/**
+ * The held keys of the same stream with nothing masked (`answerKeys`, a Map). While an invitation is shown the answer
+ * keys are left out of `usePianoMidiNotes()`; only the invitation's answer reads this feed.
+ */
+// eslint-disable-next-line react-refresh/only-export-components -- co-located with its Context/Provider, like usePianoMidiNotes
+export function usePianoAnswerKeys() {
+  const { notes, answerNotes } = usePianoMidi();
+  const store = answerNotes ?? notes;
+  return useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot).activeNotes;
+}
+
 /** Live notes, or a stable empty snapshot when there is no provider. Never throws. */
 // eslint-disable-next-line react-refresh/only-export-components -- usePianoMidiNotesOptional is co-located with its Context/Provider (standard pattern); 6 consumers, splitting out of scope for a lint pass
 export function usePianoMidiNotesOptional() {

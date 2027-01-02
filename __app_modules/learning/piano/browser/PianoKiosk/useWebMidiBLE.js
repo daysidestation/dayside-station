@@ -10,6 +10,7 @@ import { resolveNoteTime, webMidiEventEpochMs } from './noteTime.js';
 import { bridgeSendMidi, bridgeSendMidiAt, bridgeOutUp } from './bridgeMidiOut.js';
 import { createLagWindow } from './lagWindow.js';
 import { createGuestNotes } from './guestNotes.js';
+import { dropMasked } from '../../../../games/together/browser/keys.mjs';
 
 const STORAGE_KEY = 'piano-kiosk-midi-input-id';
 
@@ -188,6 +189,11 @@ export function useWebMidiBLE({ preferredInputName, acquireInput = true } = {}) 
   // (2026-07-06 decoupling audit R1).
   const storeRef = useRef(null);
   if (!storeRef.current) storeRef.current = createNoteStore();
+  // The same held keys with nothing masked: only the invitation's answer reads this one.
+  const answerStoreRef = useRef(null);
+  if (!answerStoreRef.current) answerStoreRef.current = createNoteStore();
+  // Masked keys whose note-on was left out of the store: their note-off is left out too.
+  const maskedDownRef = useRef(new Set());
 
   const accessRef = useRef(null);
   const inputRef = useRef(null);
@@ -236,6 +242,8 @@ export function useWebMidiBLE({ preferredInputName, acquireInput = true } = {}) 
   // uses it to drop the piano's rhythm/accompaniment channels.
   const applyNoteOn = useCallback((note, velocity, at, channel) => {
     const time = Number.isFinite(at) ? at : Date.now();
+    answerStoreRef.current.noteOn(note, velocity, time);
+    if (dropMasked(note)) { maskedDownRef.current.add(note); return; }
     storeRef.current.noteOn(note, velocity, time);
     emit(Number.isInteger(channel)
       ? { type: 'note_on', note, velocity, time, channel }
@@ -244,6 +252,8 @@ export function useWebMidiBLE({ preferredInputName, acquireInput = true } = {}) 
 
   const applyNoteOff = useCallback((note, at) => {
     const time = Number.isFinite(at) ? at : Date.now();
+    answerStoreRef.current.noteOff(note, time);
+    if (maskedDownRef.current.delete(note)) return;
     storeRef.current.noteOff(note, time);
     emit({ type: 'note_off', note, velocity: 0, time });
   }, [emit]);
@@ -839,7 +849,8 @@ export function useWebMidiBLE({ preferredInputName, acquireInput = true } = {}) 
       if (note === SUSTAIN_CONTROLLER) storeRef.current.sustain(isSustainDown(velocity));
     }
     else if (type === 'reset') {
-      for (const held of storeRef.current.getSnapshot().activeNotes.keys()) applyNoteOff(held, Date.now());
+      const held = new Set([...storeRef.current.getSnapshot().activeNotes.keys(), ...answerStoreRef.current.getSnapshot().activeNotes.keys()]);
+      for (const note of held) applyNoteOff(note, Date.now());
       storeRef.current.sustain(false);
     }
   }, [applyNoteOn, applyNoteOff, emitRaw, guest]);
@@ -860,6 +871,7 @@ export function useWebMidiBLE({ preferredInputName, acquireInput = true } = {}) 
   useEffect(() => {
     const interval = setInterval(() => {
       storeRef.current.sweepStale(Date.now());
+      answerStoreRef.current.sweepStale(Date.now());
     }, 2000);
     return () => clearInterval(interval);
   }, []);
@@ -904,6 +916,8 @@ export function useWebMidiBLE({ preferredInputName, acquireInput = true } = {}) 
     // usePianoMidiNotes() so only note-reading leaves re-render per note; this
     // surface stays identity-stable across note traffic (2026-07-06 audit R1).
     notes: storeRef.current,
+    // The same stream with no key masked: the invitation's answer keys read it (see usePianoAnswerKeys).
+    answerNotes: answerStoreRef.current,
     connect,
     sendProgramChange,
     sendVoice,

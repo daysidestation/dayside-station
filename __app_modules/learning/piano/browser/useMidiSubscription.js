@@ -1,6 +1,7 @@
 import { useState, useCallback, useMemo, useEffect, useRef } from 'react';
 import { useWebSocketSubscription } from '../../../../frontend/src/hooks/useWebSocket.js';
 import { getChildLogger } from '../../../../frontend/src/lib/logging/singleton.js';
+import { dropMasked } from '../../../games/together/browser/keys.mjs';
 import {
   STALE_NOTE_MS,
   findLastActive,
@@ -33,6 +34,10 @@ const closeAll = (history, at = Date.now()) => history.map(note => (note.endTime
 export function useMidiSubscription({ keepMs, before, isCurrent, observeInput } = {}) {
   const logger = useMemo(() => getChildLogger({ app: 'piano-visualizer' }), []);
   const [activeNotes, setActiveNotes] = useState(new Map());
+  // The held keys of this same stream with nothing masked: only the invitation's answer reads it.
+  const [answerKeys, setAnswerKeys] = useState(new Map());
+  // Masked keys whose note-on was left out of what games read: their note-off is left out too.
+  const maskedDownRef = useRef(new Set());
   const [sustainPedal, setSustainPedal] = useState(false);
   const [sessionInfo, setSessionInfo] = useState(null);
   const [noteHistory, setNoteHistory] = useState(() => (before ? trimHistory(closeAll(before), Date.now(), keepMs) : []));
@@ -76,7 +81,19 @@ export function useMidiSubscription({ keepMs, before, isCurrent, observeInput } 
     if (type === 'note') {
       const { event, note, velocity } = eventData;
 
-      if (event === 'note_on' && velocity > 0) {
+      const on = event === 'note_on' && velocity > 0;
+      setAnswerKeys(prev => {
+        const next = new Map(prev);
+        if (on) next.set(note, { velocity, timestamp: Date.now() }); else next.delete(note);
+        return next;
+      });
+      // One rule, in one place, decides what the games do not see.
+      if (on ? dropMasked(note) : maskedDownRef.current.delete(note)) {
+        if (on) maskedDownRef.current.add(note);
+        return;
+      }
+
+      if (on) {
         const startTime = Date.now();
         emitNote({ type: 'note_on', note, velocity, time: startTime });
 
@@ -131,6 +148,8 @@ export function useMidiSubscription({ keepMs, before, isCurrent, observeInput } 
       setSessionInfo(eventData);
       if (eventData.event === 'session_start') {
         setActiveNotes(new Map());
+        setAnswerKeys(new Map());
+        maskedDownRef.current.clear();
         setSustainPedal(false);
         setNoteHistory(prev => (keepMs ? closeAll(prev) : []));
       }
@@ -146,6 +165,12 @@ export function useMidiSubscription({ keepMs, before, isCurrent, observeInput } 
     const interval = setInterval(() => {
       if (isCurrent && !isCurrent()) return;
       const now = Date.now();
+
+      setAnswerKeys(prev => {
+        const next = new Map(prev);
+        for (const [note, { timestamp }] of prev) if (now - timestamp > STALE_NOTE_MS) next.delete(note);
+        return next.size === prev.size ? prev : next;
+      });
 
       // Release stale active notes (lost note_off)
       setActiveNotes(prev => {
@@ -247,7 +272,7 @@ export function useMidiSubscription({ keepMs, before, isCurrent, observeInput } 
     };
   }, [isCurrent]);
 
-  return { activeNotes, sustainPedal, sessionInfo, isPlaying: activeNotes.size > 0, noteHistory, subscribe, subscribeRaw };
+  return { activeNotes, sustainPedal, sessionInfo, isPlaying: activeNotes.size > 0, noteHistory, answerKeys, subscribe, subscribeRaw };
 }
 
 export default useMidiSubscription;

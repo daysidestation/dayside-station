@@ -27,6 +27,7 @@ vi.mock('./PianoKiosk/PianoMidiContext.jsx', async () => {
     PianoMidiProvider: ({ children }) => children,
     usePianoMidi: () => useSyncExternalStore(subscribe, () => h.midi),
     usePianoMidiNotes: () => h.notes,
+    usePianoAnswerKeys: () => h.notes.activeNotes,
   };
 });
 // Three hours of a whole kiosk is a slow thing to simulate; the length itself is asserted below.

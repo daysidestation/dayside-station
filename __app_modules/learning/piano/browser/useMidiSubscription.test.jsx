@@ -35,3 +35,35 @@ it('observes only current input while retaining bounded history across sessions'
   act(() => vi.advanceTimersByTime(2_000));
   expect(result.current.noteHistory).toEqual([]);
 });
+
+it('leaves the answer keys out of what games read while masked, and keeps them in answerKeys', async () => {
+  const { maskAnswerKeys } = await import('../../../games/together/browser/together.mjs');
+  const { result } = renderHook(() => useMidiSubscription());
+  const press = (note, event = 'note_on') => ({ topic: 'midi', type: 'note', data: { event, note, velocity: event === 'note_on' ? 80 : 0 } });
+  const heard = [];
+  result.current.subscribe((event) => heard.push(`${event.type}:${event.note}`));
+  const release = maskAnswerKeys();
+  act(() => { midi.receive(press(96)); midi.receive(press(91)); midi.receive(press(60)); });
+  expect([...result.current.activeNotes.keys()]).toEqual([60]);
+  expect(result.current.noteHistory.map((n) => n.note)).toEqual([60]);
+  expect([...result.current.answerKeys.keys()].sort()).toEqual([60, 91, 96]);
+  expect(heard).toEqual(['note_on:60']);
+  act(() => { midi.receive(press(96, 'note_off')); midi.receive(press(91, 'note_off')); });
+  expect([...result.current.answerKeys.keys()]).toEqual([60]);
+  expect(heard).toEqual(['note_on:60']);
+  release();
+  act(() => midi.receive(press(96)));
+  expect(result.current.activeNotes.has(96)).toBe(true);
+  expect(result.current.noteHistory.some((n) => n.note === 96)).toBe(true);
+});
+
+it('lets a masked key go that was already down when the mask came on', async () => {
+  const { maskAnswerKeys } = await import('../../../games/together/browser/together.mjs');
+  const { result } = renderHook(() => useMidiSubscription());
+  const press = (note, event = 'note_on') => ({ topic: 'midi', type: 'note', data: { event, note, velocity: event === 'note_on' ? 80 : 0 } });
+  act(() => midi.receive(press(96)));
+  const release = maskAnswerKeys();
+  act(() => midi.receive(press(96, 'note_off')));
+  release();
+  expect(result.current.activeNotes.has(96)).toBe(false);
+});

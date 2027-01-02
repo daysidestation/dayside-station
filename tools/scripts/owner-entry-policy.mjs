@@ -329,6 +329,7 @@ export const OWNER_ENTRY_POLICY = Object.freeze({
   '__app_modules/games/chess/browser/pieceAssets.js': null,
   '__app_modules/games/chess/browser/live.mjs': null,
   '__app_modules/games/together/browser/together.mjs': null,
+  '__app_modules/games/together/browser/keys.mjs': null,
   '__app_modules/learning/piano/browser/game-platform/input/useSoloKeyTap.js': null,
   '__app_modules/media/media-library/browser/admin/playback-hub/PlaybackHubPage.jsx': null,
   '__app_modules/media/media-library/browser/content-filter/adminWorkspace.mjs': null,

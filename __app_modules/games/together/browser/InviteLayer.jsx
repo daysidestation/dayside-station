@@ -1,7 +1,8 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import ProfileAvatar from '../../../../frontend/src/lib/identity/ProfileAvatar.jsx';
 import { ANSWER_KEY_NAMES } from '../portable/together.mjs';
 import { useInviteAnswerKeys } from './useInviteAnswerKeys.js';
+import { maskAnswerKeys } from './togetherKeys.js';
 import './InviteLayer.scss';
 
 const TITLES = { chess: 'chess', checkers: 'checkers', 'connect-four': 'Connect Four' };
@@ -12,12 +13,15 @@ const TITLES = { chess: 'chess', checkers: 'checkers', 'connect-four': 'Connect 
  *
  * `blocked` is a reason this screen cannot play now ("Finish school first"): then there is no Play, and Not now says why.
  * `soloKeyTap` is the host's `useSoloKeyTap` (see `useInviteAnswerKeys`).
+ * `activeNotes` must be the host's UNMASKED feed: while this layer shows, C7 and G6 are left out of what every other
+ * note reader gets (`maskAnswerKeys`), so the answering tap never reaches the game underneath.
  * `onAnswer(invitation, play, blocked)` resolves to false when the answer did not get through.
  */
 export default function InviteLayer({ invitation, activeNotes, soloKeyTap, onAnswer, blocked = null }) {
   const [sending, setSending] = useState(false);
   const [failed, setFailed] = useState(false);
   const sendingRef = useRef(false);
+  useEffect(() => maskAnswerKeys(), []);
 
   const answer = useCallback(async (play) => {
     if (sendingRef.current || (play && blocked)) return;
