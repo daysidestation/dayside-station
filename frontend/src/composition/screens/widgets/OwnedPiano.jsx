@@ -4,6 +4,7 @@ import getLogger from '../../../lib/logging/Logger.js';
 import { useScreenOverlay } from '../../../../../__capabilities/screen-host/browser/overlays.mjs';
 import { usePip } from '../../../../../__capabilities/screen-host/browser/pip.mjs';
 import { PianoVisualizer, createPairedPractice, readPractice, PairedPracticeContext, takeGame } from '../../../../../__app_modules/learning/piano/browser/widget.mjs';
+import { useWebSocketSubscription } from '../../../hooks/useWebSocket.js';
 import { DataSlot } from '../../../lib/ui/DataSlot.jsx';
 import { dataOutcome } from '../../../lib/ui/dataOutcome.js';
 import { Skeleton } from '../../../lib/ui/Skeleton.jsx';
@@ -83,19 +84,28 @@ export function PianoResumeOverlay() {
 // A subscription, a command and a configured panel can name this widget in
 // the same page. Keep the first mounted one in charge until it leaves.
 const widgets = new WeakMap();
-function GrantedPiano({ grant, isCurrent, props }) {
+function GrantedPiano({ grant, isCurrent, props, invited = false }) {
   const { practice, error, refused, retry } = useContext(Resume) ?? {};
   const [selected, select] = useState(false);
   useLayoutEffect(() => {
     const queue = widgets.get(grant) ?? new Set();
     widgets.set(grant, queue);
-    queue.add(select);
-    select(queue.size === 1);
+    if (invited) {
+      // An answered invitation is the game the person asked for: it goes first, and a piano queued before it stands down.
+      const others = [...queue];
+      queue.clear();
+      queue.add(select);
+      others.forEach(other => { queue.add(other); other(false); });
+      select(true);
+    } else {
+      queue.add(select);
+      select(queue.values().next().value === select);
+    }
     return () => {
       queue.delete(select);
       if (isCurrent()) queue.values().next().value?.(true);
     };
-  }, [grant, isCurrent]);
+  }, [grant, isCurrent, invited]);
   if (!selected || !isCurrent()) return null;
   const ready = practice?.current() ? practice : null;
   const outcome = dataOutcome({ data: ready, error, isEmpty: value => !value.checkpoint });
@@ -111,19 +121,55 @@ function GrantedPiano({ grant, isCurrent, props }) {
 
 // This is a presentation inside the host station. Keep both grant paths
 // under its existing input and audio providers, including fullscreen and PiP.
-export default function OwnedPiano(props) {
+export default function OwnedPiano({ invited = false, ...props }) {
   const { grant, isCurrent } = usePianoOwnership();
+  if (invited) return <InvitedSeat grant={grant} isCurrent={isCurrent} props={props} />;
   if (!isCurrent()) return null;
   return grant
     ? <GrantedPiano key={grant.generation} grant={grant} isCurrent={isCurrent} props={props} />
     : <PianoVisualizer {...props} />;
 }
 
+/** How long the page waits for the piano before it says the keyboard is not ready. */
+export const KEYBOARD_WAIT_MS = 30_000;
+const BACK_KEY = 91;
+
+function KeyboardWaiting({ onClose }) {
+  const [late, setLate] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setLate(true), KEYBOARD_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, []);
+  // The piano is not this page's yet, so its own input is deaf: the keyboard is heard here, and only for Back.
+  useWebSocketSubscription('midi', message => {
+    if (!late || message?.topic !== 'midi' || message.type !== 'note') return;
+    const { event, note, velocity } = message.data ?? {};
+    if (event === 'note_on' && velocity > 0 && note === BACK_KEY) onClose?.();
+  }, [late, onClose]);
+  return <div className="keyboard-waiting" role="status" style={{ display: 'grid', placeItems: 'center', width: '100%', height: '100%', textAlign: 'center' }}>
+    <p>{late ? 'The keyboard is not ready yet. Press G6 to go back.' : 'Getting the keyboard ready'}</p>
+  </div>;
+}
+
 /**
- * The board of an answered invitation. The station has already seated both players, so it does not wait for the piano
- * grant: a page whose earlier instance still holds the lease (a reload, up to 24 s) is refused the grant, and the
- * owned piano renders nothing and is closed for it. This one is no practice session; it ignores the grant both ways.
+ * The board of an answered invitation, opened through the piano like any other: one piano per page, the grant's
+ * loss closes it. While the page does not hold the grant yet (an earlier page instance may keep the lease for up to
+ * 24 s) it waits, and the board takes the keyboard as soon as the grant arrives. Waiting never ends the game.
  */
+function InvitedSeat({ grant, isCurrent, props }) {
+  const had = useRef(false);
+  const current = isCurrent();
+  if (current) had.current = true;
+  const lost = !current && had.current;
+  const { onClose } = props;
+  useEffect(() => { if (lost) onClose?.(); }, [lost, onClose]);
+  if (lost) return null;
+  if (!current) return <KeyboardWaiting onClose={onClose} />;
+  return grant
+    ? <GrantedPiano key={grant.generation} grant={grant} isCurrent={isCurrent} props={props} invited />
+    : <PianoVisualizer {...props} />;
+}
+
 export function InvitedPiano(props) {
-  return <PianoVisualizer {...props} />;
+  return <OwnedPiano {...props} invited />;
 }

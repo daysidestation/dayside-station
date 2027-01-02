@@ -19,9 +19,12 @@ vi.mock('./useScreenConfig.js', () => ({ useScreenConfig: id => ({ data: h.confi
 vi.mock('../../lib/api.mjs', async original => ({ ...await original(), DaysideAPI: h.api }));
 vi.mock('../../../../__app_modules/learning/piano/browser/PianoChessGame/PianoLiveChess.jsx', async () => {
   const { takeHandoff } = await import('../../../../__app_modules/games/together/browser/handoff.js');
-  function PianoLiveChess() {
+  function PianoLiveChess({ activeNotes }) {
     const [handoff] = React.useState(() => takeHandoff());
-    return <div className="live-chess-probe" data-game-id={handoff?.gameId ?? ''} />;
+    const [moves, setMoves] = React.useState(0);
+    const held = activeNotes?.size ?? 0;
+    React.useEffect(() => { if (held) setMoves(n => n + 1); }, [held]);
+    return <div className="live-chess-probe" data-game-id={handoff?.gameId ?? ''} data-moves={moves} />;
   }
   return { PianoLiveChess, default: PianoLiveChess };
 });
@@ -29,6 +32,7 @@ vi.mock('../../../../__app_modules/learning/piano/browser/PianoChessGame/PianoLi
 const TV = 'office-tv';
 const DESK = 'office-monitor';
 const tick = ms => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+let refuseGrant = false;
 let power, pair, grants, pages, shown, answers, reports;
 const log = { info() {}, warn() {}, error() {}, debug() {} };
 
@@ -46,6 +50,7 @@ async function api(url, body) {
   if (id) {
     if (!body) return pair.view(id);
     grants.observe(id);
+    if (refuseGrant && body.op !== 'observe') throw Object.assign(new Error('Conflict'), { status: 409 });
     if (body.op === 'release') return grants.release({ householdId: 'home', deviceId: id, ...body });
     if (body.op === 'observe') return {};
     const grant = grants.claim(id, body.instanceId, body.generation);
@@ -113,6 +118,7 @@ beforeEach(() => {
   });
   window.localStorage.setItem('dayside.piano.launcher.user', 'kid-b');
   pages = {};
+  refuseGrant = false;
   answers = [];
   reports = [];
   shown = null;
@@ -148,23 +154,84 @@ for (const [main, other, power_] of [[DESK, TV, 'off'], [TV, DESK, 'on']]) {
   });
 }
 
-it('Play opens the board at once while an earlier page of the office still holds the piano, and a note later changes nothing', async () => {
-  // The page reloaded a moment ago: its earlier instance still holds the lease, so this page's claims are refused (409).
-  await setup('on', () => expect(grants.claim(TV, 'page-before-the-reload')).toBeTruthy());
-  await tick(2500);
+const play = async () => {
   await invite();
   await tap(96);
   expect(answers).toEqual([{ id: 'inv-1', play: true }]);
   await tick(500);
   await act(async () => { await vi.dynamicImportSettled(); });
+};
+
+it('Play while an earlier page still holds the piano shows that the keyboard is getting ready, then opens the board when the grant arrives, and a key moves a piece', async () => {
+  // The page reloaded a moment ago: its earlier instance still holds the lease, so this page's claims are refused (409).
+  await setup('on', () => expect(grants.claim(TV, 'page-before-the-reload')).toBeTruthy());
+  await tick(2500);
+  await play();
   await tick(500);
-  await act(async () => { await vi.dynamicImportSettled(); });
-  // No lease yet, and no note has been played since Play.
-  expect(board(TV)?.dataset.gameId).toBe('game-42');
-  // The lease changes hands later: the board stays.
+  expect(pages[TV].container.textContent).toContain('Getting the keyboard ready');
+  expect(board(TV)).toBeNull();
   await tick(25000);
   await act(async () => { await vi.dynamicImportSettled(); });
+  await tick(500);
+  await act(async () => { await vi.dynamicImportSettled(); });
+  expect(pages[TV].container.textContent).not.toContain('Getting the keyboard ready');
   expect(board(TV)?.dataset.gameId).toBe('game-42');
+  await tap(60);
+  expect(board(TV).dataset.moves).toBe('1');
+});
+
+it('the keyboard never comes: after 30 s the waiting state says so and the Back key closes it', async () => {
+  await setup('on', () => expect(grants.claim(TV, 'page-before-the-reload')).toBeTruthy());
+  refuseGrant = true;
+  await tick(2500);
+  await play();
+  await tick(31000);
+  expect(pages[TV].container.textContent).toContain('keyboard is not ready');
+  await tap(91);
+  await tick(500);
+  expect(pages[TV].container.textContent).not.toContain('keyboard is not ready');
+  expect(pages[TV].container.textContent).not.toContain('Getting the keyboard ready');
+});
+
+it('with the grant already held, Play opens the board at once', async () => {
+  await setup('on');
+  await tick(2500);
+  await play();
+  await tick(1500);
+  await act(async () => { await vi.dynamicImportSettled(); });
+  expect(pages[TV].container.textContent).not.toContain('Getting the keyboard ready');
+  expect(board(TV)?.dataset.gameId).toBe('game-42');
+});
+
+it('losing the piano to the other page closes the board', async () => {
+  await setup('on');
+  await tick(2500);
+  await play();
+  await tick(1500);
+  await act(async () => { await vi.dynamicImportSettled(); });
+  expect(board(TV)).not.toBeNull();
+  refuseGrant = true;
+  await tick(26000);
+  await act(async () => { await vi.dynamicImportSettled(); });
+  expect(board(TV)).toBeNull();
+  expect(pages[TV].container.textContent).not.toContain('Getting the keyboard ready');
+});
+
+it('a pip piano started by a midi session_start while the invited board is open does not mount a second game', async () => {
+  await setup('on');
+  await tick(2500);
+  await play();
+  await tick(1500);
+  await act(async () => { await vi.dynamicImportSettled(); });
+  const visualizers = () => pages[TV].container.querySelectorAll('.piano-visualizer, .live-chess-probe').length;
+  const before = visualizers();
+  expect(board(TV)).not.toBeNull();
+  act(() => wsService._dispatch({ topic: 'midi', source: 'piano', type: 'session', data: { event: 'session_start' } }));
+  await tap(60);
+  await tick(1500);
+  await act(async () => { await vi.dynamicImportSettled(); });
+  expect(pages[TV].container.querySelectorAll('.live-chess-probe').length).toBe(1);
+  expect(visualizers()).toBe(before);
 });
 
 it('nobody picked at the office: the invitation says a player is needed first, and the inviter is told the office cannot play', async () => {
