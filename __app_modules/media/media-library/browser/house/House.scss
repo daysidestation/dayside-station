@@ -666,3 +666,6 @@ p.keeps-how-brief { padding-top: var(--mantine-spacing-xs); }
     svg:last-child { display: none; }
   }
 }
+
+// On and Off for each switchable screen of a device, in one wrapping row.
+.house-switches { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }

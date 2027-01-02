@@ -95,7 +95,7 @@ export function TodayView({ section = null }) {
   }, [occasions.data, occasionsTarget]);
   const usual = useOccasionOffers(occasionItems, deviceId);
   const { offers } = usual;
-  // Known once its lists have answered; Retry asks for what did not.
+  // Known with its rows: each reads its own list. Retry asks for them all when none could be read.
   const usualRead = {
     ...occasions, data: occasions.data ? offers : null, loading: occasions.loading || (Boolean(occasions.data) && usual.loading),
     error: usual.error ?? occasions.error, reload: usual.error ? usual.reload : occasions.reload,
@@ -174,7 +174,7 @@ export function TodayView({ section = null }) {
     const resource = section === 'picks' ? picks : suggestions;
     const known = section === 'picks' ? pickItems : carryItems;
     const slot = {
-      name: SECTION_TITLES[section], onRetry: resource.reload, refreshFailed: Boolean(resource.error) && !resource.revalidating,
+      name: SECTION_TITLES[section], error: resource.error, onRetry: resource.reload, refreshFailed: Boolean(resource.error) && !resource.revalidating,
       outcome: dataOutcome({ ...resource, isEmpty: () => known.length === 0 && !(section === 'carry-on' && carryWaiting) }),
     };
     let body;

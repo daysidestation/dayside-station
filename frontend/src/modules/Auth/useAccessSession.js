@@ -1,3 +1,4 @@
+import { confirmScopedOwner } from '../../lib/resourceSession.js';
 import { createContext, useCallback, useEffect, useState } from 'react';
 import { useRefreshableRead } from '../../lib/hooks/useRefreshableRead.js';
 import { readAccessSession } from './browserEnrollment.js';
@@ -20,13 +21,17 @@ export function useAccessSession(householdId) {
     try {
       const response = await readAccessSession(signal);
       if (!isCurrent()) return;
+      if (response.status === 401 || response.status === 403) confirmScopedOwner(null);
       if (response.status === 401) return setSession({ state: 'signed-out' });
       if (response.status === 403) return setSession({ state: 'denied' });
       if (!response.ok) throw new Error();
       const data = await response.json();
       if (data.householdId !== householdId || !data.accountId || !data.personId || !data.sessionId
           || !Array.isArray(data.apps) || !Array.isArray(data.stepUpApps ?? [])) throw new Error();
-      if (isCurrent()) setSession({ ...data, state: 'signed-in' });
+      if (isCurrent()) {
+        confirmScopedOwner(scopedSessionKey(data));
+        setSession({ ...data, state: 'signed-in' });
+      }
     } catch (error) {
       if (isCurrent()) setSession({ state: 'unavailable', networkUnavailable: error instanceof TypeError,
         error: new Error('The browser session could not be checked.') });

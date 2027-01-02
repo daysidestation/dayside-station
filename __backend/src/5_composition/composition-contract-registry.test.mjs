@@ -473,7 +473,7 @@ const contracts = [
           () => wrapped.execute('livingroom-tv', { queue: 'morning-program', routine: 'Morning program' }, {}));
         // The screen's command envelope names the routine, not a generic origin.
         expect(wakeAndLoad.execute).toHaveBeenCalledWith('livingroom-tv', { queue: 'morning-program' },
-          { origin: { kind: 'routine', name: 'Morning program', triggerId: 'Morning program' } });
+          { origin: { kind: 'routine', name: 'Morning program', triggerId: 'Morning program' }, sendKind: 'home-automation' });
         // The history write runs after the load answers (HA never waits on it).
         let items = [];
         for (let i = 0; i < 50 && !items.length; i += 1) {

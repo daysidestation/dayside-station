@@ -8,7 +8,7 @@ import { resolveDaysideAndroidToken } from './daysideAndroidAuth.mjs';
  */
 export class ConfigDeviceBlueprintFactory extends IDeviceBlueprintFactory {
   #haGateway; #httpClient; #wsBus; #remoteExec; #daysideHost; #configService; #logger; #factories;
-  #screenAddressResolver;
+  #screenAddressResolver; #offWaitsForOn;
 
   constructor({
     haGateway = null,
@@ -19,6 +19,7 @@ export class ConfigDeviceBlueprintFactory extends IDeviceBlueprintFactory {
     configService = null,
     factories = {},
     screenAddressResolver = null,
+    offWaitsForOn = () => false,
     logger = console,
   } = {}) {
     super();
@@ -28,6 +29,7 @@ export class ConfigDeviceBlueprintFactory extends IDeviceBlueprintFactory {
     this.#remoteExec = remoteExec;
     this.#daysideHost = daysideHost;
     this.#configService = configService;
+    this.#offWaitsForOn = offWaitsForOn;
     this.#factories = factories;
     this.#screenAddressResolver = screenAddressResolver;
     this.#logger = logger;
@@ -149,6 +151,7 @@ export class ConfigDeviceBlueprintFactory extends IDeviceBlueprintFactory {
     const adapterConfig = { displays };
     if (config.powerOnWaitOptions) adapterConfig.powerOnWaitOptions = config.powerOnWaitOptions;
     if (config.waitOptions) adapterConfig.waitOptions = config.waitOptions;
+    if (this.#offWaitsForOn(deviceId)) adapterConfig.offWaitsForOn = true;
     const viaTerminal = Object.values(displays).some((display) => display.provider === 'terminal');
     if (viaTerminal && !this.#wsBus) this.#logger.warn?.('deviceFactory.noWsBus');
     return this.#factories.deviceControl?.(adapterConfig, {

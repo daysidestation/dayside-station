@@ -68,12 +68,16 @@ export class GameLoads {
     return { done: () => this.#asked.delete(asked) };
   }
 
-  /** The game a load sends, or null when it is no game's. @returns {GameLoad|null} */
-  of(deviceId, query, { senderId = null, asker = null, sendId = null } = {}) {
+  /**
+   * The game a load sends, or null when it is no game's.
+   * @param {string} [place]  the address of the screen it goes to, when that is not the main one yet
+   * @returns {GameLoad|null}
+   */
+  of(deviceId, query, { senderId = null, asker = null, sendId = null } = {}, place = deviceId) {
     if (!this.#games || !isDisplayQuery(query) || !isGameId(query.display)) return null;
     return new GameLoad({
-      deviceId, query, senderId, asker, sendId: sendId ?? this.#newSendId(), again: sendId !== null, games: this.#games,
-      cannotRun: (game) => this.#cannotRun(deviceId, game), underway: this.#underway, scheduler: this.#scheduler,
+      deviceId, place, query, senderId, asker, sendId: sendId ?? this.#newSendId(), again: sendId !== null, games: this.#games,
+      cannotRun: (game, at = place) => this.#cannotRun(at, game), underway: this.#underway, scheduler: this.#scheduler,
     });
   }
 
@@ -93,7 +97,7 @@ export class GameLoads {
    * @param {{ deviceId: string, contentId: string, code: string }} report  `deviceId` is the id the page meters with
    */
   startFailed({ deviceId, contentId, code }) {
-    const load = [...this.#underway].findLast((one) => one.reached && one.isGame(contentId) && this.#meterIdOf(one.deviceId) === meterDeviceId(deviceId));
+    const load = [...this.#underway].findLast((one) => one.reached && one.isGame(contentId) && this.#meterIdOf(one.place) === meterDeviceId(deviceId));
     if (!load) return;
     this.#logger.warn?.('wake-and-load.game.start-failed', { deviceId: load.deviceId, contentId, code });
     load.fail({ code, ...(gameStartFailure(code) ?? gameStartFailure('CORE_FAILED')) });
@@ -105,8 +109,9 @@ class GameLoad {
   #query; #senderId; #asker; #again; #games; #cannotRun; #underway; #scheduler;
   #game = null; #failure = null; #onFailed = null; #slow = null;
 
-  constructor({ deviceId, query, senderId, asker, sendId, again, games, cannotRun, underway, scheduler }) {
+  constructor({ deviceId, place, query, senderId, asker, sendId, again, games, cannotRun, underway, scheduler }) {
     this.deviceId = deviceId;
+    this.place = place;
     this.sendId = sendId;
     const { who, player } = gameAsk(query, { senderId, asker });
     this.who = who;
@@ -136,11 +141,14 @@ class GameLoad {
     const cannot = this.#cannotRun(this.#game);
     if (cannot) return { code: 'UNSUPPORTED', error: cannot };
     const { player, start } = this.#query;
-    const answer = await this.#games.admit({ deviceId: this.deviceId, contentId: this.#game.contentId, senderId: this.#senderId, asker: this.#asker, player, start, sendId: this.sendId });
+    const answer = await this.#games.admit({ deviceId: this.place, contentId: this.#game.contentId, senderId: this.#senderId, asker: this.#asker, player, start, sendId: this.sendId });
     if (!answer.ok) return { code: answer.code, error: answer.error };
     this.#underway.add(this);
     return null;
   }
+
+  /** Whether the screen at another address runs it, as far as that said. */
+  runsOn(address) { return this.#cannotRun(this.#game, address) === null; }
 
   isGame(contentId) { return this.#game.reportsAs.includes(contentId); }
 

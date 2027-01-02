@@ -1,3 +1,4 @@
+import { PeriodsShape } from './shapes.jsx';
 import { useSchoolApi } from '../../runtime/useSchoolApi.js';
 import { SchoolButton } from '../../portal/SchoolButton.jsx';
 import { SchoolSelect } from '../../portal/SchoolSelect.jsx';
@@ -81,7 +82,7 @@ export default function PeriodsTimeline() {
   };
 
   return (
-    <PanelFrame componentId="PeriodsTimeline" regionId="Academic-periods" title="Academic periods" state={periods.state} retry={periods.retry} alwaysRender>
+    <PanelFrame componentId="PeriodsTimeline" regionId="Academic-periods" reserve placeholder={PeriodsShape} title="Academic periods" state={periods.state} resource={periods} alwaysRender>
       {!editing && (periods.state === 'ok' || periods.state === 'empty') && (
         <>
           {periods.state === 'empty' ? (

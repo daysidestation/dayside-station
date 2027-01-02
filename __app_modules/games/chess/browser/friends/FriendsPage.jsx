@@ -8,8 +8,8 @@ import { AppChrome, AppThemeProvider, Button } from '../../../../../frontend/src
 import { isUnderWay } from '../../portable/liveChess.mjs';
 import ChessPartner from '../ChessPartner.jsx';
 import { useStayTogether } from '../gathering/useStayTogether.js';
-import { offersFor, seatOf } from '../liveChessView.js';
-import { useJoinGame } from '../useJoinGame.js';
+import { isAsking, isTurnedAway, offersFor, seatOf } from '../liveChessView.js';
+import { GAME_GONE, useHere, useJoinGame } from '../useJoinGame.js';
 import { liveChessLogger, useLiveChessGames } from '../useLiveChess.js';
 import ShowOnScreen from './ShowOnScreen.jsx';
 import WatchedBoard, { SeatPicture } from './WatchedBoard.jsx';
@@ -46,7 +46,7 @@ const PACK = Object.freeze({
 
 /**
  * Live chess from any browser. `/chess/friends` lists the games, and `/chess/friends/<game id>` plays or watches that
- * one. Nobody has to sign in: whoever is not signed in gives a name and plays as a visitor.
+ * one. Nobody has to sign in: whoever is not signed in gives a name and plays as a visitor, once the piano says yes.
  *
  * Pressing Play is the only thing that joins a game here. Opening or reloading its address never does. Somebody who waits at
  * the piano can also be asked to stay together: then the two go on from a game to something else on a page of a gathering.
@@ -56,7 +56,7 @@ export default function FriendsPage() {
   const { gameId } = useParams();
   const live = useLiveChessGames();
   const player = usePlayer();
-  const joins = useJoinGame(live.act, live.byId);
+  const joins = useJoinGame(live.act, live.byId, gameId);
   const back = gameId && <Link key="back" className="ds-touch ds-touch--plain" data-density="compact" to={LIST}>
     <IconChevronLeft aria-hidden="true" />All games
   </Link>;
@@ -74,11 +74,7 @@ export default function FriendsPage() {
 function Games({ live: { games, ready }, player: { signedIn, visitor }, joins }) {
   const navigate = useNavigate();
   // Whoever left the list while the station was answering is not brought back to the game.
-  const open = useRef(false);
-  useEffect(() => {
-    open.current = true;
-    return () => { open.current = false; };
-  }, []);
+  const here = useHere();
   const me = signedIn ?? visitor;
   const together = useStayTogether();
   const access = usePianoGamesAccess(offersFor(games, signedIn?.id).length ? signedIn?.id : null, SCHOOL_FIRST);
@@ -99,7 +95,7 @@ function Games({ live: { games, ready }, player: { signedIn, visitor }, joins })
   /** Notes which row was pressed, before anything happens to it. */
   const press = (game, place, event) => { clear(); setPressed({ game, place, height: event.currentTarget.closest('li').offsetHeight }); };
   const play = async game => {
-    if (await joins.join(game, me) && open.current) navigate(addressOf(game.id));
+    if (await joins.join(game, me, null, here) && here()) navigate(addressOf(game.id));
   };
   const seated = game => seatOf(game, signedIn?.id) ?? seatOf(game, visitor?.id);
   // An offer is for anybody but the one who made it. A game under way is played by its two players only.
@@ -116,7 +112,7 @@ function Games({ live: { games, ready }, player: { signedIn, visitor }, joins })
         const refusal = seated(game) ? null : refusalOver(game, refusalFor(id));
         // Somebody the page knows joins from here. Anybody else says their name first, on the game's own page.
         const joinsHere = game.state === 'open' && plays && me;
-        const reason = joinsHere && locked && !access.checking && access.reason;
+        const reason = joinsHere && (isTurnedAway(game, me.id) ? 'Not this time.' : locked && !access.checking && access.reason);
         if (isGone) return <li key={id} className="is-gone" style={{ minHeight: pressed.height }}><p role="alert">{refusal.text}</p></li>;
         return <li key={id}>
           <span className="chess-friends__faces">{[host, guest].filter(Boolean).map(seat => <SeatPicture key={seat.id} seat={seat} />)}</span>
@@ -144,6 +140,7 @@ function OneGame({ gameId, live, player: { signedIn, visitor, visitAs }, joins }
   const { game, lost } = useGameInAddress(gameId, live);
   const navigate = useNavigate();
   const together = useStayTogether();
+  const here = useHere(gameId);
   // The name question stays up until the station has answered the join it started.
   const [naming, setNaming] = useState(false);
   // Whoever has a seat keeps it, also a visitor when somebody signs in halfway.
@@ -155,9 +152,17 @@ function OneGame({ gameId, live, player: { signedIn, visitor, visitAs }, joins }
   const playAs = async name => {
     if (joins.joining) return;
     setNaming(true);
-    await joins.join(game, visitAs(name));
+    await joins.join(game, visitAs(name), null, here);
     setNaming(false);
   };
+
+  // A visitor who was asking hears what became of it: somebody else has the seat, or the station has no such offer now.
+  const asked = useRef(false);
+  const asking = isAsking(game, me?.id);
+  useEffect(() => { if (asking) asked.current = true; }, [asking]);
+  if (asking && live.ready && !live.byId.has(gameId)) {
+    return <div className="chess-friends"><p role="status">{GAME_GONE}</p></div>;
+  }
 
   const refusal = refusalOver(game, together.refusalFor(gameId) ?? joins.refusalFor(gameId));
   // An offer that ended says itself how. One the station no longer knows is still held here as an offer.
@@ -173,6 +178,7 @@ function OneGame({ gameId, live, player: { signedIn, visitor, visitAs }, joins }
           playerId={me.id}
           playerName={me.name}
           visitor={me.visitor}
+          secret={me.secret}
           live={{ games: [game], act: live.act }}
           joins={joins}
           canJoin={Boolean(me.name) && (me.visitor || access.allowed)}
@@ -187,7 +193,9 @@ function OneGame({ gameId, live, player: { signedIn, visitor, visitAs }, joins }
   }
   return (
     <div className="chess-friends-watch">
-      {refusal && isUnderWay(game) && !lost && <p role="alert">{refusal.text}</p>}
+      {isUnderWay(game) && !lost && (asked.current
+        ? <p role="alert">{`The game has started with ${game.guest.name}. You can watch.`}</p>
+        : refusal && <p role="alert">{refusal.text}</p>)}
       <WatchedBoard game={game} lost={lost} />
     </div>
   );

@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { Alert, Text } from '@mantine/core';
-import MenuGridSkeleton, { MenuGridSkeletonCards } from './MenuGridSkeleton.jsx';
+import { DataSlot } from '@/lib/ui/DataSlot.jsx';
+import { dataOutcome } from '@/lib/ui/dataOutcome.js';
+import MenuGridSkeleton from './MenuGridSkeleton.jsx';
 import { DaysideAPI, normalizeImageUrl } from '@/lib/api.mjs';
 import { sizedPlexImage } from '@/lib/plexImage.js';
 
@@ -48,13 +49,16 @@ export function findCollection(collections, selection) {
 }
 
 const FitnessMenu = ({ deniedShows, activeCollection, onContentSelect, setFitnessPlayQueue }) => {
-  const [menuItems, setShows] = useState([]);
-  const [loading, setLoading] = useState(true); // initial config loading
-  const [showsLoading, setShowsLoading] = useState(true); // loading shows list
-  const [error, setError] = useState(null);
+  const [attempt, setAttempt] = useState(0);
   const [fitnessConfig, setFitnessConfig] = useState(null);
-  const [selectedCollection, setSelectedCollection] = useState(null);
-  const [loadedImages, setLoadedImages] = useState({});
+  const [error, setError] = useState(null);
+  useEffect(() => {
+    let active = true;
+    DaysideAPI('/api/v1/fitness').then(response => {
+      if (active) setFitnessConfig(response?.fitness ?? response ?? {});
+    }).catch(err => { if (active) setError(err); });
+    return () => { active = false; };
+  }, [attempt]);
 
   const collectionsFromConfig = useMemo(() => {
     if (!fitnessConfig) return [];
@@ -83,6 +87,67 @@ const FitnessMenu = ({ deniedShows, activeCollection, onContentSelect, setFitnes
     return cc.app_menus.find(m => String(m.id) === String(activeCollection));
   }, [fitnessConfig, activeCollection]);
 
+  const selected = findCollection(collectionsFromConfig, activeCollection) ?? collectionsFromConfig[0];
+  const ids = selected ? idsOf(Array.isArray(selected.id) || !Array.isArray(activeCollection) ? selected.id : activeCollection) : [];
+  return (
+    <DataSlot componentId="FitnessMenu" regionId="configuration" name="fitness menu"
+      className="fitness-menu-slot" placeholder={MenuGridSkeleton}
+      outcome={dataOutcome({ data: fitnessConfig, error })}
+      refused={isFitnessNotSetUp(error) ? <FitnessNotSetUp /> : null}
+      onRetry={() => { setError(null); setAttempt(n => n + 1); }}>
+      {activeAppMenu ? (
+        <FitnessModuleMenu
+          activeModuleMenuId={activeAppMenu.id}
+          onModuleSelect={(moduleId, manifest) => onContentSelect?.('module', { id: moduleId, ...manifest })}
+          onBack={() => {}}
+        />
+      ) : (
+        <CollectionGrid key={JSON.stringify(ids)} ids={ids} selectedCollection={selected} deniedShows={deniedShows}
+          onContentSelect={onContentSelect} setFitnessPlayQueue={setFitnessPlayQueue} />
+      )}
+    </DataSlot>
+  );
+};
+
+// A collection group can partially succeed. Keep the successful tiles in order
+// while retrying only missing members, and retire every read on selection change.
+function CollectionGrid({ ids, selectedCollection, deniedShows, onContentSelect, setFitnessPlayQueue }) {
+  const [loadedImages, setLoadedImages] = useState({});
+  const [pending, setPending] = useState(() => [...new Set(ids)]);
+  const [{ answered, menuItems }, setAnswers] = useState(() => ({ answered: new Set(), menuItems: [] }));
+  useEffect(() => {
+    if (!pending.length) return;
+    let active = true;
+    Promise.allSettled(pending.map(id => DaysideAPI('/api/v1/fitness/menu/' + encodeURIComponent(id))))
+      .then(results => {
+        if (!active) return;
+        setAnswers(previous => {
+          const answered = new Set(previous.answered);
+          const known = new Set(previous.menuItems.map(getItemKey));
+          const added = [];
+          results.forEach((result, i) => {
+            if (result.status !== 'fulfilled') return;
+            answered.add(pending[i]);
+            const items = result.value?.items;
+            if (!Array.isArray(items)) return;
+            for (const item of items) {
+              const key = getItemKey(item);
+              if (key == null || known.has(key)) continue;
+              known.add(key);
+              added.push(item);
+            }
+          });
+          // Sort each successful batch once. Recovery must not move existing tiles.
+          added.sort((a, b) => Number(b.sourceType === 'playlist') - Number(a.sourceType === 'playlist')
+            || (b.rating || 0) - (a.rating || 0));
+          return { answered, menuItems: [...previous.menuItems, ...added] };
+        });
+        setPending([]);
+      });
+    return () => { active = false; };
+  }, [pending]);
+  const missing = ids.filter(id => !answered.has(id));
+  const failed = !pending.length && missing.length > 0;
   // Scroll helpers: find nearest scrollable container and ensure element is fully visible
   const getScrollParent = (el, axis = 'y') => {
     if (!el) return null;
@@ -162,119 +227,6 @@ const FitnessMenu = ({ deniedShows, activeCollection, onContentSelect, setFitnes
     return { didScroll: false, container };
   };
 
-  useEffect(() => {
-    const fetchFitnessData = async () => {
-      try {
-  // fetch start (debug removed)
-        
-        // First get the fitness config to get the collections
-        const configResponse = await DaysideAPI('/api/v1/fitness');
-  // config response (debug removed)
-        setFitnessConfig(configResponse.fitness || configResponse);
-        // Defer show loading to the effect below
-      } catch (err) {
-        console.error('🎬 ERROR: Error fetching fitness menu data:', err);
-        setError(err);
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    fetchFitnessData();
-  }, []);
-
-  // Fetch shows when collection selection or config changes
-  useEffect(() => {
-    const loadShows = async () => {
-      try {
-        if (activeAppMenu) {
-          setShows([]);
-          setShowsLoading(false);
-          return;
-        }
-
-        if (!collectionsFromConfig.length) return;
-
-        let normalizedSelection = collectionsFromConfig[0];
-        if (activeCollection != null) {
-          normalizedSelection = findCollection(collectionsFromConfig, activeCollection) || collectionsFromConfig[0];
-        }
-
-        if (!normalizedSelection) return;
-        setSelectedCollection(normalizedSelection);
-
-        const idsToFetch = Array.isArray(normalizedSelection.id)
-          ? normalizedSelection.id
-          : Array.isArray(activeCollection)
-            ? activeCollection
-            : [normalizedSelection.id];
-
-        setShowsLoading(true);
-
-        const listResponses = await Promise.all(idsToFetch.map(async (collectionId) => {
-          try {
-            const response = await DaysideAPI(`/api/v1/fitness/menu/${encodeURIComponent(collectionId)}`);
-            return Array.isArray(response?.items) ? response.items : [];
-          } catch (apiErr) {
-            console.error(`🎬 ERROR: Error loading shows for collection ${collectionId}:`, apiErr);
-            return [];
-          }
-        }));
-
-        const mergedItemsMap = new Map();
-        listResponses.flat().forEach((item) => {
-          if (!item) return;
-          const key = getItemKey(item);
-          if (key == null) return;
-          if (!mergedItemsMap.has(key)) {
-            mergedItemsMap.set(key, item);
-          }
-        });
-
-        const mergedItems = Array.from(mergedItemsMap.values());
-
-        setShows(mergedItems);
-        const reset = {};
-        mergedItems.forEach(item => {
-          const id = getItemKey(item);
-          if (id !== undefined) reset[id] = false;
-        });
-        setLoadedImages(reset);
-      } catch (err) {
-        console.error('🎬 ERROR: Error loading shows:', err);
-        setError(err);
-      } finally {
-        setShowsLoading(false);
-      }
-    };
-
-    loadShows();
-  }, [activeCollection, collectionsFromConfig, activeAppMenu]);
-
-  if (loading) {
-    return <MenuGridSkeleton />;
-  }
-
-  if (error && isFitnessNotSetUp(error)) return <FitnessNotSetUp />;
-
-  if (error) {
-    return (
-      <Alert color="red">
-        <Text c="white">Error loading fitness shows: {error.message}</Text>
-      </Alert>
-    );
-  }
-
-  if (activeAppMenu) {
-    return (
-      <FitnessModuleMenu
-        activeModuleMenuId={activeAppMenu.id}
-        onModuleSelect={(moduleId, manifest) => onContentSelect && onContentSelect('module', { id: moduleId, ...manifest })}
-        onBack={() => {}} 
-      />
-    );
-  }
-
   const shows = menuItems.filter(item => {
     if (item.type && item.type !== 'show') return true;
     const id = bareContentId(item.contentId || item.plex || item.id);
@@ -342,20 +294,19 @@ const FitnessMenu = ({ deniedShows, activeCollection, onContentSelect, setFitnes
     }
   };
 
+  const known = !missing.length || shows.length > 0;
   return (
-    <div className="fitness-menu">
-      <div className="fitness-grid">
-        {showsLoading && <MenuGridSkeletonCards />}
-        {!showsLoading && shows.length > 0 && (
-          shows
-            .sort((a, b) => {
-              // Playlist-as-show items appear first
-              const aPlaylist = a.sourceType === 'playlist' ? 1 : 0;
-              const bPlaylist = b.sourceType === 'playlist' ? 1 : 0;
-              if (bPlaylist !== aPlaylist) return bPlaylist - aPlaylist;
-              return (b.rating || 0) - (a.rating || 0);
-            })
-            .map((show, index) => (
+    <DataSlot componentId="FitnessMenu" regionId="shows" name="fitness shows" placeholder={MenuGridSkeleton}
+      outcome={dataOutcome({ data: known ? shows : null, error: failed })}
+      refreshing={known && pending.length > 0} refreshFailed={known && failed}
+      onRetry={() => setPending([...new Set(missing)])}
+      empty={<div className="fitness-menu"><div className="no-shows">
+        <div className="no-shows-title">No shows found</div>
+        <div className="no-shows-text">No shows available in the {collectionName} collection</div>
+      </div></div>}>
+      <div className="fitness-menu">
+        <div className="fitness-grid">
+          {shows.map((show, index) => (
               <div
                 key={getItemKey(show) || index}
                 className="show-card show-tile media-card"
@@ -392,21 +343,11 @@ const FitnessMenu = ({ deniedShows, activeCollection, onContentSelect, setFitnes
                   </button>
                 )}
               </div>
-            ))
-        )}
-      </div>
-      {!showsLoading && shows.length === 0 && (
-        <div className="no-shows">
-          <div className="no-shows-title">No shows found</div>
-          {collectionName && (
-            <div className="no-shows-text">
-              No shows available in the {collectionName} collection
-            </div>
-          )}
+            ))}
         </div>
-      )}
-    </div>
+      </div>
+    </DataSlot>
   );
-};
+}
 
 export default FitnessMenu;

@@ -1,5 +1,6 @@
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import ProfileAvatar from '../../../../../frontend/src/lib/identity/ProfileAvatar.jsx';
+import { mintToken } from '../../../../../frontend/src/lib/deviceIdentity.js';
 import getLogger from '../../../../../frontend/src/lib/logging/Logger.js';
 import { mayEnd, partnerOf, seatOf, useLiveChessGames, useLivePresence } from '../../../../games/chess/browser/live.mjs';
 import { GameButton } from '../game-platform/chrome/index.js';
@@ -20,6 +21,39 @@ const logger = () => (cachedLogger ||= getLogger().child({ component: 'piano-che
  */
 export const HOST_IDLE_MS = 120_000;
 
+/** A visitor's card takes no answer this soon after it appears: that tap was meant for what was there before. */
+export const ANSWER_AFTER_MS = 700;
+
+const KEY_AT = 'piano-chess-live:key';
+let lastKey = null;
+/** The screen that offered last, and for whom. One that has gone takes its offer back, unless the same player is back. */
+let lastOfferer = null;
+
+/** The pauses between tries to hand a game back. The last one repeats. */
+const HAND_BACK_PAUSES_MS = [2_000, 4_000, 8_000, 16_000, 30_000];
+/**
+ * The server will never take this game back. Not so for a player it calls a visitor while this screen knows them as one
+ * of the household: that is how it answers while it cannot read who lives here.
+ */
+const neverTaken = (error, guest) => error === 'invalid_restore' || (error === 'approval_required' && Boolean(guest.visitor));
+/**
+ * This piano's secret for the game this player offers. The station lets a visitor in only on an answer that has it, and
+ * only with it takes a visitor's game back after a restart. It is kept until that offer or game is over, also while the
+ * app starts again.
+ */
+function keyFor(hostId) {
+  try { lastKey = JSON.parse(localStorage.getItem(KEY_AT)) ?? lastKey; } catch { /* the one this page holds */ }
+  if (lastKey?.hostId !== hostId) lastKey = { hostId, key: `${mintToken()}${mintToken()}` };
+  try { localStorage.setItem(KEY_AT, JSON.stringify(lastKey)); } catch { /* it then lasts until a reload */ }
+  return lastKey.key;
+}
+
+function forgetKey(key) {
+  if (!lastKey || lastKey.key !== key) return;
+  lastKey = null;
+  try { localStorage.removeItem(KEY_AT); } catch { /* nothing was kept */ }
+}
+
 /** The roster id of whoever is at the piano, from a slug or a hydrated profile. */
 export function playerIdOf(currentUser) {
   if (typeof currentUser === 'string') return currentUser || null;
@@ -34,7 +68,9 @@ export function playerIdOf(currentUser) {
  * computer instead: it says `onSocialChange(false)`, and the host opens the
  * ordinary Chess at its own address. The match was already paid for, so that
  * costs no second exercise. A host that gives no `onSocialChange` has no
- * ordinary Chess for this player, and the card does not offer it. Once a game
+ * ordinary Chess for this player, and the card does not offer it. A visitor who
+ * wants to join is asked about here, one at a time, and the game starts on Yes.
+ * Once a game
  * is on, it is the ordinary chess screen (PianoChessGame with `live`): the same
  * board, chords and rails.
  *
@@ -64,11 +100,38 @@ export function PianoLiveChess(props) {
   if (fresh) lastSeenRef.current = fresh;
   const game = fresh ?? (lastSeenRef.current?.id === gameId ? lastSeenRef.current : null);
 
-  const offer = useCallback(async () => {
+  // The key of the offer or game on this screen.
+  const keyRef = useRef(null);
+  // Whose screen this is, and null once it has gone.
+  const hereRef = useRef(null);
+  useEffect(() => {
+    hereRef.current = hostId;
+    return () => { hereRef.current = null; };
+  }, [hostId]);
+  /** The answer to what was asked for `hostId` came too late: nobody is here to play that game. */
+  const leftBehind = useCallback((answer) => {
+    if (hereRef.current === hostId) return false;
+    const back = lastOfferer?.screen !== keyRef && lastOfferer?.hostId === hostId;
+    if (!back && answer.game && !answer.error) api.leave(answer.game.id, { by: hostId });
+    return true;
+  }, [api, hostId]);
+  // The game a gathering made for this player is played with the gathering's key. The gathering let its players in.
+  const gatheringGame = useGatheringGame();
+  const gatheredKeyRef = useRef(null);
+  gatheredKeyRef.current = (hostId && gatheringGame?.learnerId === hostId && gatheringGame.key) || null;
+  const offer = useCallback(async (rematch) => {
     if (!hostId) return;
     setOfferError(null);
-    const answer = await api.offer({ host: { id: hostId, name: hostName }, deviceId });
-    if (answer.game) {
+    // Offered with this piano's key, the station would take the gathering's game with a visitor as another piano's.
+    const key = gatheredKeyRef.current ?? keyFor(hostId);
+    keyRef.current = key;
+    lastOfferer = { screen: keyRef, hostId };
+    const answer = await api.offer({ host: { id: hostId, name: hostName }, deviceId, key, ...(rematch && { rematch }) });
+    if (leftBehind(answer)) {
+      if (lastOfferer.screen === keyRef && answer.game && !answer.error) forgetKey(key);
+      return;
+    }
+    if (answer.game && !answer.error) {
       merge(answer.game);
       setGameId(answer.game.id);
       logger().info('chess.live.offer', { gameId: answer.game.id, host: hostId, state: answer.game.state });
@@ -76,31 +139,37 @@ export function PianoLiveChess(props) {
       setOfferError(answer.error || 'failed');
       logger().warn('chess.live.offer-failed', { host: hostId, error: answer.error });
     }
-  }, [api, deviceId, hostId, hostName, merge]);
+  }, [api, deviceId, hostId, hostName, leftBehind, merge]);
 
-  useEffect(() => { if (hostId) offer(); }, [hostId, offer]);
+  // The exercise between two games takes this screen away, so its host keeps which game New game was pressed after.
+  const rematchRef = matchGate?.rematch;
+  useEffect(() => {
+    if (!hostId) return;
+    const next = rematchRef?.current;
+    if (rematchRef) rematchRef.current = null;
+    offer(next?.hostId === hostId ? { id: next.id, key: next.key } : undefined);
+  }, [hostId, offer, rematchRef]);
 
   // A game the server no longer has (a restart): an offer is made again, a game
-  // being played is put back from this screen's copy. A put-back that fails is
-  // tried again on a later read.
-  const restoredRef = useRef(null);
+  // being played is put back from this screen's copy, and tried again until the
+  // server has it or will never take it.
+  const lost = ready && !fresh;
   useEffect(() => {
     const seen = lastSeenRef.current;
-    if (!ready || !gameId || fresh || !seen || seen.id !== gameId) return;
+    if (!lost || !gameId || !seen || seen.id !== gameId) return undefined;
     if (seen.state === 'open') {
       logger().warn('chess.live.offer-lost', { gameId });
       setGameId(null);
       offer();
-      return;
+      return undefined;
     }
-    if (seen.state !== 'playing') return;
-    if (restoredRef.current === gameId) return;
-    restoredRef.current = gameId;
+    if (seen.state !== 'playing') return undefined;
     const guest = seen.host.id === hostId ? seen.guest : seen.host;
     logger().warn('chess.live.restore', { gameId, plies: seen.moves.length });
-    api.offer({
+    const body = {
       host: { id: hostId, name: hostName },
       deviceId,
+      key: keyRef.current,
       restore: {
         id: seen.id,
         guest: { id: guest.id, name: guest.name, ...(guest.visitor ? { visitor: true } : {}) },
@@ -108,11 +177,20 @@ export function PianoLiveChess(props) {
         hostColor: seatOf(seen, hostId)?.color ?? 'w',
         moves: seen.moves.map((m) => ({ from: m.from, to: m.to, ...(m.promotion ? { promotion: m.promotion } : {}) })),
       },
-    }).then((answer) => {
-      if (answer.game) merge(answer.game);
-      else globalThis.setTimeout(() => { if (restoredRef.current === gameId) restoredRef.current = null; }, 10_000);
-    });
-  }, [api, deviceId, fresh, gameId, hostId, hostName, merge, offer, ready]);
+    };
+    let timer = null;
+    let over = false;
+    const handBack = async (tries) => {
+      const answer = await api.offer(body);
+      if (leftBehind(answer) || over) return;
+      if (answer.game) { merge(answer.game); return; }
+      const stops = neverTaken(answer.error, guest);
+      logger().warn('chess.live.restore-failed', { gameId, error: answer.error, tries, stops });
+      if (!stops) timer = setTimeout(handBack, HAND_BACK_PAUSES_MS[Math.min(tries, HAND_BACK_PAUSES_MS.length) - 1], tries + 1);
+    };
+    handBack(1);
+    return () => { over = true; clearTimeout(timer); };
+  }, [api, deviceId, gameId, hostId, hostName, leftBehind, lost, merge, offer]);
 
   // Present while at the piano: a key or a touch, within the last two minutes,
   // on this player's own move. Waiting on the tablet needs neither.
@@ -144,15 +222,17 @@ export function PianoLiveChess(props) {
   useLivePresence({ gameId: game?.id, by: hostId, active, act, present });
 
   // Leaving this screen leaves the game: an offer is withdrawn, a game in play
-  // ends for both (the tablet is told). A gathering keeps its own.
-  const leaveRef = useRef(null);
-  leaveRef.current = () => {
+  // ends for both (the tablet is told).
+  // So does another player taking this screen over. A gathering keeps its own.
+  useEffect(() => () => {
     const current = gameRef.current;
     if (current && !isHeld(current.id) && (current.state === 'open' || current.state === 'playing')) {
       api.leave(current.id, { by: hostId });
+      forgetKey(keyRef.current);
     }
-  };
-  useEffect(() => () => leaveRef.current?.(), []);
+  }, [api, hostId]);
+
+  useEffect(() => { if (game?.state === 'ended') forgetKey(keyRef.current); }, [game?.state]);
 
   // The day's record of this game, handed to the match gate once.
   const countedRef = useRef(null);
@@ -166,7 +246,7 @@ export function PianoLiveChess(props) {
 
   // The gathering went on to another game. Like any next match it may need its exercise first, unless nobody ever joined
   // the one that is over.
-  const nextGameId = useGatheringGame()?.gameId;
+  const nextGameId = gatheringGame?.gameId;
   const nextRef = useRef(null);
   useEffect(() => {
     if (!nextGameId || game?.state !== 'ended' || game.id === nextGameId || nextRef.current === nextGameId) return;
@@ -181,6 +261,21 @@ export function PianoLiveChess(props) {
     onSocialChange(false);
   }, [onSocialChange]);
 
+  const answer = useCallback((visitor, yes) => {
+    logger().info('chess.live.answer', { gameId: gameRef.current?.id, visitor: visitor.id, yes });
+    return act('answer', gameRef.current?.id, { key: keyRef.current, visitor: visitor.id, yes });
+  }, [act]);
+
+  // New game, where an exercise comes first.
+  const gateHere = useMemo(() => matchGate && {
+    ...matchGate,
+    requestRematch: () => {
+      const last = gameRef.current;
+      if (rematchRef && last?.state === 'ended') rematchRef.current = { hostId, id: last.id, key: keyRef.current };
+      matchGate.requestRematch();
+    },
+  }, [hostId, matchGate, rematchRef]);
+
   const liveProps = useMemo(() => {
     // A game nobody joined (expired, withdrawn) goes back to the waiting card.
     if (!game || game.state === 'open' || !game.guest || !seatOf(game, hostId)) return null;
@@ -193,7 +288,12 @@ export function PianoLiveChess(props) {
       // The partner has been away long enough that this player may end the game.
       mayEnd: mayEnd(game, hostId),
       end: () => act('end', game.id, { by: hostId }),
-      newGame: () => { setGameId(null); offer(); },
+      newGame: () => {
+        const rematch = { id: game.id, key: keyRef.current };
+        if (game.state === 'ended') forgetKey(keyRef.current);
+        setGameId(null);
+        offer(rematch);
+      },
     };
   }, [act, game, hostId, offer]);
 
@@ -202,15 +302,20 @@ export function PianoLiveChess(props) {
 
   if (liveProps) {
     return (
-      <LiveMatch.Provider value={game}><PianoGameContext.Provider value="chess-live">
+      <MatchGateContext.Provider value={gateHere}><LiveMatch.Provider value={game}><PianoGameContext.Provider value="chess-live">
       <PianoChessGame
         {...props}
         key={game.id}
         live={liveProps}
         playerColor={seatOf(game, hostId).color}
       />
-      </PianoGameContext.Provider></LiveMatch.Provider>
+      </PianoGameContext.Provider></LiveMatch.Provider></MatchGateContext.Provider>
     );
+  }
+
+  const [visitor, ...others] = game?.state === 'open' ? game.asking ?? [] : [];
+  if (visitor && !offerError) {
+    return <VisitorAsks key={visitor.id} visitor={visitor} others={others.length} onAnswer={answer} onLeave={onDeactivate} />;
   }
 
   return (
@@ -219,10 +324,41 @@ export function PianoLiveChess(props) {
       hostName={hostName}
       game={game}
       offerError={offerError}
-      onAskAgain={offer}
+      onAskAgain={() => offer()}
       onPlayComputer={onSocialChange ? playComputer : null}
       onLeave={onDeactivate}
     />
+  );
+}
+
+/** Somebody from outside the household wants to play. They are in once the one at the piano says yes. */
+function VisitorAsks({ visitor, others, onAnswer, onLeave }) {
+  const shownAt = useRef(Date.now());
+  const [sending, setSending] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const say = async (yes) => {
+    if (sending || Date.now() - shownAt.current < ANSWER_AFTER_MS) return;
+    setSending(true);
+    const { status } = await onAnswer(visitor, yes);
+    setFailed(!status || status >= 500);
+    setSending(false);
+  };
+  return (
+    <div className="piano-live-chess">
+      <section className="piano-live-chess__card" aria-label="Chess with a friend">
+        <ProfileAvatar id={null} name={visitor.name} size={120} />
+        <h2 className="piano-live-chess__title" role="status">{`${visitor.name} wants to play`}</h2>
+        {failed
+          ? <p className="piano-live-chess__body" role="alert">That didn&apos;t get through. Try again.</p>
+          : <p className="piano-live-chess__body">Say yes if you know them.</p>}
+        <div className="piano-live-chess__answers">
+          <GameButton variant="primary" disabled={sending} onClick={() => say(true)}>Yes</GameButton>
+          <GameButton disabled={sending} onClick={() => say(false)}>No</GameButton>
+        </div>
+        {others > 0 && <p className="piano-live-chess__body">{`${others} more ${others === 1 ? 'is' : 'are'} asking.`}</p>}
+        {onLeave && <div className="piano-live-chess__actions"><GameButton variant="ghost" onClick={onLeave}>Leave</GameButton></div>}
+      </section>
+    </div>
   );
 }
 
@@ -233,6 +369,10 @@ function PianoLiveLobby({ hostId, hostName, game, offerError, onAskAgain, onPlay
   if (!hostId) {
     title = 'Who is playing?';
     body = 'Pick your picture first, then come back to play a friend.';
+  } else if (offerError === 'open_elsewhere') {
+    title = 'Your game is open on another screen';
+    body = 'Close it there, or try again in half a minute.';
+    askAgain = true;
   } else if (offerError) {
     title = "Couldn't offer the game";
     body = onPlayComputer ? 'Try again, or play the computer.' : 'Try again.';

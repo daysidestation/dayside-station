@@ -33,16 +33,20 @@ async function asked(work) {
  * is closed, and another game is another activity.
  *
  * The host's screen is told which game to open, and whether its exercise was already played (`paid`). Nobody else is told
- * that. The host's screen says so with the action `{ type: 'paid' }`.
+ * that. The host's screen says so with the action `{ type: 'paid' }`. For a game that the gathering made, the host's
+ * screen is also given its `key`, so that the piano plays it as its own and can hand it back after a restart.
  *
  * It makes the game itself, or takes up an offer that is there already: `setup: { gameId }`. When that offer is withdrawn or
  * taken, no other game begins in its place.
  *
- * @param {{liveChess: import('./LiveChessService.mjs').LiveChessService}} deps
+ * A game it makes carries a key of its own, as a piano's does: with it, chess seats the visitor whom the gathering let in,
+ * and takes that game back after a restart. An offer made at the piano keeps the piano's, and a visitor asks there.
+ *
+ * @param {{liveChess: import('./LiveChessService.mjs').LiveChessService, newKey: () => string}} deps  `newKey` makes a key: 16 to 64 letters, digits, - or _
  * @returns {{activity: Object, changed: (event: string, game: Object) => void}}  `changed` takes what live chess announces
  */
-export function createChessActivity({ liveChess }) {
-  /** ref → { ref, players: { host, guest }, offerId, gameId, paid, waits, over } */
+export function createChessActivity({ liveChess, newKey }) {
+  /** ref → { ref, players: { host, guest }, offerId, key, keyed, gameId, paid, waits, over }. `keyed`: the game has `key`. */
   const tables = new Map();
   const listeners = [];
   const tell = (table, input) => { for (const listener of listeners) listener({ ref: table.ref, input }); };
@@ -71,17 +75,24 @@ export function createChessActivity({ liveChess }) {
 
   async function begin(table, { host, guest }) {
     if (table.gameId || table.over || table.waits || !host || !guest) return;
-    const hadOffer = liveChess.list().some(game => game.state === 'open' && game.host.id === host.id);
-    const offer = table.offerId ? offerOf(table.offerId) : await liveChess.offer({ host });
+    const had = liveChess.list().find(game => game.state !== 'ended' && game.host.id === host.id);
+    const hadOffer = had?.state === 'open';
+    // Our own key only for a game that is ours: offering with one would end a game of the host's that another piano made.
+    const keyed = !table.offerId && !had;
+    const offer = table.offerId ? offerOf(table.offerId) : await liveChess.offer(keyed ? { host, key: table.key } : { host });
     if (offer.host.id !== host.id) refuse('not_the_host', 'Somebody else offered this game');
     // A host has one game at a time, so chess gives back the one they are in.
     if (offer.state !== 'open') refuse('in_another_game', 'This player is in another game');
     // Known before anybody joins, so that what chess then announces is heard.
     table.gameId = offer.id;
+    table.keyed = keyed;
     try {
       await liveChess.join(offer.id, { player: guest });
+      // The gathering let this visitor in. Only an offer made at a piano has somebody there to ask.
+      if (guest.visitor && keyed) await liveChess.answer(offer.id, { key: table.key, visitor: guest.id, yes: true });
     } catch (error) {
       table.gameId = null;
+      table.keyed = false;
       if (!hadOffer && liveChess.get(offer.id).state === 'open') await liveChess.leave(offer.id, { by: host.id });
       throw error;
     }
@@ -94,7 +105,7 @@ export function createChessActivity({ liveChess }) {
     open: ({ activityId, setup, holders, saved }) => asked(async () => {
       const player = part => { const held = holders.find(row => row.part === part); return held ? playerOf(held.attendee) : null; };
       const table = { ref: activityId, players: { host: player('host'), guest: player('guest') },
-        offerId: setup?.gameId ?? saved?.offerId ?? null, gameId: null, paid: saved?.paid === true, waits: false, over: saved?.over === true };
+        offerId: setup?.gameId ?? saved?.offerId ?? null, key: saved?.key ?? newKey(), keyed: false, gameId: null, paid: saved?.paid === true, waits: false, over: saved?.over === true };
       // After a restart the offer is gone. The rest still comes back, and only the second seat is refused.
       if (setup?.gameId) offerOf(table.offerId);
       if (saved?.game) {
@@ -104,10 +115,11 @@ export function createChessActivity({ liveChess }) {
           }
         };
         check(saved.game);
-        const game = await liveChess.offer({ restore: saved.game });
+        const game = await liveChess.offer({ restore: saved.game, key: table.key });
         // A game of that id that was here already stays as it is, whoever plays it.
         check(game);
         table.gameId = game.id;
+        table.keyed = Boolean(saved.key);
       }
       tables.set(activityId, table);
       return activityId;
@@ -196,7 +208,7 @@ export function createChessActivity({ liveChess }) {
         state: over ? 'over' : !game || game.state === 'open' ? 'waiting' : game.state,
         game,
         screen: part === 'host' && !shared && game
-          ? { open: 'chess-live', gameId: game.id, learnerId: players.host.id, paid } : null,
+          ? { open: 'chess-live', gameId: game.id, learnerId: players.host.id, paid, ...(table.keyed && { key: table.key }) } : null,
       };
     },
 
@@ -204,8 +216,9 @@ export function createChessActivity({ liveChess }) {
     save(ref) {
       const table = tables.get(ref);
       const game = gameOf(table);
-      const { offerId, paid, over } = table;
-      return { game: isUnderWay(game) ? liveChess.exportGame(game.id) : null, offerId, paid, over };
+      const { offerId, paid, over, key } = table;
+      const under = isUnderWay(game);
+      return { game: under ? liveChess.exportGame(game.id) : null, offerId, paid, over, ...(under ? { key } : {}) };
     },
 
     onChange(listener) { listeners.push(listener); },

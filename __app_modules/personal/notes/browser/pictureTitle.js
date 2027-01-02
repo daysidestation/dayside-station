@@ -20,11 +20,11 @@ async function smaller(data) {
 }
 
 /** A headline that the station read in the picture, or null when it has none in `patience` milliseconds. */
-export async function readPictureTitle(data, patience = 8000) {
+export async function readPictureTitle(data, patience = 8000, signal) {
   const stop = new AbortController();
   const timer = setTimeout(() => stop.abort(), patience);
   const late = new Promise(done => { stop.signal.addEventListener('abort', () => done(null)); });
-  try { return await Promise.race([smaller(data).catch(() => data).then(small => suggestTitle(small, stop.signal)), late]); }
+  try { return await Promise.race([smaller(data).catch(() => data).then(small => signal?.aborted ? null : suggestTitle(small, stop.signal)), late]); }
   catch { return null; } finally { clearTimeout(timer); }
 }
 

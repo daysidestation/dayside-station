@@ -24,7 +24,9 @@ import java.util.function.Consumer;
  * to the shell's CarReplyReceiver, which hands them to the payload to sign and send
  * (CarReplyPresser). Android Auto lists a messaging notification only with a Reply and a
  * Mark-as-read action, each with its semantic action and no user interface.
+ * Made only on Android 9 and later (PushReceiverCapability).
  */
+@android.annotation.TargetApi(28)
 final class AndroidCarMessenger implements CarRouter.Messenger, CarPort.Conversation {
     static final String CHANNEL = "dayside-car";
     static final String TAG = "car:dayside";

@@ -1,21 +1,22 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 
 vi.mock('#adapters/scheduling/NodeApplicationScheduler.mjs', () => ({ NodeApplicationScheduler: class { every() { return () => {}; } after() { return () => {}; } } }));
+import { staysHere } from '#shared-contracts/device-activity/moving.mjs';
 import { createScreenPairs } from './screenPair.mjs';
 import { DeviceScreens } from '#apps/devices/services/DeviceScreens.mjs';
 import { DeviceActivityService } from '#apps/devices/services/DeviceActivityService.mjs';
 
 const screensOf = [{ deviceId: 'den', screens: [
   { id: 'tv', name: 'TV', page: 'den', display: 'tv' }, { id: 'desk', name: 'Desk', page: 'den-desk', display: null }] }];
-let heard, power, last, sent, shown, screens, service, activityService, take;
+let heard, power, last, sent, shown, screens, service, activityService, take, moves;
 
 beforeEach(async () => {
   heard = {}; power = 'off'; sent = []; shown = [];
   last = { 'den~desk': { online: true, lastSeenAt: 't', snapshot: { state: 'playing', currentItem: { contentId: 'song:1', title: 'Song' } } } };
-  take = { ok: true };
+  take = { ok: true }; moves = [];
   screens = new DeviceScreens({ list: () => screensOf });
   activityService = new DeviceActivityService({ screens });
-  const command = (name, answer = () => ({ ok: true })) => async (id, ...args) => { sent.push([name, id, args[0]?.action ?? args[1]?.op]); shown.push(screens.heardAs('den-desk').includes('den')); return answer(); };
+  const command = (name, answer = () => ({ ok: true })) => async (id, ...args) => { sent.push([name, id, args[0]?.action ?? args[1]?.op]); if (args[0]?.move) moves.push(args[0].move); shown.push(screens.heardAs('den-desk').includes('den')); return answer(); };
   service = createScreenPairs({ screens, activityService, grants: null, logger: null,
     configService: { getHouseholdAppConfig: () => null }, eventBus: { broadcast: (topic, view) => { heard[topic] = view; } },
     deviceService: { get: () => ({ getState: async () => ({ power: { displays: { tv: power } } }) }) },
@@ -90,4 +91,22 @@ it('lets go of the device when a move breaks off', async () => {
   activityService.freeze = () => { throw new Error('broken'); };
   await expect(service.tick()).rejects.toThrow('broken');
   expect(screens.settled('den')).toBe(null);
+});
+
+it('ends what plays instead of moving it when something else was sent to the screen that comes on', async () => {
+  const release = screens.claim('den~tv');
+  power = 'on';
+  await service.tick();
+  expect(sent.map(([name, id, what]) => [name, id, what].filter(Boolean).join(' '))).toEqual(['transport den~desk stop', 'queue den~desk clear']);
+  expect(moves).toEqual([expect.objectContaining({ moveId: expect.any(String), moveTo: 'den' })]);
+  expect(screens.pageOf('den')).toBe('den');
+  release(); release();
+  expect(screens.isClaimed('den~tv')).toBe(false);
+});
+
+it('says what keeps the monitor for itself', async () => {
+  expect(service.heldBy('den')).toBeNull();
+  activityService.current = id => ({ activities: id === 'den~desk' ? [{ id: 'g', schema: 'game.session', contexts: [staysHere('g')] }] : [] });
+  expect(service.heldBy('den')).toBe('game.session');
+  expect(service.heldBy('hall')).toBeNull();
 });

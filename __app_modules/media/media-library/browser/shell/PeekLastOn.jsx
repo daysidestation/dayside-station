@@ -4,7 +4,7 @@
 // the first row of the screen's own Played earlier read (the same request,
 // shared), shown as a fact; the list keeps the row and its actions.
 import React from 'react';
-import { ArtFrame, ArtShape } from "../shared/ArtFrame.jsx";
+import { CoverArt, CoverArtShape } from "../shared/CoverArt.jsx";
 import { SkeletonText } from '@/lib/ui';
 import { useApiResource } from "../../../../../frontend/src/lib/hooks/useApiResource.js";
 import { READ_WAIT_MS, useOverdue } from "../fleet/useConnection.js";
@@ -30,7 +30,7 @@ export const useLastPlayed = (deviceId) => useLastPlay(deviceId).row;
 
 /** Its picture and its line while they are read, in the space they will take. */
 export function PeekLastArtShape({ className = 'np-art np-art--remote' }) {
-  return <ArtShape alone className={className} />;
+  return <CoverArtShape alone className={className} />;
 }
 export function PeekLastLineShape() {
   return <div className="peek-last" aria-hidden="true"><SkeletonText width="16em" /></div>;
@@ -38,7 +38,7 @@ export function PeekLastLineShape() {
 
 export function PeekLastOnArt({ row }) {
   if (!row?.thumbnail) return null;
-  return <ArtFrame alone item={row} iconSize={32} className="np-art np-art--remote" imgTestId="peek-last-art" />;
+  return <CoverArt alone item={row} iconSize={32} className="np-art np-art--remote" imgTestId="peek-last-art" />;
 }
 
 export function PeekLastOnLine({ row, label = 'Last on' }) {

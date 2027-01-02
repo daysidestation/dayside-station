@@ -3,7 +3,7 @@ import { MantineProvider } from '@mantine/core';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { DaysideAPI } from '@/lib/api.mjs';
-import { resetApiResourceCache } from '@/lib/hooks/useApiResource.js';
+import { invalidateApiResources, resetApiResourceCache } from '@/lib/hooks/useApiResource.js';
 import { LifePlanSubmissionProvider } from '../../hooks/LifePlanSubmissionContext.jsx';
 import { BeliefsView } from './BeliefsView.jsx';
 import { ValuesView } from './ValuesView.jsx';
@@ -95,3 +95,49 @@ it.each(['unit_intention', 'unit_capture', 'cycle_retro', 'phase_review', 'seaso
     expect(container.querySelector('.ds-slot--loading .life-ceremony__controls')).toBeInTheDocument();
   },
 );
+
+it('keeps authorized goals until refusal and never restores them while retrying', async () => {
+  const reads = Array.from({ length: 4 }, () => Promise.withResolvers());
+  for (const read of reads) DaysideAPI.mockReturnValueOnce(read.promise);
+  const goals = name => ({ goals: [{ name, id: 'walk', state: 'ready' }] });
+  render(page(<GoalsView username="amy" />));
+  const region = screen.getByRole('region', { name: 'Goals results' });
+  await act(async () => reads[0].resolve(goals('Known goal')));
+  act(() => invalidateApiResources(path => path.includes('/goals')));
+  expect(screen.getByText('Known goal')).toBeVisible();
+  const denied = Object.assign(new Error('Denied'), { status: 401 });
+  await act(async () => reads[1].reject(denied));
+  for (const read of reads.slice(2)) {
+    expect(screen.queryByText('Known goal')).toBeNull();
+    expect(screen.getByRole('alert')).toHaveTextContent('Goals failed to load');
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(screen.queryByText('Known goal')).toBeNull();
+    expect(region.querySelector('.ds-slot--loading')).toBeInTheDocument();
+    await act(async () => read === reads[2] ? read.reject(denied) : read.resolve(goals('New goal')));
+  }
+  expect(screen.getByText('New goal')).toBeVisible();
+});
+
+it('closes a tracking sheet containing a revoked goal', async () => {
+  DaysideAPI.mockResolvedValueOnce({ goals: [{ name: 'Private goal', id: 'walk', state: 'ready' }] })
+    .mockRejectedValueOnce(Object.assign(new Error('Denied'), { status: 403 }));
+  render(page(<GoalsView username="amy" />));
+  fireEvent.click(await screen.findByRole('button', { name: 'Tracking for Private goal' }));
+  expect(await screen.findByRole('dialog')).toHaveTextContent('Private goal');
+  await act(async () => invalidateApiResources(path => path.includes('/goals')));
+  expect(screen.queryByText('Private goal')).toBeNull();
+});
+
+it('does not restore a revoked purpose from an open editor after recovery', async () => {
+  DaysideAPI.mockResolvedValueOnce({ purpose: { statement: 'Old statement' } })
+    .mockRejectedValueOnce(Object.assign(new Error('Denied'), { status: 403 }))
+    .mockResolvedValueOnce({ purpose: { statement: 'New statement' } });
+  render(page(<PurposeView username="amy" />));
+  fireEvent.click(await screen.findByRole('button', { name: 'Edit purpose' }));
+  expect(screen.getByRole('textbox')).toHaveValue('Old statement');
+  await act(async () => invalidateApiResources(path => path.includes('/plan/')));
+  fireEvent.click(await screen.findByRole('button', { name: 'Retry' }));
+  await waitFor(() => expect(DaysideAPI).toHaveBeenCalledTimes(3));
+  expect(screen.queryByDisplayValue('Old statement')).toBeNull();
+  expect(await screen.findByText('New statement')).toBeVisible();
+});

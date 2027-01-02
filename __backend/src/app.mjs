@@ -69,7 +69,7 @@ import { createPianoLessonCalls } from "../../__app_modules/learning/piano/serve
 import { createCallLease, createCallVolumeHoldStore } from "../../__capabilities/calling/server/composition.mjs";
 import { createAmbientScheduler, createAmbienceRuntime, startAmbienceReceiver, YamlAmbienceCatalog } from "../../__app_modules/household/screens/server/ambient-runtime.mjs";
 import { createHouseholdMqttInputs, mqttCredentialVerifier } from '#composition/access/householdMqttInputs.mjs';
-import { inspectBrokerInputs } from '#composition/access/brokerInventory.mjs';
+import { inspectBrokerInputs, reconcileHouseholdBrokerInventory } from '#composition/access/brokerInventory.mjs';
 import { MqttActionAdapter } from '#adapters/hardware/MqttActionAdapter.mjs';
 import { createNutribotDestinationResolver } from "../../__app_modules/wellness/nutribot/server/composition/destinations.mjs";
 import { createHealthMentionsApi, createHealthScanRuntime, createHealthNutritionLookup, startHealthScaleObservation, registerHealthMaintenance } from "../../__app_modules/wellness/health/server/composition/app-runtime.mjs";
@@ -496,6 +496,7 @@ import { controlsOn, createDeviceRegistry, heldOn, nowOn, peopleOn } from '#comp
 import { createDeviceCommands, createDevicePackages, createHardwareManifests, createHardwareNames, createOperatorCheck, createStationOptions } from '#composition/modules/deviceCommands.mjs';
 import { ScreenGrantService } from '#apps/devices/services/ScreenGrantService.mjs';
 import { DeviceScreens } from '#apps/devices/services/DeviceScreens.mjs';
+import { ScreenSwitches } from '#apps/devices/services/ScreenSwitches.mjs';
 import { createScreenPairs } from '#composition/modules/screenPair.mjs';
 import { DeviceReportService } from '#apps/devices/services/DeviceReportService.mjs';
 import { createHardwareChecks } from '#composition/modules/hardwareChecks.mjs';
@@ -966,8 +967,17 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   const deviceReports = new DeviceReportService({ scheduler: new NodeApplicationScheduler(), logger: rootLogger.child({ module: 'device-reports' }) });
   // Which of two screens in a room is in charge. Built once the devices are; asked for only when a screen calls.
   let pairService = null;
+  let switchableDevices = null;
+  let switchStatus = null;
   const screenPairs = { answer: id => pairService?.answer(id), displays: id => pairService?.displays(id) ?? [],
-    screens: id => pairService?.screens(id) ?? [], view: id => pairService?.view(id) };
+    screens: id => pairService?.screens(id) ?? [], view: id => pairService?.view(id), heldBy: id => pairService?.heldBy(id) ?? null };
+  // The screens a remote can switch on and off. The devices are built further down; until then every state is unknown.
+  const screenSwitches = new ScreenSwitches({
+    recordOf: id => configService.getHouseholdDevices()?.devices?.[id] ?? null,
+    screensOf: id => deviceScreens.list().find(({ deviceId }) => deviceId === id)?.screens ?? [],
+    deviceOf: id => switchableDevices?.get(id) ?? null, onChange: id => switchStatus?.statusChanged(id),
+    clock: { now: () => Date.now() }, logger: rootLogger.child({ module: 'screen-switches' }),
+  });
   const screenGrants = new ScreenGrantService({ householdId: configService.getDefaultHouseholdId(),
     clock: installationClock, answer: screenPairs.answer, logger: rootLogger.child({ module: 'screen-grant' }) });
   const jobDispatch = createJobDispatch({
@@ -1381,6 +1391,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     activityRollout,
     deviceScreens,
     screensFor: id => screenPairs.screens(id),
+    switchesFor: id => screenSwitches.list(id),
     canonicalize:canonicalActivityDevice,
     configService, eventBus,
     presenceGateway: devicePresenceGateway,
@@ -2708,7 +2719,8 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   // connect-four; match + addressing ladders): the gems' piano-rung milestones.
   const { createPianoRungLog } = await import("../../__app_modules/learning/piano/server/composition/rungLog.mjs");
   const pianoRungLog = createPianoRungLog({ dataService, logger: rootLogger.child({ module: 'piano-games' }), onEvidenceChanged: onEarningsEvidenceChanged });
-  const chessRuntime = createChessRuntime({configService,dataService,rootLogger,server,rungLog: pianoRungLog,onEvidenceChanged: onEarningsEvidenceChanged,eventBus});
+  const chessRuntime = createChessRuntime({configService,dataService,rootLogger,server,rungLog: pianoRungLog,onEvidenceChanged: onEarningsEvidenceChanged,eventBus,
+    isHousehold: id => userService.getHouseholdRoster().some(person => person.id === id),sealSecret: grantSecret});
   const pianoBoardGameDayService = createPianoBoardGameDayRuntime({configService,householdId,rootLogger});
   // The native Chess router retains its compatibility endpoints, but their
   // dialogue and rivalry work is delegated to the shared board-game services
@@ -3090,6 +3102,8 @@ export async function createApp({ server, logger, configPaths, configExists, ena
 
   let barcodeContentDispatcher = null;
   let barcodeScreenBroadcast = null;
+  // Starts a woken screen at its default volume. Built with wakeAndLoadService, further down.
+  let wakeVolume = null;
   let barcodeLogger = null;
   let barcodeKnownScanners = [];
   let barcodePersistDir = null;
@@ -3112,7 +3126,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     // Screen topic → display on_script map, for TV wake on approved content.
     const haGateway = householdAdapters?.has?.('home_automation') ? householdAdapters.get('home_automation') : null;
     const screenDisplayScripts = {};
-    for (const [, device] of Object.entries(barcodeDevices)) {
+    for (const [id, device] of Object.entries(barcodeDevices)) {
       const topic = device.content_control?.topic;
       const displays = device.device_control?.displays;
       // A device with several screens is not switched on for this: its load goes to the screen that is on.
@@ -3120,7 +3134,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
         const scripts = Object.values(displays)
           .filter(d => d.on_script)
           .map(d => d.on_script);
-        if (scripts.length > 0) screenDisplayScripts[topic] = scripts;
+        if (scripts.length > 0) screenDisplayScripts[topic] = { deviceId: id, scripts };
       }
     }
 
@@ -3174,21 +3188,25 @@ export async function createApp({ server, logger, configPaths, configExists, ena
       loadFallback: async (targetScreen, query) => {
         const deviceId = severalScreens(targetScreen) ?? screenToDevice[targetScreen];
         if (!deviceId) return;
-        return wakeAndLoadService.execute(deviceId, query);
+        return wakeAndLoadService.execute(deviceId, query, { sendKind: 'scan' });
       },
       onContentApproved: async (targetScreen) => {
-        const scripts = screenDisplayScripts[targetScreen];
-        if (!scripts || !haGateway) return;
-        for (const scriptId of scripts) {
-          try {
-            const result = await haGateway.callService('script', 'turn_on', { entity_id: scriptId });
-            // The gateway reports failure as { ok: false, error } rather than throwing.
-            if (result?.ok === false) throw new Error(result.error || 'HA service call failed');
-            barcodeLogger.info?.('trigger.ingress.barcode.display.on', { targetScreen, scriptId });
-          } catch (err) {
-            barcodeLogger.warn?.('trigger.ingress.barcode.display.failed', { targetScreen, scriptId, error: err.message });
+        const display = screenDisplayScripts[targetScreen];
+        if (!display || !haGateway) return;
+        const turnOn = async () => {
+          for (const scriptId of display.scripts) {
+            try {
+              const result = await haGateway.callService('script', 'turn_on', { entity_id: scriptId });
+              // The gateway reports failure as { ok: false, error } rather than throwing.
+              if (result?.ok === false) throw new Error(result.error || 'HA service call failed');
+              barcodeLogger.info?.('trigger.ingress.barcode.display.on', { targetScreen, scriptId });
+            } catch (err) {
+              barcodeLogger.warn?.('trigger.ingress.barcode.display.failed', { targetScreen, scriptId, error: err.message });
+            }
           }
-        }
+        };
+        // A scan while the server still starts only lights the screen.
+        await (wakeVolume ? wakeVolume.wake(display.deviceId, turnOn) : turnOn());
       },
       logger: barcodeLogger,
     });
@@ -3624,6 +3642,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   const deviceServices = await createDeviceServices({
     devicesConfig: devicesConfig.devices || {},
     screenPages: configService.getScreenPages(householdId),
+    offWaitsForOn: id => configService.getDevicesWithScreens(householdId).some(({ deviceId, playOn }) => deviceId === id && Boolean(playOn)),
     screenAddressResolver,
     haGateway: homeAutomationAdapters.haGateway,
     httpClient: axios,
@@ -3819,13 +3838,14 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   handlerCapabilities.leftAt = (id) => commandHandlerLivenessService.leftAt(id);
   handlerCapabilities.lastGameWordsOf = (id) => commandHandlerLivenessService.lastGameWordsOf(id);
 
-  const { wakeAndLoadService, hubSpeakerLoad, displayPowerCheck } = createWakeAndLoadService({
+  const { wakeAndLoadService, hubSpeakerLoad, displayPowerCheck, wakeVolume: sharedWakeVolume } = createWakeAndLoadService({
     deviceService: deviceServices.deviceService,
     haGateway: homeAutomationAdapters.haGateway,
     devicesConfig: devicesConfig.devices || {},
     broadcast: broadcastEvent,
     eventBus,
     deviceScreens,
+    screenPairs,
     prewarmService,
     sessionControlService,
     commandHandlerLivenessService,
@@ -3850,6 +3870,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     }),
     logger: rootLogger.child({ module: 'wake-and-load' })
   });
+  wakeVolume = sharedWakeVolume;
 
   // The one device fleet service: served by /api/v1/device below, and the
   // service Home Line holds the TV volume through (cap + shared boost window).
@@ -3875,7 +3896,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   const pianoLessonCalls = createPianoLessonCalls({ configService, deviceService: deviceServices.deviceService, broadcast: broadcastEvent, scheduler: new NodeApplicationScheduler(), logger: rootLogger.child({ module: 'piano-lesson-calls' }) });
   const pageVisits = pageVisitKind({
     announce: (deviceId, message) => broadcastEvent({ topic: HOMELINE_TOPIC(deviceId), ...message }),
-    wakeScreen: async deviceId => { const device = deviceServices.deviceService.get(deviceId); if (device?.getCapabilities().deviceControl) await device.powerOn(); },
+    wakeScreen: async deviceId => { const device = deviceServices.deviceService.get(deviceId); if (device?.getCapabilities().deviceControl) await wakeVolume.wake(deviceId, () => device.powerOn()); },
     wait: ms => new NodeApplicationScheduler().wait(ms), logger: rootLogger.child({ module: 'instruct-visits' }),
   });
   callLeaseService = createCallLease({ notify: broadcastEvent, kinds: { ...homelineCallKinds, lesson: pianoLessonCalls.kind, visit: visitCallKind, 'page-visit': pageVisits }, deviceService: deviceServices.deviceService, wakeAndLoadService, volumeService: deviceFleetService, volumeHoldStore: createCallVolumeHoldStore({ configService }), deviceOf: id => deviceScreens.deviceOf(id), logger: rootLogger.child({ module: 'homeline-lease' }), clock: { now: () => Date.now() }, scheduler: new NodeApplicationScheduler() });
@@ -4047,7 +4068,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
    * @returns {Promise<{ok: boolean, error?: string}>}
    */
   let startReadingSession = null;
-  const broadcastScreenWake = new WakeScreenForBroadcast({ devices: deviceServices.deviceService });
+  const broadcastScreenWake = new WakeScreenForBroadcast({ devices: deviceServices.deviceService, wakeVolume });
   const wakeScreenForBroadcast = (args) => broadcastScreenWake.execute(args);
 
   // The Books domain (metadata gateways, household repository, ResolveBook),
@@ -4116,11 +4137,13 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     livenessService: deviceLivenessService,
     logger: rootLogger.child({ module: 'playback-hub-session' }),
   }) ?? null;
+  switchStatus = deviceLivenessService.activityService;
+  switchableDevices = deviceServices.deviceService;
   pairService ??= createScreenPairs({ grants: screenGrants, configService, deviceService: deviceServices.deviceService, activityService: deviceLivenessService.activityService,
     sessions: sessionControlService, reports: deviceReports, eventBus, screens: deviceScreens, livenessService: deviceLivenessService,
     gateway: devicePresenceGateway, logger: rootLogger.child({ module: 'screen-pair' }) });
   v1Routers.device = withRequestContext(createDeviceApiRouter({
-    deviceScreens, screenPairs, screenGrants, pagesScreen: pairAhead?.screenOf,
+    deviceScreens, screenPairs, screenSwitches, screenGrants, pagesScreen: pairAhead?.screenOf,
     activityService: deviceLivenessService.activityService,
     householdId, shareTargets,
     otpRegistry: workloads,
@@ -4146,6 +4169,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     readGate: () => languageStudyService.describeGate(),
     deviceServices,
     wakeAndLoadService: mediaHouse.wrapWakeAndLoad(wakeAndLoadService),
+    wakeVolume,
     senderOf: req => launch.senderOf(req),
     ambienceRuntime,
     audioMix,
@@ -6733,10 +6757,15 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
   registerRuntimeSurfaceInventory?.('mqtt', () => {
     if (!legacyMqtt) {
       const reports = [...householdInputs.values()].map(inputs => inputs.surfaceInventory());
-      return {
-        mounted: reports.flatMap(report => report.mounted),
-        opaque: [...unavailableInputs, ...reports.flatMap(report => report.opaque)],
-      };
+      return reconcileHouseholdBrokerInventory({
+        households: scopedHouseholds.map(id => ({
+          householdId: id,
+          fitness: configService.getHouseholdAppConfig(id, 'fitness') ?? {},
+          partySelectors: buzzersToSelectors(configService.getHouseholdAppConfig(id, 'party-games')?.buzzers),
+        })),
+        reports,
+        unavailable: unavailableInputs,
+      });
     }
     const inputs = [];
     if (enableMqtt) {

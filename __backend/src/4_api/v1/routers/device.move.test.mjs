@@ -29,7 +29,7 @@ describe('a move through the device routes', () => {
       .expect(200);
     expect(dispatchService.load).toHaveBeenCalledWith('tablet', expect.objectContaining({
       play: 'youtube:V-pMq-Grr0A', startSeconds: '1426.3', moveId: 'mv-42', moveFrom: 'office-tv', moveFromName: 'Office TV',
-    }), {});
+    }), { sendKind: 'home-automation' });
   });
 
   it('POST /session/queue/play-now carries the move keys in the queue params', async () => {

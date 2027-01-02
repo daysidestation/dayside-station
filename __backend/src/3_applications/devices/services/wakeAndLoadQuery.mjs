@@ -19,6 +19,10 @@ export const isDisplayQuery = (query) => typeof query?.display === 'string' && q
  * from another person, for another player or from the beginning: each of them is asked about on its own.
  */
 export function loadIntent(query, options = {}) {
+  // The same title for another screen of the device is another load.
+  if (options.screen != null) {
+    return `screen=${options.screen}|${loadIntent(query, { ...options, screen: null }) ?? JSON.stringify(query ?? {})}`;
+  }
   if (query?.play == null) {
     if (!isDisplayQuery(query)) return null;
     const game = isGameId(query.display) ? gameAsk(query, options) : {};
@@ -55,6 +59,22 @@ export function isPausedQuery(query) {
   return !['0', 'false', 'no', 'off'].includes(String(v).toLowerCase());
 }
 
+/** Whether the query starts something now, rather than adding to what plays. */
+function isPlayNow(query) {
+  if (query.itemAction == null) return (query.op ?? 'play-now') === 'play-now';
+  try { return ['playNow', 'shuffle'].includes(decodeItemAction(query.itemAction)?.kind); } catch { return false; }
+}
+
+/** What a query says about how, not what. */
+const MANNER = new Set(['volume', 'quality', 'maxVideoResolution', 'op', 'shuffle']);
+
+/** Whether a send puts something else in the place of what a screen shows: not an add, a play-next, a brief look or a mere wake. */
+export function replacesWhatPlays(query = {}, { adoptSnapshot = null } = {}) {
+  if (adoptSnapshot) return true;
+  if (isBriefQuery(query) || query['play-next'] != null || !isPlayNow(query)) return false;
+  return Object.keys(query).some((key) => !MANNER.has(key));
+}
+
 /**
  * What the screen does when this load's programme plays through — the
  * `endOfQueue` the screen's session controls apply from the queue op
@@ -77,15 +97,7 @@ export function resolveCastEndOfQueue(query = {}, { origin = null, canPowerOff =
   if (origin?.kind !== 'device') return { mode: null, reason: 'not-a-cast' };
   if (endBehavior && endBehavior !== 'nothing') return { mode: null, reason: 'end-behavior' };
   if (isBriefQuery(query)) return { mode: null, reason: 'brief' };
-  let replaces;
-  if (query.itemAction != null) {
-    let action = null;
-    try { action = decodeItemAction(query.itemAction); } catch { action = null; }
-    replaces = action?.kind === 'playNow' || action?.kind === 'shuffle';
-  } else {
-    replaces = (query.op ?? 'play-now') === 'play-now';
-  }
-  if (!replaces) return { mode: null, reason: 'not-a-replace' };
+  if (!isPlayNow(query)) return { mode: null, reason: 'not-a-replace' };
   if (!canPowerOff) return { mode: null, reason: 'no-power-control' };
   return { mode: 'off', reason: 'cast-default' };
 }

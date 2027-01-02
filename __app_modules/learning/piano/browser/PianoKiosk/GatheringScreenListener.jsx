@@ -39,8 +39,8 @@ function InGathering({ id, person, deviceId, onRead, onOver }) {
   const over = Boolean(chess) && gathering.activity.view.state === 'over';
   useEffect(() => { if (gathering) onRead(gathering); }, [gathering, onRead]);
 
-  const { gameId = null, learnerId = null, paid = false } = (!over && chess) || {};
-  useEffect(() => { nameGame(gameId ? { gameId, learnerId, paid } : null, id); }, [id, gameId, learnerId, paid]);
+  const { gameId = null, learnerId = null, paid = false, key = null } = (!over && chess) || {};
+  useEffect(() => { nameGame(gameId ? { gameId, learnerId, paid, key } : null, id); }, [id, gameId, learnerId, paid, key]);
   useEffect(() => () => nameGame(null), []);
 
   // Each time an activity comes to the screen it has a new number. Whoever has gone somewhere else since stays there.

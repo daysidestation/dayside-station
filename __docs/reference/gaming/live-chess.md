@@ -6,6 +6,8 @@ holds the game, and every screen follows it.
 
 ## Rules
 
+- **The piano lets a visitor in.** Somebody from outside the household plays only after a yes at the piano. See
+  [Visitors](#visitors).
 - **The piano offers, the other player joins.** The Games picker has *Chess with a friend* (`chess-live`) beside *Piano
   Chess* (against the computer). Nobody can start a game away from the piano, and there is no solo play there. The one
   exception is [a call](#in-a-call).
@@ -40,24 +42,67 @@ player who is offered Piano Chess. See [the game budget](../piano/games-budget-g
 
 ### Visitors
 
-A visitor plays without belonging to the household. Their id starts with `visitor-`, and an id that starts so is always
-a visitor's. They have no school lock and no board-game day, and nobody in the family gets credit for their moves. A
-visitor can join a game and cannot offer one.
+A visitor is anybody who is not on the household's list (`GET /api/v1/household/roster`), whatever their id looks like.
+That includes somebody signed in with an account from outside the household. The friends page makes ids that start with
+`visitor-`, and such an id is always a visitor's. While the list cannot be read, everybody is a visitor. They
+have no board-game day, and nobody in the family gets credit for their moves. A visitor can ask to join a game. They
+never host one, neither a new game nor one that is handed back, so nothing is offered while the list cannot be read.
 
-Every seat in a game carries `visitor`, `true` or `false`. A request may send it. The server refuses these with
-`400 invalid_visitor`:
+**Somebody at the piano says yes first.** A visitor who presses Play has no seat yet. Their page says *Asking <name>*,
+with Cancel. The card at the piano that waits for a friend shows *<name> wants to play*, with **Yes** and **No**.
 
-- `visitor: true` with an id that does not start with `visitor-`, so nobody can play as a child by mistake;
+- **Yes** starts the game. **No** tells the visitor *Not this time* and leaves the offer open for somebody else. That
+  visitor cannot ask for the same offer again.
+- **A request goes away** when the visitor cancels or leaves the page, after 30 s of silence, and with the offer. A page
+  that comes back from a longer silence says that the request ran out, and offers to ask again.
+- **An offer waits for an answer:** while somebody is asking, it ends up to 30 s later than its 10 minutes.
+- **One at a time.** The piano shows the first of at most four, and the others wait in order. The card takes no answer in
+  its first 0.7 s, so a tap meant for what was there before says nothing.
+- **A household member joins at once**, past whoever is asking. The visitors are told that the game has started, and can
+  watch. Watching needs no yes.
+- **A rematch needs no second yes.** *New game* at the piano, after a game that was played to a result, lets the same
+  visitor straight back in, once. After a game that somebody left, or that ended because somebody stayed away, they ask
+  again. They also ask again once the child has left Chess with a friend or
+  their piano has been silent for 30 s, or when 10 minutes have passed since the game.
+- **The card is answered by touch**, or with the keys of a keyboard on its buttons. Piano keys do nothing on it.
+
+The server holds to this, whatever a page sends:
+
+- **The piano's key.** The piano makes a secret key for its offer and keeps it until that offer or game is over, also
+  when its app starts again. `answer` counts only with that key. An offer without a key, like the one a call makes, has
+  nobody who can let a visitor in, so a visitor is refused.
+- **The visitor's secret.** Their page makes one and sends it with the request. Only with it can the request be kept up
+  or taken back, and only with it is the rematch open to them.
+- No answer, message or log carries either of them.
+- **One piano at a time.** While a child's offer or game with a visitor is open at one piano, a second one is refused
+  with `409 open_elsewhere`. Once the first has been silent for 30 s, the second one takes its place. An offer without a
+  key gives way to one with a key at once.
+- **After a restart** the server has forgotten offers, requests, secrets and rematches. What lasts is its own signing
+  secret, in its configuration, with which it seals the id of every game offered with a key. So only the piano that has
+  the key can hand back a game with a visitor, and nobody can work out an id that fits a key of their own.
+
+Every seat in a game carries `visitor`, `true` or `false`. A request may send it, and it decides nothing. The server
+refuses these with `400 invalid_visitor`:
+
+- `visitor: true` with the id of a household member, so nobody can play as a child by mistake;
 - a `visitor` that is not `true` or `false`;
-- a visitor as the host.
+- a visitor as the host of an offer or of a game that is handed back.
 
-**Seats are names, not proof.** A seat is a household id or a visitor's id, a request says in `by` or `player` whose seat
-it acts for, and anybody at home can read the ids in the list of games. So at home a browser can act for another player:
-move, resign or leave in their seat, or sit down under a child's id. The pages never do. Nothing on the server stops a
-request that does.
+**Seats are names, not proof.** Screens at home never sign in, so the server cannot tell who sends a household id. A
+seat is an id, a request says in `by` or `player` whose seat it acts for, and anybody at home can read the ids. So at
+home a browser that sends its own requests can act for another player: move, resign or leave in their seat, or join
+under a household member's id, **without a yes at the piano**. It can also offer a game in a child's name while that
+child has none open, and seat somebody in it. The pages never do any of this.
+
+What the child's own piano then shows depends on that game:
+
+- between two household ids, it is handed the game and shows it as the child's own;
+- with a visitor, or an offer made with another key, it says that the game is open on another screen, until the sender of
+  those requests has been silent for 30 s;
+- an offer without a key, which nobody has joined, gives way to the piano's own.
 
 **The school lock covers a seat with a household id, and only the pages ask for it.** A child whose school work is not
-done and who is not signed in can give a name and play as a visitor. Nothing at the piano asks who the visitor is.
+done and who is not signed in can give a name and ask as a visitor. Whoever is at the piano decides, and may be a child.
 
 ## The friends page
 
@@ -70,7 +115,7 @@ done and who is not signed in can give a name and play as a visitor. Nothing at 
 - **`/chess/friends/<game id>`** is one game: to play for its two players, to watch for everybody else. Opening or
   reloading the address never joins a game; only a press does.
 - **Who plays** is the person signed in. Somebody who is not signed in gives a name and plays as a visitor, and that
-  browser tab keeps their seat through a reload.
+  browser tab keeps their seat through a reload. A visitor [asks the piano first](#visitors).
 - **School comes first** for a signed-in child, by the same `piano.games` entitlement as on the tablet. While it is
   closed or cannot be read, the page gives the reason in place of Play and asks again every 15 s. A signed-in adult is
   known by the station's list of people, and plays. An account that may not read that list, and has no school day, is
@@ -120,9 +165,9 @@ the operator opened in [test mode](../devices/commands.md#test-mode) may join wi
 *Play chess* on Instruct's call page is the stage provider `games.chess` (`browser/stage.mjs`). The call carries
 the game's id and nothing else; both ends read, move and beat through the routes below, so nobody leads the board.
 
-- **Seats.** The instructor says who is at the screen. That child is the host and plays White first; the instructor
-  joins as the guest. An offer the child already made at the piano is taken as it is. A child in a game with
-  somebody else is left alone.
+- **Seats.** Both are on the household's list; a caller who is not is told so. The instructor says who is at the screen.
+  That child is the host and plays White first; the instructor joins as the guest. An offer the child already made at
+  the piano is taken as it is. A child in a game with somebody else is left alone.
 - **School first** is not asked: the instructor chose to play.
 - **What it counts toward:** a result goes on the board-game day for both players.
 - **Presence.** Each end beats while the item is open, hidden or not. An end that drops out of the call goes away
@@ -142,26 +187,34 @@ board. The tablet rings only with `visits: ask` or `drop-in` in its device file.
 |---|---|---|
 | `GET /` | | open, playing, paused and just-ended games |
 | `GET /:id` | | one game (404: the server does not have it) |
-| `POST /` | `{host, deviceId}` or `{host, restore}` | offer (one per host), or hand back a lost game |
-| `POST /:id/join` | `{player: {id, name, visitor?}, deviceId}` | take the guest seat |
+| `POST /` | `{host, deviceId, key?, rematch?: {id, key}}` or `{host, key?, restore}` | offer (one per host), also as the rematch of an ended game, or hand back a lost game |
+| `POST /:id/join` | `{player: {id, name, visitor?, secret?}, deviceId}` | take the guest seat; a visitor asks for it, and the game stays `open` |
+| `POST /:id/answer` | `{key, visitor, yes}` | the piano lets the visitor with that id in, or not |
 | `POST /:id/move` | `{by, ply, from, to, promotion?}` | one move; `ply` = moves the sender saw |
-| `POST /:id/presence` | `{by}` | still here |
-| `POST /:id/resign` / `leave` / `end` | `{by}` | resign; leave (withdraws an offer); end once the partner is away 2 min |
+| `POST /:id/presence` | `{by, secret?}` | still here, or still asking |
+| `POST /:id/resign` / `leave` / `end` | `{by}`, and `secret?` for `leave` | resign; leave (withdraws an offer, or a visitor's request); end once the partner is away 2 min |
 | `GET /:id/screens` | | every screen, and how this game stands on it: `opening`, `open`, `failed` or `null` |
 | `POST /:id/screens` | `{screenId, replace?}` | show the game there; answers once it is admitted, before it is open |
 
 A refusal about the board is `409 {error, game}` with the board as it is (`not_your_turn`, `illegal_move`, `stale_ply`,
-`not_open`, `not_playing`, `own_game`, `partner_present`); a stranger is 403. Showing a game is refused with
-`409 screen_busy`, `409 game_over` or `404 no_such_screen`.
+`not_open`, `not_playing`, `own_game`, `partner_present`, `open_elsewhere`, and `not_a_player` for somebody without a
+seat). About a visitor it is `409` too: `visitor_refused`, `too_many_asking` and `nobody_to_ask` for a join,
+`not_the_piano` and `not_asking` for an answer, and `approval_required` for a game handed back without the key of its
+offer. Showing a game is refused with `409 screen_busy`, `409 game_over` or `404 no_such_screen`.
+
+An open game carries `asking`, the visitors asking now as `{id, name}` with the first one first, and `refused`, the ids
+of those who got a no.
 
 Every change goes out whole on the `chess-live` topic as `{event, game}`; a new subscriber is sent the open, playing
 and paused games (`event: 'replay'`). The screens also read `GET /` every 5 s.
 
 **After a restart** the server has no games. The piano sees that its game is gone and hands it back with its moves, and
 the server replays them through the rules under the same id. The players keep their seats, a visitor stays a visitor, and
-the other screens follow without a reload. An offer nobody had taken is made again under a new id.
+the other screens follow without a reload. While the server does not take it, the piano keeps the board up and tries
+again after 2, 4, 8 and 16 s and then every 30 s. It stops when the server says that it will never take that game. An
+offer nobody had taken is made again under a new id.
 The piano hands back only a game that was being played. A paused one comes back, still paused, from what `exportGame`
-gave.
+gave. A game with a visitor comes back only with the key it was offered with.
 
 **A game handed back that the server already has** is returned as it is. Anybody at home can read a game's moves and send
 a request, so a request never changes a game that is there, and never pauses or resumes one.
@@ -172,16 +225,23 @@ paused game paused. Otherwise the server keeps its own game, and logs `restore-r
 never changes. Whoever saves an export deletes it when the game ends, because an old copy can bring a finished game back
 and credit it again.
 
+**In a gathering** the gathering lets its players in. A game it makes carries a key of its own, so chess seats the
+visitor who has the guest part without asking at the piano, and the gathering hands that game back after a restart with
+the same key. The piano plays a game that its gathering has open for this player without a key of its own, so that it
+does not take that game for one of another piano's. An offer that was made at the piano keeps the piano's key: a visitor
+who takes it up through a gathering asks at the piano like anybody else.
+
 **At the end of a game**, a result (checkmate, a draw, a resignation once both have moved) is recorded on the board-game
 day of each household player (`gameId: 'chess'`, session id `live-…`).
 
 ## Logs
 
-Server: `chess.live.offered`, `restored`, `restore-refused` (why), `joined`, `paused`, `resumed`, `moved`, `refused`
-(code), `away`, `back`, `end-offered`, `ended` (reason, winner, plies), `swept`; `chess.screen.opening`, `opened`,
-`not-opened`, `busy` (why), `unreadable`, `load-failed`, `home`, `home-failed`, `left-alone`.
+Server: `chess.live.offered`, `restored`, `restore-refused` (why), `asked`, `answered`, `stopped-asking`, `joined`,
+`paused`, `resumed`, `moved`, `refused` (code), `away`, `back`, `end-offered`, `ended` (reason, winner, plies), `swept`,
+`household-unreadable`; `chess.screen.opening`, `opened`, `not-opened`, `busy` (why), `unreadable`, `load-failed`,
+`home`, `home-failed`, `left-alone`.
 Screens: `chess.live.join`, `chess.live.move-sent`, `chess.live.move-refused`, `chess.live.refused`,
-`chess.live.visitor-named`, `chess.live.lost`, `chess.live.restore`, `chess.live.play-computer`, `chess.screen.asked`,
+`chess.live.visitor-named`, `chess.live.lost`, `chess.live.restore`, `chess.live.restore-failed`, `chess.live.answer`, `chess.live.play-computer`, `chess.screen.asked`,
 `chess.screen.refused`.
 
 ```
@@ -197,6 +257,7 @@ Screens: `chess.live.join`, `chess.live.move-sent`, `chess.live.move-refused`, `
 | Routes | `server/api/liveChess.mjs` |
 | The friends page and the watching view | `browser/friends/` (`FriendsPage.jsx`, `ChessWatch.jsx`) |
 | The other player's board | `browser/ChessPartner.jsx` |
+| A visitor's request, kept up and withdrawn | `browser/useAsking.js` |
 | The piano's side | `__app_modules/learning/piano/browser/PianoChessGame/PianoLiveChess.jsx` |
 | Chess in a gathering | `browser/gathering/` (`GatheringChess.jsx`), `server/application/ChessActivity.mjs` |
 | The school lock on both pages | `frontend/src/lib/pianoGamesAccess.js` |

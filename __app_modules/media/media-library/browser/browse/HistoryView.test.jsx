@@ -497,6 +497,12 @@ describe('HistoryView', () => {
     expect(await screen.findByTestId('history-empty')).toHaveTextContent('Things played on any device will show up here.');
   });
 
+  it.each([[401, /^Sign in to see historySign in$/], [403, /^This browser can’t see history$/]])('a refused read (%s) is not a failed one', async (status, said) => {
+    historyAnswer = () => Promise.reject(Object.assign(new Error('no'), { status }));
+    renderView();
+    expect(within(await screen.findByTestId('history-error')).getByRole('alert')).toHaveTextContent(said);
+  });
+
   it('a failed read keeps the space with Retry, and Retry reads again', async () => {
     historyAnswer = () => Promise.reject(new Error('HTTP 500: boom'));
     renderView();
@@ -782,6 +788,10 @@ describe('historyModel', () => {
     expect(playStart({ place: { playhead: 2990, duration: 3000, finished: true } })).toEqual({ startAt: 0 });
     expect(playStart({ place: { playhead: 0, duration: 3000, finished: false } })).toEqual({ startAt: 0 });
     expect(playStart({})).toEqual({ startAt: 0 });
+    // A chapter starts at itself: its place is in the whole recording.
+    const chapter = { contentId: 'plex:9#4', title: 'Carol', type: 'movie', segment: { start: 928, end: 1100 }, place: { playhead: 1000, duration: 5000, finished: false } };
+    expect(sittingPlayTarget({ kind: 'media', items: [chapter] })).toMatchObject({ mode: 'continue', item: { id: 'plex:9#4', segment: chapter.segment }, start: { startAt: 0 } });
+    expect(sittingPlayTarget({ kind: 'occasion', items: [chapter, { contentId: 'plex:2' }] })).toMatchObject({ mode: 'queue', items: [{ segment: chapter.segment }, { id: 'plex:2' }] });
   });
   it('a place on this browser or on one nobody named reads as part of the sentence', () => {
     const on = (name) => placeWords({ place: { playhead: 2400, duration: 3000, finished: false, deviceId: 'browser:x' } }, () => name);

@@ -58,19 +58,21 @@ export class DeviceActivityService {
   #scheduler;
   #capabilitiesFor;
   #screensFor;
+  #switchesFor;
   #logger;
   #screens;
   #revision = 0;
   // A device whose screens are changing over, by id: its record as it was.
   #frozen = new Map();
 
-  constructor({clock = Date, canonicalize = id => id, acceptsPublisher = () => true, scheduler, capabilitiesFor = () => [], screensFor = () => [], screens = ONE_PAGE_EACH, logger = console} = {}) {
+  constructor({clock = Date, canonicalize = id => id, acceptsPublisher = () => true, scheduler, capabilitiesFor = () => [], screensFor = () => [], switchesFor = () => [], screens = ONE_PAGE_EACH, logger = console} = {}) {
     this.#clock = clock;
     this.#canonicalize = canonicalize;
     this.#acceptsPublisher = acceptsPublisher;
     this.#scheduler = scheduler;
     this.#capabilitiesFor = capabilitiesFor;
     this.#screensFor = screensFor;
+    this.#switchesFor = switchesFor;
     this.#logger = logger;
     this.#screens = screens;
   }
@@ -91,6 +93,12 @@ export class DeviceActivityService {
   /** The device reports its main screen again, and whoever waits on it is told. */
   thaw(id) {
     this.#frozen.delete(id);
+    const d = this.#devices.get(this.#key(id));
+    if (d) this.#commit(d,d.reports);
+  }
+
+  /** Something the station itself says about a device is new: whoever waits on it is told. */
+  statusChanged(id) {
     const d = this.#devices.get(this.#key(id));
     if (d) this.#commit(d,d.reports);
   }
@@ -406,6 +414,7 @@ export class DeviceActivityService {
     if (configured?.length) status.capabilities = [...new Set([...configured,...status.capabilities ?? []])];
     const screens = this.#screensFor(deviceId);
     if (screens.length) status.screens = screens;
+    if (reader !== undefined) this.#addSwitches(deviceId,status);
     const snapshot = {version:1,deviceId,revision,activities,status,
       ...(!hasReported && {contactOnly:true}),
       ...(observedAt !== undefined && {observedAt}),
@@ -429,7 +438,17 @@ export class DeviceActivityService {
   summary(id,reader) { return this.#snapshot(this.#fresh(id),reader ?? {}); }
   extended(id,reader,cursor) { return this.#snapshot(this.#fresh(id),reader ?? {},'extended',cursor); }
   /** One reader's page of a device's whole record. The router asks for this, so it need not know how a page is cut. */
-  page(deviceId,reader,view,cursor) { return project(this.current(deviceId),reader,view,cursor); }
+  page(deviceId,reader,view,cursor) {
+    const snapshot = this.current(deviceId);
+    this.#addSwitches(snapshot.deviceId,snapshot.status);
+    return project(snapshot,reader,view,cursor);
+  }
+
+  /** Only for a reader outside: asking for them has the states read again. */
+  #addSwitches(deviceId,status) {
+    const switches = this.#switchesFor(deviceId);
+    if (switches.length) status.switches = switches;
+  }
 
   /** What a device offers now that saves before it ends something: `{ activityId, action }` each. */
   savingControlsOf(id) {

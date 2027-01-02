@@ -1,15 +1,15 @@
 // shared/OwnCover.jsx
 // The cover of an item's own page: one picture alone, large, whole and in its own proportions. Its room is kept by
-// the shape the server said (ArtFrame.scss), filled and with the kind's sign until a picture is there, so nothing
+// the shape the server said (CoverArt.scss), filled and with the kind's sign until a picture is there, so nothing
 // moves when it comes; then the picture alone is seen, against the top of that room. Where the source draws it larger
 // (`art.sizes`), the browser takes the size this screen needs and lays it over the small one, which is there sooner: a
-// source may have to make the large one first. Covers standing together are ArtFrame's.
+// source may have to make the large one first. Covers standing together are CoverArt's.
 import React, { useEffect, useRef, useState } from 'react';
 import { normalizeImageUrl } from '../../../../../frontend/src/lib/api.mjs';
 import { artSizesOf, artUrlOf } from '../browse/artShape.js';
 import { sourceIconComponent } from '../browse/sourceIcons.jsx';
 import { titleProps } from '../household/titleAt.js';
-import { useHeldShape } from './ArtFrame.jsx';
+import { useHeldShape } from './CoverArt.jsx';
 
 // How wide the page draws it (.detail-layout in browse/Browse.scss).
 const DRAWN = '(max-width: 767px) 112px, (max-width: 1199px) 240px, 380px';

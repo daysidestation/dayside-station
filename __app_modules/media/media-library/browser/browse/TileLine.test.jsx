@@ -12,7 +12,7 @@ vi.mock("../logging/mediaLog.js", () => {
 });
 
 import mediaLog from "../logging/mediaLog.js";
-import { ArtFrame } from "../shared/ArtFrame.jsx";
+import { CoverArt } from "../shared/CoverArt.jsx";
 import { TileLine, TileGrid, shownCount } from "./TileLine.jsx";
 
 describe('shownCount', () => {
@@ -74,7 +74,7 @@ describe('TileLine', () => {
 });
 
 describe('the covers of a section', () => {
-  const Tile = ({ item, layout }) => <ArtFrame item={item} alone={layout === 'lead'} testId={`art-${item.id}`} />;
+  const Tile = ({ item, layout }) => <CoverArt item={item} alone={layout === 'lead'} testId={`art-${item.id}`} />;
   const tile = (id, shape, layout = 'row') => <Tile key={id} item={{ id, thumbnail: `/${id}`, art: { shape } }} layout={layout} />;
   const setOf = (id) => screen.getByTestId(`art-${id}`).closest('[data-art-mix]');
 

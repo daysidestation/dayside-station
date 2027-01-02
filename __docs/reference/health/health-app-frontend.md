@@ -95,6 +95,14 @@ previews compose independently and adjust counted food totals without counting
 group headers twice. Failed numeric drafts keep their intended values and local
 Retry/Discard controls.
 
+An authorized food log stays visible during refresh and after a 503. A 401 or
+403 on the dated day read removes its saved and provisional rows, closes row
+editors and delete confirmations, and retires older reconciliation reads for
+that date. Retry and date re-entry wait for a fresh snapshot. A read made to
+finish a partially acknowledged save follows the same rule. The diary measures
+the shared day request once as `DiarySession/foodLog`, even when several meal
+headers show a subtotal placeholder.
+
 Explicit retries reuse the same request ID and bytes. Intentional identical
 submissions get different IDs. Local reservations coordinate this browser
 session; server version checks protect writes from other clients. There is no

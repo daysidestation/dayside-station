@@ -1,5 +1,8 @@
 import { LiveChessService } from '../../../server/application/LiveChessService.mjs';
 
+/** The secret of the piano in these tests, sent with its offers. */
+export const PIANO_KEY = 'piano-key-0123456789';
+
 /** What the station answers about one person's school day: nothing at all for somebody School does not track. */
 function schoolDay(people, query) {
   const id = query.get('subjectId');
@@ -16,7 +19,8 @@ function schoolDay(people, query) {
 /**
  * A station for the page tests: the real referee behind the live chess routes. `restart()` loses every game, as a
  * restart does, `restore()` is the piano handing its game back, `down` makes every request fail, and while it is
- * `deaf` no page hears of a change.
+ * `deaf` no page hears of a change. `slowJoins` holds back the answers to a join, which has been made by then.
+ * `outsiders` are ids of no household member.
  * `slowScreens` holds back the answers to reads of the screens, each with what was true when it was asked.
  * `people` are the household: `{ id, name, adult, school }`. An adult has no school day. A child's is done unless `school`
  * says `'left'` or `'unknown'`.
@@ -28,18 +32,27 @@ export function chessStation({ people = [] } = {}) {
   let tell = () => {};
   const referee = () => new LiveChessService({
     idFactory: () => `g${next += 1}`,
+    isHousehold: (id) => !id.startsWith('visitor-') && !station.outsiders.includes(id),
+    // Not one-way like the station's. These tests only need it to be right or wrong.
+    seal: (text) => [...text].reduce((sum, letter) => (sum * 31 + letter.charCodeAt(0)) >>> 0, 7).toString(36),
     announcer: { changed: (event, game) => { station.heard(event, game); if (!station.deaf) tell({ topic: 'chess-live', event, game: JSON.parse(JSON.stringify(game)) }); } },
   });
   const station = {
-    requests, people, down: false, deaf: false, slowScreens: null, tvs: [], chess: referee(),
+    requests, people, outsiders: [], down: false, deaf: false, slowScreens: null, slowJoins: null, tvs: [], chess: referee(),
     /** What else on the station hears of every change. */
     heard() {},
     /** Answers whoever was listening before. */
     onMessage(listener) { const before = tell; tell = listener; return before; },
+    /** A child at the piano offers a game. */
+    offer: (host = { id: 'alex', name: 'Alex' }) => station.chess.offer({ host, deviceId: 'piano', key: PIANO_KEY }),
+    /** The piano asks for the next game of the same two. */
+    rematch: (id) => station.chess.offer({ host: { id: 'alex', name: 'Alex' }, key: PIANO_KEY, rematch: { id, key: PIANO_KEY } }),
+    /** The child at the piano answers the visitor who asked first. */
+    answer: (id, yes) => station.chess.answer(id, { key: PIANO_KEY, visitor: station.chess.get(id).asking[0].id, yes }),
     writes: () => requests.filter(({ method }) => method !== 'GET'),
     restart() { station.chess = referee(); },
     restore: ({ id, host, guest, moves }) => station.chess.offer({
-      host, restore: { id, guest, hostColor: host.color, moves },
+      host, key: PIANO_KEY, restore: { id, guest, hostColor: host.color, moves },
     }),
   };
   const answer = (status, body) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
@@ -68,7 +81,9 @@ export function chessStation({ people = [] } = {}) {
       }
       if (!id && method === 'POST') return answer(200, { game: await station.chess.offer(JSON.parse(body), { fromRequest: true }) });
       if (!id) return answer(200, { games: station.chess.list() });
-      return answer(200, { game: await (action ? station.chess[action](id, JSON.parse(body)) : station.chess.get(id)) });
+      const game = await (action ? station.chess[action](id, JSON.parse(body)) : station.chess.get(id));
+      if (action === 'join') await station.slowJoins;
+      return answer(200, { game });
     } catch (error) {
       return answer(error.status ?? 500, { error: error.code, game: error.game ?? null });
     }

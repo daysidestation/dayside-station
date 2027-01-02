@@ -22,7 +22,7 @@ import { useFleetSummary } from '../fleet/useFleetSummary.js';
 import { HouseQuietBar } from '../house/HouseQuietControls.jsx';
 import { useStartStatuses, useStartedByAll } from '../house/useHouseSignals.js';
 import { playOf } from '../house/playOf.js';
-import { ArtCollection } from '../shared/ArtCollection.jsx';
+import { CoverArtSet } from '../shared/CoverArtSet.jsx';
 import { ReadSlot, SignInButton } from '../shared/ReadSlot.jsx';
 import { refusalOf } from '../shared/refusal.js';
 import '../house/House.scss';
@@ -134,12 +134,12 @@ function FleetPage({ house, wide }) {
           <HouseQuietBar shown={cards.length} />
         </div>
         {cards.length > 0 && (
-          <ArtCollection as="ul" className="fleet-cards" aria-label="On now" frame="square" items={cards.map((device) => coverOf({ entry: entryOf(device), activity: activities?.get(device.id) }))}>
+          <CoverArtSet as="ul" className="fleet-cards" aria-label="On now" frame="square" items={cards.map((device) => coverOf({ entry: entryOf(device), activity: activities?.get(device.id) }))}>
             {cards.map((device, position) => (
               <PlayingCard key={device.id} device={device} state={stateOf(device, entryOf(device))} now={now.get(device.id)} activity={activities?.get(device.id)} match={sharedFirst.has(device.id)}
                 lead={position === 0 && playsNow(device)} startStatus={startStatuses.get(device.id)} startedBy={startedBy.get(device.id) ?? null} />
             ))}
-          </ArtCollection>
+          </CoverArtSet>
         )}
         {/* Nothing can start while the house is out of touch. */}
         {wide && connection !== 'lost' && (

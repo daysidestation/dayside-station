@@ -36,8 +36,8 @@ export class SecondTry {
     this.#load = load;
   }
 
-  /** A send begins on this screen. */
-  begins(deviceId, dispatchId) { this.#newest.set(deviceId, { dispatchId, before: this.#openOn(deviceId) }); }
+  /** A send begins on this screen, and was not refused. @param {object|null} [before]  what `openOn` said before it */
+  begins(deviceId, dispatchId, before = this.openOn(deviceId)) { this.#newest.set(deviceId, { dispatchId, before }); }
 
   /** @param {{ sendId: string, retrying: boolean, takeBack: () => void }|null} game  its grant stays until the second try is over */
   schedule(deviceId, dispatchId, query, options, game = null) {
@@ -53,6 +53,7 @@ export class SecondTry {
         const result = await this.#load(deviceId, query, { ...options, _isRetry: true });
         if (result.ok) return this.#logger.info?.('wake-and-load.retry.success', { deviceId });
         this.#logger.warn?.('wake-and-load.retry.failed', { deviceId, failedStep: result.failedStep });
+        if (result.steps?.power?.code === 'SWITCHED_OFF') return undefined;
       } catch (err) {
         this.#logger.error?.('wake-and-load.retry.error', { deviceId, error: err.message });
       }
@@ -61,7 +62,7 @@ export class SecondTry {
   }
 
   /** What a person has open there now. The music of a room is nobody's choice. */
-  #openOn(deviceId) {
+  openOn(deviceId) {
     let last = null;
     try { last = this.#liveness?.getLastSnapshot?.(deviceId) ?? null; } catch { return null; }
     const snapshot = last?.online === false ? null : last?.snapshot;
@@ -71,7 +72,7 @@ export class SecondTry {
   #isTaken(deviceId, dispatchId) {
     const newest = this.#newest.get(deviceId);
     if (newest?.dispatchId !== dispatchId) return true;
-    const open = this.#openOn(deviceId);
+    const open = this.openOn(deviceId);
     return !!open && !(newest.before && isSameProgramme(newest.before, open));
   }
 

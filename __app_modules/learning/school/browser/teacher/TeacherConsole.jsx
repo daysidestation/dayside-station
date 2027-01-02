@@ -1,7 +1,9 @@
 import { useSchoolApi } from '../runtime/useSchoolApi.js';
 import { SchoolSurfaceProvider } from '../portal/SchoolSurface.jsx';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { ErrorState, StateMessage } from '#frontend/lib/ui/states.jsx';
+import { useLoadingRegion } from '#frontend/lib/ui/useLoadingRegion.js';
+import { SkeletonText } from '#frontend/lib/ui/Skeleton.jsx';
+import { ErrorState } from '#frontend/lib/ui/states.jsx';
 import { DataSlot } from '#frontend/lib/ui/DataSlot.jsx';
 import ConsoleShape from './ConsoleShape.jsx';
 import { SchoolButton } from '../portal/SchoolButton.jsx';
@@ -31,6 +33,10 @@ const GLOBAL_NAV = [
   { id: 'coins', label: 'Coins' },
   { id: 'operations', label: 'Fix' },
 ];
+
+function BacklogShape() {
+  return <span aria-hidden="true"><SkeletonText width="12em" /></span>;
+}
 
 function SchoolPanels({ panelKey, actor, PianoProgramsPanel, onDenied, renderAssignments }) {
   const schoolApi = useSchoolApi();
@@ -121,11 +127,17 @@ function SchoolPanels({ panelKey, actor, PianoProgramsPanel, onDenied, renderAss
     }
   }, [route, navigate]);
 
+  const admission = rosterFailed ? 'failed' : status !== 'ready' || !kids ? 'loading' : 'loaded';
+  const timing = useLoadingRegion('SchoolPanels', 'Console', admission);
+  const totals = backlog.pending ? 'loading' : backlog.failed ? 'failed' : backlog.total ? 'loaded' : 'empty';
+  const backlogTiming = useLoadingRegion('SchoolPanels', 'Backlog', backlog.settled && backlog.pending ? null : totals);
+  useLoadingRegion('SchoolPanels', 'Backlog', backlog.settled ? totals : null, 'refresh');
+
   if (rosterFailed) return <ErrorState title="Student roster unavailable." onRetry={() => {
     setRosterFailed(false);
     setAttempt(value => value + 1);
   }} />;
-  if (status !== 'ready' || !kids) return <DataSlot componentId="SchoolPanels" regionId="Console" name="School workspace" outcome="loading" placeholder={ConsoleShape} />;
+  if (admission === 'loading') return <DataSlot timing={timing} componentId="SchoolPanels" regionId="Console" name="School workspace" outcome="loading" placeholder={ConsoleShape} />;
 
   const learner = kids.find((kid) => kid.id === route.learnerId) ?? null;
   const goGlobal = (section) => navigate(teacherSectionPath(section, route.base));
@@ -165,7 +177,9 @@ function SchoolPanels({ panelKey, actor, PianoProgramsPanel, onDenied, renderAss
           {GLOBAL_NAV.map(({ id, label }) => <SchoolButton key={id} variant="plain" type="button"
             aria-current={route.kind === 'section' && route.section === id ? 'page' : undefined}
             onClick={() => goGlobal(id)}>
-            {label}{id === 'queue' && backlog.total > 0 && <b aria-label={backlog.total + ' items waiting'}>{backlog.total}</b>}
+            {label}{id === 'queue' && <span className="teacher-queue-count">
+              {backlog.total > 0 && <b aria-label={backlog.total + ' items waiting'}>{backlog.total}</b>}
+            </span>}
           </SchoolButton>)}
           <SchoolButton variant="secondary" type="button" ref={logBookOpenerRef}
             onClick={() => setLogBookOpen(true)}>Log book</SchoolButton>
@@ -190,9 +204,14 @@ function SchoolPanels({ panelKey, actor, PianoProgramsPanel, onDenied, renderAss
         </SchoolButton>)}
       </nav>}
       <div ref={mainRef} className="teacher-workspace__main" tabIndex={-1}>
-        {backlog.failed && <StateMessage role="status" state="unavailable">
-          Action-queue totals unavailable. Open the queue for item-level status.
-        </StateMessage>}
+        <div className="teacher-queue-status">
+          {backlog.pending && !backlog.settled
+            ? <DataSlot componentId="SchoolPanels" regionId="Backlog" timing={backlogTiming}
+                name="action queue totals" outcome="loading" placeholder={BacklogShape} />
+            : backlog.failed && <div role="status">Action-queue totals unavailable.
+              <SchoolButton variant="plain" disabled={backlog.pending} onClick={backlog.refresh}>Retry</SchoolButton>
+            </div>}
+        </div>
         {notSetUp && (
           <section className="teacher-panel" role="status">
             <h2 className="teacher-panel__title">School is not set up yet</h2>

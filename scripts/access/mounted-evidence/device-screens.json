@@ -1,0 +1,92 @@
+[
+  {
+    "id": "device.deviceId",
+    "dimensions": [
+      [
+        "on",
+        "off",
+        "toggle"
+      ],
+      [
+        "get",
+        "head"
+      ]
+    ],
+    "file": "__backend/api.contract.test.mjs",
+    "fullName": "turns one named screen of a device on and off, and loads on it, only for who may control that device",
+    "assembly": "Mounted device router with the real switch, fleet and dispatch services, a synthetic display and a synthetic loader",
+    "cases": {
+      "positive": [
+        200
+      ],
+      "denied": [
+        403
+      ],
+      "invalid-context": [
+        403
+      ]
+    },
+    "descriptions": {
+      "positive": "A device with the control grant switches one named screen. Only that display changes.",
+      "denied": "The control grant is for another device. Nothing is switched.",
+      "invalid-context": "The request is for another household. Nothing is switched."
+    }
+  },
+  {
+    "id": "device.deviceId.load",
+    "dimensions": [
+      [
+        "get",
+        "head",
+        "post"
+      ]
+    ],
+    "file": "__backend/api.contract.test.mjs",
+    "fullName": "turns one named screen of a device on and off, and loads on it, only for who may control that device",
+    "assembly": "Mounted device router with the real switch, fleet and dispatch services, a synthetic display and a synthetic loader",
+    "cases": {
+      "positive": [
+        200
+      ],
+      "denied": [
+        403
+      ],
+      "invalid-context": [
+        403
+      ]
+    },
+    "descriptions": {
+      "positive": "A device with the media control grant loads on one named screen. The screen does not reach the content query.",
+      "denied": "The media control grant is for another device. Nothing is loaded.",
+      "invalid-context": "The request is for another household. Nothing is loaded."
+    }
+  },
+  {
+    "id": "device.deviceId.activities",
+    "dimensions": [
+      [
+        "get",
+        "head"
+      ]
+    ],
+    "file": "__backend/api.contract.test.mjs",
+    "fullName": "turns one named screen of a device on and off, and loads on it, only for who may control that device",
+    "assembly": "Mounted device router with the real switch, fleet and dispatch services, a synthetic display and a synthetic loader",
+    "cases": {
+      "positive": [
+        200
+      ],
+      "denied": [
+        403
+      ],
+      "invalid-context": [
+        403
+      ]
+    },
+    "descriptions": {
+      "positive": "A device with the read grant reads its activity, with the screens a remote can switch.",
+      "denied": "The read grant is for another device. Nothing is told.",
+      "invalid-context": "The request is for another household. Nothing is told."
+    }
+  }
+]

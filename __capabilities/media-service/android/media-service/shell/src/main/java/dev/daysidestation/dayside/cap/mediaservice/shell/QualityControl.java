@@ -82,7 +82,7 @@ final class QualityControl {
         LinearLayout body = sheet.body();
         body.setPadding(0, 0, 0, Math.round(8 * d));
         TextView heading = t.text(a, "Quality", Type.TITLE, t.ink, true);
-        heading.setAccessibilityHeading(true);
+        if (android.os.Build.VERSION.SDK_INT >= 28) heading.setAccessibilityHeading(true);
         heading.setMinHeight(Math.round(HowSheet.TITLE_DP * d));
         heading.setGravity(Gravity.CENTER_VERTICAL);
         heading.setPaddingRelative(side, 0, side, 0);

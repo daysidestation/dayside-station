@@ -1,10 +1,16 @@
+import { DataSlot } from '#frontend/lib/ui/DataSlot.jsx';
+import { dataOutcome } from '#frontend/lib/ui/dataOutcome.js';
+import { SkeletonText } from '#frontend/lib/ui/Skeleton.jsx';
+import { createSchoolResourceStore } from '../runtime/schoolResources.js';
+import { useSchoolResource } from '../runtime/useSchoolResource.js';
+import { useSchoolSurface } from '../portal/SchoolSurface.jsx';
 import { SchoolActivityFrame } from '../portal/SchoolActivityFrame.jsx';
 import { useSchoolApi } from '../runtime/useSchoolApi.js';
 import { SchoolSelect } from '../portal/SchoolSelect.jsx';
 import { SchoolButton } from '../portal/SchoolButton.jsx';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
-import { schoolLog } from "../schoolLog.js";
+
 import MetricTile from "./MetricTile.jsx";
 import CurriculumHistoryOverview from "../progress/CurriculumHistoryOverview.jsx";
 import InstructionalInsightsOverview from "../progress/InstructionalInsightsOverview.jsx";
@@ -56,7 +62,7 @@ const SESSION_STATE_LABEL = {
 
 /**
  * "Today" strip — attempts, sessions in flight, and anything waiting on a
- * grown-up, for ONE learner (Task 6's `GetTeacherToday`). Rendered above that
+ * grown-up, for ONE learner (Task 6's `GetTeacherToday`). Rendered beside that
  * learner's program cards so the household teacher sees today before the
  * historical board underneath it.
  *
@@ -66,13 +72,9 @@ const SESSION_STATE_LABEL = {
  * a broken/dead link would be worse than the count alone, but a link that
  * goes nowhere is worse than either.
  */
-function TodayStrip({ digest, status, kidMode = false }) {
-  if (status === 'error') {
-    return <p className="school-report__today school-report__today-error">Could not load today&apos;s activity.</p>;
-  }
+function TodayStrip({ digest, kidMode = false }) {
   // An absent digest can mean the daily lifecycle is not wired. Only a
   // returned row can establish that its attempt and session counts are zero.
-  if (status !== 'ready') return null;
   if (!digest) return <p className="school-report__today school-report__today-empty">Daily activity summary unavailable</p>;
 
   const { attemptsToday = 0, correctToday = 0, sessionsToday = [], pendingReview = 0 } = digest;
@@ -162,25 +164,39 @@ function FlashcardProgress({ report }) {
   })}</div></section>;
 }
 
-function ProgressOverview({ snapshot, status, onRetry, options, subjects, periodId, setPeriodId, subjectId, setSubjectId, coreOnly, setCoreOnly, focus, learnerName, onFollowUp, kidMode = false }) {
+function ProgressOverview({ setFocus, progress, optionRead, subjects, periodId, setPeriodId, subjectId, setSubjectId, coreOnly, setCoreOnly, focus, learnerName, kidMode = false }) {
   const periodRef = useRef(null);
+  const options = optionRead.data;
+  const snapshot = progress.data;
   const summary = snapshot?.summary;
-  const learnerNames = new Map((options?.learners ?? []).map((learner) => [learner.id, learner.name]));
   const filtered = Boolean(periodId || subjectId || coreOnly);
   const subjectIds = [...new Set([...subjects, ...(subjectId ? [subjectId] : [])])];
   return (
     <section className="school-progress" aria-label="Learning progress">
-      <h2 className="school-progress__heading">{focus ? (learnerName ? `${learnerName}’s progress` : 'Learner progress') : 'Household progress'}</h2>
+      <div className="school-progress__title">
+        <h2 className="school-progress__heading">{focus ? (learnerName ? `${learnerName}’s progress` : 'Learner progress') : 'Household progress'}</h2>
+        {focus && !kidMode && (
+          <SchoolButton variant="secondary" density="compact" type="button" className="school-report__all" onClick={() => setFocus(null)}>
+            ‹ Everyone
+          </SchoolButton>
+        )}
+      </div>
       <div className="school-progress__filters">
-        <label>
-          Period
-          <SchoolSelect ref={periodRef} aria-label="Academic period" value={periodId} onChange={(event) => setPeriodId(event.target.value)}>
-            <option value="">All time</option>
-            {(options?.periods ?? []).map((period) => (
-              <option key={period.periodId} value={period.periodId}>{period.label}</option>
-            ))}
-          </SchoolSelect>
-        </label>
+        <DataSlot componentId="ReportContent" regionId="periods" name="periods"
+          outcome={dataOutcome(optionRead)} onRetry={optionRead.retry} placeholder={PeriodShape}
+          className="school-progress__period"
+          header={
+            <label>
+              Period
+              <SchoolSelect ref={periodRef} aria-label="Academic period" disabled={!options}
+                value={periodId} onChange={event => setPeriodId(event.target.value)}>
+                <option value="">{options ? 'All time' : ''}</option>
+                {(options?.periods ?? []).map(period => (
+                  <option key={period.periodId} value={period.periodId}>{period.label}</option>
+                ))}
+              </SchoolSelect>
+            </label>
+          } />
         <label>
           Subject
           <SchoolSelect aria-label="Subject" value={subjectId} onChange={(event) => setSubjectId(event.target.value)}>
@@ -192,86 +208,94 @@ function ProgressOverview({ snapshot, status, onRetry, options, subjects, period
           <input type="checkbox" checked={coreOnly} onChange={(event) => setCoreOnly(event.target.checked)} />
           Hide electives
         </label>
+        {filtered && <SchoolButton className="school-progress__clear" variant="plain" density="compact" onClick={() => {
+          setPeriodId('');
+          setSubjectId('');
+          setCoreOnly(false);
+          periodRef.current?.focus();
+        }}>Clear filters</SchoolButton>}
       </div>
 
-      {status === 'loading' && <p className="school-report__status" role="status">Loading progress…</p>}
-      {(status === 'error' || (status === 'ready' && !summary)) && <div className="school-browse__inline-status">
-        <p role="alert">Could not load progress.</p>
-        <SchoolButton variant="secondary" density="compact" onClick={onRetry}>Try again</SchoolButton>
-      </div>}
-      {(status === 'empty' || (status === 'ready' && filtered && summary?.evidenceCount === 0)) && (
-        <div className="school-browse__inline-status">
-          <p role="status">{filtered ? 'No progress matches these filters.' : 'Nobody has started anything yet.'}</p>
-        </div>
-      )}
-      {filtered && <SchoolButton className="school-progress__clear" variant="plain" density="compact" onClick={() => {
-        setPeriodId('');
-        setSubjectId('');
-        setCoreOnly(false);
-        periodRef.current?.focus();
-      }}>Clear filters</SchoolButton>}
-
-      {status === 'ready' && summary && (!filtered || summary.evidenceCount > 0) && <>
-        <div className="school-progress__summary">
-          <ProgressFigure label="Questions" value={summary.responseCount.toLocaleString()} />
-          <ProgressFigure label={summary.pendingCount > 0 && summary.scorePercent !== null ? 'Provisional accuracy' : 'Accuracy'} value={summary.scorePercent === null ? '—' : `${summary.scorePercent}%`} />
-          <ProgressFigure label="Activity completions" value={summary.completionCount.toLocaleString()} />
-          {/* "Pending sync" is infrastructure gossip on a child's dashboard
-              (design audit) — teachers keep it, kids don't. */}
-          {!kidMode && <ProgressFigure label="Pending sync" value={summary.pendingCount.toLocaleString()} pending={summary.pendingCount > 0} />}
-        </div>
-
-        {snapshot.followUps.length > 0 && (
-          <section className="school-progress__follow-ups" aria-label="Follow-up practice">
-            <h3>Follow-up practice</h3>
-            <ul className="school-progress__actions" role="list">
-              {snapshot.followUps.map((action) => {
-                const canStart = action.availability === 'ready' && focus && onFollowUp;
-                const learner = learnerNames.get(action.learnerId);
-                const reason = action.availability !== 'ready'
-                  ? action.reason || 'This practice is unavailable right now.'
-                  : !focus ? (learner ? `Open ${learner}’s progress to start.` : 'Open the learner’s progress to start.')
-                    : 'This practice cannot be started here.';
-                return (
-                  <li key={action.actionId}>
-                    {canStart ? (
-                      <SchoolButton variant="secondary" density="compact" onClick={() => onFollowUp(action)}>
-                        {action.label}
-                      </SchoolButton>
-                    ) : (
-                      <div className="school-progress__unavailable">
-                        <strong>{action.label}</strong>
-                        <p>{reason}</p>
-                      </div>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-          </section>
-        )}
-
-        <CurriculumHistoryOverview history={snapshot.curriculumHistory} />
-
-        {snapshot.recentScores.length > 0 && (
-          <div className="school-progress__recent">
-            <h3>Recent scores</h3>
-            <div className="school-progress__score-list">
-              {snapshot.recentScores.map((score) => (
-                <article key={`${score.learnerId}:${score.assessmentId}`} className="school-progress__score">
-                  <strong>{recentScoreTitle(score)}</strong>
-                  {!focus && <span className="school-progress__score-learner">{learnerNames.get(score.learnerId) ?? score.learnerId}</span>}
-                  <div className="school-progress__score-details">
-                    <span className="school-progress__score-value">{score.score.correct}/{score.score.total}{Number.isFinite(score.score.percent) && ` · ${score.score.percent}%`}</span>
-                    <span className="school-progress__score-when">{relativeDay(score.occurredAt)}</span>
-                    {score.verification === 'pending' && <span className="school-progress__pending">{kidMode ? 'Score not yet confirmed' : 'Pending sync'}</span>}
-                  </div>
-                </article>
-              ))}
-            </div>
+      <DataSlot key={JSON.stringify([focus, periodId, subjectId, coreOnly])} componentId="ReportContent" regionId="progress" name="progress"
+        className="school-progress__results"
+        outcome={dataOutcome({ ...progress, isEmpty: () => filtered && summary?.evidenceCount === 0 })}
+        placeholder={ProgressShape} count={kidMode ? 3 : 4} onRetry={progress.retry}
+        refreshing={progress.refreshing} refreshFailed={Boolean(progress.data && progress.error && !progress.refreshing)}
+        empty={<div className="school-progress__no-match">
+          <div className="ds-slot__held"><ProgressShape count={kidMode ? 3 : 4} /></div>
+          <p role="status">No progress matches these filters.</p>
+        </div>}>
+        {summary && (
+          <div className="school-progress__summary">
+            <ProgressFigure label="Questions" value={summary.responseCount.toLocaleString()} />
+            <ProgressFigure label={summary.pendingCount > 0 && summary.scorePercent != null ? 'Provisional accuracy' : 'Accuracy'} value={summary.scorePercent == null ? '—' : `${summary.scorePercent}%`} />
+            <ProgressFigure label="Activity completions" value={summary.completionCount.toLocaleString()} />
+            {/* "Pending sync" is infrastructure gossip on a child's dashboard
+                (design audit) — teachers keep it, kids don't. */}
+            {!kidMode && <ProgressFigure label="Pending sync" value={summary.pendingCount.toLocaleString()} pending={summary.pendingCount > 0} />}
           </div>
         )}
-      </>}
+      </DataSlot>
+    </section>
+  );
+}
+
+// The summary has a predictable size. Lists and history can grow without
+// moving the learner controls when they follow the program cards.
+function ProgressDetails({ snapshot, options, focus, onFollowUp, kidMode }) {
+  const learnerNames = new Map((options?.learners ?? []).map((learner) => [learner.id, learner.name]));
+  return (
+    <section className="school-progress" aria-label="Progress details">
+      {snapshot.followUps.length > 0 && (
+        <section className="school-progress__follow-ups" aria-label="Follow-up practice">
+          <h3>Follow-up practice</h3>
+          <ul className="school-progress__actions" role="list">
+            {snapshot.followUps.map((action) => {
+              const canStart = action.availability === 'ready' && focus && action.learnerId === focus && onFollowUp;
+              const learner = learnerNames.get(action.learnerId);
+              const reason = action.availability !== 'ready'
+                ? action.reason || 'This practice is unavailable right now.'
+                : !focus ? (learner ? `Open ${learner}’s progress to start.` : 'Open the learner’s progress to start.')
+                  : 'This practice cannot be started here.';
+              return (
+                <li key={action.actionId}>
+                  {canStart ? (
+                    <SchoolButton variant="secondary" density="compact" onClick={() => onFollowUp(action)}>
+                      {action.label}
+                    </SchoolButton>
+                  ) : (
+                    <div className="school-progress__unavailable">
+                      <strong>{action.label}</strong>
+                      <p>{reason}</p>
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
+
+      <CurriculumHistoryOverview history={snapshot.curriculumHistory} />
+
+      {snapshot.recentScores.length > 0 && (
+        <div className="school-progress__recent">
+          <h3>Recent scores</h3>
+          <div className="school-progress__score-list">
+            {snapshot.recentScores.map((score) => (
+              <article key={`${score.learnerId}:${score.assessmentId}`} className="school-progress__score">
+                <strong>{recentScoreTitle(score)}</strong>
+                {!focus && <span className="school-progress__score-learner">{learnerNames.get(score.learnerId) ?? score.learnerId}</span>}
+                <div className="school-progress__score-details">
+                  <span className="school-progress__score-value">{score.score.correct}/{score.score.total}{Number.isFinite(score.score.percent) && ` · ${score.score.percent}%`}</span>
+                  <span className="school-progress__score-when">{relativeDay(score.occurredAt)}</span>
+                  {score.verification === 'pending' && <span className="school-progress__pending">{kidMode ? 'Score not yet confirmed' : 'Pending sync'}</span>}
+                </div>
+              </article>
+            ))}
+          </div>
+        </div>
+      )}
     </section>
   );
 }
@@ -280,134 +304,94 @@ function ProgressFigure({ label, value, pending = false }) {
   return (
     <div className={`school-progress__figure${pending ? ' is-pending' : ''}`}>
       <span>{label}</span>
-      <strong>{value}</strong>
+      <strong style={{ minHeight: '1lh' }}>{value}</strong>
     </div>
   );
 }
 
 export default function ReportPanel(props) {
+  const { surfaceId, deviceId } = useSchoolSurface();
   return (
     <SchoolActivityFrame className="school-report-workspace" title={props.kidMode ? 'My progress' : 'Progress reports'}>
-      <ReportContent {...props} />
+      <ReportContent key={JSON.stringify([surfaceId, deviceId])} {...props} />
     </SchoolActivityFrame>
   );
 }
 
 function ReportContent({ userId = null, onFollowUp = null, kidMode = false }) {
   const schoolApi = useSchoolApi();
-  const [data, setData] = useState(null);
-  const [progress, setProgress] = useState(null);
-  const [insights, setInsights] = useState(null);
-  const [options, setOptions] = useState(null);
-  const [status, setStatus] = useState('loading');
-  const [reload, setReload] = useState(0);
+  const { surfaceId, deviceId } = useSchoolSurface();
+  // Update drill-down during render so that no commit can pair a new
+  // signed-in user with a previous learner's programs or practice actions.
+  const [account, setAccount] = useState(userId);
   const [focus, setFocus] = useState(userId);
+  if (account !== userId) {
+    setAccount(userId);
+    setFocus(userId);
+  }
   const [subjectHistory, setSubjectHistory] = useState(null);
   const [periodId, setPeriodId] = useState('');
   const [subjectId, setSubjectId] = useState('');
   const [coreOnly, setCoreOnly] = useState(false);
-  const [flashcardReport, setFlashcardReport] = useState(null);
-  const [householdFlashcards, setHouseholdFlashcards] = useState({});
-  const { byLearner: todayByLearner, status: todayStatus } = useTeacherToday();
-
-  useEffect(() => { setFocus(userId); }, [userId]);
-
-  useEffect(() => {
-    let alive = true;
-    schoolApi.progressOptions().then(({ ok, data: body }) => {
-      if (alive && ok && body) setOptions(body);
-    });
-    return () => { alive = false; };
-  }, [schoolApi]);
-
-  useEffect(() => {
-    let alive = true;
-    setStatus('loading');
-    const flashcards = focus && typeof schoolApi.flashcardReport === 'function'
-      ? schoolApi.flashcardReport(focus)
-      : Promise.resolve({ ok: true, data: null });
-    Promise.all([
-      schoolApi.report(focus),
-      schoolApi.progress({
+  const scope = [surfaceId, deviceId, userId, focus];
+  // Switching views remounts the deck slot, but its request is still for
+  // the same learner. Discard the shared snapshots on account changes.
+  const deckStore = useMemo(() => createSchoolResourceStore(), [userId]);
+  const today = useTeacherToday();
+  const options = useSchoolResource({
+    key: [surfaceId, deviceId, 'progress-options'],
+    load: async () => {
+      const response = await schoolApi.progressOptions();
+      return response?.data ? response : { ok: false };
+    },
+  });
+  const report = useSchoolResource({
+    key: [...scope, 'report'],
+    load: async () => {
+      const response = await schoolApi.report(focus);
+      return Array.isArray(response?.data?.learners) ? response : { ok: false };
+    },
+  });
+  const progress = useSchoolResource({
+    key: [...scope, 'progress', periodId, subjectId, coreOnly],
+    load: async () => {
+      const response = await schoolApi.progress({
         ...(focus ? { learnerId: focus } : { scopeType: 'household', scopeId: 'household' }),
         ...(periodId ? { periodId } : {}),
         ...(subjectId ? { subjectIds: [subjectId] } : {}),
         ...(coreOnly ? { excludeClassifications: ['elective'] } : {}),
         groupBy: ['subject'], recentLimit: 12,
-      }), flashcards,
-    ]).then(([reportResponse, progressResponse, flashcardResponse]) => {
-      if (!alive) return;
-      if ((!reportResponse.ok || !reportResponse.data) && (!progressResponse.ok || !progressResponse.data)) {
-        schoolLog.materialsError('report-failed', { userId: focus });
-        setStatus('error');
-        return;
-      }
-      setData(reportResponse.ok ? reportResponse.data : { learners: [] });
-      setProgress(progressResponse.ok ? progressResponse.data : null);
-      if (progressResponse.ok && Array.isArray(progressResponse.data?.facets?.subjects)) {
-        const subjectIds = progressResponse.data.facets.subjects.map(subject => subject.id);
-        setSubjectHistory(previous => ({ focus, ids: [...new Set([
-          ...(previous?.focus === focus ? previous.ids : []), ...subjectIds,
-        ])] }));
-      }
-      setFlashcardReport(flashcardResponse.ok ? flashcardResponse.data : null);
-      const hasReports = reportResponse.ok && reportResponse.data?.learners?.length > 0;
-      const hasEvidence = progressResponse.ok && progressResponse.data?.summary?.evidenceCount > 0;
-      const hasFlashcards = (flashcardResponse.data?.decks ?? []).some((deck) => (deck.summary?.counts?.reviewed ?? 0) > 0);
-      setStatus(hasReports || hasEvidence || hasFlashcards ? 'ready' : 'empty');
-    }).catch(() => {
-      if (alive) setStatus('error');
-    });
-    return () => { alive = false; };
-  }, [focus, periodId, subjectId, coreOnly, reload, schoolApi]);
-
-  // Household reporting remains server-scoped per learner: the same endpoint
-  // that drives a child's report is called for roster ids returned by the
-  // ordinary household report, never by accepting an arbitrary client roster.
-  useEffect(() => {
-    let alive = true;
-    if (focus || typeof schoolApi.flashcardReport !== 'function') {
-      setHouseholdFlashcards({});
-      return () => { alive = false; };
-    }
-    const learners = data?.learners ?? [];
-    Promise.all(learners.map(async (learner) => [learner.id, await schoolApi.flashcardReport(learner.id)]))
-      .then((rows) => {
-        if (!alive) return;
-        setHouseholdFlashcards(Object.fromEntries(rows
-          .filter(([, response]) => response.ok && response.data)
-          .map(([id, response]) => [id, response.data])));
       });
-    return () => { alive = false; };
-  }, [focus, data, schoolApi]);
-
+      return response?.data?.summary ? response : { ok: false };
+    },
+  });
+  const insights = useSchoolResource({
+    key: [...scope, 'insights'], enabled: !focus,
+    load: () => schoolApi.instructionalInsights({ scopeType: 'household', scopeId: 'household' }),
+  });
+  const learners = (report.data?.learners ?? []).filter(learner => !focus || learner.id === focus);
   useEffect(() => {
-    let alive = true;
-    if (focus) {
-      setInsights(null);
-      return () => { alive = false; };
-    }
-    schoolApi.instructionalInsights({ scopeType: 'household', scopeId: 'household' })
-      .then(({ ok, data: body }) => {
-        if (alive) setInsights(ok ? body : null);
-      });
-    return () => { alive = false; };
-  }, [focus, schoolApi]);
+    const subjects = progress.data?.facets?.subjects;
+    if (!subjects) return;
+    setSubjectHistory(previous => ({ focus, ids: [...new Set([
+      ...(previous?.focus === focus ? previous.ids : []), ...subjects.map(subject => subject.id),
+    ])] }));
+  }, [focus, progress.data]);
+
+  const filtered = Boolean(periodId || subjectId || coreOnly);
+  const hasDetails = (!filtered || progress.data?.summary?.evidenceCount > 0) &&
+    [progress.data?.followUps, progress.data?.recentScores, progress.data?.curriculumHistory?.roots].some(rows => rows?.length);
+  const noActivity = !filtered && report.data && !report.error && !report.refreshing &&
+    learners.every(learner => !learner.reports.length) && !progress.error && !progress.refreshing &&
+    progress.data?.summary?.evidenceCount === 0;
 
   return (
     <div className="school-report">
-      {focus && !kidMode && (
-        <SchoolButton variant="secondary" density="compact" type="button" className="school-report__all" onClick={() => setFocus(null)}>
-          ‹ Everyone
-        </SchoolButton>
-      )}
-
       <ProgressOverview
-        snapshot={progress}
-        status={status}
-        onRetry={() => setReload(value => value + 1)}
+        setFocus={setFocus}
+        progress={progress}
         subjects={subjectHistory?.focus === focus ? subjectHistory.ids : []}
-        options={options}
+        optionRead={options}
         periodId={periodId}
         setPeriodId={setPeriodId}
         subjectId={subjectId}
@@ -415,36 +399,141 @@ function ReportContent({ userId = null, onFollowUp = null, kidMode = false }) {
         coreOnly={coreOnly}
         setCoreOnly={setCoreOnly}
         focus={focus}
-        learnerName={data?.learners?.find(learner => learner.id === focus)?.name ?? options?.learners?.find(learner => learner.id === focus)?.name}
-        onFollowUp={onFollowUp}
+        learnerName={learners.find(learner => learner.id === focus)?.name ?? options.data?.learners?.find(learner => learner.id === focus)?.name}
         kidMode={kidMode}
       />
 
-      {status === 'ready' && focus && <FlashcardProgress report={flashcardReport} />}
-
-      {status === 'ready' && !focus && <InstructionalInsightsOverview insights={insights} />}
-
-      {status === 'ready' && (data?.learners ?? []).map((learner) => (
-        <section key={learner.id} className="school-report__learner">
-          <header className="school-report__learner-head">
-            {kidMode
-              ? <h2 className="school-report__learner-name">{learner.name}</h2>
-              : (
-                <SchoolButton variant="secondary" density="compact" type="button" onClick={() => setFocus(focus ? null : learner.id)}>
-                  {learner.name}
-                </SchoolButton>
-              )}
-            {learner.needsAttention && !kidMode && (
-              <span className="school-report__flag">Needs attention</span>
-            )}
-          </header>
-          <TodayStrip digest={todayByLearner.get(learner.id)} status={todayStatus} kidMode={kidMode} />
-          {!focus && <FlashcardProgress report={householdFlashcards[learner.id]} />}
-          <div className="school-report__cards">
-            {learner.reports.map((r) => <ProgramCard key={`${r.program}:${r.label}`} report={r} />)}
-          </div>
-        </section>
-      ))}
+      {/* Keep the learner and their deck details together in both scopes. */}
+      <div>
+        <DataSlot key={JSON.stringify([focus])} componentId="ReportContent" regionId="programs" name="program reports"
+          outcome={dataOutcome({ ...report, isEmpty: () => !learners.length })}
+          refreshing={report.refreshing} refreshFailed={Boolean(report.data && report.error && !report.refreshing)}
+          className="school-report__programs" placeholder={ProgramsShape}
+          count={!focus && schoolApi.flashcardReport ? 1 : 0} onRetry={report.retry}
+          empty={!focus && noActivity ? (
+            <div className="school-report__no-activity">
+              <div className="ds-slot__held"><ProgramsShape count={schoolApi.flashcardReport ? 1 : 0} /></div>
+              <p role="status">Nobody has started anything yet.</p>
+            </div>
+          ) : 'reserve'}>
+          {learners.map(learner => (
+            <section key={learner.id} className="school-report__learner">
+              <header className="school-report__learner-head">
+                {kidMode
+                  ? <h2 className="school-report__learner-name">{learner.name}</h2>
+                  : (
+                    <SchoolButton variant="secondary" density="compact" type="button" onClick={() => setFocus(focus ? null : learner.id)}>
+                      {learner.name}
+                    </SchoolButton>
+                  )}
+                {learner.needsAttention && !kidMode && (
+                  <span className="school-report__flag">Needs attention</span>
+                )}
+              </header>
+              <div className="school-report__cards">
+                {learner.reports.map((r) => <ProgramCard key={`${r.program}:${r.label}`} report={r} />)}
+              </div>
+              <DataSlot componentId="ReportContent" regionId="today" className="school-report__digest" name="today’s activity"
+                outcome={dataOutcome({ ...today, isEmpty: () => false })} placeholder={TodayShape}
+                onRetry={today.retry} refreshing={today.refreshing}
+                refreshFailed={Boolean(today.data && today.error && !today.refreshing)}>
+                <TodayStrip digest={today.byLearner.get(learner.id)} kidMode={kidMode} />
+              </DataSlot>
+              {/* Only server-returned learners initiate household deck reads. */}
+              {!focus && <LearnerDecks store={deckStore} learnerId={learner.id} empty="reserve" />}
+            </section>
+          ))}
+        </DataSlot>
+        {focus && <LearnerDecks store={deckStore} key={focus} learnerId={focus}
+          empty={noActivity ? <p role="status">No activity yet.</p> : hasDetails ? 'reserve' : null} />}
+      </div>
+      {!focus && <DataSlot componentId="ReportContent" regionId="insights" name="instructional insights"
+        outcome={dataOutcome({ ...insights, data: insights.state === 'empty' ? {} : insights.data, isEmpty: body => ![body.concepts, body.items, body.pacing].some(rows => rows?.length) })}
+        empty={hasDetails ? 'reserve' : null}
+        placeholder={InsightsShape} onRetry={insights.retry} refreshing={insights.refreshing}
+        refreshFailed={Boolean(insights.data && insights.error && !insights.refreshing)}>
+        <InstructionalInsightsOverview insights={insights.data} />
+      </DataSlot>}
+      {hasDetails && (
+        <ProgressDetails snapshot={progress.data} options={options.data}
+          focus={focus} onFollowUp={onFollowUp} kidMode={kidMode} />
+      )}
     </div>
   );
+}
+
+function LearnerDecks({ store, learnerId, empty }) {
+  const api = useSchoolApi();
+  const { surfaceId, deviceId } = useSchoolSurface();
+  const decks = useSchoolResource({
+    store, key: [surfaceId, deviceId, 'flashcards', learnerId], enabled: Boolean(api.flashcardReport),
+    load: () => api.flashcardReport(learnerId),
+  });
+  if (!api.flashcardReport) return empty === 'reserve' ? null : empty;
+  return (
+    <DataSlot componentId="ReportContent" regionId="flashcards" name="flashcard progress" className="school-report__decks"
+      outcome={dataOutcome({ ...decks, data: decks.state === 'empty' ? [] : decks.data, isEmpty: body => !body.decks?.length })}
+      placeholder={DecksShape} empty={empty} onRetry={decks.retry} refreshing={decks.refreshing}
+      refreshFailed={Boolean(decks.data && decks.error && !decks.refreshing)}>
+      <FlashcardProgress report={decks.data} />
+    </DataSlot>
+  );
+}
+
+function PeriodShape() {
+  return <span aria-hidden="true">
+    <SkeletonText width="8ch" />
+  </span>;
+}
+
+function ProgressShape({ count }) {
+  return <div className="school-progress__summary" aria-hidden="true">
+    {['Questions', 'Accuracy', 'Activity completions', 'Pending sync'].slice(0, count).map(label =>
+      <ProgressFigure key={label} label={label} value={<SkeletonText width="35%" />} />)}
+  </div>;
+}
+
+function ProgramsShape({ count: deckCount }) {
+  return <section className="school-report__learner" aria-hidden="true">
+    <header className="school-report__learner-head">
+      <span className="ds-touch ds-touch--secondary" data-density="compact"><SkeletonText width="8ch" /></span>
+    </header>
+    <div className="school-report__cards">
+      <article className="school-report__card">
+        <header className="school-report__card-head">
+          <h4 className="school-report__program"><SkeletonText width="12ch" /></h4>
+          <span className="school-report__state"><SkeletonText width="8ch" /></span>
+        </header>
+        <p className="school-report__next">
+          <span className="school-report__next-label"><SkeletonText width="75%" /></span>
+        </p>
+      </article>
+    </div>
+    <div className="school-report__digest"><TodayShape /></div>
+    {deckCount > 0 && <div className="school-report__decks"><DecksShape /></div>}
+  </section>;
+}
+
+function TodayShape() {
+  return <p className="school-report__today" aria-hidden="true"><SkeletonText width="18ch" /></p>;
+}
+
+function DecksShape() {
+  return <section className="school-report__flashcards" aria-hidden="true">
+    <h3>Flashcards</h3>
+    <div className="school-report__cards">
+      <article className="school-report__card">
+        <h4 className="school-report__program"><SkeletonText width="65%" /></h4>
+        <p className="school-report__headline"><SkeletonText width="85%" /></p>
+        <p className="school-report__seen"><SkeletonText width="70%" /></p>
+      </article>
+    </div>
+  </section>;
+}
+
+function InsightsShape() {
+  return <section className="school-insights" aria-hidden="true">
+    <header className="school-insights__head"><h3><SkeletonText width="16ch" /></h3></header>
+    <div className="school-insights__group"><SkeletonText width="65%" /></div>
+  </section>;
 }

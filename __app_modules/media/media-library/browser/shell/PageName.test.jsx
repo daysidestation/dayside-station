@@ -42,6 +42,23 @@ describe('PageName', () => {
     expect(said()).toBe('Sample film');
   });
 
+  it('withdraws a learned shelf name without dropping an independent navigation label', () => {
+    open();
+    act(() => nav.push('catalog', { shelf: 'films' }));
+    act(() => nav.nameEntry('Private films', 'films'));
+    expect(document.title).toBe('Private films · Dayside Library');
+    expect(said()).toBe('Private films');
+    act(() => nav.nameEntry(null, 'films'));
+    expect(document.title).toBe('Dayside Library');
+    expect(said()).toBe('');
+    expect(window.history.state.mediaNavStack.at(-1).params).not.toHaveProperty('shelfTitle', 'Private films');
+    act(() => nav.push('item', { contentId: 'plex:1' }));
+    expect(said()).toBe('');
+    act(() => nav.push('catalog', { shelf: 'music', label: 'Known label' }));
+    act(() => nav.nameEntry(null, 'music'));
+    expect(document.title).toBe('Known label · Dayside Library');
+  });
+
   it('an address that leads nowhere has a name too', () => {
     window.history.replaceState(null, '', '/library/nowhere/at/all');
     open();

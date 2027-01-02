@@ -17,7 +17,8 @@ describe('semantic workflows extracted from app composition', () => {
 
   it('preserves screen wake outcome shape', async () => {
     const device = { powerOn: vi.fn(async () => ({ ok: true })), prepareForContent: vi.fn(async () => ({ ok: true })) };
-    const service = new WakeScreenForBroadcast({ devices: { get: () => device } });
+    const wakeVolume = { wake: async (_id, powerOn) => ({ power: await powerOn(), volume: Promise.resolve({ skipped: true }) }) };
+    const service = new WakeScreenForBroadcast({ devices: { get: () => device }, wakeVolume });
     await expect(service.execute({ target: 'living-room' })).resolves.toEqual({
       ok: true, power: { ok: true }, foreground: { ok: true },
     });

@@ -13,7 +13,7 @@ const sessions = [{
 const learner = id => ({ learnerId: id, name: id, available: 5 });
 const view = { mode: 'live', learners: [learner('kid_a'), learner('kid_b')], contests: [], goals: [] };
 vi.mock('../../../../../../__capabilities/screen-host/browser/data/useScreenData.js', () => ({
-  useScreenData: () => ({ sessions, total: 1 }),
+  useScreenDataState: () => ({ data: { sessions, total: 1 } }), useScreenDataRefetch: () => vi.fn(),
 }));
 vi.mock('../../useFitnessScreen.js', () => ({
   useFitnessScreen: () => ({

@@ -12,6 +12,7 @@ import android.webkit.WebView;
 
 import dev.daysidestation.dayside.core.MainThread;
 import dev.daysidestation.dayside.core.NoteBus;
+import dev.daysidestation.dayside.core.OperatorInput;
 import dev.daysidestation.dayside.core.Requests;
 import dev.daysidestation.dayside.shellkit.UiTelemetry;
 
@@ -156,7 +157,7 @@ final class Hands {
             try {
                 for (Edge e : edges) {
                     waiting.until(start + e.at);
-                    if (e.velocity > 0) { held.add(e.note); bus.noteOn(e.note, e.velocity, System.currentTimeMillis()); }
+                    if (e.velocity > 0) { held.add(e.note); OperatorInput.by(() -> { bus.noteOn(e.note, e.velocity, System.currentTimeMillis()); return null; }); }
                     else { held.remove(e.note); bus.noteOff(e.note, System.currentTimeMillis()); }
                 }
             } finally {
@@ -199,7 +200,7 @@ final class Hands {
                 float py = corner[1] + (float) Math.min(y * area.getHeight(), area.getHeight() - 1);
                 MotionEvent event = MotionEvent.obtain(downAt, at, action, px, py, 0);
                 event.setSource(InputDevice.SOURCE_TOUCHSCREEN);
-                try { a.dispatchTouchEvent(event); } finally { event.recycle(); }
+                try { OperatorInput.by(() -> a.dispatchTouchEvent(event)); } finally { event.recycle(); }
                 return true;
             }, 5_000);
         }
@@ -208,7 +209,7 @@ final class Hands {
             return MainThread.call(() -> {
                 Activity a = UiTelemetry.frontWindow();
                 if (a == null) return false;
-                a.dispatchKeyEvent(event);
+                OperatorInput.by(() -> a.dispatchKeyEvent(event));
                 return true;
             }, 5_000);
         }

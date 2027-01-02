@@ -248,8 +248,8 @@ response remains unchanged.
 
 Each learner's card is four cells, left to right: who, today, rewards, days.
 
-**Today.** A big number of how many assignments are left, set before the
-subject pins. A finished day shows one green check mark in its place. There is
+**Today.** A big number of how many assignments are left, in a partition of its own,
+then the subject pins centered in theirs. A finished day shows one green check mark in its place. There is
 no segmented bar; the number is the progressbar for screen readers ("N of M
 done"). A rest day shows no count and no copy.
 

@@ -112,6 +112,23 @@ export function clearChunkReloadGuard() {
   }
 }
 
+// Vite dispatches preloadError before rejecting the import with the same
+// error object. A preview with its own recovery can claim just that error,
+// even if it settles after the view closed (import() cannot be aborted).
+let localImports = 0;
+const handledLocally = new WeakSet();
+export async function importWithLocalRecovery(factory) {
+  localImports++;
+  try {
+    return await factory();
+  } catch (error) {
+    if (error && typeof error === 'object') handledLocally.add(error);
+    throw error;
+  } finally {
+    localImports--;
+  }
+}
+
 const beforeReload = new Set();
 let leaving = false;
 
@@ -214,6 +231,15 @@ export function installChunkReloadHandler() {
   // Vite's documented hook for exactly this stale-deploy scenario: it fires
   // when a chunk preload fails. preventDefault() once we've claimed it.
   window.addEventListener('vite:preloadError', (event) => {
+    if (localImports) {
+      const error = event.payload;
+      // Let the importing promise catch its rejection before deciding.
+      // Concurrent failures from other chunks still get normal recovery.
+      setTimeout(() => {
+        if (!handledLocally.has(error)) recoverFromChunkError(error, { via: 'vite:preloadError' });
+      }, 0);
+      return;
+    }
     if (recoverFromChunkError(event?.payload, { via: 'vite:preloadError' })) {
       event.preventDefault?.();
     }

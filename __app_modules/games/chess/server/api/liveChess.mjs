@@ -8,12 +8,14 @@ import { sendInternalError } from '#api/utils/internalError.mjs';
  *
  *   GET  /            → { games }   offered, being played, paused, or ended a moment ago
  *   GET  /:id         → { game }
- *   POST /            → { game }    the piano offers ({ host, deviceId }) or re-hosts ({ restore })
- *   POST /:id/join    → { game }    { player: { id, name, visitor? }, deviceId }
+ *   POST /            → { game }    the piano offers ({ host, deviceId, key?, rematch? }) or re-hosts ({ restore })
+ *   POST /:id/join    → { game }    { player: { id, name, visitor?, secret? }, deviceId }. A visitor is only asking: the
+ *                                   game stays open, with them in `asking`
+ *   POST /:id/answer  → { game }    { key, visitor, yes } the piano that offered with `key` lets a visitor in, or not
  *   POST /:id/move    → { game }    { by, ply, from, to, promotion? }
- *   POST /:id/presence→ { game }    { by }
+ *   POST /:id/presence→ { game }    { by, secret? }
  *   POST /:id/resign  → { game }    { by }
- *   POST /:id/leave   → { game }    { by }
+ *   POST /:id/leave   → { game }    { by, secret? }
  *   POST /:id/end     → { game }    { by } once the partner has been away long enough
  *   GET  /:id/screens → { screens } the screens of the house and how this game stands on each: 'opening', 'open',
  *                                   'failed' (it did not open) or null
@@ -21,7 +23,7 @@ import { sendInternalError } from '#api/utils/internalError.mjs';
  *                                   and nobody said to replace that
  *
  * A refusal is 409 `{ error, game }` (the board as it is, for the screen to
- * catch up), 403 for someone who is not a player, 404 for a game the server
+ * catch up), also for someone who is not a player, and 404 for a game the server
  * does not have (the piano re-hosts it).
  */
 export function createLiveChessRouter({ liveChess, screens = null, logger = null }) {
@@ -46,6 +48,7 @@ export function createLiveChessRouter({ liveChess, screens = null, logger = null
   // Beside the body, so a request cannot say otherwise.
   router.post('/', run((req) => liveChess.offer(body(req), { fromRequest: true })));
   router.post('/:id/join', run((req) => liveChess.join(req.params.id, body(req))));
+  router.post('/:id/answer', run((req) => liveChess.answer(req.params.id, body(req))));
   router.post('/:id/move', run((req) => liveChess.move(req.params.id, body(req))));
   router.post('/:id/presence', run((req) => liveChess.presence(req.params.id, body(req))));
   router.post('/:id/resign', run((req) => liveChess.resign(req.params.id, body(req))));

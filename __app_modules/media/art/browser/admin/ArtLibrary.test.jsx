@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { StrictMode } from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
@@ -127,4 +127,58 @@ describe('ArtLibrary', () => {
     await waitFor(() =>
       expect(api).toHaveBeenCalledWith('api/v1/admin/art/works/a', { crop: { enabled: false } }, 'PATCH'));
   });
+});
+
+const loadingInfo = vi.hoisted(() => vi.fn());
+vi.mock('#frontend/lib/ui/createAppLogger.js', () => ({
+  createAppLogger: () => ({ info: loadingInfo, debug() {}, warn() {}, child: () => ({ info: loadingInfo, debug() {}, warn() {} }) }),
+}));
+
+const completions = () => loadingInfo.mock.calls.filter(([event, data]) =>
+    event === 'ui.loading.complete' && data.componentId === 'ArtLibrary' && data.regionId === 'content').map(([, data]) => data);
+
+it('settles one ArtLibrary wait per attempt through failure and empty retry', async () => {
+  loadingInfo.mockClear();
+  const held = Promise.withResolvers();
+  api.mockImplementation(path => path.includes('/art/works') ? held.promise : Promise.resolve({ parsed: {} }));
+  render(<StrictMode><MantineProvider><ArtLibrary /></MantineProvider></StrictMode>);
+  expect(document.querySelector('.ds-slot--loading')).toBeTruthy();
+  held.reject(new Error('offline'));
+  await screen.findByRole('alert');
+  api.mockResolvedValue({ works: [] });
+  fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+  await screen.findByText('No artwork');
+  const events = completions();
+  expect(events.map(e => [e.waitType, e.outcome, e.missing])).toEqual([['api', 'failed', false], ['api', 'empty', false]]);
+  expect(new Set(events.map(e => e.waitId)).size).toBe(2);
+});
+
+it('keeps ArtLibrary data through a transient refresh failure and clears it on refusal', async () => {
+  loadingInfo.mockClear();
+  renderLib();
+  await screen.findByText('Sunrise');
+  const held = Promise.withResolvers();
+  api.mockReturnValueOnce(held.promise);
+  fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+  expect(screen.getByText('Sunrise')).toBeVisible();
+  await act(async () => held.reject(new Error('offline')));
+  expect(screen.getByText('Sunrise')).toBeVisible();
+  api.mockRejectedValueOnce(Object.assign(new Error('forbidden'), { status: 403 }));
+  fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+  await waitFor(() => expect(screen.queryByText('Sunrise')).toBeNull());
+  expect(completions().map(e => [e.waitType, e.outcome])).toEqual([
+    ['api', 'loaded'], ['refresh', 'failed'], ['refresh', 'failed'],
+  ]);
+});
+
+it('never shows an earlier result while a different filter is waiting or refused', async () => {
+  renderLib();
+  await shown();
+  const held = Promise.withResolvers();
+  api.mockReturnValueOnce(held.promise);
+  fireEvent.change(screen.getByPlaceholderText('search title / artist…'), { target: { value: 'sea' } });
+  expect(screen.queryByText('Sunrise')).toBeNull();
+  await act(async () => held.reject(Object.assign(new Error('denied'), { status: 403 })));
+  expect(screen.getByRole('alert')).toBeVisible();
+  expect(screen.queryByText('Sunrise')).toBeNull();
 });

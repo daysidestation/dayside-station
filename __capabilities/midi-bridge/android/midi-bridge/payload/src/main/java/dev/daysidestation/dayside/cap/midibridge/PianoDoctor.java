@@ -32,7 +32,11 @@ final class PianoDoctor {
         /** The router's base URL, or "" when none is set. */
         String jamcorderUrl();
         Jamcorder.State jamcorder(String url);
+        /** Does the router's host answer ping? Asked only when its API does not. Null when it cannot be told. */
+        default Boolean jamcorderPings(String url) { return null; }
         boolean bleConnected();
+        /** Has the thread that runs the link stopped running its jobs? */
+        default boolean connectorStuck() { return false; }
         int bleReconnects();
         long bleUptimeS();
         /**
@@ -62,6 +66,8 @@ final class PianoDoctor {
          * unknown or when no speaker is set. L4 does not pair the speaker itself.
          */
         default Boolean speakerNeedsPairing() { return null; }
+        /** Restart the tablet in a moment. False when this app may not. */
+        default boolean restartTablet() { return false; }
         boolean resubscribePage();
         boolean reloadPage();
         void sleep(long ms) throws InterruptedException;
@@ -105,6 +111,11 @@ final class PianoDoctor {
 
     static final String RUNG_PAGE_RESUBSCRIBE = "page-resubscribe";
     static final String RUNG_PAGE_RELOAD = "page-reload";
+    static final String RUNG_TABLET_RESTART = "tablet-restart";
+    /** No unattended restart sooner than this after the last: if one did not help, another will not, and it must not loop. */
+    static final long RESTART_MIN_UPTIME_MS = 30 * 60_000L;
+    static final String RESTARTING_ADVICE = "The tablet is restarting. This can take up to 6 minutes.";
+    static final String RESTART_BY_HAND_ADVICE = "Hold the tablet's power button and choose Restart.";
 
     /** One stretch of checks that do not pass. */
     static final class Incident {
@@ -161,6 +172,8 @@ final class PianoDoctor {
     /** The last verdict that was a judgement, not {@code checking}. */
     private String lastJudgedVerdict;
     private long bytesAtBack;
+    /** When the router's API stopped answering with the link down (monotonic); -1 while it is not away. */
+    private volatile long boxAwaySince = -1;
     /** A failed probe not yet confirmed, and when it was seen (monotonic); null when none. */
     private String suspectVerdict;
     private long suspectSince;
@@ -218,10 +231,11 @@ final class PianoDoctor {
                 c.usbOutBefore = s.usbOut;
                 c.usbInAfter = s.usbIn;
                 c.usbOutAfter = s.usbOut;
-            }
+            } else c.jamcorderPings = env.jamcorderPings(url);
         }
         c.tabletBonded = env.targetBonded();
         c.bleConnected = env.bleConnected();
+        c.connectorStuck = env.connectorStuck();
         c.bleReconnects = env.bleReconnects();
         c.bleUptimeS = env.bleUptimeS();
         // Read before this check's probe. Echoes (this probe's, or a late one) never count: bytesIn() leaves them out.
@@ -265,6 +279,8 @@ final class PianoDoctor {
     private String judge(DoctorCheck c, long bytes, long mono, boolean asked) {
         String raw = c.rawVerdict;
         boolean ok = DoctorCheck.OK.equals(raw), away = awayVerdict(raw);
+        if (!DoctorCheck.JAMCORDER_UNREACHABLE.equals(raw)) boxAwaySince = -1;
+        else if (boxAwaySince < 0) boxAwaySince = mono;
         if (!away && (resumed || (lastRawVerdict != null && awayVerdict(lastRawVerdict)))) { backAt = mono; bytesAtBack = bytes; inGrace = true; }
         resumed = false;
         lastRawVerdict = raw;
@@ -471,6 +487,8 @@ final class PianoDoctor {
         // A missing echo with no word from the router may be a piano that is switched off:
         // Bluetooth is not reset for it. (Android saying the link is down is another matter.)
         if (DoctorCheck.BLE_ZOMBIE.equals(c.verdict) && !Boolean.TRUE.equals(c.pianoOnUsb)) return;
+        // Its fix restarts the tablet: never under someone's eyes, and never twice in a row.
+        if (DoctorCheck.TABLET_STUCK.equals(c.verdict) && (c.pageVisible || env.uptimeMs() < RESTART_MIN_UPTIME_MS)) return;
         if (env.now() < i.nextAutoFixAt) return;
         // Someone else is mending the link: skip this cycle, and do not count it as an attempt.
         if (!lease.take(RepairLease.DOCTOR_AUTO, LEASE_TTL_MS, "check").ok) return;
@@ -499,10 +517,12 @@ final class PianoDoctor {
     JSONObject fix(String from, String source) { return fix(from, source, null, false); }
 
     /**
-     * Check, then apply the fix for the layer that failed. A piano off USB or a router
-     * that is away gets advice and nothing else. {@code from} runs the Bluetooth ladder
+     * Check, then apply the fix for the layer that failed. A piano off USB gets advice and
+     * nothing else. A router whose API is dead may still have working Bluetooth, which is what
+     * carries the notes, so the rungs up to L2 are tried; L3 and L4 forget the pairing and are
+     * refused, since a router that is gone cannot be paired again. {@code from} runs the Bluetooth ladder
      * from that rung, even on a passing check (for a person testing a rung); it is still
-     * refused while the piano or the router is away. With no {@code from} the verdict
+     * refused while the piano is away. With no {@code from} the verdict
      * picks the first rung.
      *
      * <p>A person's run (source route or page) ends at L3 and holds the lease as
@@ -539,7 +559,10 @@ final class PianoDoctor {
                 r.put("fixed", false).put("reason", "checking").put("advice", STARTING_ADVICE).put("steps", steps);
                 return remember(r);
             }
-            String advice = DoctorCheck.advice(before.verdict);
+            if (DoctorCheck.TABLET_STUCK.equals(before.verdict)) return restartTablet(r, steps, incidentId, source, owner);
+            final boolean boxAway = DoctorCheck.JAMCORDER_UNREACHABLE.equals(before.verdict);
+            boolean boxLadder = boxAway && (from == null || FixLadder.RUNGS.indexOf(from) <= FixLadder.RUNGS.indexOf(FixLadder.LAST_AUTO));
+            String advice = boxLadder ? null : advice(before);
             // A lost bond is the one piece of advice a person's Fix acts on: it pairs again.
             if (advice != null && !(person && DoctorCheck.BLE_UNBONDED.equals(before.verdict))) {
                 r.put("fixed", false).put("reason", "needs-a-person").put("advice", advice).put("steps", steps);
@@ -574,7 +597,7 @@ final class PianoDoctor {
             // router is left unpaired (five failures on 2026-12-09), so only a person reaches
             // L3, and only a confirmed person L4. An automatic run stops at L2.
             final String start = from != null ? from : FixLadder.firstRungFor(before.verdict);
-            FixLadder.Result ladder = FixLadder.run(start, FixLadder.lastRungFor(person), new FixLadder.Rungs() {
+            FixLadder.Result ladder = FixLadder.run(start, boxAway ? FixLadder.LAST_AUTO : FixLadder.lastRungFor(person), new FixLadder.Rungs() {
                 @Override public void apply(String rung) throws Exception {
                     fixing = rung;
                     if (!lease.take(owner, LEASE_TTL_MS, rung).ok) throw new IllegalStateException("lease lost");
@@ -597,6 +620,8 @@ final class PianoDoctor {
             }, env::now);
             r.put("fixed", ladder.fixed).put("rung", ladder.rung == null ? JSONObject.NULL : ladder.rung)
                     .put("attempts", ladder.attempts).put("after", after[0].verdict).put("steps", steps);
+            if (!ladder.fixed && DoctorCheck.JAMCORDER_UNREACHABLE.equals(after[0].verdict))
+                r.put("reason", "box-unreachable").put("advice", advice(after[0]));
             for (int k = 0; k < steps.length(); k++) {
                 if ("L4".equals(steps.getJSONObject(k).optString("rung"))) {
                     Boolean needs = env.speakerNeedsPairing();
@@ -610,6 +635,26 @@ final class PianoDoctor {
             fixing = null;
             lease.release(owner);
         }
+    }
+
+    /** The rungs all run on the stuck thread. The step is never recorded as a success here: the link is judged after the restart. */
+    private JSONObject restartTablet(JSONObject r, JSONArray steps, String incidentId, String source, String owner) throws JSONException {
+        attempt(incidentId, RUNG_TABLET_RESTART, DoctorCheck.TABLET_STUCK, source);
+        fixing = RUNG_TABLET_RESTART;
+        lease.take(owner, LEASE_TTL_MS, RUNG_TABLET_RESTART);
+        boolean restarting = env.restartTablet();
+        String error = restarting ? null : "not allowed";
+        result(incidentId, RUNG_TABLET_RESTART, false, 0, error, DoctorCheck.TABLET_STUCK, source);
+        steps.put(step(RUNG_TABLET_RESTART, false, 0, error));
+        return remember(r.put("fixed", false).put("reason", restarting ? "restarting" : "needs-a-person")
+                .put("advice", restarting ? RESTARTING_ADVICE : RESTART_BY_HAND_ADVICE).put("steps", steps));
+    }
+
+    /** What to tell a person about this check, now: a router's advice changes with how long it has been away. */
+    private String advice(DoctorCheck c) {
+        if (!DoctorCheck.JAMCORDER_UNREACHABLE.equals(c.verdict)) return DoctorCheck.advice(c.verdict);
+        long since = boxAwaySince;
+        return DoctorCheck.boxAdvice(c.box(), since < 0 ? 0 : env.uptimeMs() - since);
     }
 
     private static JSONObject step(String rung, boolean fixed, long ms, String error) {
@@ -662,7 +707,7 @@ final class PianoDoctor {
             o.put("jamcorder", c == null ? JSONObject.NULL : c.jamcorderJson());
             JSONObject f = lastFix;
             o.put("lastFix", f == null ? JSONObject.NULL : new JSONObject(f.toString()));
-            o.put("advice", c == null || DoctorCheck.advice(c.verdict) == null ? JSONObject.NULL : DoctorCheck.advice(c.verdict));
+            o.put("advice", c == null || advice(c) == null ? JSONObject.NULL : advice(c));
             return o;
         } catch (JSONException e) { throw new IllegalStateException(e); }
     }
@@ -676,14 +721,14 @@ final class PianoDoctor {
                     .put("verdict", c == null ? JSONObject.NULL : c.verdict)
                     .put("checkedAgoMs", c == null ? JSONObject.NULL : env.now() - c.atMs)
                     .put("incidentId", i == null ? JSONObject.NULL : i.id)
-                    .put("advice", c == null || DoctorCheck.advice(c.verdict) == null ? JSONObject.NULL : DoctorCheck.advice(c.verdict))
+                    .put("advice", c == null || advice(c) == null ? JSONObject.NULL : advice(c))
                     .put("fixing", fixing == null ? JSONObject.NULL : fixing)
                     .put("lease", lease.json())
                     .put("jamcorder", c == null ? JSONObject.NULL : c.jamcorderJson());
             JSONObject f = lastFix;
             if (f != null) {
                 JSONObject last = new JSONObject().put("fixed", f.optBoolean("fixed")).put("seq", f.optInt("seq"));
-                for (String key : new String[] { "verdict", "rung", "reason", "advice", "after" })
+                for (String key : new String[] { "verdict", "rung", "reason", "advice", "after", "incidentId" })
                     if (f.opt(key) instanceof String) last.put(key, f.getString(key));
                 JSONArray steps = f.optJSONArray("steps");
                 last.put("steps", steps == null ? new JSONArray() : new JSONArray(steps.toString()));

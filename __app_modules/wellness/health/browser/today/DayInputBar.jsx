@@ -190,7 +190,7 @@ export function DayInputBar(props) {
 
 // TodayView owns this hook so replies, queued recordings and typed drafts
 // survive navigation even when this tab has no slot for the input.
-export function useDayInputBar({ date, today, entries, active = true, shortcuts = true, recording, mealToolbarRef, onResult, onMoveDay, onClaimMove, onMoveHandedBack }) {
+export function useDayInputBar({ date, today, entries, unavailable = false, active = true, shortcuts = true, recording, mealToolbarRef, onResult, onMoveDay, onClaimMove, onMoveHandedBack }) {
   const foodAPI = useFoodMutation(entries);
   const [drafts, setDrafts] = useState({});
   const text = drafts[date] ?? '';
@@ -211,6 +211,7 @@ export function useDayInputBar({ date, today, entries, active = true, shortcuts 
   const [waiting, setWaiting] = useState([]); // oldest first
   const [micError, setMicError] = useState(null);
   const [moving, setMoving] = useState(false);
+  useEffect(() => { if (unavailable) setMoving(false); }, [unavailable]);
   const flight = useRef(null);
   // Per-day requests with unknown outcomes outlive the visible error, so
   // sending the same words again resumes it even after Discard.
@@ -437,7 +438,7 @@ export function useDayInputBar({ date, today, entries, active = true, shortcuts 
         <Button type="submit" disabled={!editing.trim() || editing.trim() === failure.request.content}>Resend</Button>
       </form>
     </Sheet> : null}
-    {moving ? <MoveDaySheet date={date} today={today} entries={entries} onMove={onMoveDay} onClaimMove={onClaimMove} onMoveHandedBack={onMoveHandedBack} onClose={() => setMoving(false)} /> : null}
+    {moving && !unavailable ? <MoveDaySheet date={date} today={today} entries={entries} onMove={onMoveDay} onClaimMove={onClaimMove} onMoveHandedBack={onMoveHandedBack} onClose={() => setMoving(false)} /> : null}
   </div>;
 }
 export default DayInputBar;

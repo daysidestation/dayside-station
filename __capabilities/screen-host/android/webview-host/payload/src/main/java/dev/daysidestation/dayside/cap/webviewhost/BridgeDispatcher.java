@@ -45,17 +45,25 @@ final class BridgeDispatcher {
     private final Supplier<String> mainFrameUrl;
     private final Actions actions;
     private final PinGate pinGate;
+    /** What is refused while the page is only looked at (Rehearsal). */
+    private final java.util.function.Predicate<String> refuses;
 
     BridgeDispatcher(BridgeTokens tokens, OriginPolicy origins, Supplier<String> mainFrameUrl, Actions actions) {
         this(tokens, origins, mainFrameUrl, actions, new PinGate(System::currentTimeMillis));
     }
 
     BridgeDispatcher(BridgeTokens tokens, OriginPolicy origins, Supplier<String> mainFrameUrl, Actions actions, PinGate pinGate) {
+        this(tokens, origins, mainFrameUrl, actions, pinGate, method -> false);
+    }
+
+    BridgeDispatcher(BridgeTokens tokens, OriginPolicy origins, Supplier<String> mainFrameUrl, Actions actions, PinGate pinGate,
+                     java.util.function.Predicate<String> refuses) {
         this.tokens = tokens;
         this.origins = origins;
         this.mainFrameUrl = mainFrameUrl;
         this.actions = actions;
         this.pinGate = pinGate;
+        this.refuses = refuses;
     }
 
     /** pinMedia requests refused for coming within five seconds of the document's last one. */
@@ -84,6 +92,7 @@ final class BridgeDispatcher {
         // main frame must be on an allowed origin at the moment of the call.
         if (!tokens.valid(presentedToken)) return "";
         if (!origins.allows(mainFrameUrl.get())) return "";
+        if (refuses.test(method)) return "";
         String a = arg == null ? "" : arg;
         try {
             switch (method) {

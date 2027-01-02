@@ -121,7 +121,7 @@ export class AgendaContentAdapter {
       return this.guarded({seriesId, series, route}, () => this.pastWeeks({householdId, seriesId, series}));
     }
     const notice = "This list can't be read right now.";
-    return this.noListMenu({seriesId, series, notice});
+    return this.noListMenu({seriesId, series, notice, unreadable:true});
   }
 
   /** Past weeks stay reachable on an archived series; only the current list is withdrawn. */
@@ -139,11 +139,14 @@ export class AgendaContentAdapter {
     return this.currentList(request);
   }
 
-  /** The menu a screen ends on when nothing can be shown: a notice and the way to past weeks. */
-  noListMenu({seriesId, series, notice = 'No list is available.'}) {
+  /**
+   * The menu a screen ends on when nothing can be shown: a notice and the way to past weeks.
+   * `unreadable` tells a list that could not be read from one that is not there.
+   */
+  noListMenu({seriesId, series, notice = 'No list is available.', unreadable = false}) {
     const id = AgendaContentId.forCurrent(seriesId).toString();
     const weeks = nav(AgendaContentId.forWeeks(seriesId).toString(), 'Past weeks');
-    return {...commonFields(seriesId), id, title:series.title, notice, items:[weeks]};
+    return {...commonFields(seriesId), id, title:series.title, notice, ...(unreadable && {unreadable}), items:[weeks]};
   }
 
   /** Runs `read`; any failure ends on the no-list menu, logged without file paths. */
@@ -153,7 +156,7 @@ export class AgendaContentAdapter {
     } catch (error) {
       const failure = {seriesId, route: route ?? 'current', code: error.code ?? null};
       this.logger.warn?.('agenda.occurrence.unavailable', failure);
-      return this.noListMenu({seriesId, series});
+      return this.noListMenu({seriesId, series, unreadable:true});
     }
   }
 
@@ -255,6 +258,7 @@ export class AgendaContentAdapter {
       code: error?.code ?? null,
       reason: reason ?? (error ? 'unwritable' : 'missing'),
     });
+    let unreadable = Boolean(error);
     try {
       const menu = await this.firstShowable(request);
       if (menu) {
@@ -262,8 +266,9 @@ export class AgendaContentAdapter {
       }
     } catch (failure) {
       this.logger.warn?.('agenda.occurrence.fallback_failed', {seriesId, date, code: failure.code ?? null});
+      unreadable = true;
     }
-    return this.noListMenu({seriesId, series});
+    return this.noListMenu({seriesId, series, unreadable});
   }
 
   async firstShowable({householdId, seriesId, series, date, tried = null, viewer}) {

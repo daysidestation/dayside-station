@@ -1,3 +1,5 @@
+import { dataOutcome } from '#frontend/lib/ui/dataOutcome.js';
+import { useLoadingRegion } from '#frontend/lib/ui/useLoadingRegion.js';
 import { ListShape } from '#frontend/lib/ui/LoadingLayouts.jsx';
 import { useFoodMutation } from "../operations/useFoodMutation.js";
 import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
@@ -12,7 +14,7 @@ import { DateStepper, ErrorState, LoadingState, useDismissLayer, useFocusAfterRe
 import { useKeyedSubmission } from '@/lib/ui/useKeyedSubmission.js';
 import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
 import { createAppLogger } from "../../../../../frontend/src/lib/ui/createAppLogger.js";
-import { useApiResource } from "../../../../../frontend/src/lib/hooks/useApiResource.js";
+import { onApiResourceRefused, useApiResource } from "../../../../../frontend/src/lib/hooks/useApiResource.js";
 import { useHealthDay } from "./useHealthDay.js";
 import { HEALTH_DASHBOARD_PATH, pendingReviewPath, observationsPath, healthDayPath, unavailableError, showDayStatus } from "../healthResources.js";
 import { useHealthDayPrefetch } from "./useHealthDayPrefetch.js";
@@ -337,6 +339,10 @@ function DiarySession({ historyState: suppliedHistory, dispatchHistory: supplied
   const weekParam = searchParams.get('week');
   const viewportEnd = isISODate(weekParam) && weekParam <= weekEnd(todayISO()) ? weekEnd(weekParam) : weekEnd(date);
   const day = useHealthDay(date, { enabled: dayActive });
+  const outcome = dayActive ? dataOutcome({ data: day.loaded ? day.items : null, loading: day.loading, error: day.error }) : 'cancelled';
+  const timing = useLoadingRegion('DiarySession', 'foodLog', outcome, 'api', false, date);
+  useLoadingRegion('DiarySession', 'foodLog', dayActive && day.revalidating ? 'loading'
+    : day.error ? 'failed' : outcome === 'loading' ? 'cancelled' : outcome, 'refresh', false, date);
   const history = useHistory({ active, needs, expanded: visible('balanceHistory') || (expanded && !weightOnly),
     today: todayISO(), asOf: date, week: weekEnd(date) });
   const setDayStatus = (submittedDate, status, reloadDay) => dayStatusSubmission.run(submittedDate, async () => {
@@ -398,8 +404,8 @@ function DiarySession({ historyState: suppliedHistory, dispatchHistory: supplied
   const mealUndoOperations = useRef(new Map());
   const [editing, setEditing] = useState(null); // { row, date } — the edit sheet belongs to the day that opened it
   useEffect(() => {
-    setEditing(current => current && (!active || current.date !== date) ? null : current);
-  }, [active, date]);
+    setEditing(current => current && (!active || !day.loaded || current.date !== date) ? null : current);
+  }, [active, date, day.loaded]);
   const healthOperations = useHealthOperations();
   const [selectedCapture, setSelectedCapture] = useState(null);
   const captureStatusOpen = searchParams.get('capture') === 'status';
@@ -470,14 +476,17 @@ function DiarySession({ historyState: suppliedHistory, dispatchHistory: supplied
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteError, setDeleteError] = useState(null);
   useEffect(() => {
-    if (pendingDelete && (!active || pendingDelete.date !== date)) {
+    if (pendingDelete && (!active || !day.loaded || pendingDelete.date !== date)) {
       deleteOwner.current += 1;
       setPendingDelete(null);
       setDeleteError(null);
     }
-  }, [active, date, pendingDelete]);
+  }, [active, date, pendingDelete, day.loaded]);
+  useLayoutEffect(() => {
+    if (!day.loaded && (editing?.date === date || pendingDelete?.date === date)) focusFoodLog();
+  }, [day.loaded, editing, pendingDelete, date, focusFoodLog]);
   const confirmDelete = async () => {
-    if (deleteBusy || !pendingDelete) return;
+    if (!day.loaded || deleteBusy || !pendingDelete) return;
     const owner = deleteOwner.current;
     const row = pendingDelete.row;
     deleteBusyOwner.current = owner;
@@ -485,8 +494,8 @@ function DiarySession({ historyState: suppliedHistory, dispatchHistory: supplied
     try {
       const removed = await deleteEntry(row, foodAPI);
       logger.info('entry.delete', { uuid: row.uuid || row.id, count: removed.entryIds.length });
-      if (deleteOwner.current === owner) setPendingDelete(null);
-      setUndoDelete(removed); day.reload();
+      if (deleteOwner.current === owner) { setPendingDelete(null); setUndoDelete({ ...removed, date }); }
+      day.reload();
     } catch (err) {
       // The dialog STAYS OPEN on failure. Closing it would report a delete that
       // did not happen, and the row is still there to prove otherwise.
@@ -509,6 +518,17 @@ function DiarySession({ historyState: suppliedHistory, dispatchHistory: supplied
   // Keep choices with the original meal even when transcription is retried
   // outside its microphone control, or the viewed date changes.
   const [mealClarifications, setMealClarifications] = useState(new Map());
+  useEffect(() => onApiResourceRefused(path => {
+    if (!path.startsWith(healthDayPath(''))) return;
+    const denied = path.slice(healthDayPath('').length);
+    setUndoDelete(previous => previous?.date === denied ? null : previous);
+    setSelectedCapture(previous => previous?.date === denied ? null : previous);
+    setMealClarifications(previous => new Map([...previous].filter(([key]) => !key.startsWith(denied + ':'))));
+    setCaptureToasts(previous => ({
+      undo: previous.undo?.offer?.date === denied ? null : previous.undo,
+      offers: previous.offers.filter(shown => shown.offer.date !== denied),
+    }));
+  }), []);
   const clearMealClarification = key => setMealClarifications(previous => { const next = new Map(previous); next.delete(key); return next; });
   // bucketId | null — set the instant an AI capture (photo/voice/barcode)
   // submit starts, cleared in a `finally` once the result (success OR
@@ -693,7 +713,8 @@ function DiarySession({ historyState: suppliedHistory, dispatchHistory: supplied
     let items = movedDay.items;
     if (elsewhere) {
       try {
-        const landed = await DaysideAPI(healthDayPath(offer.date));
+        const landed = healthOperations ? await healthOperations.readDay(offer.date) : await DaysideAPI(healthDayPath(offer.date));
+        if (!isHealthSessionActive()) return null;
         items = landed?.items || landed?.data || [];
       } catch (err) {
         logger.warn(`${event}.load_failed`, { date: offer.date, error: err?.message });
@@ -999,14 +1020,14 @@ function DiarySession({ historyState: suppliedHistory, dispatchHistory: supplied
         sessions={day.budget?.sessions ?? []} />
     </RowPreviewProvider>
   );
-  const strandedPortion = !coldLoading && draftHasAlert(preview.control.draft) && !dayHasEntry(movedDay.items, entryId(preview.control.draft.row));
+  const strandedPortion = day.loaded && draftHasAlert(preview.control.draft) && !dayHasEntry(movedDay.items, entryId(preview.control.draft.row));
 
   const budget = (
     <div className="health-daily-budget">
       <div className="health-date-row">
         <DateStepper date={date} onChange={setDate} max={todayISO()}
           label={viewportEnd !== weekEnd(date) ? date : null} />
-        {!coldLoading ? <DayClosePill date={date} dayStatus={day.dayStatus} items={day.items}
+        {day.loaded ? <DayClosePill date={date} dayStatus={day.dayStatus} items={day.items}
           busy={dayStatusSubmission.pending.has(date)} error={dayStatusErrors.get(date) ?? null}
           onSet={status => setDayStatus(date, status, day.reload)} /> : null}
       </div>
@@ -1031,7 +1052,7 @@ function DiarySession({ historyState: suppliedHistory, dispatchHistory: supplied
   // mount before its input can report any changes to the log again.
   const restoredDrafts = useMemo(() =>
     new Set(BUCKETS.map(b => b.id).filter(id => drafts.current.has(`${date}:${id}`))), [date]);
-  const dayInput = useDayInputBar({ mealToolbarRef, date, today: todayISO(), active: inputActive, shortcuts: !expanded, recording, entries: dayEntries(movedDay.items),
+  const dayInput = useDayInputBar({ mealToolbarRef, date, unavailable: !day.loaded, today: todayISO(), active: inputActive, shortcuts: !expanded, recording, entries: dayEntries(movedDay.items),
     onResult: handleDayInput, onMoveDay: (rows, iso, options) => moves.moveFromDay(rows, iso, null, options),
     onClaimMove: setSheetMove, onMoveHandedBack: setHandedBackMove });
   const foodLog = (columns, active, hideEmpty = false) => (
@@ -1046,7 +1067,7 @@ function DiarySession({ historyState: suppliedHistory, dispatchHistory: supplied
         toolbarTarget={active && inputActive ? toolbarTarget : null}
         mealDrafts={mealDrafts} columns={columns} active={active} clarifications={mealClarifications} onClearClarification={clearMealClarification} byBucket={preview.byBucket} date={date}
         fastedMeals={day.dayStatus?.fastedMeals || []} onMealFastChanged={day.reload}
-        coldLoading={coldLoading} capturePendingBuckets={[...capturePending.values()].filter(pending => pending.date === date).map(pending => pending.bucket)}
+        timing={timing} unavailable={!day.loaded} coldLoading={coldLoading} capturePendingBuckets={[...capturePending.values()].filter(pending => pending.date === date).map(pending => pending.bucket)}
         onRowTap={row => setEditing({ row, date })} onConfirm={day.reload} onRequestDelete={row => { deleteOwner.current += 1; setDeleteError(null); setPendingDelete({ row, date }); }}
         bucketHeaderAction={bucketHeaderAction}
         onVoiceCapture={onVoiceCapture} onTextCapture={onTextCapture}
@@ -1120,7 +1141,7 @@ function DiarySession({ historyState: suppliedHistory, dispatchHistory: supplied
         scannerOpen={quickScanOpen}
         onDismissOffer={shown => setCaptureToasts(state => ({ ...state, offers: state.offers.filter(item => item.offer !== shown.offer) }))} />
       <ViewOverlays active={hasDiary}>
-      <ConfirmDialog open={Boolean(active && pendingDelete?.date === date)} title={pendingDelete ? `Delete ${entryLabel(pendingDelete.row)}?` : ''}
+      <ConfirmDialog open={Boolean(active && day.loaded && pendingDelete?.date === date)} title={pendingDelete ? `Delete ${entryLabel(pendingDelete.row)}?` : ''}
         body={pendingDelete ? deleteConfirmBody(pendingDelete.row) : ''}
         busy={deleteBusy && deleteBusyOwner.current === deleteOwner.current} confirmDisabled={deleteBusy} error={deleteError}
         onConfirm={confirmDelete} onCancel={() => { deleteOwner.current += 1; setPendingDelete(null); setDeleteError(null); }} />
@@ -1129,7 +1150,9 @@ function DiarySession({ historyState: suppliedHistory, dispatchHistory: supplied
           what is on screen and says so in one line. A panel only when there
           is nothing to show, and one per outage: when the day itself failed,
           the review and measurement failures are the same outage. */}
-      {dayActive && day.error && !day.loaded ? <ErrorState error={day.error} onRetry={retryDay} label="Food log" /> : null}
+      {dayActive && day.error && !day.loaded ? <ErrorState error={day.error} onRetry={retryDay} label="Food log"
+        detail={day.signInNeeded ? 'Sign in to see this food log.' : undefined}
+        retryLabel={day.signInNeeded ? 'Sign-in needed · Retry' : 'Retry'} /> : null}
       {logActive && <FoodReviewRecovery key={date} resource={pendingReview} suppressError={Boolean(day.error)} />}
       {logActive && !day.error && observations.error && !observations.data ? <ErrorState error={observations.error} onRetry={retryMeasurements} label="Measurements unavailable" /> : null}
       {dayActive && refreshFailed ? <Button variant="subtle" size="compact-xs" color="gray" className="health-refresh-failed" onClick={retryDay}>
@@ -1182,7 +1205,7 @@ function DiarySession({ historyState: suppliedHistory, dispatchHistory: supplied
         bucketId={barcodeTargetBucket} date={barcodeDate}
         onClose={() => setUnknownUpc(null)}
         onCreated={logged => { setUnknownUpc(null); day.reload(); offerAddedFood(logged, barcodeDate, { added: true }); }} />
-      <EntryEditor row={editing?.row} open={active && Boolean(editing && editing.date === date)}
+      <EntryEditor row={editing?.row} open={active && day.loaded && Boolean(editing && editing.date === date)}
         onClose={() => setEditing(null)} onChanged={day.reload}
         onRequestDelete={row => { deleteOwner.current += 1; setDeleteError(null); setEditing(null); setPendingDelete({ row, date }); }}
         onCoach={() => { onCoachTap(editing?.row); setEditing(null); }}

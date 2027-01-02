@@ -4,6 +4,7 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { clearToken, setToken } from '../../../../../frontend/src/lib/auth.js';
 import { chessGatheringStation } from '../../../../../tests/_lib/chessGatheringStation.mjs';
+import { PIANO_KEY } from './__fixtures__/chessStation.mjs';
 
 let station;
 vi.mock('../../../../../frontend/src/hooks/useWebSocket.js', () => ({
@@ -51,12 +52,14 @@ it('takes the two of them and the offered game into a gathering', async () => {
   expect(JSON.parse(sessionStorage.getItem(`gathering:${gathering.id}`)).attendee).toEqual({ person: 'robin', name: 'Robin' });
 });
 
-it('takes in a visitor by the name they give', async () => {
-  const { id } = await offer();
+it('takes in a visitor by the name they give, who asks at the piano like anybody else', async () => {
+  const { id } = await station.chess.offer({ host: { id: 'alex', name: 'Alex' }, deviceId: 'piano-1', key: PIANO_KEY });
   await open(`/chess/friends/${id}`);
   fireEvent.change(screen.getByLabelText('What is your name?'), { target: { value: 'Jo' } });
   await press('Stay together');
   expect(address()).toBe(`/gathering/${saved()[0].id}`);
+  expect(station.chess.get(id)).toMatchObject({ state: 'open', guest: null, asking: [{ name: 'Jo' }] });
+  await station.chess.answer(id, { key: PIANO_KEY, visitor: station.chess.get(id).asking[0].id, yes: true });
   expect(station.chess.get(id).guest).toMatchObject({ name: 'Jo', visitor: true });
 });
 

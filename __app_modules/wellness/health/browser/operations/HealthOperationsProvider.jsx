@@ -1,10 +1,11 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import { DaysideAPI } from '../../../../../frontend/src/lib/api.mjs';
+import { onResourceSessionChange, resourceSession } from '../../../../../frontend/src/lib/resourceSession.js';
 import { foodOperationScope } from "./foodOperationScope.js";
 import { createHealthOperations } from './healthOperations.js';
 import { createHealthReconciliation } from './healthReconciliation.js';
 import { normalizeFoodOperationResult } from './healthOperationResults.js';
-import { peekApiResource, patchApiResource } from '../../../../../frontend/src/lib/hooks/useApiResource.js';
+import { beginIndependentApiRead, peekApiResource, patchApiResource, onApiResourceRefused } from '../../../../../frontend/src/lib/hooks/useApiResource.js';
 import { createAppLogger } from "../../../../../frontend/src/lib/ui/createAppLogger.js";
 import { healthDayPath, refreshHealthResources } from '../healthResources.js';
 
@@ -21,7 +22,8 @@ const makeUndoScope = (operation, relatedIds = []) => ({
 
 export function HealthOperationsProvider({ userId, children, send = DaysideAPI }) {
   // The keyed owner also disposes requests when the confirmed user changes.
-  return <Session key={userId} userId={userId} send={send}>{children}</Session>;
+  const generation = useSyncExternalStore(onResourceSessionChange, resourceSession);
+  return <Session key={JSON.stringify([userId, generation])} userId={userId} send={send}>{children}</Session>;
 }
 function Session({ userId, children, send }) {
   const store = useMemo(() => {
@@ -34,6 +36,20 @@ function Session({ userId, children, send }) {
   const reconciliation = useMemo(createHealthReconciliation, [userId]);
   const lease = useRef(null);
   const knownRows = useRef(new Map());
+  useEffect(() => onApiResourceRefused(path => {
+    const prefix = healthDayPath('');
+    if (!path.startsWith(prefix)) return;
+    const date = path.slice(prefix.length);
+    reconciliation.refuse(date);
+    for (const [id, row] of knownRows.current) {
+      if (!row.date || row.date === date) knownRows.current.delete(id);
+    }
+    // Preserve operation receipts for read-only recovery. Their old labels
+    // and provisional rows no longer belong in the diary.
+    for (const op of store.getSnapshot().operations.values()) {
+      if (op.date === date && !op.revoked) store.transition(op.id, { revoked: true });
+    }
+  }), [reconciliation, store]);
   const undoScopes = useMemo(() => {
     const scopes = new Map();
     for (const operation of store.getSnapshot().operations.values()) {
@@ -52,14 +68,38 @@ function Session({ userId, children, send }) {
   }, [store]);
   const logger = useMemo(() => createAppLogger("health").child("food-operations"), []);
   useEffect(() => {
-    const token = { active: true }; lease.current = token;
+    const generation = resourceSession();
+    let live = true;
+    const token = { get active() { return live && resourceSession() === generation; } };
+    lease.current = token;
     return () => {
-      token.active = false;
+      live = false;
       // StrictMode can replay an effect; disposal belongs to the departed session.
       queueMicrotask(() => { if (lease.current === token) { store.dispose(); reconciliation.dispose(); continuations.current.clear(); } });
     };
   }, [store, reconciliation]);
   const value = useMemo(() => {
+    // A conflict rebase and a cross-day move also read the dated log outside SWR.
+    const readDay = async (date, apply = fresh => fresh) => {
+      const owner = lease.current;
+      const path = healthDayPath(date);
+      const readToken = reconciliation.beginRead();
+      const read = beginIndependentApiRead(path);
+      try {
+        const fresh = await send(path);
+        if (!owner?.active || store.disposed) return;
+        if (!read.current()) throw new Error('Saved changes need a fresh read. Retry refresh.');
+        if (fresh?.ok === false) throw Object.assign(new Error('Refresh failed'), { status: fresh.status, body: fresh });
+        // Validate and publish in this turn, before another read can start.
+        return apply(fresh, readToken, path);
+      } catch (error) {
+        if (!owner?.active || store.disposed) return;
+        read.fail(error);
+        throw error;
+      } finally {
+        read.release();
+      }
+    };
     const accept = async (response, op, owner) => {
       if (!op.date || !op.request.path.startsWith('api/v1/health/')) return;
       let result = normalizeFoodOperationResult(op, response);
@@ -72,19 +112,18 @@ function Session({ userId, children, send }) {
         const dates = result.affectedDates.length ? result.affectedDates : [op.date];
         const rows = [];
         for (const date of dates) {
-          const readToken = reconciliation.beginRead();
-          const path = healthDayPath(date);
-          const fresh = await send(path);
+          await readDay(date, (fresh, readToken, path) => {
+            const current = fresh.items || fresh.data || [];
+            if (Object.entries(result.versions).some(([id, version]) => {
+              const row = current.find(row => String(row.uuid ?? row.id) === String(id));
+              return row?.date === date && (row.version ?? 0) < version;
+            })) throw new Error('Saved changes are still refreshing. Retry refresh.');
+            const projected = reconciliation.reconcile({ date, rows: current, budget: fresh.budget, readToken });
+            const snapshot = { ...fresh, items: projected.rows, budget: projected.budget };
+            patchApiResource(path, () => snapshot, { create: true });
+            rows.push(...current);
+          });
           if (!owner?.active || store.disposed) return;
-          const current = fresh.items || fresh.data || [];
-          if (Object.entries(result.versions).some(([id, version]) => {
-            const row = current.find(row => String(row.uuid ?? row.id) === String(id));
-            return row?.date === date && (row.version ?? 0) < version;
-          })) throw new Error('Saved changes are still refreshing. Retry refresh.');
-          const projected = reconciliation.reconcile({ date, rows: current, budget: fresh.budget, readToken });
-          const snapshot = { ...fresh, items: projected.rows, budget: projected.budget };
-          patchApiResource(path, () => snapshot, { create: true });
-          rows.push(...current);
         }
         result = { ...result, rows, removedIds: (op.targetIds || []).filter(id => !rows.some(row => String(row.uuid ?? row.id) === id)) };
         reconciliation.acknowledge(op, result);
@@ -115,7 +154,7 @@ function Session({ userId, children, send }) {
         await accept(response, submitted, owner);
         if (!owner?.active || store.disposed) return;
         const continuation = continuations.current.get(id);
-        if (continuation) {
+        if (continuation && !reconciliation.revoked(op.date, submittedEpoch)) {
           store.transition(id, { response }); // resume application from this exact proposal
           await continuation(response, op);
         }
@@ -146,7 +185,7 @@ function Session({ userId, children, send }) {
       execute(id, onResult).catch(() => {});
       return id;
     };
-    return { store, reconciliation, knownRows: knownRows.current, undoScopes, execute, submitSentence, retry: execute, isActive: () => Boolean(lease.current?.active) && !store.disposed };
+    return { store, reconciliation, readDay, knownRows: knownRows.current, undoScopes, execute, submitSentence, retry: execute, isActive: () => Boolean(lease.current?.active) && !store.disposed };
   }, [store, send, reconciliation, logger]);
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }

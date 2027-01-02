@@ -9,16 +9,17 @@ const rowState = ({ entry, device }) => pickerRowState({ entry, device, status: 
 const phone = { id: 'phone', type: 'phone', content_control: { provider: 'phone-inbox' } };
 
 describe('Play on: the phone row', () => {
-  it('a phone not listening (never heard, offline, stale) says how to make it listen and is disabled', () => {
-    for (const entry of [null, { offline: true }, { isStale: true, snapshot: { state: 'idle' } }]) {
+  it('a phone not listening (never heard, offline, silent for two minutes) says how to make it listen and is disabled', () => {
+    for (const entry of [null, { offline: true }, { isStale: true, displayState: 'uncertain', snapshot: { state: 'idle' } }]) {
       expect(rowState({ entry, device: phone })).toMatchObject({ text: 'Open the app on the phone to play here', disabled: true, tone: 'off' });
     }
   });
 
   it('a listening phone is offered as usual', () => {
-    const s = rowState({ entry: { snapshot: { state: 'idle' } }, device: phone });
-    expect(s.disabled).toBe(false);
-    expect(s.text).toBe('On');
+    // One that is a report or two late listens still.
+    for (const entry of [{ snapshot: { state: 'idle' } }, { isStale: true, displayState: 'idle', snapshot: { state: 'idle' } }]) {
+      expect(rowState({ entry, device: phone })).toMatchObject({ disabled: false, text: 'On' });
+    }
   });
 
   it('a screen that is offline is unchanged (Off, still offered: it can be woken)', () => {

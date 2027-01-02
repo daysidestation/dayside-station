@@ -29,6 +29,7 @@ describe('RoutineLoadRecorder', () => {
     expect(wakeAndLoad.execute).toHaveBeenCalledWith('livingroom-tv', query, {
       dispatchId: 'd1',
       origin: { kind: 'routine', id: 'automation:kitchen_button_4', name: 'Kitchen Button 4: Slow TV', triggerId: 'automation:kitchen_button_4' },
+      sendKind: 'home-automation',
     });
     expect(catalog.peekMatch).toHaveBeenCalledWith('livingroom-tv', query);
     expect(history.record).toHaveBeenCalledWith({

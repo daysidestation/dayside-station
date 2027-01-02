@@ -13,7 +13,7 @@ import { useState, useEffect } from 'react';
  * appeared within timeoutMs; once any element is found it never latches again,
  * and polling continues so a later swap re-resolves.
  */
-export default function useResolvedMediaEl(playerRef, timeoutMs = 8000) {
+export default function useResolvedMediaEl(playerRef, timeoutMs = 8000, codeReady) {
   const [state, setState] = useState({ el: null, timedOut: false });
   useEffect(() => {
     let elapsed = 0;
@@ -21,6 +21,8 @@ export default function useResolvedMediaEl(playerRef, timeoutMs = 8000) {
     let current = null;
     let everResolved = false;
     const tick = () => {
+      // Waiting on the module isn't a failed media start.
+      if (codeReady && !codeReady.current) return;
       const m = playerRef?.current?.getMediaElement?.() || null;
       if (m !== current) {
         current = m;
@@ -36,6 +38,6 @@ export default function useResolvedMediaEl(playerRef, timeoutMs = 8000) {
     tick(); // Call immediately for instant resolution
     const id = setInterval(tick, STEP);
     return () => clearInterval(id);
-  }, [playerRef, timeoutMs]);
+  }, [playerRef, timeoutMs, codeReady]);
   return state;
 }

@@ -32,6 +32,9 @@ export async function openHeld(page, { name, url, width, answer, slowCode = 0, f
   await page.route('**/api/**', async (route) => {
     const asked = new URL(route.request().url());
     const reply = await answer(asked);
+    if (reply instanceof Response) {
+      return route.fulfill({ status: reply.status, headers: Object.fromEntries(reply.headers), body: await reply.text() }).catch(() => {});
+    }
     if (reply?.status) return route.fulfill({ status: reply.status, json: {} }).catch(() => {});
     return route.fulfill({ json: reply ?? shellAnswer(asked.pathname) }).catch(() => {});
   });
@@ -40,6 +43,7 @@ export async function openHeld(page, { name, url, width, answer, slowCode = 0, f
   return {
     /** What a device reports about itself, over the page's link. */
     connected: () => expect.poll(() => Boolean(socket)).toBe(true),
+    send: message => socket.send(JSON.stringify(message)),
     report: (id, snapshot) => socket.send(JSON.stringify({ topic: `device-state:${id}`, deviceId: id, ts: new Date().toISOString(), snapshot })),
     /** Lets the shape fade in, so a picture shows it. */
     settle: async () => { await page.evaluate(() => document.fonts.ready); await page.waitForTimeout(400); },

@@ -27,11 +27,16 @@ export class DeviceScreenControlService {
     let currentlyOn = false;
     try { currentlyOn = (await device.getStatus())?.screenOn === true; } catch { currentlyOn = false; }
     const next = !currentlyOn;
+    const { result } = await this.switchTo(deviceId, next);
+    return { kind: 'ok', body: { screenOn: next, override: this.#overrides?.get(deviceId) ?? null, result } };
+  }
+  /** A remote's press: on holds the screen on for a while, off ends any hold. */
+  async switchTo(deviceId, next) {
+    const device = this.#devices.get(deviceId); if (!device) return { kind: 'not_found' };
     if (next && this.#isWakeDevice(deviceId)) this.#midiWake.resumeWake?.();
     if (this.#overrides) { if (next) this.#overrides.set(deviceId, 'on', this.#holdPolicy.onMinutes()); else this.#overrides.clear(deviceId); }
     this.#logger.info?.('device.router.screen.toggle', { deviceId, next });
-    const result = await device.setScreen(next);
-    return { kind: 'ok', body: { screenOn: next, override: this.#overrides?.get(deviceId) ?? null, result } };
+    return { kind: 'ok', result: await device.setScreen(next) };
   }
   async setOverride(deviceId, state, requestedMinutes) {
     const device = this.#devices.get(deviceId); if (!device) return { kind: 'not_found' };

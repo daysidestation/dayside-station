@@ -5,7 +5,8 @@ import { gatheringStation } from './gatheringStation.mjs';
 /** A station with live chess, and gatherings that can open it, for the page tests. `others` are more activities. */
 export function chessGatheringStation({ others = [], ...options } = {}) {
   const live = chessStation(options);
-  const { activity, changed } = createChessActivity({ liveChess: live.chess });
+  let keys = 0;
+  const { activity, changed } = createChessActivity({ liveChess: live.chess, newKey: () => `gathering-key-${String(keys += 1).padStart(8, '0')}` });
   live.heard = changed;
   const gatherings = gatheringStation({ activities: [activity, ...others] });
   return {

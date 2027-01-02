@@ -14,7 +14,7 @@
 // - The mark fades in after a short delay, so a fast boot is a plain surface.
 // - `status` is a short line for a slow or faulted boot ("Can't reach the
 //   server. Retrying…"); `children` replace the mark (an ErrorState).
-import { useState } from 'react';
+import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { DS_TOKENS } from '../theme/tokens.mjs';
 import './ds.scss';
 import './BootSurface.scss';
@@ -36,7 +36,17 @@ export function bootMarkDelays(pageMs) {
 }
 const pageNow = () => (typeof performance !== 'undefined' ? performance.now() : REVEAL_AFTER_MS);
 
+// Only the fallback being timed receives the clock. Other boot surfaces can
+// follow it immediately without extending the original wait.
+export const BootTiming = createContext(null);
+
 export function BootSurface({ tone = 'screen', fill = 'viewport', status = null, label = 'Starting', children }) {
+  const timing = useContext(BootTiming);
+  const appeared = useRef(null);
+  // A screen can keep the same visible mark across automatic retries.
+  useEffect(() => {
+    if (appeared.current?.isConnected) timing?.show(appeared.current);
+  });
   const [animationDelay] = useState(() => bootMarkDelays(pageNow()));
   return (
     <div
@@ -46,7 +56,12 @@ export function BootSurface({ tone = 'screen', fill = 'viewport', status = null,
       aria-busy={children ? undefined : 'true'}
       aria-label={children ? undefined : label}
     >
-      {children ?? <div className="ds-boot__mark" aria-hidden="true" style={{ animationDelay }} />}
+      {children ?? <div className="ds-boot__mark" aria-hidden="true" style={{ animationDelay }}
+        onAnimationStart={event => {
+          if (event.animationName !== 'ds-fade-in') return;
+          appeared.current = event.currentTarget;
+          timing?.show(event.currentTarget);
+        }} />}
       {status != null && <p className="ds-boot__status">{status}</p>}
     </div>
   );

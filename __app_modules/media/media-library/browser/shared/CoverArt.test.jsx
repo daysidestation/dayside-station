@@ -2,8 +2,8 @@
 import React from 'react';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
-import { ArtCollection } from './ArtCollection.jsx';
-import { ArtFrame } from './ArtFrame.jsx';
+import { CoverArtSet } from './CoverArtSet.jsx';
+import { CoverArt } from './CoverArt.jsx';
 
 const item = (id, shape, url = `/${id}.jpg`) => ({ id, title: id, type: 'movie', thumbnail: url, art: { url, shape } });
 const film = item('film', 'tall');
@@ -12,15 +12,15 @@ const episode = item('episode', 'landscape');
 const Icon = () => <svg data-testid="kind" />;
 
 const set = (items, props = {}) => (
-  <ArtCollection items={items} data-testid="set" {...props}>
-    {items.map((it) => <ArtFrame key={it.id} item={it} icon={Icon} testId={`f-${it.id}`} />)}
-  </ArtCollection>
+  <CoverArtSet items={items} data-testid="set" {...props}>
+    {items.map((it) => <CoverArt key={it.id} item={it} icon={Icon} testId={`f-${it.id}`} />)}
+  </CoverArtSet>
 );
 const shapeOf = (id) => screen.getByTestId(`f-${id}`).getAttribute('data-art-frame');
 
 afterEach(() => { vi.restoreAllMocks(); });
 
-describe('ArtCollection', () => {
+describe('CoverArtSet', () => {
   it('declares its mix, its commonest shape and its frame', () => {
     render(set([film, album, film]));
     const el = screen.getByTestId('set');
@@ -36,7 +36,7 @@ describe('ArtCollection', () => {
   });
 
   it('draws the element it is told to', () => {
-    render(<ArtCollection as="ul" items={[]} className="list" data-testid="set" />);
+    render(<CoverArtSet as="ul" items={[]} className="list" data-testid="set" />);
     expect(screen.getByTestId('set').tagName).toBe('UL');
     expect(screen.getByTestId('set')).toHaveClass('list');
   });
@@ -51,7 +51,7 @@ describe('ArtCollection', () => {
   });
 });
 
-describe('ArtFrame: the frame', () => {
+describe('CoverArt: the frame', () => {
   it('a uniform set: every frame has the one shape, the item with no picture too', () => {
     render(set([film, item('bare', null, null)]));
     expect([shapeOf('film'), shapeOf('bare')]).toEqual(['tall', 'tall']);
@@ -72,27 +72,27 @@ describe('ArtFrame: the frame', () => {
   });
 
   it('one cover alone: its own shape, inside a set or out of one', () => {
-    render(<><ArtFrame item={film} testId="out" /><ArtCollection items={[film, album]}><ArtFrame alone item={episode} testId="in" /></ArtCollection></>);
+    render(<><CoverArt item={film} testId="out" /><CoverArtSet items={[film, album]}><CoverArt alone item={episode} testId="in" /></CoverArtSet></>);
     expect(screen.getByTestId('out')).toHaveAttribute('data-art-frame', 'tall');
     expect(screen.getByTestId('in')).toHaveAttribute('data-art-frame', 'landscape');
     expect(screen.getByTestId('in')).toHaveAttribute('data-art-alone');
   });
 
   it('alone, it keeps its shape while the item stays, and takes the next item\'s', () => {
-    const { rerender } = render(<ArtFrame item={film} testId="one" />);
-    rerender(<ArtFrame item={{ ...film, art: { ...film.art, shape: 'square' } }} testId="one" />);
+    const { rerender } = render(<CoverArt item={film} testId="one" />);
+    rerender(<CoverArt item={{ ...film, art: { ...film.art, shape: 'square' } }} testId="one" />);
     expect(screen.getByTestId('one')).toHaveAttribute('data-art-frame', 'tall');
-    rerender(<ArtFrame item={album} testId="one" />);
+    rerender(<CoverArt item={album} testId="one" />);
     expect(screen.getByTestId('one')).toHaveAttribute('data-art-frame', 'square');
   });
 });
 
-describe('ArtFrame: a shape said after the picture', () => {
+describe('CoverArt: a shape said after the picture', () => {
   // The picture is known, its shape is not yet.
   const unsaid = { ...film, art: undefined };
   const frame = () => screen.getByTestId('f').getAttribute('data-art-frame');
-  const inSet = (it) => <ArtCollection items={[album]}><ArtFrame item={it} testId="f" /></ArtCollection>;
-  const alone = (it) => <ArtCollection items={[album]}><ArtFrame alone item={it} testId="f" /></ArtCollection>;
+  const inSet = (it) => <CoverArtSet items={[album]}><CoverArt item={it} testId="f" /></CoverArtSet>;
+  const alone = (it) => <CoverArtSet items={[album]}><CoverArt alone item={it} testId="f" /></CoverArtSet>;
 
   it('is taken while the box is its set\'s: standing alone later, the cover has it', () => {
     const { rerender } = render(inSet(unsaid));
@@ -123,11 +123,11 @@ describe('ArtFrame: a shape said after the picture', () => {
   });
 });
 
-describe('ArtFrame: the picture', () => {
+describe('CoverArt: the picture', () => {
   const img = () => screen.getByTestId('one').querySelector('img');
 
   it('stands on the kind\'s sign until it has arrived, in the same box', () => {
-    render(<ArtFrame item={film} icon={Icon} testId="one" />);
+    render(<CoverArt item={film} icon={Icon} testId="one" />);
     expect(screen.getByTestId('kind')).toBeInTheDocument();
     expect(img()).toHaveAttribute('src', expect.stringContaining('/film.jpg'));
     expect(img()).toHaveAttribute('alt', '');
@@ -138,7 +138,7 @@ describe('ArtFrame: the picture', () => {
   });
 
   it('no picture: the sign of its kind, never a letter', () => {
-    render(<ArtFrame item={{ id: 'x', title: 'Sample', type: 'album' }} testId="one" />);
+    render(<CoverArt item={{ id: 'x', title: 'Sample', type: 'album' }} testId="one" />);
     expect(img()).toBeNull();
     expect(screen.getByTestId('one').querySelector('svg')).not.toBeNull();
     expect(screen.getByTestId('one')).toHaveTextContent('');
@@ -146,19 +146,19 @@ describe('ArtFrame: the picture', () => {
 
   it('a picture that fails to load: the sign, and the caller hears of it once', () => {
     const onFailed = vi.fn();
-    const { rerender } = render(<ArtFrame item={film} icon={Icon} testId="one" onFailed={onFailed} />);
+    const { rerender } = render(<CoverArt item={film} icon={Icon} testId="one" onFailed={onFailed} />);
     fireEvent.error(img());
     expect(img()).toBeNull();
     expect(screen.getByTestId('kind')).toBeInTheDocument();
     expect(onFailed).toHaveBeenCalledTimes(1);
-    rerender(<ArtFrame item={{ ...film, thumbnail: '/new.jpg' }} icon={Icon} testId="one" />);
+    rerender(<CoverArt item={{ ...film, thumbnail: '/new.jpg' }} icon={Icon} testId="one" />);
     expect(img()).toHaveAttribute('src', expect.stringContaining('/new.jpg'));
   });
 });
 
-describe('ArtFrame: what plays', () => {
+describe('CoverArt: what plays', () => {
   const pictures = () => [...document.querySelectorAll('img')].map((img) => [img.getAttribute('src').split('/').pop(), img.hasAttribute('data-art-kept')]);
-  const frame = (it) => <ArtFrame alone steady item={it} icon={Icon} imgTestId="now" />;
+  const frame = (it) => <CoverArt alone steady item={it} icon={Icon} imgTestId="now" />;
 
   it('keeps the last picture until the next one has loaded, then lets it go', () => {
     const { rerender } = render(frame(item('one', 'square')));

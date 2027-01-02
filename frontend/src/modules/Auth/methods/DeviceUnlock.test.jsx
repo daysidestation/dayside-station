@@ -60,3 +60,25 @@ it('is offered only in an app that can ask', () => {
   window.dayside = {};
   expect(canUnlockOnDevice()).toBe(false);
 });
+
+const info = vi.hoisted(() => vi.fn());
+vi.mock('../../../lib/ui/createAppLogger.js', () => ({ createAppLogger: () => ({ info }) }));
+it('times the initial challenge separately from a manual retry and prompt', async () => {
+  info.mockClear();
+  refusal = 409;
+  const view = show();
+  expect(view.container.querySelector('.ds-slot--loading')).toBeTruthy();
+  await screen.findByRole('alert');
+  refusal = null;
+  fireEvent.click(screen.getByRole('button', { name: 'Unlock' }));
+  await waitFor(() => expect(window.dayside.confirmOwner).toHaveBeenCalledOnce());
+  expect(info.mock.calls.filter(([e]) => e === 'ui.loading.complete').map(([, d]) => d.outcome)).toEqual(['failed']);
+});
+
+it('stops before the native prompt if a challenge has no subject', async () => {
+  fetch.mockResolvedValueOnce(json({}));
+  show();
+  await screen.findByRole('alert');
+  expect(window.dayside.confirmOwner).not.toHaveBeenCalled();
+  expect(screen.getByRole('button', { name: 'Unlock' })).toBeEnabled();
+});

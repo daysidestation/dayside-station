@@ -98,4 +98,7 @@ it('tells the screen through the real list path that no list is available, with 
  expect(response.body.notice).toBe('No list is available.');
  expect(response.body.items.map(item=>item.id)).toEqual(['agenda:s/weeks']);
  expect(response.body.pendingList).toBeUndefined();
+ expect(response.body.unreadable).toBeUndefined();
+ programs.store.readSeries=async()=>{throw Object.assign(new Error('broken'),{code:'invalid_document'});};
+ expect((await request(app).get('/list/agenda/s')).body).toMatchObject({unreadable:true,notice:"This list can't be read right now."});
 });

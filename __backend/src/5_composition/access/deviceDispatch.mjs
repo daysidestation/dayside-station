@@ -289,7 +289,7 @@ export async function authorizeDevice({ runtime, primary, req, res, next, invoke
   if (binding === 'media' && req.method !== 'POST') {
     // Legacy load accepts arbitrary query keys and repairs misplaced question
     // marks. Restrict the scoped form to the player contract and a known caller.
-    const controls = new Set(['play', 'queue', 'list', 'shuffle', 'volume', 'quality', 'maxVideoResolution']);
+    const controls = new Set(['play', 'queue', 'list', 'shuffle', 'volume', 'quality', 'maxVideoResolution', 'screen']);
     if (req.deviceIdSource !== 'header' || Object.entries(req.query).some(([key, value]) =>
       !controls.has(key) || typeof value !== 'string')) return res.sendStatus(403);
   }

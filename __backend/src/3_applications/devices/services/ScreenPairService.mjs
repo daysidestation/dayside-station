@@ -24,6 +24,9 @@ function officeLearn(activities) {
   };
 }
 
+/** A page's answer when it has no player to stop. */
+const NOTHING_OPEN = 'PLAYBACK_OWNER_UNAVAILABLE';
+
 export class ScreenPairService {
   #epoch = uuid();
   #revision = 0;
@@ -42,12 +45,14 @@ export class ScreenPairService {
    * @param {() => object | null} deps.companion what the household shows beside each library
    * @param {(deviceId: string, pair: object) => void} deps.onLead tells a screen that the charge changed
    * @param {(pair: object) => boolean} [deps.isLoading] something is being loaded on the device: the charge changes after it
+   * @param {(pair: object, page: string) => boolean} [deps.isReplaced] something else is about to be loaded on that page:
+   *   what plays on the other one ends, and does not come along
    * @param {(pair: object) => void} [deps.onHold] something is about to move from one screen to the other
    * @param {(pair: object, page: string) => void} [deps.onSettled] the charge has changed, and the move is over
    */
-  constructor({ grants, pairs, readPower, readReport, activitiesOf = () => [], sessions, onLead = () => {}, isLoading = () => false, onHold = () => {}, onSettled = () => {}, screenOf = page => ({ id: page, name: page }), companion = () => null, scheduler, clock = Date, logger = null }) {
+  constructor({ grants, pairs, readPower, readReport, activitiesOf = () => [], sessions, onLead = () => {}, isLoading = () => false, isReplaced = () => false, onHold = () => {}, onSettled = () => {}, screenOf = page => ({ id: page, name: page }), companion = () => null, scheduler, clock = Date, logger = null }) {
     this.#listed = pairs;
-    this.#deps = { grants, readPower, readReport, activitiesOf, sessions, onLead, isLoading, onHold, onSettled, screenOf, companion, scheduler, clock, logger };
+    this.#deps = { grants, readPower, readReport, activitiesOf, sessions, onLead, isLoading, isReplaced, onHold, onSettled, screenOf, companion, scheduler, clock, logger };
   }
 
   /** @returns {() => void} stops it */
@@ -93,7 +98,7 @@ export class ScreenPairService {
       open: monitor.active });
     if (lead === pair.lead || this.#deps.isLoading(pair)) return;
     const learn = pair.lead === 'tv' ? officeLearn(activitiesOf(pair.tv)).active : pair.lead === 'monitor' && monitor.active;
-    if (learn || lead !== pair.refused) await this.#hand(pair, lead, learn);
+    if (learn || lead !== pair.refused || this.#deps.isReplaced(pair, pair[lead])) await this.#hand(pair, lead, learn);
   }
 
   /** The old screen pauses first and lets go last, so what was playing is never in neither place. */
@@ -102,26 +107,36 @@ export class ScreenPairService {
   }
 
   async #move(pair, lead, learn) {
-    const { sessions, logger, screenOf } = this.#deps;
+    const { sessions, logger, screenOf, isReplaced } = this.#deps;
     const was = pair.lead;
     const from = was && pair[was];
     const to = pair[lead];
-    const open = from && !learn ? this.#open(from) : null;
-    const moveId = open ? uuid() : null;
+    const replaced = Boolean(from) && isReplaced(pair, to);
+    const open = from && !replaced && !learn ? this.#open(from) : null;
+    // A stop without one leaves the stopped player open, black, instead of sending the page home.
+    const moveId = open || replaced ? uuid() : null;
     const move = { moveId, moveFrom: from, moveFromName: screenOf(from).name, moveTo: to, moveToName: screenOf(to).name };
     const tell = action => sessions.transport(from, { action, commandId: uuid(), move });
+    const letGo = async () => {
+      const check = (op, answer) => { if (answer?.ok === false && answer.code !== NOTHING_OPEN) logger?.warn?.('screen-pair.let_go_failed', { from, op, error: answer.error ?? null }); };
+      const failed = error => ({ ok: false, error: error.message });
+      check('stop', await tell('stop').catch(failed));
+      // A stop keeps the queue, to play again here. This one went along or was replaced, and left behind it reads as a second player.
+      check('clear', await sessions.queue(from, uuid(), { op: 'clear' }).catch(failed));
+    };
+    if (replaced) {
+      // Also with nothing open as far as known: an item that is still starting there would play beside the new one.
+      await letGo();
+      this.#select(pair, lead, moveId);
+      return;
+    }
     if (open && open.state !== 'paused') await tell('pause').catch(() => {});
     this.#select(pair, lead, moveId);
     if (!open) return;
     // Asked again: a pause says exactly where it stopped.
     const snapshot = { ...(this.#open(from) ?? open), state: open.state === 'paused' ? 'paused' : 'playing' };
     const taken = await sessions.adoptSnapshot(to, moveId, snapshot, { autoplay: open.state !== 'paused' }).catch(error => ({ ok: false, error: error.message }));
-    if (taken?.ok) {
-      await tell('stop').catch(() => {});
-      // A stop keeps the queue, to play again here. This one went along, and left behind it reads as a second player.
-      await sessions.queue(from, uuid(), { op: 'clear' }).catch(() => {});
-      return;
-    }
+    if (taken?.ok) return letGo();
     logger?.warn?.('screen-pair.move_failed', { moveId, from, to, error: taken?.error ?? null });
     // A lit monitor keeps it, in charge and going on as before. A TV that is off cannot, so there the monitor stays in charge.
     if (lead !== 'tv') return;
@@ -192,6 +207,13 @@ export class ScreenPairService {
   #named(page) {
     const { id, name } = this.#deps.screenOf(page);
     return { id, name, page };
+  }
+
+  /** What is open on the main screen that would be lost by changing screens: its schema, or null. */
+  heldBy(deviceId) {
+    const pair = this.#of(deviceId);
+    if (!pair) return null;
+    return this.#deps.activitiesOf(pair[pair.lead ?? 'monitor']).find((activity) => keepsScreen([activity]))?.schema ?? null;
   }
 
   /** The displays of a device that is the TV of a pair, with their state. */

@@ -87,6 +87,32 @@ describe('PanelRenderer', () => {
     expect(wrapper.style.flexBasis).toBe('25%');
   });
 
+  it('shares space by grow while preserving content sizing and explicit bases', () => {
+    const node = { children: [
+      { grow: 2, children: [{ widget: 'clock' }] },
+      { widget: 'weather', grow: 1 },
+      { widget: 'finance', grow: 1, basis: 'auto' },
+      { widget: 'clock', grow: 0, basis: 0, id: 'zero' },
+      { widget: 'clock', grow: 0, id: 'fixed' },
+      { widget: 'clock', id: 'natural' },
+    ] };
+    const { container } = render(<PanelRenderer node={node} />);
+    const items = Array.from(container.firstChild.children);
+    expect(items.map(el => el.style.flexGrow)).toEqual(['2', '1', '1', '0', '0', '0']);
+    expect(items.map(el => el.style.flexBasis)).toEqual(['0px', '0px', 'auto', '0px', 'auto', 'auto']);
+  });
+
+  it('respects a mixed explicit basis, a single growing child and empty containers', () => {
+    const { container } = render(<PanelRenderer node={{ children: [
+      { grow: 1, basis: '25%', children: null },
+      { grow: 2, children: [{ widget: 'clock', grow: 1 }, { widget: 'weather' }] },
+    ] }} />);
+    const [fixed, growing] = container.firstChild.children;
+    expect(fixed.style.flexBasis).toBe('25%');
+    expect(growing.style.flexBasis).toBe('0px');
+    expect(growing.firstChild.style.flexBasis).toBe('auto');
+  });
+
   it('renders deeply nested panels (3 levels)', () => {
     const node = {
       direction: 'row',
@@ -287,7 +313,7 @@ it.each(['direct', 'provider', 'nested'])('keeps anonymous scopes with their wid
     return label;
   });
   const [first, second, third] = ['first', 'second', 'third'].map(label => ({
-    widget: 'repeat', props: {label, dismiss: vi.fn()},
+    widget: 'repeat', grow: 1, props: {label, dismiss: vi.fn()},
   }));
   const layout = children => {
     if (mode === 'direct') return <PanelRenderer node={{children}} />;

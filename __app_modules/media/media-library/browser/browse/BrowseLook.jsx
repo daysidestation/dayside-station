@@ -11,7 +11,7 @@ import { IconChevronRight } from '@tabler/icons-react';
 import { PlainButton } from "../shared/PlainButton.jsx";
 import { SkeletonText, dataOutcome } from '@/lib/ui';
 import { WaitSlot } from "../shared/waits.jsx";
-import { ArtFrame } from "../shared/ArtFrame.jsx";
+import { CoverArt } from "../shared/CoverArt.jsx";
 import { useContentInfo } from "./useContentInfo.js";
 
 // A verse is shown to this many lines.
@@ -61,7 +61,7 @@ export function BrowseLook({ row, title, facts, place = null, about = null, cont
   const details = lookDetails(row);
   return (
     <aside className="browse-look" aria-label={`About ${title}`} data-testid="browse-look">
-      {row?.thumbnail && !shared && <ArtFrame alone item={row} icon={Icon} iconSize={40} className="browse-look__art" testId="browse-look-art" />}
+      {row?.thumbnail && !shared && <CoverArt alone item={row} icon={Icon} iconSize={40} className="browse-look__art" testId="browse-look-art" />}
       <div className="browse-look__head">
         {place && <p className="browse-look__place">{place}</p>}
         <h2 className="browse-look__title" data-testid="browse-look-title">{title}</h2>

@@ -748,6 +748,139 @@ describe('PeekPanel with an app on that says itself how it is ended', () => {
   });
 });
 
+describe('PeekPanel with something on that is no media', () => {
+  const LESSON = { id: 'p', schema: 'piano.practice', version: 1, label: 'Piano practice', primary: true,
+    payload: { instrument: 'Piano', performing: false, exercise: 'Sample Waltz', cover: '/art/waltz.svg' },
+    progress: [{ key: 'bars', kind: 'sequence', unit: 'items', noun: 'measure', direction: 'up', current: 3, total: 12, rate: 0, advancing: false, label: 'Left hand' }] };
+  const told = (activities, more = {}) => new Map([['tv-1', { version: 1, deviceId: 'tv-1', revision: 2, status: { reachable: true }, activities, ...more }]]);
+  beforeEach(() => {
+    state.snapshot = { ...state.snapshot, state: 'idle', currentItem: null, queue: { items: [], currentIndex: -1, upNextCount: 0 } };
+  });
+  afterEach(() => { delete state.settled; delete state.access; });
+  const lesson = () => screen.queryByText(/Sample Waltz/);
+
+  it('says what it is, with its picture and how far it is, and never that nothing is playing', () => {
+    state.activities = told([LESSON]);
+    const view = renderPeekPanel();
+    expect(screen.getByTestId('peek-status')).toHaveTextContent(/^In use$/);
+    expect(screen.getByText('Piano · Sample Waltz · Measure 3 of 12 · Left hand')).toBeInTheDocument();
+    expect(screen.getByRole('progressbar', { name: 'Progress of Piano · Sample Waltz' })).toHaveAttribute('aria-valuenow', '3');
+    expect(screen.getByTestId('peek-art')).toBeInTheDocument();
+    expect(screen.queryByText(/nothing playing/i)).toBeNull();
+
+    state.activities = told([]);
+    view.rerender(<PeekTestProviders />);
+    expect(screen.getByTestId('peek-status')).toHaveTextContent('Nothing playing right now');
+    expect(lesson()).toBeNull();
+  });
+
+  it('says it of a screen whose player has not reported', () => {
+    state.snapshot = null;
+    state.activities = told([LESSON]);
+    renderPeekPanel();
+    expect(screen.getByTestId('peek-status')).toHaveTextContent(/^In use$/);
+    expect(lesson()).toBeInTheDocument();
+    expect(screen.queryByText(/has not said what it is playing/)).toBeNull();
+  });
+
+  it('names an open app as Devices does', () => {
+    state.activities = told([{ id: 'a', schema: 'app.running', version: 1, label: 'Sample App', primary: true, payload: { appId: 'sample' } }]);
+    renderPeekPanel();
+    expect(screen.getByTestId('peek-status')).toHaveTextContent(/^In use: Sample App$/);
+  });
+
+  it('draws the buttons of the app once', () => {
+    state.activities = told([{ ...LESSON, contexts: [{ schema: 'controls', version: 1, payload: { activityId: 'p', items: [{ id: 'end', label: 'End lesson' }] } }] }]);
+    renderPeekPanel();
+    expect(screen.getAllByRole('button', { name: 'End lesson' })).toHaveLength(1);
+  });
+
+  it.each([
+    ['a screen that is off', () => { state.entry = { offline: true }; state.activities = told([LESSON], { stale: true }); }],
+    ['a refused viewer', () => { state.snapshot = null; state.activities = told([LESSON]); state.access = { state: 'signed-out', denied: new Set() }; }],
+    ['a page that still waits', () => { state.snapshot = null; state.settled = false; state.activities = told([LESSON]); }],
+  ])('tells nothing as sure of %s', (_what, set) => {
+    set();
+    renderPeekPanel();
+    expect(lesson()).toBeNull();
+    expect(screen.queryByText(/^In use/)).toBeNull();
+  });
+
+  it.each([
+    ['is old', { stale: true }],
+    ['comes from a screen that cannot be reached', { status: { reachable: false } }],
+  ])('keeps the last one, marked as not sure, when its report %s', (_what, more) => {
+    state.activities = told([LESSON]);
+    const view = renderPeekPanel();
+    state.activities = told([LESSON], more);
+    view.rerender(<PeekTestProviders />);
+    expect(lesson()).toBeInTheDocument();
+    expect(screen.getByTestId('peek-state')).toHaveTextContent(/^Not sure/);
+    expect(screen.getByTestId('peek-status')).toBeEmptyDOMElement();
+    expect(screen.queryByText(/^In use|nothing playing/i)).toBeNull();
+  });
+
+  describe('when it ends', () => {
+    const LAST = { contentId: 'plex:kite', title: 'The Paper Kite', thumbnail: '/art/kite.svg', startedAt: '2026-01-02T10:00:00Z' };
+    beforeEach(() => { api.mockImplementation(async (path) => (String(path).includes('played-earlier') ? { items: [LAST] } : {})); });
+    afterEach(() => { api.mockReset(); });
+    const gone = () => {
+      expect(lesson()).toBeNull();
+      expect(screen.queryByRole('progressbar', { name: /Sample Waltz/ })).toBeNull();
+      expect(document.querySelector('img[src*="waltz"]')).toBeNull();
+    };
+
+    it('goes back to the idle page at once: what played last and the usual controls', async () => {
+      state.activities = told([LESSON]);
+      const view = renderPeekPanel();
+      await act(async () => {});
+      expect(screen.queryByTestId('peek-last-on')).toBeNull();
+      state.activities = told([]);
+      view.rerender(<PeekTestProviders />);
+      gone();
+      expect(screen.getByTestId('peek-status')).toHaveTextContent('Nothing playing right now');
+      expect(screen.queryByTestId('peek-in-use')).toBeNull();
+      expect(screen.getByTestId('peek-last-on')).toHaveTextContent('The Paper Kite');
+      expect(screen.getByTestId('peek-last-art')).toBeInTheDocument();
+      expect(screen.getByText('Nothing is lined up here')).toBeInTheDocument();
+      expect(screen.getByTestId('np-volume')).toBeInTheDocument();
+    });
+
+    it('gives way to an item that plays, also while its own last report still stands', () => {
+      state.activities = told([LESSON]);
+      const view = renderPeekPanel();
+      state.snapshot = { ...state.snapshot, state: 'playing', currentItem: { contentId: 'plex:arrival', title: 'Arrival', duration: 7200 } };
+      view.rerender(<PeekTestProviders />);
+      gone();
+      expect(screen.getByTestId('peek-item-title')).toHaveTextContent('Arrival');
+      state.activities = told([]);
+      view.rerender(<PeekTestProviders />);
+      gone();
+      expect(screen.getByTestId('peek-item-title')).toHaveTextContent('Arrival');
+    });
+
+    it('gives way to another activity, with nothing of the first left', () => {
+      state.activities = told([LESSON]);
+      const view = renderPeekPanel();
+      state.activities = told([{ id: 's', schema: 'learning.session', version: 1, label: 'Fractions', primary: true, payload: { courseId: 'fractions', phase: 'lesson' } }]);
+      view.rerender(<PeekTestProviders />);
+      gone();
+      expect(screen.getByTestId('peek-in-use')).toHaveTextContent('Fractions');
+      expect(screen.queryByTestId('peek-art')).toBeNull();
+      expect(screen.getByTestId('peek-status')).toHaveTextContent(/^In use$/);
+    });
+  });
+
+  it('changes nothing while a media item is shown', () => {
+    state.snapshot = { ...state.snapshot, state: 'playing', currentItem: { contentId: 'plex:arrival', title: 'Arrival', duration: 7200 } };
+    state.activities = told([LESSON]);
+    renderPeekPanel();
+    expect(screen.getByTestId('peek-item-title')).toHaveTextContent('Arrival');
+    expect(screen.getByTestId('peek-status')).toHaveTextContent('Playing');
+    expect(lesson()).toBeNull();
+  });
+});
+
 describe('a device whose reads are refused', () => {
   afterEach(() => { delete state.access; delete state.settled; });
   it.each([

@@ -45,7 +45,7 @@ public final class OptionChip extends TextView {
         g.setStroke(Math.round(d), on ? t.primary : DaysideTheme.withAlpha(t.ink, 0x3D));
         setBackground(g);
         setTextColor(on ? t.primary : t.ink);
-        setStateDescription(on ? "On" : "Off");
+        if (android.os.Build.VERSION.SDK_INT >= 30) setStateDescription(on ? "On" : "Off");
     }
 
     public boolean on() { return on; }

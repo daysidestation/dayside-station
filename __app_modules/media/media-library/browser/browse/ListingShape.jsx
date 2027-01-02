@@ -5,8 +5,8 @@ import React from 'react';
 import { Stack, Text } from '@mantine/core';
 import { Skeleton, SkeletonText } from '@/lib/ui/Skeleton.jsx';
 import { LETTERS_WORD } from "./LetterIndex.jsx";
-import { ArtCollection } from "../shared/ArtCollection.jsx";
-import { ArtShape } from "../shared/ArtFrame.jsx";
+import { CoverArtSet } from "../shared/CoverArtSet.jsx";
+import { CoverArtShape } from "../shared/CoverArt.jsx";
 
 // A library's page opens with its most recent arrivals: one row of covers (the ones past the
 // row's end are not drawn: Browse.scss), or this many names.
@@ -24,7 +24,7 @@ function ItemRowShape({ at, numbered = false, about = false }) {
       <span className="result-row-main">
         {numbered
           ? <span className="media-result-thumb media-result-thumb--icon"><span className="browse-row-number"><SkeletonText width="2ch" /></span></span>
-          : <ArtShape />}
+          : <CoverArtShape />}
         <span className="media-result-text">
           <span className="media-result-title"><SkeletonText width={NAME_WIDTHS[at % NAME_WIDTHS.length]} /></span>
           <span className="media-result-subtitle">
@@ -40,12 +40,12 @@ function ItemRowShape({ at, numbered = false, about = false }) {
 /** Rows in the list's one frame. `few`: a handful, each larger. `lettered`: a letter's heading leads. */
 export function RowsShape({ count = ROWS, frame = null, few = false, numbered = false, down = false, lettered = false }) {
   return (
-    <ArtCollection as="ul" items={[]} frame={frame} aria-hidden="true"
+    <CoverArtSet as="ul" items={[]} frame={frame} aria-hidden="true"
       className={`browse-list browse-list--items${few ? ' browse-list--few' : ' browse-list--plain'}${numbered ? ' browse-list--numbered' : ''}${down ? ' browse-list--down' : ''}`}
       style={down ? { '--browse-list-rows': Math.ceil(count / 2) } : undefined}>
       {lettered && <li className="browse-letter"><div className="browse-letter__name"><SkeletonText width="1ch" /></div></li>}
       {Array.from({ length: count }, (_, at) => <ItemRowShape key={at} at={at} numbered={numbered} about={few} />)}
-    </ArtCollection>
+    </CoverArtSet>
   );
 }
 
@@ -53,10 +53,10 @@ export function RowsShape({ count = ROWS, frame = null, few = false, numbered = 
 function CoversShape({ covers = null, count = covers ? COVERS : ROWS * 2, lettered = false }) {
   return (
     <div className="browse-covers" aria-hidden="true">
-      <ArtCollection as="ul" items={[]} frame={covers} className={`browse-list ${covers ? 'browse-list--covers' : 'browse-list--items browse-list--columns'}`}>
+      <CoverArtSet as="ul" items={[]} frame={covers} className={`browse-list ${covers ? 'browse-list--covers' : 'browse-list--items browse-list--columns'}`}>
         {lettered && <li className="browse-letter"><div className="browse-letter__name"><SkeletonText width="1ch" /></div></li>}
         {Array.from({ length: count }, (_, at) => <ItemRowShape key={at} at={at} />)}
-      </ArtCollection>
+      </CoverArtSet>
     </div>
   );
 }
@@ -76,7 +76,7 @@ export function LettersShape({ form }) {
 function LookShape({ frame }) {
   return (
     <div className="browse-look">
-      <ArtShape alone frame={frame} className="browse-look__art" />
+      <CoverArtShape alone frame={frame} className="browse-look__art" />
       <div className="browse-look__head">
         <span className="browse-look__title"><SkeletonText width="9em" /></span>
         <span className="browse-look__facts"><SkeletonText width="12em" /></span>

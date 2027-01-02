@@ -30,6 +30,7 @@
  *     adapter_device: midi-recorder          # hardware/devices.yml key of the MIDI adapter;
  *                                            # its manufacturer picks how it resets
  *     plug_entity: switch....                # instrument plug; defaults to speaker_recovery's
+ *     adapter_plug_entity: switch....        # the adapter's OWN plug; lets a hung adapter be restarted
  *     max_adapter_resets_per_hour: 2
  *     max_power_cycles_per_hour: 2
  *     max_busy_wait_ms: (unset)              # cap on waiting for an idle piano; unset = wait
@@ -194,12 +195,20 @@ export function createPianoBridgeSupervisor({
     const holdScreen = speaker?.holdScreen ?? (deviceService?.get && getScreenOverrideService
       ? createScreenHold({ deviceService, overrides: getScreenOverrideService(), deviceId })
       : null);
+    // The adapter's own plug: the only thing that restarts one that has stopped answering.
+    const adapterPlugEntity = linkCfg.adapter_plug_entity || null;
+    const adapterPlugShared = !!adapterPlugEntity && (adapterPlugEntity === linkPlugEntity || adapterPlugEntity === plugEntity);
+    if (adapterPlugShared) logger.warn?.('piano.link.adapter-plug-ignored', { deviceId, adapterPlugEntity, reason: 'same-as-the-piano-plug' });
+    const adapterPlugCycle = adapterPlugEntity && !adapterPlugShared && haGateway?.callService
+      ? createHaPlugCycle({ haGateway, entityId: adapterPlugEntity, journal }) : null;
     const adapterKey = linkCfg.adapter_device || 'midi-recorder';
     const adapter = adapterControlFactory(configService?.getDeviceConfig?.(adapterKey) ?? null);
     link = {
       actions: linkActionsFactory({ bridgeUrl: httpBase, headers }),
       adapter,
       plugCycle: linkPlugCycle,
+      adapterPlugCycle,
+      queryLogs,
       holdScreen,
       policy: {
         maxAdapterResetsPerHour: linkCfg.max_adapter_resets_per_hour,
@@ -210,7 +219,7 @@ export function createPianoBridgeSupervisor({
       },
     };
     logger.info?.('piano.link.recovery-configured', {
-      deviceId, adapterDevice: adapterKey, adapter: adapter.describe(), plugEntity: linkPlugEntity,
+      deviceId, adapterDevice: adapterKey, adapter: adapter.describe(), plugEntity: linkPlugEntity, adapterPlugEntity: adapterPlugCycle ? adapterPlugEntity : null,
     });
   }
 

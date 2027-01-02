@@ -7,7 +7,7 @@ import { browserPreference } from "@/lib/browserPreference.js";
 import { LocalSessionContext } from "./LocalSessionContext.js";
 import { PlayerHostProvider } from "./PlayerHostProvider.jsx";
 import { createLocalSessionController } from "./LocalSessionController.js";
-import { attachPersistence, attachLogging, attachSlowStartWatchdog } from "./attachments.js";
+import { attachNames, attachPersistence, attachLogging, attachSlowStartWatchdog } from "./attachments.js";
 import {
   readPersistedSession,
   writePersistedSession,
@@ -43,7 +43,7 @@ export function LocalSessionProvider({ children, embedded = false }) {
   const controller = useMemo(() => {
     if (embedded) {
       const session = createLocalSessionController({ clientId });
-      session.detachers = [attachLogging(session.store), attachSlowStartWatchdog(session.store)];
+      session.detachers = [attachNames(session.store), attachLogging(session.store), attachSlowStartWatchdog(session.store)];
       return session;
     }
     // Restore hydrates before any default persistence is attached: an
@@ -69,6 +69,7 @@ export function LocalSessionProvider({ children, embedded = false }) {
     legacyRecents.clear();
     ctl.detachPersistence = attachPersistence(ctl.store, { write: writePersistedSession });
     ctl.detachers = [
+      attachNames(ctl.store),
       attachLogging(ctl.store),
       attachSlowStartWatchdog(ctl.store),
     ];

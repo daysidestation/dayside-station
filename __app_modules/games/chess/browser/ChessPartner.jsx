@@ -6,12 +6,13 @@ import ChessBoard from "./ChessBoard.jsx";
 import { pieceSource, showPieceFallback } from "./pieceAssets.js";
 import ProfileAvatar from '../../../../frontend/src/lib/identity/ProfileAvatar.jsx';
 import {
-  boardStatusOf, currentGameFor, destinationsFrom, headlineFor, isMyTurn, lastMoveOf, mayEnd, moveInWords, offersFor,
+  boardStatusOf, currentGameFor, destinationsFrom, headlineFor, isMyTurn, isTurnedAway, lastMoveOf, mayEnd, moveInWords, offersFor,
   partnerOf, seatOf, takenBy, tapSquare,
 } from "./liveChessView.js";
 import { LIVE_CHESS_BEAT_MS } from '../portable/liveChess.mjs';
 import { liveChessLogger, useLivePresence } from "./useLiveChess.js";
-import { useJoinGame } from "./useJoinGame.js";
+import { useAsking } from "./useAsking.js";
+import { useHere, useJoinGame } from "./useJoinGame.js";
 import { PartnerPlace } from "./call/CallerSeat.jsx";
 import "./ChessPartner.scss";
 
@@ -52,11 +53,12 @@ function stepSquare(square, key, color) {
  * the piano offering one. With no offer and no game it renders nothing.
  *
  * - An offer from someone else: who is asking, and Join (when `canJoin`; the
- *   host page decides, e.g. school first). Otherwise why not, plainly.
+ *   host page decides, e.g. school first). Otherwise why not, plainly. A visitor
+ *   who joins is asking the piano, and may cancel until it answers.
  * - This player's game: the board, by touch (tap a piece, tap where it goes),
  *   and by a game pad or keys (arrows move a cursor, Enter or A taps).
  *
- * `visitor` says the player is from outside the household; their id then starts with `visitor-`.
+ * `visitor` says the player is from outside the household; `secret` is then their own.
  * `where` and `movesInWords` are PartnerGame's.
  *
  * The server holds the game (`live`, from useLiveChessGames). A move is sent and
@@ -64,7 +66,7 @@ function stepSquare(square, key, color) {
  * as the server says it is.
  */
 export default function ChessPartner({
-  playerId, playerName = null, visitor = false, live, canJoin = true, lockedReason = null, deviceId = null, onBeat = null,
+  playerId, playerName = null, visitor = false, secret, live, canJoin = true, lockedReason = null, deviceId = null, onBeat = null,
   // A host that lays its page out around the game keeps which finished games
   // were put away; otherwise this component keeps it.
   dismissed: dismissedProp = null, onDismiss = null,
@@ -131,6 +133,10 @@ export default function ChessPartner({
 
   const ownJoins = useJoinGame(live?.act, live?.byId);
   const { join, refusalFor } = joins ?? ownJoins;
+  const offer = offers[0];
+  // The game a visitor asked for stays the same one when it starts, so their request is not taken back then.
+  const { asking, ranOut, cancel } = useAsking({ game: game ?? offer, playerId, secret, act: live?.act });
+  const here = useHere((game ?? offer)?.id);
 
   if (game) {
     return (
@@ -146,16 +152,30 @@ export default function ChessPartner({
       />
     );
   }
-  if (!offers.length) return null;
-  const offer = offers[0];
+  if (!offer) return null;
+  const host = offer.host.name;
+  if (asking || isTurnedAway(offer, playerId)) {
+    return (
+      <section className="chess-partner chess-partner--offer" aria-label="Chess">
+        <ProfileAvatar id={offer.host.id} name={host} size={96} />
+        <div className="chess-partner__offer-text">
+          <p className="chess-partner__headline" role="status">{asking ? `Asking ${host}` : 'Not this time'}</p>
+          <p className="chess-partner__note">
+            {asking ? `${host} says yes or no at the piano.` : 'Maybe another day. You can still watch.'}
+          </p>
+        </div>
+        {asking && <button type="button" className="chess-partner__quiet" onClick={cancel}>Cancel</button>}
+      </section>
+    );
+  }
   const refusal = refusalFor(offer.id);
   return (
     <section className="chess-partner chess-partner--offer" aria-label="Chess">
-      <ProfileAvatar id={offer.host.id} name={offer.host.name} size={96} />
+      <ProfileAvatar id={offer.host.id} name={host} size={96} />
       <div className="chess-partner__offer-text">
-        <p className="chess-partner__headline" role="status">{`${offer.host.name} wants to play chess`}</p>
+        <p className="chess-partner__headline" role="status">{`${host} wants to play chess`}</p>
         <p className="chess-partner__note">
-          {refusal?.text || (canJoin ? 'At the piano, against you.' : (lockedReason || 'Not right now.'))}
+          {refusal?.text || (ranOut && 'Your request ran out. You can ask again.') || (canJoin ? 'At the piano, against you.' : (lockedReason || 'Not right now.'))}
         </p>
       </div>
       {canJoin && (!refusal || refusal.retry) && (
@@ -164,9 +184,9 @@ export default function ChessPartner({
           className="chess-partner__join"
           // A game pad's A (or Enter) presses the focused button.
           autoFocus
-          onClick={() => join(offer, { id: playerId, name: playerName || playerId, ...(visitor && { visitor }) }, deviceId)}
+          onClick={() => join(offer, { id: playerId, name: playerName || playerId, secret, ...(visitor && { visitor }) }, deviceId, here)}
         >
-          {refusal ? 'Try again' : 'Join'}
+          {refusal ? 'Try again' : ranOut ? 'Ask again' : 'Join'}
         </button>
       )}
     </section>

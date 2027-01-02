@@ -123,7 +123,7 @@ beforeEach(() => {
   home = house();
   let next = 0;
   ({ service: chess, screens } = createLiveChessRuntime({
-    eventBus: null, rootLogger, idFactory: () => `g${next += 1}`, scheduler: new NodeApplicationScheduler(), houseScreens: home.services,
+    eventBus: null, rootLogger, isHousehold: () => true, idFactory: () => `g${next += 1}`, scheduler: new NodeApplicationScheduler(), houseScreens: home.services,
   }));
   home.shows('den', { kind: 'home' });
   home.shows('attic', { kind: 'home' });
@@ -437,7 +437,7 @@ describe('when the game is over', () => {
       home.restarts();
       const { host, guest, moves } = chess.get(game);
       ({ service: chess, screens } = createLiveChessRuntime({
-        eventBus: null, rootLogger, idFactory: () => 'later', scheduler: new NodeApplicationScheduler(), houseScreens: home.services,
+        eventBus: null, rootLogger, isHousehold: () => true, idFactory: () => 'later', scheduler: new NodeApplicationScheduler(), houseScreens: home.services,
       }));
       await chess.offer({ host, restore: { id: game, guest, moves } });
       await pass(5 * SECOND);
@@ -498,7 +498,7 @@ describe('when the game is over', () => {
 it('answers over HTTP: the list, a refusal the page can ask about, and a house with no screens', async () => {
   vi.useRealTimers();
   const serve = houseScreens => {
-    const { service, router } = createLiveChessRuntime({ eventBus: null, rootLogger, idFactory: () => 'h', houseScreens, scheduler: new NodeApplicationScheduler() });
+    const { service, router } = createLiveChessRuntime({ eventBus: null, rootLogger, isHousehold: () => true, idFactory: () => 'h', houseScreens, scheduler: new NodeApplicationScheduler() });
     chess = service;
     return express().use(express.json(), router);
   };

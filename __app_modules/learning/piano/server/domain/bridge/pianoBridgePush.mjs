@@ -45,6 +45,28 @@ export function composePianoBridgePush({
       data: alarm,
     };
   }
+  if (kind === 'one-way' && (reason === 'adapter-unreachable' || reason === 'adapter-unpowered')) {
+    return {
+      title: `🎹 The piano’s MIDI box stopped${where}`,
+      message: [
+        at ? `The piano and the tablet have been disconnected since ${at}.` : 'The piano and the tablet are disconnected.',
+        reason === 'adapter-unpowered'
+          ? 'The box’s smart plug did not come back on: turn the plug on.'
+          : 'Unplug the MIDI box’s power, wait 10 seconds, then plug it back in.',
+      ].join(' '),
+      data: alarm,
+    };
+  }
+  if (kind === 'one-way' && reason === 'tablet-stuck') {
+    return {
+      title: `🎹 The piano tablet needs a restart${where}`,
+      message: [
+        at ? `The piano and the tablet have been disconnected since ${at}.` : 'The piano and the tablet are disconnected.',
+        'Hold the tablet’s power button and choose Restart.',
+      ].join(' '),
+      data: alarm,
+    };
+  }
   if (kind === 'one-way') {
     return {
       title: `🎹 The piano is not receiving sound${where}`,

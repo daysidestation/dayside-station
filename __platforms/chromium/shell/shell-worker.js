@@ -11,17 +11,18 @@ const menus = menusOf(features);
 let built = Promise.resolve();
 const buildMenus = () => built = built.catch(() => {}).then(async () => {
   const { menu } = await chrome.storage.local.get('menu');
+  const items = await Promise.all(menuItems(menus, menu).map(async item =>
+    ({ ...item, documentUrlPatterns: await menus.get(item.id).sites?.(chrome) ?? ['https://*/*', 'http://*/*'] })));
   await chrome.contextMenus.removeAll();
-  for (const item of menuItems(menus, menu))
-    chrome.contextMenus.create({ ...item, documentUrlPatterns: ['https://*/*', 'http://*/*'] });
+  for (const item of items) chrome.contextMenus.create(item);
 });
-chrome.storage.onChanged.addListener((changes, area) => { if (area === 'local' && changes.menu) buildMenus(); });
+chrome.storage.onChanged.addListener((changes, area) => { if (area === 'local' && (changes.menu || [...menus.values()].some(({ follows }) => changes[follows]))) buildMenus(); });
 chrome.runtime.onInstalled.addListener(async ({ reason }) => {
   await buildMenus();
   if (reason === 'install' && !await savedStation(chrome)) chrome.runtime.openOptionsPage();
 });
 chrome.contextMenus.onClicked.addListener((info, tab) => menus.get(info.menuItemId)?.run({
-  title: tab?.title, url: info.pageUrl, link: info.linkUrl, selection: info.selectionText, tab: tab?.id,
+  title: tab?.title, url: info.pageUrl, frameUrl: info.frameUrl, link: info.linkUrl, selection: info.selectionText, tab: tab?.id,
   picture: info.mediaType === 'image' ? info.srcUrl : undefined, frame: info.frameId, window: tab?.windowId,
 }, context));
 

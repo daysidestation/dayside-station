@@ -227,6 +227,29 @@ describe('chess with a friend', () => {
     expect(screen.getByRole('button', { name: 'Play the computer instead' })).toBeTruthy();
   });
 
+  it('lets the same visitor in again past the exercise for a rematch, and nobody else', async () => {
+    const jo = { id: 'visitor-1', name: 'Jo', secret: 'visitor-secret-0123456789' };
+    const offer = () => station.chess.list().find(({ state }) => state === 'open');
+    await open(GATED);
+    await press('gate-pass');
+    await pass(1_000);
+    await station.chess.join(offer().id, { player: jo });
+    await pass(5_000);
+    await pass(1_000);
+    await press('Yes');
+    await pass(5_000);
+    expect(screen.getByText('Against Jo')).toBeTruthy();
+    const [game] = station.chess.list();
+    await station.chess.resign(game.id, { by: jo.id });
+    await pass(5_000);
+    await press('rematch');
+    await press('gate-pass');
+    await pass(1_000);
+    expect((await station.chess.join(offer().id, { player: { ...jo, secret: 'somebody-else-0123456789' } })).state).toBe('open');
+    expect((await station.chess.join(offer().id, { player: { ...jo, id: 'visitor-2' } })).state).toBe('open');
+    expect((await station.chess.join(offer().id, { player: jo })).state).toBe('playing');
+  });
+
   it('still asks for school work, and the exercise before a match', async () => {
     school.unlocked = false;
     const view = await open(GATED);

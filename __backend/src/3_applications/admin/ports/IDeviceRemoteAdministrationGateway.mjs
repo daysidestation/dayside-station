@@ -24,7 +24,9 @@ export class IDeviceRemoteAdministrationGateway {
    * A person's hands at the device: `touch` ({ name | css | at, to?, ms? }), `key` ({ key | text }), `notes`
    * ({ notes }) or `open` ({ path, test }, a page of this station, in test mode or not). Only ever on the app's own screen.
    * Also the page itself: `state` ({ machine? }), `move` ({ machine, move, value? }), `measure` ({ seconds }) and
-   * `eval` ({ js }, answers { value }).
+   * `eval` ({ js }, answers { value }). `open` with `rehearse` shows a page that can change nothing, with `answers` in
+   * the place of the station's, and `home` ends that.
+   * It throws an error whose `code` ends in `_UNSUPPORTED` when the device's app is too old for it.
    */
   async useHands(_deviceId, _what, _params) { throw new Error('Not implemented'); }
   async executeAction(_deviceId, _action, _params) { throw new Error('Not implemented'); }

@@ -16,6 +16,9 @@ final class CoreServices {
     final Heartbeat heartbeat;
     final WifiLink wifiLink;
     final OwnUpdateConfirmation updateConfirmation;
+    final InstallCheckPause checkPause;
+    private final Runnable checkerBack = this::checkerBack;
+    private final android.os.Handler handler = new android.os.Handler(android.os.Looper.getMainLooper());
     private final CoreConfig cfg;
     private final CoreContext core;
 
@@ -26,11 +29,17 @@ final class CoreServices {
         this.wifiLink = new WifiLink(ctx, cfg);
         this.cfg = cfg;
         this.updateConfirmation = new OwnUpdateConfirmation(ctx, core.accessibility(), core.log(), appLabel(ctx));
+        this.checkPause = new InstallCheckPause(checker(ctx), line -> {
+            core.log().add("self-update " + line);
+            Diag.log("Dayside-Core", line);
+        });
     }
 
     void start() {
         // First, so an unclean previous death is on record before anything else runs.
         CrashLog.install(ctx);
+        // An update that replaced or stopped the app halfway left it to this start.
+        checkPause.restore();
         // The piano bridge enabled its own accessibility service on every start
         // (WRITE_SECURE_SETTINGS, granted once over ADB). Same here, when the device asks for it.
         if (cfg.accessibilitySelfEnable()) {
@@ -85,11 +94,37 @@ final class CoreServices {
             @Override public boolean installsSilently() { return shellInstaller.installsSilently(); }
             @Override public boolean autoConfirmSetting() { return cfg.updateAutoConfirm(); }
             @Override public void confirm(int sessionId) { updateConfirmation.begin(sessionId); }
+            @Override public void pauseChecker() {
+                if (!cfg.updatePauseChecker()) return;
+                // First, so that nothing between the two can leave it off. A refused install never tells this app.
+                handler.removeCallbacks(checkerBack);
+                handler.postDelayed(checkerBack, UpdatePolicy.CONFIRM_WINDOW_MS);
+                checkPause.pause();
+            }
+            @Override public void resumeChecker() { checkPause.restore(); }
+        };
+    }
+
+    private void checkerBack() { checkPause.restore(); }
+
+    private static InstallCheckPause.Device checker(Context ctx) {
+        final String key = "package_verifier_enable";
+        final android.content.SharedPreferences kept = ctx.getSharedPreferences("app-checker", Context.MODE_PRIVATE);
+        return new InstallCheckPause.Device() {
+            @Override public String read() { return android.provider.Settings.Global.getString(ctx.getContentResolver(), key); }
+            @Override public void write(String value) {
+                if (!android.provider.Settings.Global.putString(ctx.getContentResolver(), key, value)) throw new IllegalStateException("not written");
+            }
+            @Override public String kept() { return kept.getString(key, null); }
+            @Override public void keep(String value) {
+                if (!kept.edit().putString(key, value).commit()) throw new IllegalStateException("not kept");
+            }
         };
     }
 
     void stop() {
         updateConfirmation.finish();
+        checkPause.restore();
         wifiLink.stop();
         heartbeat.stop();
         try { if (connectivity != null) connectivity.unregisterNetworkCallback(network); } catch (RuntimeException notRegistered) { }

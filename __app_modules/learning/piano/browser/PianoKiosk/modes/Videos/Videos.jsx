@@ -16,7 +16,10 @@ import { usePianoPlayback } from '../../usePianoPlayback.js';
 import { lectureContentId } from './lectureMeta.js';
 import { isSubcourseShow } from './subcourses.js';
 import SubcourseNavigator from './SubcourseNavigator.jsx';
-import { SkeletonStage } from '../../Skeleton.jsx';
+import { DataSlot } from '../../../../../../../frontend/src/lib/ui/DataSlot.jsx';
+import { dataOutcome } from '../../../../../../../frontend/src/lib/ui/dataOutcome.js';
+import Skeleton, { SkeletonText } from '../../../../../../../frontend/src/lib/ui/Skeleton.jsx';
+
 import { resolveCoursePolicy, nextLectureAfter } from './coursePolicy.js';
 import { useCourseTabPolicy } from './useCourseTabPolicy.js';
 import { pianoLearningApi } from '../Exercises/pianoLearningApi.js';
@@ -275,6 +278,25 @@ export function CourseDetailRoute() {
  * match is stable both warm and cold.
  */
 export function LecturePlayerRoute({ PlayerComponent = PianoVideoPlayer }) {
+  const { courseId } = useParams();
+  const { currentUser } = usePianoUser();
+  return <LectureSession key={JSON.stringify([courseId, currentUser])} PlayerComponent={PlayerComponent} />;
+}
+
+function LectureShape() {
+  return <div className="piano-video-player piano-video-player--playalong" aria-hidden="true">
+    <div className="piano-video-player__body">
+      <div className="piano-video-player__stack" style={{ width: '70%' }}>
+        <div className="piano-video-player__video"><Skeleton height="100%" /></div>
+        <div className="piano-video-chrome"><SkeletonText /><SkeletonText width="60%" center /></div>
+      </div>
+      <aside className="piano-video-player__staff"><Skeleton height="100%" width="100%" /></aside>
+    </div>
+    <div className="piano-video-player__keys"><div className="piano-keyboard"><Skeleton height="100%" /></div></div>
+  </div>;
+}
+
+function LectureSession({ PlayerComponent }) {
   const capLogger = useMemo(() => getLogger().child({ component: 'piano-videos' }), []);
   const { courseId, lectureId } = useParams();
   const navigate = useNavigate();
@@ -284,7 +306,7 @@ export function LecturePlayerRoute({ PlayerComponent = PianoVideoPlayer }) {
   const lessonGate = usePianoLessonGate(currentUser);
   const capped = useVideoCapRedirect(lessonGate, currentUser, 'lecture', capLogger);
   // Keep the whole response so we can read the show/source title + per-user fields.
-  const { items, info, isSequential } = usePianoCoursePlayable(idOf(courseId), currentUser);
+  const { items, info, isSequential, error, loading, reload } = usePianoCoursePlayable(idOf(courseId), currentUser);
   const lectures = items;
   const source = info?.title || '';
   // The course this lesson belongs to, carried on every play report as its
@@ -439,44 +461,49 @@ export function LecturePlayerRoute({ PlayerComponent = PianoVideoPlayer }) {
   // ahead of the loading skeleton, so a capped learner never watches a player
   // spin up before being turned around.
   if (capped) return <Navigate to={basePath} replace />;
-  if (lectures === null) return <section className="piano-mode piano-mode--videos"><SkeletonStage /></section>;
-  if (!lecture) {
+  const outcome = dataOutcome({ data: lectures == null ? null : lecture || [], error, loading });
+  const content = () => {
+    if (owedDrill && reopen === null) {
+      return (
+        <LessonReopenCard onWarmUp={() => setReopen('warmup')} onRewatch={() => setReopen('rewatch')} />
+      );
+    }
+    if (owedDrill && reopen === 'warmup') {
+      return (
+        <div className="piano-video-player piano-video-player--drill">
+          <LessonDrill drill={owedDrill} context={{ contentId: lectureId, reopened: true }} onRepPassed={postWarmUpRep} confirmLastRep={confirmWarmUp} onComplete={goBack} onLeave={goBack} />
+        </div>
+      );
+    }
     return (
-      <div className="piano-mode__placeholder">
+      <PlayerComponent
+        key={lectureId}
+        lecture={owedDrill && reopen === 'rewatch' ? { ...lecture, userPlayhead: 0 } : lecture}
+        source={source}
+        course={course}
+        onBack={goBack}
+        onStopForDay={stopForDay}
+        isSequential={isSequential}
+        speedEnabled={policy.allowSpeed}
+        speedLookup={policy.speedLookup}
+        engagementTimeoutSeconds={config.videos?.engagement_timeout_seconds ?? 90}
+        presenceLadder={config.videos?.practice?.presence_ladder ?? null}
+        completionThresholdPercent={config.videos?.completion_threshold_percent ?? 90}
+        splitOverMinutes={config.videos?.split?.over_minutes ?? null}
+        engagementGateEnabled={policy.engagementGate}
+        onAutoAdvance={checkpointPending || policy.autoAdvance ? handleAutoAdvance : null}
+      />
+    );
+  };
+  return (
+    <DataSlot componentId="LecturePlayerRoute" regionId="lecture" name="lecture" className="piano-lecture-slot"
+      outcome={outcome} placeholder={LectureShape} onRetry={reload}
+      empty={<div className="piano-mode__placeholder">
         This lecture can’t be played.{' '}
         <button type="button" onClick={goBack}>Back</button>
-      </div>
-    );
-  }
-  if (owedDrill && reopen === null) {
-    return (
-      <LessonReopenCard onWarmUp={() => setReopen('warmup')} onRewatch={() => setReopen('rewatch')} />
-    );
-  }
-  if (owedDrill && reopen === 'warmup') {
-    return (
-      <div className="piano-video-player piano-video-player--drill">
-        <LessonDrill drill={owedDrill} context={{ contentId: lectureId, reopened: true }} onRepPassed={postWarmUpRep} confirmLastRep={confirmWarmUp} onComplete={goBack} onLeave={goBack} />
-      </div>
-    );
-  }
-  return (
-    <PlayerComponent
-      key={lectureId}
-      lecture={owedDrill && reopen === 'rewatch' ? { ...lecture, userPlayhead: 0 } : lecture}
-      source={source}
-      course={course}
-      onBack={goBack}
-      onStopForDay={stopForDay}
-      isSequential={isSequential}
-      speedEnabled={policy.allowSpeed}
-      engagementTimeoutSeconds={config.videos?.engagement_timeout_seconds ?? 90}
-      presenceLadder={config.videos?.practice?.presence_ladder ?? null}
-      completionThresholdPercent={config.videos?.completion_threshold_percent ?? 90}
-      splitOverMinutes={config.videos?.split?.over_minutes ?? null}
-      engagementGateEnabled={policy.engagementGate}
-      onAutoAdvance={checkpointPending || policy.autoAdvance ? handleAutoAdvance : null}
-    />
+      </div>}>
+      {outcome === 'loaded' && content()}
+    </DataSlot>
   );
 }
 

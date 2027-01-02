@@ -1,6 +1,6 @@
 // @vitest-environment dayside-dom
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { renderHook, waitFor } from '@testing-library/react';
+import { renderHook, waitFor, act } from '@testing-library/react';
 
 const api = vi.fn();
 vi.mock('../../../../../../../frontend/src/lib/api.mjs', () => ({ DaysideAPI: (...a) => api(...a) }));
@@ -37,7 +37,7 @@ describe('usePianoCoursePlayable', () => {
     api.mockRejectedValue(new Error('network error'));
     const { result } = renderHook(() => usePianoCoursePlayable('12345', 'alice'));
     await waitFor(() => expect(result.current.loading).toBe(false));
-    expect(result.current.error).toBe('network error');
+    expect(result.current.error).toBe('Unavailable');
   });
 
   it('does not fetch when courseId is falsy', async () => {
@@ -83,4 +83,22 @@ describe('usePianoCoursePlayable', () => {
     expect(api).toHaveBeenCalledWith('api/v1/piano/courses/12345/playable?userId=guest');
     expect(api).not.toHaveBeenCalledWith(expect.stringContaining('fitness/show'));
   });
+});
+
+it('discards previous learner data synchronously and retains the current result on failed refresh', async () => {
+  const held = Promise.withResolvers();
+  const known = { items: [{ id: 'current' }] };
+  api.mockResolvedValueOnce({ items: [{ id: 'old' }] }).mockReturnValueOnce(held.promise)
+    .mockResolvedValueOnce(known).mockRejectedValueOnce(new Error('failed'));
+  const view = renderHook(user => usePianoCoursePlayable('sample', user), { initialProps: 'first' });
+  await waitFor(() => expect(view.result.current.loading).toBe(false));
+  view.rerender('other');
+  expect(view.result.current.items).toBeNull();
+  view.rerender('first');
+  await waitFor(() => expect(view.result.current.items).toEqual(known.items));
+  held.resolve({ items: [{ id: 'late' }] });
+  act(() => view.result.current.reload());
+  expect(view.result.current.loading).toBe(true);
+  await waitFor(() => expect(view.result.current.error).toBeTruthy());
+  expect(view.result.current.items).toEqual(known.items);
 });

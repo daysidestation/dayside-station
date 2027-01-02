@@ -657,7 +657,7 @@ public final class AdminActivity extends Activity {
         BottomSheet how = new BottomSheet(this);
         LinearLayout col = how.body();
         TextView heading = t.text(this, "Playback options", Type.TITLE, t.ink, true);
-        heading.setAccessibilityHeading(true);
+        if (android.os.Build.VERSION.SDK_INT >= 28) heading.setAccessibilityHeading(true);
         heading.setPadding(dp(Space.L), dp(Space.S), dp(Space.L), dp(Space.S));
         col.addView(heading, new LinearLayout.LayoutParams(-1, -2));
         LinearLayout chips = new LinearLayout(this);

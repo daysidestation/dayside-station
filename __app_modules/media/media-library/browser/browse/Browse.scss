@@ -9,6 +9,11 @@
 $support: 0.82;
 
 .browse-view {
+  // Reserve the shelf heading and controls until the list itself appears.
+  &[data-hold-shelf] {
+    .browse-page-title .ds-skeleton, .browse-header--bare[aria-hidden], .browse-panels > [aria-hidden] { visibility: hidden; }
+  }
+
   // ---- Page title (the root and a source's own page have no header) ----------
   .browse-page-head {
     display: flex;
@@ -93,7 +98,6 @@ $support: 0.82;
   // they wait for the row to be pointed at or focused; on touch a tap opens
   // the item and pressing and holding the row opens its menu.
   // (Doubled classes: these outrank the shared row rules in shell/MediaShell.scss.)
-  .browse-game-box .art-frame__picture { object-fit: contain; }
   .browse-list.browse-list--items { display: block; --art-size: 44px; }
   .browse-list--plain { max-width: 760px; }
   .browse-row--item.browse-row--item {
@@ -195,7 +199,7 @@ $support: 0.82;
     }
   }
 
-  // A pointer: the marks lie over the row's end until the row is pointed at or holds focus.
+  // A pointer: the marks wait at the row's end, out of the way, until the row is pointed at or a keyboard's focus is in it.
   @media (hover: hover) {
     .browse-row--item.browse-row--item {
       .media-result-actions {
@@ -208,8 +212,10 @@ $support: 0.82;
         pointer-events: none;
       }
       &:hover .media-result-actions,
-      &:focus-within .media-result-actions,
+      &:has(:focus-visible) .media-result-actions,
       .media-result-actions:has([aria-expanded='true']) {
+        // Shown, they take their own room: the name shortens instead of running under them.
+        position: static;
         opacity: 1;
         pointer-events: auto;
       }
@@ -528,7 +534,7 @@ $support: 0.82;
       pointer-events: none;
     }
     &:hover .media-result-actions,
-    &:focus-within .media-result-actions,
+    &:has(:focus-visible) .media-result-actions,
     .media-result-actions:has([aria-expanded='true']) {
       opacity: 1;
       pointer-events: auto;

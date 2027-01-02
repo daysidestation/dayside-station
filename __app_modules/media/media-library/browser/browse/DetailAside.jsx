@@ -6,10 +6,10 @@
 import React, { useId, useState } from 'react';
 import { Text } from '@mantine/core';
 import { IconChevronDown, IconChevronRight, IconChevronUp } from '@tabler/icons-react';
-import { ArtCollection } from "../shared/ArtCollection.jsx";
+import { CoverArtSet } from "../shared/CoverArtSet.jsx";
 import { dataOutcome } from '@/lib/ui/dataOutcome.js';
 import { SkeletonText } from '@/lib/ui/Skeleton.jsx';
-import { ArtFrame, ArtShape } from "../shared/ArtFrame.jsx";
+import { CoverArt, CoverArtShape } from "../shared/CoverArt.jsx";
 import { PlainButton } from "../shared/PlainButton.jsx";
 import { isContainer } from "../../../../../__capabilities/content-catalog/browser/combobox-state.mjs";
 import { resultSubtitle } from "../search/resultPresentation.js";
@@ -67,7 +67,7 @@ export function DetailContentsShape() {
       <div className="detail-contents__list">
         {Array.from({ length: SHOWN }, (_, i) => (
           <div key={i} className="detail-contents__row">
-            <ArtShape />
+            <CoverArtShape />
             <span className="detail-contents__text">
               <span className="detail-contents__name"><SkeletonText width="70%" /></span>
               <span className="detail-contents__sub"><SkeletonText width="40%" /></span>
@@ -122,14 +122,14 @@ function ContentsRows({ heading, items, total, frame = null, named = false, onOp
           </PlainButton>
         )}
       </div>
-      <ArtCollection as="ul" className="detail-contents__list" items={rows} frame={frame}>
+      <CoverArtSet as="ul" className="detail-contents__list" items={rows} frame={frame}>
         {rows.map((row) => {
           const id = row.id ?? row.itemId;
           const subtitle = named ? null : rowSubtitle(row);
           return (
             <li key={id}>
               <PlainButton className="detail-contents__row" data-testid={`detail-contents-row-${id}`} onClick={() => onOpen({ ...row, id })}>
-                <ArtFrame item={{ ...row, id }} iconSize={22} />
+                <CoverArt item={{ ...row, id }} iconSize={22} />
                 <span className="detail-contents__text">
                   <span className="detail-contents__name" title={row.title}>{row.title}</span>
                   {subtitle && <span className="detail-contents__sub">{subtitle}</span>}
@@ -139,7 +139,7 @@ function ContentsRows({ heading, items, total, frame = null, named = false, onOp
             </li>
           );
         })}
-      </ArtCollection>
+      </CoverArtSet>
     </section>
   );
 }

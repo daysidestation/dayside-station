@@ -70,7 +70,7 @@ export function createApiRouters(config) {
 
   const { contentCatalog, contentIdResolver, aliasResolver, contentQueryService, siblingsService } = createContentQueryContext({ prefixAliases, registry, logger, configService, mediaProgressMemory, searchIntentGateway, genreWordsGateway });
 
-  const { surroundStore, surroundEnforceOrder, playResponseService, mediaDescriber } = createPlaybackSurroundContext({ dataPath, logger, configService, mediaProgressMemory, progressSyncService, progressSyncSources });
+  const { surroundStore, chapterWindowOf, surroundEnforceOrder, playResponseService, mediaDescriber } = createPlaybackSurroundContext({ dataPath, logger, configService, mediaProgressMemory, progressSyncService, progressSyncSources });
 
   // Per-user video course progress store (piano kiosk). Injected into the play
   // router (write side, via /play/log) and exposed for the piano router (read side).
@@ -168,6 +168,7 @@ export function createApiRouters(config) {
       contentIdResolver,
       contentCatalog,
       mediaDescriber,
+      chapterWindowOf,
       savedQueryService,
       // A saved query as titles to look at (On display).
       queryTitles: createQueryTitles({ registry, savedQueryService, contentCatalog, logger }),

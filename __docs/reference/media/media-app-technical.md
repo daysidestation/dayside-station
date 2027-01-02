@@ -475,7 +475,8 @@ power only.
 #### `GET /api/v1/device/:id/toggle`
 Power on when off, off when on, decided by the backend from the device's
 `device_control` state (`?display=` reads one display). An unknown or
-unreadable state turns it on. Answers the on or off result with
+unreadable state turns it on. With `?screen=` it switches
+[one screen of the device](../devices/registry.md#switching-a-screen-on-and-off), and never on an unknown state. Answers the on or off result with
 `action: "on" | "off"`. Turning off during an active video call is **409**
 `DEVICE_BUSY`, as `/off` without `force`. A screen whose own display the
 Dayside Station app turns on and off uses `GET /api/v1/device/:id/screen/toggle`
@@ -1092,7 +1093,7 @@ sittings of those only. The answer names every device of the window
     "count" (distinct items), "label",
     "audience": [{ "id", "name" }],
     "items": [{ "contentId", "title", "thumbnail", "art", "type", "startedAt", "localTime", "parentId", "grandparentId",
-                "grandparentTitle"?, "parentTitle"?, "parentIndex"?, "itemIndex"?, "place"?, "now"? }]
+                "grandparentTitle"?, "parentTitle"?, "parentIndex"?, "itemIndex"?, "place"?, "segment"?, "now"? }]
   }],
   "devices": ["<deviceId>"], "more": false,
   "tz": "<IANA zone>"|null,
@@ -1107,6 +1108,8 @@ An item's newest play, by its last start on any device, carries `place`
 item's records in every namespace, merged as Carry on merges them (`savedPlaces` in `householdMediaList.mjs`).
 `deviceId` is there when the place is on another device than the sitting's; `playhead` is 0 when only a
 short look is known.
+A chapter of a recording (`plex:<id>#<n>`) carries `segment` (`{ start, end }`, seconds in the recording) when its
+surround sidecar knows it (`chapterWindows`, playback capability); a play of it, here or on a screen, plays that part.
 Without a ledger wired the answer is `{ sittings: [], devices: [], more: false, tz, degraded: false }`.
 The read logs `media.history.read {days, rows, sittings, described, degraded}`
 at debug.
@@ -1831,14 +1834,13 @@ target screen +1), then by days; at most 6. Before the first rebuild it is
 `{builtAt: null, occasions: []}`. The store keeps the parsed file per
 household and reads it again only when its modification time changes.
 
-**Client** (`today/OccasionTiles.jsx`, read by `TodayView`): `useOccasionOffers` resolves
-each list first, Play through `GET /api/v1/queue/<source>/<id>`
-("Next: <first title> · N items · M min"), Pick through
+**Client** (`today/OccasionTiles.jsx`, read by `TodayView`): `useOccasionOffers` reads
+each list by itself, Play through `GET /api/v1/queue/<source>/<id>?limit=1`
+("Next: <the title it starts at>", "N items · M min" from the answer's `whole`), Pick through
 `GET /api/v1/list/<source>/<id>` ("Pick from N"; an Agenda series reads
 "This week's list"; a week that is not published, answering a `notice` and
-only the link to the published weeks, has nothing to pick); a list that fails
-or holds nothing has no row, and the
-section is drawn once every list has answered. **Play**
+only the link to the published weeks, has nothing to pick). The rows are drawn at once and each
+fills when its list answers; a list that fails or holds nothing keeps its row and says so. **Play**
 is `run('playNow', {id: target, type: kind, itemType: 'container'},
 {targetIds: [usual fleet screen] (a `browser:` id is refused), launchedFrom: {kind, id: target, name},
 entryPoint: {point: 'home', section: 'occasions', position}})`; **Pick** is
@@ -5080,6 +5082,10 @@ the backend's own `error` words. Nothing on the phone changed.
 | `CONTROL_UNAVAILABLE` | 409 | The screen takes the command, but the page of the item on it lists what may be done to it and leaves this out. Nothing is sent. See [When an offer is checked again](../devices/device-snapshot.md#when-an-offer-is-checked-again). |
 | `DEVICE_REFUSED` | 502 | Device reached, command rejected/errored. |
 | `SCREEN_BUSY` | 409 | `GET /device/:id/load?ifBusy=ask` found the screen with an open item (playing, buffering or paused). Nothing is loaded; the body carries `showing {title, state, contentId}`. `replaceOk=1` (with `ifBusy=ask`) is the caller's yes and loads. A caller that sends neither word replaces unasked, as before. Neither word reaches the player. |
+| `SCREEN_UNKNOWN` | 400 | `screen=` names no screen of the device. |
+| `SCREEN_HELD`, `OTHER_SCREEN_ON` | 409 | The [screen a send means](../devices/screen-pairs.md#which-screen-a-send-means) cannot be used now. Nothing is loaded; `error` says why. |
+| `SCREEN_NOT_ON` | 200 (`GET /load`), 502 (`POST /load`) | The screen did not turn on. `failedStep` is `power`, with `screen` and `otherScreens`. |
+| `SCREEN_STATE_UNKNOWN` | 409 | `/toggle?screen=` could not tell whether the screen is on. |
 | `DEVICE_BUSY` | 409 | Device in a state that cannot accept the command. |
 | `WAKE_FAILED` | 502 | Dispatch failed at a step; `failedStep` identifies which. |
 | `IDEMPOTENCY_CONFLICT` | 409 | Repeated command ID with different payload. |
@@ -5180,7 +5186,8 @@ A collection declares its art with `data-art-mix="uniform"` or
   stretched by more than 8% (`stretched`), whatever the collection declares.
 
 What a box cuts off a picture is no failure: covers fill their frames. `mixed`
-excuses differing boxes, nothing else.
+excuses differing boxes, nothing else. A picture inside `data-art-fit="whole"`
+(a game's box, `CoverArtSet`) may leave bands.
 
 Two shapes are the same when their width-to-height ratios are within 8%.
 Pictures under 32 px, and pictures inside a `header`, a `nav` or

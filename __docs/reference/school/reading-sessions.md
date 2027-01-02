@@ -413,6 +413,22 @@ advanced pick as `next` so a screen that missed the broadcast still commits it.
 content, and study day from the stored pick. No card may change `sessionId`
 while that pick is confirming, loading, playing, celebrating, or returning.
 
+### The level a story starts at
+
+A wake that finds the screen off sets the device's `default_volume` (never above its `volume.cap`) right after
+the power comes on, before the face is published, so a story does not start at whatever level was left the day before.
+It is the same step an ordinary load takes, in one place: `WakeVolume`
+(`__backend/src/3_applications/devices/services/WakeVolume.mjs`), called by `WakeScreenForBroadcast`.
+
+- A screen that was already on keeps its level. So do later books, later cards and the `prepareOnly` replays of the
+  same session.
+- Only a power sensor that reads `off` counts as off. With no sensor, or one that cannot be read, the level is left alone
+  (`wake-and-load.volume.power-unread`, a warning, for the second).
+- The write runs beside the foregrounding and is given 3 seconds. A television that is still starting is asked again every
+  2 seconds, up to 20 times, while the session goes on (`wake-and-load.volume.late` when it takes).
+- A level that cannot be set is a warning, `wake-and-load.volume.failed` or `.never-ready`, and never a refused session.
+- A device with no `default_volume` is not touched.
+
 ### Delivery and recovery loops
 
 The wake is helpful, but it is not the delivery contract. A cold Android kiosk

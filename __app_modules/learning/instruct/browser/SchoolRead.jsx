@@ -14,7 +14,7 @@ export function Roster({ componentId, regionId, api, placeholder, children }) {
   return <SchoolRead componentId={componentId} regionId={regionId} load={load} placeholder={placeholder}>{children}</SchoolRead>;
 }
 
-export function SchoolRead({ componentId, regionId, load, placeholder, children, navigation, onDenied, label = 'School', deniedTitle }) {
+export function SchoolRead({ componentId, regionId, load, placeholder, children, navigation, onDenied, label = 'School', deniedTitle, isEmpty }) {
   const [view, setView] = useState({});
   const failed = useCallback(() => setView({ load, failed: true }), [load]);
   const read = useCallback(async (current, signal) => {
@@ -32,7 +32,8 @@ export function SchoolRead({ componentId, regionId, load, placeholder, children,
   useEffect(() => { void reload(); }, [reload]);
 
   const deny = useCallback(() => setView({ load, data: null }), [load]);
-  const timing = useLoadingRegion(componentId, regionId, view.load !== load ? 'loading' : view.data ? 'loaded' : 'failed');
+  const outcome = view.load !== load ? 'loading' : !view.data ? 'failed' : isEmpty?.(view.data) ? 'empty' : 'loaded';
+  const timing = useLoadingRegion(componentId, regionId, outcome, 'api', false, load);
   if (view.load !== load) return <>{navigation}<Waiting componentId={componentId} regionId={regionId} timing={timing} label={label} placeholder={placeholder} /></>;
   if (view.data) return <>{navigation}{children(view.data, deny)}</>;
   return <Refused denied={view.data === null} label={label} title={deniedTitle} onRetry={() => reload()} />;

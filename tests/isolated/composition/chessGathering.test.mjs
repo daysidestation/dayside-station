@@ -17,13 +17,17 @@ const lesson = () => gatheringActivity({ kind: 'lesson', parts: [{ id: 'student'
 
 function station(directory) {
   const said = [], days = [];
-  const live = createLiveChessRuntime({ eventBus: null, rootLogger: { child: () => silent }, boardGameDay: { record: day => days.push(day) }, idFactory: () => `c${ids += 1}` });
+  const live = createLiveChessRuntime({ eventBus: null, rootLogger: { child: () => silent }, boardGameDay: { record: day => days.push(day) },
+    isHousehold: id => !id.startsWith('visitor-'), sealSecret: 'the station', idFactory: () => `c${ids += 1}` });
   const { service, start } = createGatheringsModule({ activities: [live.activity, lesson()], directory: () => directory, publish: message => said.push(message),
     scheduleEvery: () => () => {}, fromHome: () => true, now: Date.now, newId: () => `n${ids += 1}`, logger: silent });
   return { chess: live.service, service: gatheringAsHome(service), start, said, days };
 }
 
-/** A player at the piano and a visitor as their opponent, with the exercise played and one move made. */
+/**
+ * A player at the piano and a visitor as their opponent, with the exercise played and one move made. `pianoKey` is what the
+ * gathering gave the piano's screen, with which the piano hands the game back after a restart.
+ */
 async function playing() {
   const directory = mkdtempSync(path.join(tmpdir(), 'chess-gathering-'));
   onTestFinished(() => rmSync(directory, { recursive: true, force: true }));
@@ -38,7 +42,7 @@ async function playing() {
   await act(piano, { type: 'move', ply: 0, from: 'f2', to: 'f3' });
   const openLesson = async () => (await on.service.openActivity(id, { visit: page, kind: 'lesson' })).activity.id;
   return { ...on, directory, id, piano, page, game, act, openLesson, screen: (from = on) => from.service.viewFor(id, piano).screen,
-    gameId: on.chess.list()[0].id, file: () => yaml.load(readFileSync(path.join(directory, `${id}.yml`), 'utf8')) };
+    gameId: on.chess.list()[0].id, pianoKey: on.service.viewFor(id, piano).screen.key, file: () => yaml.load(readFileSync(path.join(directory, `${id}.yml`), 'utf8')) };
 }
 
 it('the piano opens the game the gathering names, once', async () => {
@@ -69,7 +73,7 @@ it('a reload of the piano comes back with no second exercise', async () => {
   const { service, id, piano, gameId, screen, said } = await playing();
   const { number } = screen();
   const { gathering, visit } = await service.join(id, { attendee: { person: 'alex' }, screen: { id: 'piano' } });
-  expect(gathering.screen).toEqual({ open: 'chess-live', gameId, learnerId: 'alex', paid: true, number });
+  expect(gathering.screen).toEqual({ open: 'chess-live', gameId, learnerId: 'alex', paid: true, key: expect.stringMatching(/^[\w-]{16,64}$/), number });
   expect(() => service.viewFor(id, piano)).toThrow(expect.objectContaining({ code: 'no_such_visit' }));
   expect(service.viewFor(id, visit).screen.paid).toBe(true);
   expect(JSON.stringify(said)).not.toContain('paid');
@@ -94,7 +98,7 @@ it('a restart restores people, parts and the waiting game', async () => {
     await before.openLesson();
     const seen = before.service.viewFor(before.id, before.page);
     const later = station(before.directory);
-    const handBack = () => later.chess.offer({ host: { id: 'alex' }, restore: { id: before.gameId, hostColor: 'w',
+    const handBack = () => later.chess.offer({ host: { id: 'alex' }, key: before.pianoKey, restore: { id: before.gameId, hostColor: 'w',
       guest: before.chess.get(before.gameId).guest, moves: [{ from: 'f2', to: 'f3' }] } }, { fromRequest: true });
     if (pianoFirst) await handBack();
     await later.start();
@@ -120,7 +124,7 @@ it('a gathering that cannot come back leaves its game to the players, paused or 
       const text = yaml.dump(saved);
       writeFileSync(file, text);
       const later = station(before.directory);
-      const handBack = () => later.chess.offer({ host: { id: 'alex' }, restore: { id: before.gameId, hostColor: 'w',
+      const handBack = () => later.chess.offer({ host: { id: 'alex' }, key: before.pianoKey, restore: { id: before.gameId, hostColor: 'w',
         guest: before.chess.get(before.gameId).guest, moves: [{ from: 'f2', to: 'f3' }] } }, { fromRequest: true });
       if (pianoFirst) await handBack();
       await later.start();

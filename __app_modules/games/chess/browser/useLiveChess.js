@@ -86,10 +86,10 @@ export function useLiveChessGames({ api: apiProp = null, fetchImpl, pollMs = LIV
  * `present()` decides whether this beat is true. A screen that only beats on a
  * timer is "here" forever: a child who walks away from the tablet would never
  * read as away, so the player at the piano could never end the game.
- * Not beating is how a seat goes away.
+ * Not beating is how a seat goes away. `secret` is a visitor's own, while they ask.
  */
 export function useLivePresence({
-  gameId, by, active, act, beatMs = LIVE_CHESS_BEAT_MS, onBeat = null, present = null,
+  gameId, by, secret, active, act, beatMs = LIVE_CHESS_BEAT_MS, onBeat = null, present = null,
 }) {
   const onBeatRef = useRef(onBeat);
   onBeatRef.current = onBeat;
@@ -99,7 +99,7 @@ export function useLivePresence({
     if (!active || !gameId || !by) return undefined;
     const beat = () => {
       if (presentRef.current && !presentRef.current()) return;
-      act('presence', gameId, { by });
+      act('presence', gameId, { by, secret });
       try { onBeatRef.current?.(); } catch { /* the beat is what matters */ }
     };
     beat();
@@ -110,7 +110,7 @@ export function useLivePresence({
       clearInterval(timer);
       document?.removeEventListener?.('visibilitychange', onVisible);
     };
-  }, [act, active, beatMs, by, gameId]);
+  }, [act, active, beatMs, by, gameId, secret]);
 }
 
 export { logger as liveChessLogger };

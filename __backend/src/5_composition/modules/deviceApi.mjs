@@ -19,6 +19,7 @@ import { DevicePresenceService } from '#apps/devices/services/DevicePresenceServ
 import { DeviceSessionApiService } from '#apps/devices/services/DeviceSessionApiService.mjs';
 import { RoutingSessionControl } from '#apps/devices/services/RoutingSessionControl.mjs';
 import { DeviceScreenControlService } from '#apps/devices/services/DeviceScreenControlService.mjs';
+import { ScreenSwitchControlService } from '#apps/devices/services/ScreenSwitchControlService.mjs';
 import { DeviceContentDispatchService } from '#apps/devices/services/DeviceContentDispatchService.mjs';
 import { DeviceRecoveryService } from '#apps/devices/services/DeviceRecoveryService.mjs';
 import { DevicePlaybackPrepareService } from '#apps/devices/services/DevicePlaybackPrepareService.mjs';
@@ -107,7 +108,7 @@ async function meetingStep(operation) {
 }
 
 function createMeetings({ householdId, configService, shareTargets, httpClient, callControl, sessionControlService,
-  phoneNfcTokenCheck, otpRegistry, deviceServices }, screenCatalog, fleet) {
+  phoneNfcTokenCheck, otpRegistry, deviceServices, wakeVolume = null }, screenCatalog, fleet) {
   function target(id) {
     if (!householdId || householdId !== configService?.getDefaultHouseholdId?.() || !httpClient
         || !shareTargets?.some(t => t.id === id)) return null;
@@ -144,9 +145,11 @@ function createMeetings({ householdId, configService, shareTargets, httpClient, 
           const result = await meetingStep(deviceServices.deviceService.get(id)?.setScreen(true));
           return result?.ok ? { kind: 'ok' } : null;
         }
-        const wake = await meetingStep(fleet.powerOn(id, displayId));
+        const turnOn = () => fleet.powerOn(id, displayId);
+        const wake = await meetingStep(wakeVolume ? wakeVolume.wake(id, turnOn).then(({ power }) => power) : turnOn());
         return wake?.result?.ok === false ? null : wake;
       },
+      keepOn: (id, displayId) => deviceServices.deviceService?.get(id)?.keepOn(displayId),
     },
     async inspect(id, selectedDisplay) {
       const configured = target(id);
@@ -249,6 +252,13 @@ export function createDeviceApiRouter(config) {
   const fleet = fleetService ?? createDeviceFleetControlService({ deviceServices, configService, callControl, activityService: config.activityService, sessionControlService, logger });
   const meetings = createMeetings(config, screenCatalog, fleet);
   config.onMeetings?.(meetings);
+  const screenService = new DeviceScreenControlService({
+    devices,
+    holdPolicy: createPianoScreenHoldPolicy({ getPianoConfig: () => configService?.getHouseholdAppConfig?.(null, 'piano') || {} }),
+    screenOverrides: getScreenOverrideService(),
+    midiWake: pianoMidiWakeService,
+    logger,
+  });
   return createDeviceRouter({
     logger,
     activityService: config.activityService,
@@ -284,13 +294,11 @@ export function createDeviceApiRouter(config) {
       wakeable,
       logger,
     }),
-    screenService: new DeviceScreenControlService({
-      devices,
-      holdPolicy: createPianoScreenHoldPolicy({ getPianoConfig: () => configService?.getHouseholdAppConfig?.(null, 'piano') || {} }),
-      screenOverrides: getScreenOverrideService(),
-      midiWake: pianoMidiWakeService,
-      logger,
-    }),
+    screenService,
+    switchService: config.screenSwitches ? new ScreenSwitchControlService({
+      switches: config.screenSwitches, fleet, screenControl: screenService,
+      addressOf: page => config.deviceScreens?.addressOf(page) ?? page, logger,
+    }) : null,
     dispatchService: new DeviceContentDispatchService({
       wakeAndLoad: wakeAndLoadService,
       idempotency,

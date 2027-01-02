@@ -1,3 +1,4 @@
+import { LadderWordsShape } from './shapes.jsx';
 import { useCardLadderAdminApi } from '../../runtime/useSchoolFeatureApi.js';
 import { SchoolButton } from '../../portal/SchoolButton.jsx';
 import { SchoolSelect } from '../../portal/SchoolSelect.jsx';
@@ -437,10 +438,10 @@ export default function CardLadderWordsPanel({ learnerId, deckId, title = null, 
     ?? labelize(String(id).split('/').pop());
 
   return (
-    <PanelFrame componentId="CardLadderWordsPanel" regionId="content"
+    <PanelFrame componentId="CardLadderWordsPanel" regionId="content" reserve placeholder={LadderWordsShape}
       title={deckLabel(deckId)}
       state={record.state}
-      retry={record.retry}
+      resource={record}
       emptyCopy="No words recorded yet for this deck."
       unavailableCopy="Card ladder is not available on this install."
     >

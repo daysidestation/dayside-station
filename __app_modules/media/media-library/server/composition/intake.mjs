@@ -25,7 +25,7 @@ export const INTAKE_APP_CONFIG = 'intake';
 export function createIntakeScreens({ wakeAndLoadService, sessionControlService, deviceService }) {
   return {
     hasScreen: (screen) => deviceService()?.has?.(screen) === true,
-    load: (screen, contentId) => wakeAndLoadService().execute(screen, { play: contentId }),
+    load: (screen, contentId, { sendKind = 'home-automation' } = {}) => wakeAndLoadService().execute(screen, { play: contentId }, { sendKind }),
     stop: (screen) => sessionControlService().transport(screen, {
       action: 'stop', commandId: `intake-stop-${Date.now()}`,
     }),

@@ -15,7 +15,7 @@ import { thisPage } from "../fleet/thisPage.js";
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { normalizeImageUrl } from '../../../../../frontend/src/lib/api.mjs';
 import { ActionIcon, Tooltip } from '@mantine/core';
-import { ArtFrame } from "../shared/ArtFrame.jsx";
+import { CoverArt } from "../shared/CoverArt.jsx";
 import { PlainButton } from "../shared/PlainButton.jsx";
 import { Button } from '@/lib/ui/Button.jsx';
 import { PlayedEarlier } from "../household/PlayedEarlier.jsx";
@@ -42,6 +42,7 @@ import { SessionControlsPanel, SessionControlMenuItems } from "./SessionControls
 import { LineUpOffer } from "./LineUpOffer.jsx";
 import { AddToHomeScreenItem } from "./AddToHomeScreenButton.jsx";
 import { pinTarget } from "./homeScreenPin.js";
+import { SkeletonText } from '@/lib/ui/Skeleton.jsx';
 import { heroSubtitle, heroStateWord, wherePlayingLabel, seekKeyStep } from "./nowPlayingModel.js";
 import { QualityMenuItem } from "../quality/PlaybackQualityButtons.jsx";
 import mediaLog from "../logging/mediaLog.js";
@@ -221,8 +222,8 @@ export function NowPlayingView({ destinationControlRef = null }) {
       >
         {/* The page's heading; the words a screen reader hears first. */}
         <span className="media-sr-only">{item ? 'Now Playing: ' : (readyItem ? 'Ready to play: ' : '')}</span>
-        {/* No title yet (still loading its details): nothing rather than a raw id or "Untitled". */}
-        {shown ? title : 'Nothing playing'}
+        {/* No title: nothing rather than a raw id or "Untitled"; one still being read is drawn as loading. */}
+        {shown ? title ?? (shown.naming ? <SkeletonText width="9em" /> : null) : 'Nothing playing'}
       </h1>
       {subtitle && <div className="np-subtitle" data-testid="np-meta-context">{subtitle}</div>}
       {lastLoading ? <PeekLastLineShape /> : <PeekLastOnLine row={lastHere} label="Last here" />}
@@ -301,8 +302,10 @@ export function NowPlayingView({ destinationControlRef = null }) {
             {((shown?.thumbnail && !isVideo) || !expanded) && (
               <div className="np-head">
                 {shown?.thumbnail && !isVideo && (
-                  <ArtFrame alone steady item={shown} iconSize={40} className="np-art" testId="np-art" imgTestId="np-meta-art" />
+                  <CoverArt alone steady item={shown} iconSize={40} className="np-art" testId="np-art" imgTestId="np-meta-art" />
                 )}
+                {/* Its picture comes with its name. */}
+                {!item && shown?.naming && <span className="np-last-art" aria-hidden><PeekLastArtShape className="np-art" /></span>}
                 {lastLoading && <span className="np-last-art" aria-hidden><PeekLastArtShape className="np-art np-art--last" /></span>}
                 {lastHere?.thumbnail && (
                   <PlainButton
@@ -311,7 +314,7 @@ export function NowPlayingView({ destinationControlRef = null }) {
                     aria-label={`Open ${lastHere.title ?? 'what played last'}`}
                     onClick={() => push?.('item', { contentId: lastHere.contentId })}
                   >
-                    <ArtFrame alone item={lastHere} iconSize={48} className="np-art np-art--last" />
+                    <CoverArt alone item={lastHere} iconSize={48} className="np-art np-art--last" />
                   </PlainButton>
                 )}
                 {!expanded && titleBlock}

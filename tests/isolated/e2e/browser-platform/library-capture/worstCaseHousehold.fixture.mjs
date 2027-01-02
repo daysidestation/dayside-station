@@ -135,8 +135,8 @@ const MORE_SCREENS = [
   { id: 'browser:desk', name: null, type: 'browser' },
 ];
 
-/** The screens as this household names them; with `everyDevice`, all of a full house; with `longNames`, the hall tablet has a long one and is the destination. */
-const screensIn = ({ longNames = false, everyDevice = false }) => [...SCREENS, ...(everyDevice ? MORE_SCREENS : [])].map((screen) => (longNames && screen.id === 'hall-tablet' ? { ...screen, name: LONG_DEVICE_NAME } : screen));
+/** The screens as this household names them; with `everyDevice`, all of a full house; with `longNames`, the hall tablet has a long one (the name given, else LONG_DEVICE_NAME) and is the destination. */
+const screensIn = ({ longNames = false, everyDevice = false }) => [...SCREENS, ...(everyDevice ? MORE_SCREENS : [])].map((screen) => (longNames && screen.id === 'hall-tablet' ? { ...screen, name: typeof longNames === 'string' ? longNames : LONG_DEVICE_NAME } : screen));
 /** The film the den screen plays, when it plays one. */
 const filmOn = ({ longNames = false }) => (longNames ? LONG : FILM);
 
@@ -168,7 +168,7 @@ export function idleFrame(deviceId) {
   } };
 }
 
-/** What `states` says of one device: { state, film: its place among CASES, ageMs: how long it has been silent }. */
+/** What `states` says of one device: { state, film: its place among CASES, ageMs: how long it has been silent, activity: what else is on it, revision: of a later answer }. */
 function stateFrame(deviceId, { state, film = 0, ageMs = 0 }) {
   if (state === 'idle') return { ...idleFrame(deviceId), ageMs };
   const frame = playingFrame(deviceId, CASES[film]);
@@ -244,17 +244,18 @@ function activityAnswer(deviceId, query, { signedIn, playing, inUse, longNames, 
     return ['activity', { version: 1, deviceId, revision: house.revision, observedAt: now, lastContactAt: now, status: {}, activities: on ? [on] : [] }];
   }
   const said = states[deviceId];
+  const revision = said?.revision ?? ACTIVITY_REVISION;
   // Heard from only where it has said something.
   const heardAt = said ? now - (said.ageMs ?? 0) : (deviceId === 'den-tv' && playing) || (deviceId === 'hall-tablet' && inUse) ? now : null;
   const on = {
     'den-tv': playing && { id: 'media.playback', schema: 'media.playback', version: 1, label: filmOn({ longNames }).title, primary: true, payload: playingFrame('den-tv', filmOn({ longNames })).snapshot },
     'hall-tablet': inUse && LESSON,
-  }[deviceId] || (said && said.state !== 'idle' && { id: 'media.playback', schema: 'media.playback', version: 1, label: CASES[said.film].title, primary: true, payload: stateFrame(deviceId, said).snapshot });
+  }[deviceId] || said?.activity || (said && said.state !== 'idle' && { id: 'media.playback', schema: 'media.playback', version: 1, label: CASES[said.film].title, primary: true, payload: stateFrame(deviceId, said).snapshot });
   const page = {
-    version: 1, deviceId, revision: ACTIVITY_REVISION, observedAt: now, ...(heardAt && { lastContactAt: heardAt }), status: said?.ageMs > 120_000 ? { reachable: false } : {},
+    version: 1, deviceId, revision, observedAt: now, ...(heardAt && { lastContactAt: heardAt }), status: said?.ageMs > 120_000 ? { reachable: false } : {},
     activities: on ? [on] : [],
   };
-  return [query.get('since') === String(ACTIVITY_REVISION) ? 'activityHold' : 'activity', page];
+  return [query.get('since') === String(revision) ? 'activityHold' : 'activity', page];
 }
 
 /**
@@ -301,7 +302,7 @@ export function answerFor(pathname, search, { signedIn, playing, inUse = false, 
   const displays = /^media\/displays(?:\/([^/]+))?$/.exec(path);
   if (displays) return ['displays', ...displaysAnswer(displays[1], search, { onDisplay })];
   if (path === 'media/occasions') return ['occasions', { occasions: fullToday ? OCCASIONS : [] }];
-  if (path === 'queue/program/sample-mornings') return ['list', { items: [row(ALBUM, { duration: 900 }), row(EPISODE)], totalDuration: 2400 }];
+  if (path === 'queue/program/sample-mornings') return ['list', { items: [row(ALBUM, { duration: 900 })], totalDuration: 900, whole: { count: 2, totalDuration: 2400, thumbnail: null } }];
   if (path === 'list/menu/sample-films') return ['list', { title: 'Family film night', items: [row(LONG), row(FILM)], total: 2 }];
   if (path === 'list/agenda/sample-evening') return ['list', { title: 'Sunday evening', items: [row(EPISODE)], total: 1 }];
   if (path === 'media/started-by') return ['other', { screens: [] }];
@@ -403,7 +404,7 @@ export function createLink({ isDown = false } = {}) {
  * land one at a time. So the page always draws the state before an answer and
  * then the state after it, on a fast machine and on a starved one alike.
  * @param {import('@playwright/test').Page} page
- * @param {{signedIn: boolean, firstUseCard: boolean, playing: boolean, inUse?: boolean, longNames?: boolean, onDisplay?: boolean, everyDevice?: boolean, states?: object, failedStart?: string, dropSocket?: boolean, house?: ReturnType<typeof import('./liveHouse.fixture.mjs').createLiveHouse>, link?: ReturnType<typeof createLink>, answerOrder?: 'planned'|'reversed'}} conditions
+ * @param {{signedIn: boolean, firstUseCard: boolean, playing: boolean, inUse?: boolean, longNames?: boolean|string, onDisplay?: boolean, everyDevice?: boolean, states?: object, failedStart?: string, dropSocket?: boolean, house?: ReturnType<typeof import('./liveHouse.fixture.mjs').createLiveHouse>, link?: ReturnType<typeof createLink>, answerOrder?: 'planned'|'reversed'}} conditions
  */
 export async function serveHousehold(page, origin, conditions) {
   const unanswered = new Set();

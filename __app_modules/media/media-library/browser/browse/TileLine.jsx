@@ -6,15 +6,15 @@
 // k being the items left out, which opens the section whole
 // (TileGrid below). Nothing scrolls sideways and no item
 // is ever cut at an edge: the items past the limit are hidden, never clipped.
-// The rows are one set of covers (shared/ArtCollection.jsx) with one frame; the
+// The rows are one set of covers (shared/CoverArtSet.jsx) with one frame; the
 // lead's cover stands apart from it in its own shape.
 import React, { useCallback, useEffect, useRef } from 'react';
 import { Title } from '@mantine/core';
 import { IconChevronLeft } from '@tabler/icons-react';
-import { ArtCollection } from "../shared/ArtCollection.jsx";
+import { CoverArtSet } from "../shared/CoverArtSet.jsx";
 import { PlainButton } from "../shared/PlainButton.jsx";
 import { useEnded } from "../shared/waits.jsx";
-import { DataSlot } from '@/lib/ui/DataSlot.jsx';
+import { ReadSlot } from '../shared/ReadSlot.jsx';
 import { TileShape } from "./HomeTile.jsx";
 import { rememberSection, sectionShape } from "./sectionShapes.js";
 import mediaLog from "../logging/mediaLog.js";
@@ -95,11 +95,11 @@ export function TileLine({ id, title, tiles, limit = null, onSeeAll = null, acti
         {from === 1 && cell(tiles[0], 0)}
         {leadWaits && <div className="home-line-cell"><TileShape lead /></div>}
         {(total > from || places > (leadWaits ? 1 : 0)) && (
-          <ArtCollection className="home-line-rows" items={itemsOf(tiles.slice(from, shown))}>
+          <CoverArtSet className="home-line-rows" items={itemsOf(tiles.slice(from, shown))}>
             {tiles.slice(from, shown).map((tile, i) => cell(tile, i + from))}
             {placesFor(places - (leadWaits ? 1 : 0), (i) => <div key={`place-${i}`} className="home-line-cell"><TileShape at={i} /></div>)}
             {tiles.slice(shown).map((tile, i) => cell(tile, i + shown))}
-          </ArtCollection>
+          </CoverArtSet>
         )}
       </div>
     </section>
@@ -115,9 +115,9 @@ export function TileLineShape({ id, lead = null, rows, lines = 1 }) {
   return (
     <div className="home-line" aria-hidden="true">
       {shape.lead && <div className="home-line-cell"><TileShape lead frame={shape.lead} context={shape.context} lines={shape.lines} /></div>}
-      <ArtCollection className="home-line-rows" items={[]} frame={shape.frame}>
+      <CoverArtSet className="home-line-rows" items={[]} frame={shape.frame}>
         {Array.from({ length: shape.rows }, (_, i) => <div key={i} className="home-line-cell"><TileShape at={i} context={shape.context} lines={shape.lines} /></div>)}
-      </ArtCollection>
+      </CoverArtSet>
     </div>
   );
 }
@@ -130,9 +130,9 @@ export function TileGridShape({ id }) {
   return (
     <div className={`home-grid${shape.rows ? '' : ' home-grid--single'}`} aria-hidden="true">
       <div className="home-grid-lead"><TileShape lead frame={shape.lead} context={shape.context} lines={shape.lines} /></div>
-      <ArtCollection className="home-grid-rows" items={[]} frame={shape.frame}>
+      <CoverArtSet className="home-grid-rows" items={[]} frame={shape.frame}>
         {Array.from({ length: Math.min(GRID_ROWS, shape.rows) }, (_, i) => <TileShape key={i} at={i} context={shape.context} lines={shape.lines} />)}
-      </ArtCollection>
+      </CoverArtSet>
     </div>
   );
 }
@@ -150,7 +150,7 @@ export function TileGridShape({ id }) {
  * @param {(string|null)[]|null} [props.labels] - a group name per tile (the lead's is unused): the rows are headed by
  *   each new name ("Today", "Yesterday")
  * @param {number} [props.waiting] - items still asked for: their places are kept after the rows
- * @param {{name: string, outcome: string, onRetry: Function, refreshFailed?: boolean}} [props.slot] - how far its read is
+ * @param {{name: string, outcome: string, error?: Error, onRetry: Function, refreshFailed?: boolean}} [props.slot] - how far its read is
  */
 export function TileGrid({ id, title, tiles, onBack = null, backTo = null, action = null, empty = null, labels = null, waiting = 0, slot = { name: 'this section', outcome: tiles.length ? 'loaded' : 'empty' } }) {
   const [lead, ...rest] = tiles;
@@ -182,12 +182,12 @@ export function TileGrid({ id, title, tiles, onBack = null, backTo = null, actio
         </Title>
         <div className="home-row-head-actions">{action}</div>
       </div>
-      <DataSlot componentId="TileLine.TileGrid" regionId="content" {...slot} outcome={outcome} onRetry={retry} placeholder={Shape} empty={empty} data-testid={`home-grid-${id}-${outcome}`}>
+      <ReadSlot componentId="TileLine.TileGrid" regionId="content" {...slot} outcome={outcome} onRetry={retry} placeholder={Shape} empty={empty} data-testid={`home-grid-${id}-${outcome}`}>
         <div className={`home-grid${rows.length ? '' : ' home-grid--single'}`} aria-busy={waiting > 0 || undefined}>
           <div className="home-grid-lead">{lead ?? (waiting > 0 ? <TileShape lead /> : null)}</div>
-          {rows.length > 0 && <ArtCollection className="home-grid-rows" items={itemsOf(rest)}>{rows}</ArtCollection>}
+          {rows.length > 0 && <CoverArtSet className="home-grid-rows" items={itemsOf(rest)}>{rows}</CoverArtSet>}
         </div>
-      </DataSlot>
+      </ReadSlot>
     </section>
   );
 }

@@ -17,6 +17,7 @@ export class DeviceScreens {
   #main = new Map();
   #held = new Map();
   #loading = new Map();
+  #claimed = new Map();
 
   /** @param {{ list: () => Array<{ deviceId: string, screens: Array<{ id, name, page, display }> }> }} deps */
   constructor({ list = () => [] } = {}) { this.#listed = list; }
@@ -102,6 +103,22 @@ export class DeviceScreens {
     };
   }
   isLoading(deviceId) { return this.#loading.has(deviceId); }
+
+  /**
+   * Something new is on its way to this screen, which is not the main one yet. Until the returned function is called,
+   * what plays on the other one ends when the two change places, instead of coming along.
+   */
+  claim(address) {
+    this.#claimed.set(address, (this.#claimed.get(address) ?? 0) + 1);
+    let ended = false;
+    return () => {
+      if (ended) return;
+      ended = true;
+      const left = this.#claimed.get(address) - 1;
+      if (left) this.#claimed.set(address, left); else this.#claimed.delete(address);
+    };
+  }
+  isClaimed(address) { return this.#claimed.has(address); }
 
   /** The ids something said by a page counts for: its screen's address, and the device's own when it is the main one. */
   heardAs(page) {

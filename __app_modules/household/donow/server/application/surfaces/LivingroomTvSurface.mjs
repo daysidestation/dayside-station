@@ -83,7 +83,7 @@ export class LivingroomTvSurface {
   async dispatch({ action }) {
     if (!this.#wakeAndLoad) return { dispatched: false };
     try {
-      const result = await this.#wakeAndLoad.execute(this.#deviceId, action.query);
+      const result = await this.#wakeAndLoad.execute(this.#deviceId, action.query, { sendKind: 'home-automation' });
       return { dispatched: Boolean(result?.ok), detail: result };
     } catch (err) {
       this.#logger.warn?.('donow.livingroom-tv.dispatch-failed', { error: err?.message || String(err) });

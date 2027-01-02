@@ -82,7 +82,7 @@ function rig({ link = true, speaker = true, fixLinkAt = null, plug = false } = {
 
 test('lease ttl is the rung duration plus its check window', () => {
   assert.equal(rungLeaseTtlMs(LINK_LADDER[0]), 4_000 + 20_000 + 45_000);
-  assert.equal(rungLeaseTtlMs(LINK_LADDER[2]), 10_000 + 20_000 + 90_000);
+  assert.equal(rungLeaseTtlMs(LINK_LADDER[3]), 10_000 + 20_000 + 90_000);
   assert.equal(rungLeaseTtlMs(SPEAKER_LADDER[0]), 20_000 + 15_000);
 });
 

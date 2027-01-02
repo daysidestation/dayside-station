@@ -89,16 +89,17 @@ describe('Browse item listings', () => {
     expect(row.querySelector('.art-frame')).toHaveAttribute('data-art-frame', 'tall');
   });
 
-  it('keeps each game’s box shape in a mixed catalog', async () => {
+  it('gives mixed game boxes the list’s one frame, each box shown whole', async () => {
     const shapes = ['landscape', 'square', 'tall', 'square', 'landscape', 'square', 'tall', 'square'];
     const items = shapes.map((shape, i) => ({
-      id: `retroarch:c/${i}`, title: `Game ${i}`, type: 'game', itemType: 'leaf', thumbnail: `/box-${i}.png`, art: { shape },
+      id: `retroarch:c/${i}`, title: `Game ${i}`, type: 'game', itemType: 'leaf', thumbnail: `/box-${i}.png`, art: { shape, fit: 'whole' },
     }));
     ANSWERS['api/v1/list/retroarch/c/expand?take=50'] = { items, total: items.length };
     show({ path: 'retroarch/c', label: 'All Games' }, { wide: true });
     for (const item of items) {
       const row = await screen.findByTestId(`browse-row-${item.id}`);
-      expect(row.querySelector('.art-frame')).toHaveAttribute('data-art-frame', item.art.shape);
+      expect(row.querySelector('.art-frame')).toHaveAttribute('data-art-frame', 'square');
+      expect(row.querySelector('.art-frame')).toHaveAttribute('data-art-fit', 'whole');
     }
   });
 
@@ -200,6 +201,12 @@ describe('Browse item listings', () => {
     unmount();
     show(PARTS, { wide: true });
     expect(screen.getByTestId('browse-view-loading').querySelector('.browse-listing > .browse-look')).not.toBeNull();
+  });
+
+  it.each([[401, /^Sign in to see this listSign in$/], [403, /^This browser can’t see this list$/]])('a list that was refused (%s) is not one that failed', async (status, said) => {
+    DaysideAPI.mockImplementation(async (url) => { if (url.includes('/all/')) throw Object.assign(new Error('no'), { status }); return ANSWERS[url]; });
+    show(LIBRARY);
+    expect(within(await screen.findByTestId('browse-view-error')).getByRole('alert')).toHaveTextContent(said);
   });
 
   it('a list that could not be read keeps its space, says so, and Retry reads it again', async () => {

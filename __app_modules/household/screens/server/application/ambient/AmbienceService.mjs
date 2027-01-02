@@ -254,7 +254,7 @@ export class AmbienceService {
         };
         if (switching && !guardAmbience()) return finish('skipped', 'new-owner');
         const query = selected.tier === 'showtime' ? { queue: selected.ref } : { display: selected.ref };
-        const sent = await this.#ports.wakeAndLoad.execute(deviceId, query, { guardAmbience, dispatchId: id, deferredRetry: false, origin: { kind: 'routine', name: 'Room ambience' } });
+        const sent = await this.#ports.wakeAndLoad.execute(deviceId, query, { guardAmbience, dispatchId: id, deferredRetry: false, sendKind: 'ambience', origin: { kind: 'routine', name: 'Room ambience' } });
         if (!sent?.ok || sent.dispatchId !== id || sent.superseded) return finish('failed', 'delivery-failed');
       }
       const confirmed = await this.#waitFor(() => {

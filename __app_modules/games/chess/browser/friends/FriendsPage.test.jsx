@@ -28,6 +28,7 @@ async function open(path) {
 }
 const follow = async name => { await act(async () => { fireEvent.click(screen.getByRole('link', { name })); }); await pass(0); };
 const joins = () => station.writes().filter(({ path }) => path.endsWith('/join'));
+const answer = async (id, yes) => { await act(async () => { await station.answer(id, yes); }); await pass(0); };
 async function sayName(name) {
   fireEvent.change(screen.getByLabelText('What is your name?'), { target: { value: name } });
   await press('Play');
@@ -89,7 +90,7 @@ describe('pressing Play on the list', () => {
       { id: 'visitor-1', name: 'Jo', visitor: true }],
   ])('joins once and opens the board for %s, also on a double tap', async (_who, become, guest) => {
     become();
-    const { id } = await station.chess.offer({ host: { id: 'alex', name: 'Alex' } });
+    const { id } = await station.offer();
     const view = await open('/chess/friends');
     expect(joins()).toEqual([]);
     await act(async () => {
@@ -99,6 +100,7 @@ describe('pressing Play on the list', () => {
     });
     await pass(0);
     expect(joins()).toHaveLength(1);
+    if (guest.visitor) await answer(id, true);
     expect(station.chess.get(id).guest).toMatchObject(guest);
     expect(address()).toBe(`/chess/friends/${id}`);
     expect(screen.getByRole('button', { name: 'Resign' })).toBeTruthy();
@@ -108,13 +110,14 @@ describe('pressing Play on the list', () => {
     expect(joins()).toHaveLength(1);
   });
 
-  it('asks a stranger for a name, and Play there joins', async () => {
-    const { id } = await station.chess.offer({ host: { id: 'alex', name: 'Alex' } });
+  it('asks a stranger for a name, and Play there asks the piano', async () => {
+    const { id } = await station.offer();
     await open('/chess/friends');
     await follow('Play');
     expect(joins()).toEqual([]);
     await sayName('Jo');
     expect(joins()).toHaveLength(1);
+    await answer(id, true);
     expect(station.chess.get(id).guest.name).toBe('Jo');
     expect(screen.getByRole('button', { name: 'Resign' })).toBeTruthy();
   });
@@ -322,9 +325,11 @@ describe('school work comes first for a child who is signed in', () => {
 
   it('does not hold a visitor', async () => {
     for (const person of station.people) person.school = 'left';
+    await station.chess.leave(id, { by: 'alex' });
+    ({ id } = await station.offer());
     await open(`/chess/friends/${id}`);
     await sayName('Jo');
-    expect(station.chess.get(id).guest).toMatchObject({ name: 'Jo', visitor: true });
+    expect(station.chess.get(id).asking).toMatchObject([{ name: 'Jo' }]);
   });
 
   it.each([
@@ -341,10 +346,11 @@ describe('school work comes first for a child who is signed in', () => {
 
 describe('a game in the address', () => {
   it('asks a visitor for a name, seats them as a visitor, and a reload returns to the same seat', async () => {
-    const { id } = await station.chess.offer({ host: { id: 'alex', name: 'Alex' } });
+    const { id } = await station.offer();
     const view = await open(`/chess/friends/${id}`);
     expect(screen.getByRole('button', { name: 'Play' }).disabled).toBe(true);
     await sayName('  Jo ');
+    await answer(id, true);
     expect(joins()).toHaveLength(1);
     const { guest } = station.chess.get(id);
     expect(guest).toMatchObject({ name: 'Jo', visitor: true });
@@ -379,14 +385,14 @@ describe('a game in the address', () => {
   });
 
   it('says why a visitor who gave a name could not join, and lets them try again', async () => {
-    const { id } = await station.chess.offer({ host: { id: 'alex', name: 'Alex' } });
+    const { id } = await station.offer();
     await open(`/chess/friends/${id}`);
     station.down = true;
     await sayName('Jo');
     expect(screen.getByText("Couldn't join. Try again.")).toBeTruthy();
     station.down = false;
     await press('Try again');
-    expect(station.chess.get(id).guest.name).toBe('Jo');
+    expect(station.chess.get(id).asking).toMatchObject([{ name: 'Jo' }]);
   });
 
   it('says that the game has started, over the board to watch', async () => {
@@ -400,9 +406,10 @@ describe('a game in the address', () => {
   });
 
   it('keeps a visitor in their seat when somebody signs in halfway', async () => {
-    const { id } = await station.chess.offer({ host: { id: 'alex', name: 'Alex' } });
+    const { id } = await station.offer();
     await open(`/chess/friends/${id}`);
     await sayName('Jo');
+    await answer(id, true);
     signIn('sam');
     await pass(0);
     expect(screen.getByRole('button', { name: 'Resign' })).toBeTruthy();
@@ -473,6 +480,206 @@ describe('a game in the address', () => {
     const { id } = await station.chess.offer({ host: { id: 'alex', name: 'Alex' } });
     await open(`/chess/friends/${id}`);
     expect(screen.getByRole('status').textContent).toBe('Waiting for a player');
+  });
+});
+
+describe('a visitor asks the child at the piano first', () => {
+  const asking = () => station.chess.get(id).asking.map(({ name }) => name);
+  const status = () => screen.getByRole('status').textContent;
+  let id;
+  beforeEach(async () => { ({ id } = await station.offer()); });
+  const ask = async () => {
+    const view = await open(`/chess/friends/${id}`);
+    await sayName('Jo');
+    return view;
+  };
+
+  it('says whom it asks, keeps the request up while they wait, and opens the board on a yes', async () => {
+    await ask();
+    expect(status()).toBe('Asking Alex');
+    expect(screen.getByText('Alex says yes or no at the piano.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^(Play|Join|Try again)$/ })).toBeNull();
+    expect(square('e2')).toBeNull();
+    await pass(60_000);
+    expect(asking()).toEqual(['Jo']);
+    await answer(id, true);
+    expect(screen.getByRole('button', { name: 'Resign' })).toBeTruthy();
+    await pass(1_000);
+    expect(station.chess.get(id).state).toBe('playing');
+    // The request became the seat: nothing took it back.
+    expect(station.writes().filter(({ path }) => path.endsWith('/leave'))).toEqual([]);
+  });
+
+  it('says not this time after a no, also on the list, with no way to ask again', async () => {
+    const view = await ask();
+    await answer(id, false);
+    expect(status()).toBe('Not this time');
+    expect(screen.queryByRole('button', { name: /^(Play|Join|Try again|Cancel)$/ })).toBeNull();
+    view.unmount();
+    await open('/chess/friends');
+    expect(screen.getByRole('listitem').textContent).toBe('Alex is waiting for a playerNot this time.');
+    expect(screen.queryByRole('link', { name: 'Play' })).toBeNull();
+  });
+
+  it('stops asking on Cancel, and can ask again', async () => {
+    await ask();
+    await press('Cancel');
+    expect(asking()).toEqual([]);
+    expect(status()).toBe('Alex wants to play chess');
+    await press('Join');
+    expect(asking()).toEqual(['Jo']);
+  });
+
+  it.each([
+    ['goes to the list', async () => { await follow('All games'); }],
+    ['closes or reloads the page', async () => { await act(async () => { window.dispatchEvent(new Event('pagehide')); }); }],
+  ])('stops asking when the visitor %s', async (_how, leave) => {
+    await ask();
+    await leave();
+    await pass(10);
+    expect(asking()).toEqual([]);
+  });
+
+  it('stops asking when somebody signs in on the page', async () => {
+    await ask();
+    signIn('robin');
+    await pass(10);
+    expect(asking()).toEqual([]);
+    expect(screen.getByRole('button', { name: 'Join' })).toBeTruthy();
+  });
+
+  it('tells them that the game has started with somebody else, over the board to watch', async () => {
+    await ask();
+    await act(async () => { await station.chess.join(id, { player: { id: 'sam', name: 'Sam' } }); });
+    expect(screen.getByRole('alert').textContent).toBe('The game has started with Sam. You can watch.');
+    expect(status()).toBe("Alex's turn");
+  });
+
+  it('says so when the offer is called off, or lost with the station', async () => {
+    const view = await ask();
+    await act(async () => { await station.chess.leave(id, { by: 'alex' }); });
+    expect(status()).toBe('The game was called off.');
+    view.unmount();
+    ({ id } = await station.offer());
+    await open(`/chess/friends/${id}`);
+    await press('Join');
+    expect(status()).toBe('Asking Alex');
+    station.restart();
+    await pass(10_000);
+    expect(status()).toBe(GONE);
+  });
+
+  it('says so when too many are asking already, and lets them try again', async () => {
+    for (const name of ['a', 'b', 'c', 'd']) await station.chess.join(id, { player: { id: `visitor-${name}` } });
+    await ask();
+    expect(screen.getByText('Others are asking too. Try again in a minute.')).toBeTruthy();
+    await act(async () => { await station.answer(id, false); });
+    await press('Try again');
+    expect(asking()).toContain('Jo');
+  });
+
+  it('says so when their request ran out while the page was cut off, and can ask again', async () => {
+    await ask();
+    station.down = true;
+    await pass(35_000);
+    station.down = false;
+    await pass(5_000);
+    expect(screen.getByText('Your request ran out. You can ask again.')).toBeTruthy();
+    await press('Ask again');
+    expect(status()).toBe('Asking Alex');
+  });
+
+  it.each(['from the list', 'from the name question'])('stops asking when they leave before the answer to Play: %s', async (where) => {
+    if (where === 'from the list') sessionStorage.setItem('chess-friends:visitor', JSON.stringify({ id: 'visitor-1', name: 'Jo' }));
+    let goOn;
+    station.slowJoins = new Promise((resolve) => { goOn = resolve; });
+    const view = await open(where === 'from the list' ? '/chess/friends' : `/chess/friends/${id}`);
+    if (where === 'from the list') await press('Play'); else await sayName('Jo');
+    expect(asking()).toEqual(['Jo']);
+    view.unmount();
+    goOn();
+    await pass(10);
+    expect(asking()).toEqual([]);
+  });
+
+  it('lets nobody else take back the request of somebody signed in from outside the household', async () => {
+    station.outsiders.push('robin');
+    signIn('robin');
+    await open('/chess/friends');
+    await press('Play');
+    expect(asking()).toEqual(['Robin']);
+    await station.chess.leave(id, { by: 'robin' });
+    expect(asking()).toEqual(['Robin']);
+    await press('Cancel');
+    expect(asking()).toEqual([]);
+  });
+
+  /** A visitor who has played, and whom the piano offers the next game. */
+  async function rematchOffered() {
+    const view = await ask();
+    await answer(id, true);
+    await act(async () => { await station.chess.resign(id, { by: 'alex' }); });
+    await press('Done');
+    const next = await station.rematch(id);
+    await pass(5_000);
+    let goOn;
+    station.slowJoins = new Promise((resolve) => { goOn = resolve; });
+    return { view, next, goOn };
+  }
+
+  it('leaves the rematch when they are gone before the answer to Play', async () => {
+    const { view, next, goOn } = await rematchOffered();
+    await press('Play');
+    expect(station.chess.get(next.id).state).toBe('playing');
+    view.unmount();
+    goOn();
+    await pass(10);
+    expect(station.chess.get(next.id)).toMatchObject({ state: 'ended', result: { reason: 'left' } });
+  });
+
+  it('keeps the rematch on a second tap on Play, when its row has become a game before the answer', async () => {
+    const { view, next, goOn } = await rematchOffered();
+    await press('Play');
+    await pass(5_000);
+    await follow('Play');
+    expect(address()).toBe(`/chess/friends/${next.id}`);
+    goOn();
+    await pass(10);
+    expect(station.chess.get(next.id).state).toBe('playing');
+    expect(screen.getByRole('button', { name: 'Resign' })).toBeTruthy();
+    view.unmount();
+  });
+
+  it('keeps the rematch whose board comes before the answer to Join', async () => {
+    const { view, next, goOn } = await rematchOffered();
+    view.unmount();
+    await open(`/chess/friends/${next.id}`);
+    await press('Join');
+    await pass(5_000);
+    goOn();
+    await pass(10);
+    expect(station.chess.get(next.id).state).toBe('playing');
+    expect(screen.getByRole('button', { name: 'Resign' })).toBeTruthy();
+  });
+
+  it('plays the rematch that the piano offers without asking again', async () => {
+    await ask();
+    await answer(id, true);
+    await act(async () => { await station.chess.resign(id, { by: 'alex' }); });
+    await press('Done');
+    const next = await station.rematch(id);
+    await pass(5_000);
+    await press('Play');
+    expect(station.chess.get(next.id)).toMatchObject({ state: 'playing', guest: { name: 'Jo' } });
+    expect(screen.getByRole('button', { name: 'Resign' })).toBeTruthy();
+  });
+
+  it('says so when nobody can answer', async () => {
+    await station.chess.leave(id, { by: 'alex' });
+    ({ id } = await station.chess.offer({ host: { id: 'alex', name: 'Alex' } }));
+    await ask();
+    expect(screen.getByText("Visitors can't join this game.")).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^(Join|Try again)$/ })).toBeNull();
   });
 });
 

@@ -1,4 +1,4 @@
-// shared/ArtFrame.scss
+// shared/CoverArt.scss
 // The frames a cover stands in. `--art-size` is the side of a square one; the
 // other two hold about as much picture, so a list keeps its weight whatever it
 // holds. Alone, `--art-size` is the height and the shape the width.
@@ -44,6 +44,9 @@
   transition: opacity var(--ds-motion-base) ease;
   &[data-art-coming] { opacity: 0; }
 }
+
+// Only the frame's own attribute: the set's is on its container, which holds frames of their own.
+.art-frame[data-art-fit='whole'] .art-frame__picture { object-fit: contain; }
 
 .art-frame__sign {
   display: grid;

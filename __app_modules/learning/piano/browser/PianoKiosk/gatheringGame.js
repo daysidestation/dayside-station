@@ -4,7 +4,8 @@ import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 'react'
  * What the piano's gathering and its games know of each other. The listener that follows the gathering is mounted for the
  * whole kiosk, and the school lock, the exercise and the board come and go on their own addresses, so they meet here.
  *
- * - `game`: the game the gathering has open at the piano, as `{ gameId, learnerId, paid }`, while it is not over.
+ * - `game`: the game the gathering has open at the piano, as `{ gameId, learnerId, paid, key }`, while it is not over.
+ *   `key` is the gathering's own for a game it made, and null for one that was offered at the piano.
  * - `door`: 'locked' while a school lock is on the screen, 'open' while a game or its exercise is, null anywhere else.
  * - `board`: the id of the live game whose board is on the screen.
  */

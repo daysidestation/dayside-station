@@ -124,6 +124,8 @@ public class UpdateRouteTest {
         @Override public int commit(File f) { calls.add("commit exists=" + f.isFile()); return 31; }
         @Override public boolean autoConfirmSetting() { return autoConfirm; }
         @Override public void confirm(int sessionId) { calls.add("confirm " + sessionId); }
+        @Override public void pauseChecker() { calls.add("checker off"); }
+        @Override public void resumeChecker() { calls.add("checker back"); }
     }
 
     private static final dev.daysidestation.dayside.api.ApkUpdate.Fetcher APK_BYTES = (url, dest) -> {
@@ -146,7 +148,7 @@ public class UpdateRouteTest {
         device.apk = new dev.daysidestation.dayside.api.ApkUpdate.ApkInfo("com.example.other", 99);
         String refusal = refusalOf(null, device, staged);
         assertTrue(refusal, refusal.startsWith("wrong_package"));
-        assertEquals(java.util.Collections.singletonList("inspect"), device.calls);
+        assertEquals(java.util.Arrays.asList("inspect", "checker back"), device.calls);
         assertFalse(staged.exists());
     }
 
@@ -169,7 +171,7 @@ public class UpdateRouteTest {
         FakeDevice device = new FakeDevice();
         String refusal = refusalOf(SHA_OF_APK, device, staged);
         assertTrue(refusal, refusal.startsWith("sha256_mismatch"));
-        assertTrue("nothing was inspected, committed or confirmed", device.calls.isEmpty());
+        assertEquals("nothing was inspected, committed or confirmed", java.util.Collections.singletonList("checker back"), device.calls);
         assertFalse(staged.exists());
     }
 
@@ -184,7 +186,7 @@ public class UpdateRouteTest {
                 () -> device.calls.add("verified"));
         assertTrue(r.confirming);
         // "verified" is where the installer exemption is armed: after the checks, before the commit.
-        assertEquals(java.util.Arrays.asList("inspect", "verified", "commit exists=true", "confirm 31"), device.calls);
+        assertEquals(java.util.Arrays.asList("inspect", "verified", "checker off", "commit exists=true", "confirm 31"), device.calls);
         assertFalse("the staged file is not kept after the commit", staged.exists());
     }
 

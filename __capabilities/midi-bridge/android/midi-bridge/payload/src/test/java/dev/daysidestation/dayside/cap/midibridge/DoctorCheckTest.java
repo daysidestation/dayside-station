@@ -177,4 +177,35 @@ public class DoctorCheckTest {
         c.rawVerdict = "piano-silent";
         assertEquals("piano-silent", c.toJson().getString("rawVerdict"));
     }
+
+    @Test public void aDeadRouterApiWithTheEchoStillArrivingIsNoFault() {
+        DoctorCheck c = healthy();
+        c.jamcorderUp = false;
+        c.pianoOnUsb = null;
+        c.jamcorderSeesTablet = null;
+        assertEquals("ok", DoctorCheck.verdictOf(c));
+        c.bleConnected = false;
+        assertEquals("jamcorder-unreachable", DoctorCheck.verdictOf(c));
+    }
+
+    @Test public void waitIsTheAdviceOnlyWhileTheRouterMayBeRestarting() {
+        assertTrue(DoctorCheck.boxAdvice("hung", DoctorCheck.BOX_RESTART_MS - 1).contains("Wait a minute"));
+        for (String box : new String[] { "hung", "off-network", "unknown" }) {
+            String late = DoctorCheck.boxAdvice(box, DoctorCheck.BOX_RESTART_MS);
+            assertTrue(late, late.contains("Unplug the MIDI box's power, wait 10 seconds, then plug it back in."));
+            assertFalse(late, late.contains("Wait a minute"));
+        }
+        assertNotEquals(DoctorCheck.boxAdvice("hung", DoctorCheck.BOX_RESTART_MS), DoctorCheck.boxAdvice("off-network", DoctorCheck.BOX_RESTART_MS));
+    }
+
+    @Test public void theRouterIsHungWhenItAnswersPingAndNotItsApi() {
+        DoctorCheck c = healthy();
+        assertEquals("up", c.box());
+        c.jamcorderUp = false;
+        assertEquals("unknown", c.box());
+        c.jamcorderPings = true;
+        assertEquals("hung", c.box());
+        c.jamcorderPings = false;
+        assertEquals("off-network", c.box());
+    }
 }

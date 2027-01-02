@@ -88,6 +88,18 @@ export function reduce(snapshot, action) {
       return touch(snapshot, { currentItem, queue: { ...snapshot.queue, items } });
     }
 
+    // The name of what was queued by its id alone, everywhere it stands. Without `info` it could not be read.
+    case 'NAME_ITEM': {
+      const { title, thumbnail, duration } = action.info ?? {};
+      const named = (item) => (item?.naming && item.contentId === action.contentId ? {
+        ...item, naming: false, title: title ?? item.title, thumbnail: item.thumbnail ?? thumbnail ?? null, duration: item.duration ?? duration ?? null,
+      } : item);
+      const currentItem = named(snapshot.currentItem);
+      const items = snapshot.queue.items.map(named);
+      if (currentItem === snapshot.currentItem && items.every((item, at) => item === snapshot.queue.items[at])) return snapshot;
+      return touch(snapshot, { currentItem, queue: { ...snapshot.queue, items } });
+    }
+
     case 'UPDATE_POSITION':
       return touch(snapshot, { position: action.position });
 

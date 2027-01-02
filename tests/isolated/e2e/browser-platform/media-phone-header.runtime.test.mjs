@@ -35,7 +35,7 @@ for (const width of [360, 390]) {
       expect((await destination(page).boundingBox()).x - (brand.x + brand.width), 'space beside the brand').toBeGreaterThanOrEqual(8);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
       await expect(destination(page)).toHaveAccessibleName(conditions.longNames
-        ? `Plays on ${LONG_DEVICE_NAME}. Change where things play` : 'Plays on This browser. Change where things play');
+        ? `Plays on ${LONG_DEVICE_NAME} · Not reporting. Change where things play` : 'Plays on This browser. Change where things play');
     });
   }
 
@@ -122,7 +122,8 @@ test('sixty seconds without the house, nothing in the header or the bottom bar l
   const devices = page.getByTestId('app-tab-devices');
   // The house goes away about a second after the film is heard of.
   await expect.poll(() => devices.innerText(), { intervals: [50] }).toContain('1 playing, 1 in use');
-  await expect(page.getByTestId('media-reconnecting')).toBeVisible();
+  // It says so only after its grace time, which is most of an ordinary wait.
+  await expect(page.getByTestId('media-reconnecting')).toBeVisible({ timeout: 15_000 });
   await page.clock.fastForward(60_000);
   await expect(devices).toHaveAccessibleName('Devices (what is on is not known)');
   await expect(page.getByTestId('app-tab-devices-mark')).toHaveAttribute('data-state', 'unknown');
@@ -185,3 +186,18 @@ for (const width of [770, 900, 1440]) {
     expect(await rail.evaluate((nav) => [...nav.querySelectorAll('.media-nav-label')].every((label) => label.getBoundingClientRect().right <= nav.getBoundingClientRect().right))).toBe(true);
   });
 }
+
+test('the typeface of the wordmark is asked for with the Library, and by no other page', async ({ page, baseURL }) => {
+  const asked = async (path) => {
+    const page2 = await page.context().newPage();
+    // The page as it is served, before any of its app runs.
+    await page2.route('**/*', (route) => (route.request().resourceType() === 'document' ? route.continue() : route.abort()));
+    await page2.goto(new URL(path, baseURL).href, { waitUntil: 'domcontentloaded' });
+    const links = await page2.locator('link[rel="preload"][href*="gabarito"]').count();
+    await page2.close();
+    return links;
+  };
+  expect(await asked('/library')).toBe(1);
+  expect(await asked('/library/devices')).toBe(1);
+  for (const path of ['/', '/feed', '/libraryish']) expect(await asked(path), path).toBe(0);
+});

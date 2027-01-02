@@ -25,6 +25,12 @@ import { InfrastructureError } from '#system/utils/errors/index.mjs';
 
 import { IDeviceControl } from '#apps/devices/ports/IDeviceControl.mjs';
 
+/** Why the first display that failed did. */
+const firstError = (results) => {
+  const { error, code } = results.find((result) => !result.ok) ?? {};
+  return { ...(error && { error }), ...(code && { code }) };
+};
+
 export class HomeAssistantDeviceAdapter extends IDeviceControl {
   #gateway;
   #terminal;
@@ -33,11 +39,17 @@ export class HomeAssistantDeviceAdapter extends IDeviceControl {
   #waitOptions;
   #powerOnWaitOptions;
   #scriptRunTimeoutMs;
+  #offWaitsForOn;
   #metrics;
+  /** displayId -> the switching on that is under way: whoever asks meanwhile gets its result */
+  #turningOn = new Map();
+  /** displayId -> the last switching off (`at`), with its `answer` while it waits, until somebody uses the display again. Only with `offWaitsForOn`. */
+  #offs = new Map();
 
   /**
    * @param {Object} config
    * @param {Object.<string, DisplayConfig>} config.displays - Display configurations keyed by display ID
+   * @param {boolean} [config.offWaitsForOn] - switching off first lets a switching on finish (a device with `play_on`)
    * @param {Object} deps
    * @param {Object} deps.gateway - IHomeAutomationGateway implementation
    * @param {Object} [deps.logger]
@@ -66,6 +78,8 @@ export class HomeAssistantDeviceAdapter extends IDeviceControl {
     // How long a still-running on-script may take before a retry re-calls it.
     this.#scriptRunTimeoutMs = config.powerOnWaitOptions?.scriptRunTimeoutMs ?? 90000;
 
+    this.#offWaitsForOn = config.offWaitsForOn === true;
+
     this.#metrics = {
       startedAt: Date.now(),
       operations: { on: 0, off: 0 }
@@ -76,12 +90,17 @@ export class HomeAssistantDeviceAdapter extends IDeviceControl {
   // IDeviceControl Implementation
   // =============================================================================
 
+  /** How long one try may take: the display's own answer, then a script that is still at work. */
+  get powerOnWaitMs() { return this.#powerOnWaitOptions.timeoutMs + this.#scriptRunTimeoutMs; }
+
   /**
    * Power on displays
    * @param {string} [displayId] - Specific display, or all if not specified
+   * @param {{ since?: number }} [how] - `since`: for a send that nobody makes by hand now, when it was made. It gives way
+   *   to a switching off that still waits or came after that (`code: SWITCHED_OFF`), instead of withdrawing it
    * @returns {Promise<Object>}
    */
-  async powerOn(displayId) {
+  async powerOn(displayId, { since } = {}) {
     const startTime = Date.now();
 
     if (displayId) {
@@ -89,13 +108,13 @@ export class HomeAssistantDeviceAdapter extends IDeviceControl {
       if (!display) {
         return { ok: false, error: `Display '${displayId}' not found` };
       }
-      return this.#powerOnDisplay(displayId, display, startTime);
+      return this.#powerOnDisplay(displayId, display, startTime, since);
     }
 
     // Power on all displays
     const results = await Promise.all(
       Object.entries(this.#displays).map(([id, config]) =>
-        this.#powerOnDisplay(id, config, startTime)
+        this.#powerOnDisplay(id, config, startTime, since)
       )
     );
 
@@ -113,8 +132,14 @@ export class HomeAssistantDeviceAdapter extends IDeviceControl {
       verifyFailed: anyVerifyFailed,
       ...(allUnverifiedSkipped && { verifySkipped: 'no_state_sensor' }),
       attempts: Math.max(...results.map(r => r.attempts || 0)),
-      elapsedMs: Date.now() - startTime
+      elapsedMs: Date.now() - startTime,
+      ...firstError(results)
     };
+  }
+
+  /** Somebody uses a display that is already lit (all without an id): a switching off that still waits is withdrawn. */
+  keepOn(displayId) {
+    for (const id of displayId ? [displayId] : this.getDisplayIds()) this.#offs.delete(id);
   }
 
   /**
@@ -146,7 +171,8 @@ export class HomeAssistantDeviceAdapter extends IDeviceControl {
     return {
       ok: allOk,
       displays: results,
-      elapsedMs: Date.now() - startTime
+      elapsedMs: Date.now() - startTime,
+      ...firstError(results)
     };
   }
 
@@ -205,17 +231,37 @@ export class HomeAssistantDeviceAdapter extends IDeviceControl {
   }
 
   /**
-   * Power on a single display
+   * Power on a single display. One run at a time: an on-script that is called while it is at work starts over, or
+   * toggles a display that is just coming on.
    * @private
    */
-  async #powerOnDisplay(displayId, config, startTime) {
-    const maxAttempts = config.powerOnRetries ?? 2;
+  #powerOnDisplay(displayId, config, startTime, since) {
+    const switchedOff = () => ({ ok: false, displayId, action: 'on', elapsedMs: Date.now() - startTime, code: 'SWITCHED_OFF', error: 'Switched off meanwhile' });
+    const off = this.#offs.get(displayId);
+    if (off && since !== undefined && (off.answer || off.at >= since)) return switchedOff();
+    this.keepOn(displayId);
+    let run = this.#turningOn.get(displayId);
+    if (!run) {
+      // No `verifyFailed` once somebody asked for off: a send would try again later.
+      run = this.#runPowerOn(displayId, config, startTime)
+        .then((result) => (!result.ok && this.#offs.has(displayId) ? switchedOff() : result)).finally(() => this.#turningOn.delete(displayId));
+      this.#turningOn.set(displayId, run);
+    }
+    return run;
+  }
+
+  /** @private */
+  async #runPowerOn(displayId, config, startTime) {
+    const underway = await this.#isScriptRunning(config);
+    // A run that somebody else started counts as the first one, and one more may follow it.
+    const maxAttempts = Math.max(config.powerOnRetries ?? 2, underway ? 2 : 1);
     const sensor = config.state_sensor;
 
     this.#logger.info?.('device.ha.powerOn', { displayId, script: config.on_script, sensor, maxAttempts });
 
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-      const scriptResult = await this.#command(config, 'on');
+      const joined = underway && attempt === 1;
+      const scriptResult = joined ? { ok: true } : await this.#command(config, 'on');
 
       if (!scriptResult.ok) {
         return {
@@ -229,6 +275,7 @@ export class HomeAssistantDeviceAdapter extends IDeviceControl {
 
       // If no state sensor configured, trust the script result (legacy behavior)
       if (!sensor) {
+        if (joined && !(await this.#awaitScriptFinish(config, displayId, attempt))) return this.#notOn(displayId, attempt, startTime);
         this.#logger.info?.('device.ha.powerOn.noSensor', { displayId, attempt });
         return {
           ok: true,
@@ -250,22 +297,24 @@ export class HomeAssistantDeviceAdapter extends IDeviceControl {
         return this.#confirmLit(displayId, config, attempt, startTime, {});
       }
 
-      // State not reached — but the script may still be working through its
+      // State not reached, but the script may still be working through its
       // own recovery (IR retries, plug restore). Re-calling it now interrupts
       // that recovery (a `mode: restart` script starts over; on 2026-12-08 the
       // re-calls power-cycled the office TV twice and it never woke). Let the
       // script finish, then judge by the sensor.
-      const settled = await this.#awaitScriptFinish(config.on_script, sensor, displayId, attempt);
-      if (settled?.state === 'on') {
+      const finished = await this.#awaitScriptFinish(config, displayId, attempt);
+      const state = (await this.#gateway.getState?.(sensor))?.state ?? waitResult.finalState;
+      if (state === 'on') {
         return this.#confirmLit(displayId, config, attempt, startTime, { afterScript: true });
       }
 
-      // State not reached — log and retry (unless last attempt)
       this.#logger.warn?.('device.ha.powerOn.verifyFailed', {
         displayId, attempt, maxAttempts,
-        sensorState: waitResult.finalState,
+        sensorState: state,
         elapsedMs: Date.now() - startTime
       });
+      // Called again only after a run that is over, for a display that is known to be off and that nobody switched off.
+      if (!finished || state !== 'off' || this.#offs.has(displayId)) return this.#notOn(displayId, attempt, startTime);
     }
 
     // All attempts exhausted — display did not turn on
@@ -274,13 +323,18 @@ export class HomeAssistantDeviceAdapter extends IDeviceControl {
       displayId, maxAttempts, elapsedMs: Date.now() - startTime
     });
 
+    return this.#notOn(displayId, maxAttempts, startTime);
+  }
+
+  /** @private */
+  #notOn(displayId, attempts, startTime) {
     return {
       ok: false,
       displayId,
       action: 'on',
       verified: false,
       verifyFailed: true,
-      attempts: maxAttempts,
+      attempts,
       elapsedMs: Date.now() - startTime,
       error: 'Display did not respond after power-on verification'
     };
@@ -406,17 +460,28 @@ export class HomeAssistantDeviceAdapter extends IDeviceControl {
     return true;
   }
 
+  /** The entity of a display's on-script, or null for a display that is not switched by one. @private */
+  #onScriptOf({ provider, on_script: scriptId }) {
+    if (provider === 'terminal' || typeof scriptId !== 'string' || !scriptId) return null;
+    return scriptId.startsWith('script.') ? scriptId : `script.${scriptId}`;
+  }
+
+  /** @private */
+  async #isScriptRunning(config) {
+    const entityId = this.#onScriptOf(config);
+    return entityId !== null && (await this.#gateway.getState?.(entityId))?.state === 'on';
+  }
+
   /**
-   * If the on-script is still running, wait for it to finish (bounded), then
-   * read the state sensor once. Returns null when the script was not running
-   * or its state could not be read — the caller then retries as before.
+   * Waits for an on-script that is still running, for as long as it is given.
+   * @returns {Promise<boolean>} whether it is known to be over
    * @private
    */
-  async #awaitScriptFinish(scriptId, sensor, displayId, attempt) {
-    if (typeof scriptId !== 'string' || !scriptId) return null;
-    const entityId = scriptId.startsWith('script.') ? scriptId : `script.${scriptId}`;
+  async #awaitScriptFinish(config, displayId, attempt) {
+    const entityId = this.#onScriptOf(config);
+    if (!entityId) return true;
     const script = await this.#gateway.getState?.(entityId);
-    if (script?.state !== 'on') return null;
+    if (script?.state === 'off') return true;
 
     this.#logger.info?.('device.ha.powerOn.awaitingScript', { displayId, attempt, script: entityId });
     const finished = await this.#gateway.waitForState(entityId, 'off', {
@@ -428,14 +493,54 @@ export class HomeAssistantDeviceAdapter extends IDeviceControl {
         displayId, attempt, script: entityId, elapsedMs: finished.elapsedMs
       });
     }
-    return this.#gateway.getState?.(sensor) ?? null;
+    return finished.reached === true;
+  }
+
+  /** Whether a switching on that is under way, here or started by somebody else, is over. @private */
+  async #isOnOver(displayId, config) {
+    await this.#turningOn.get(displayId)?.catch(() => {});
+    try {
+      return !(await this.#isScriptRunning(config)) || await this.#awaitScriptFinish(config, displayId, 0);
+    } catch { return true; } // Unreadable: the off-script is called, as ever.
   }
 
   /**
-   * Power off a single display
+   * Power off a single display. On a device whose off waits, that is once a switching on that is under way is over,
+   * unless somebody uses the display before that. It waits no longer than the display may take to come on; after its
+   * answer nothing more is done.
+   *
+   * The on-script is never cancelled to get there sooner: it may be in the middle of restarting a power plug, and
+   * stopping it then could leave the plug off, with a display that nothing switches on again.
    * @private
    */
-  async #powerOffDisplay(displayId, config, startTime) {
+  #powerOffDisplay(displayId, config, startTime) {
+    if (!this.#offWaitsForOn) return this.#callOff(displayId, config, startTime);
+    const waiting = this.#offs.get(displayId);
+    if (waiting?.answer) {
+      waiting.at = startTime;
+      return waiting.answer;
+    }
+    const off = { at: startTime };
+    this.#offs.set(displayId, off);
+    off.answer = this.#offAfterOn(displayId, config, off, startTime).finally(() => { off.answer = null; });
+    return off.answer;
+  }
+
+  /** @private */
+  async #offAfterOn(displayId, config, off, startTime) {
+    let timer;
+    const tooLong = new Promise((resolve) => { timer = setTimeout(resolve, this.powerOnWaitMs, false); });
+    const isOver = await Promise.race([this.#isOnOver(displayId, config), tooLong]);
+    clearTimeout(timer);
+    const isWithdrawn = this.#offs.get(displayId) !== off;
+    if (isOver && !isWithdrawn) return this.#callOff(displayId, config, startTime);
+    const error = isWithdrawn ? 'Switched on again meanwhile' : 'Still being switched on. Try again in a moment.';
+    this.#logger.warn?.('device.ha.powerOff.notDone', { displayId, error, elapsedMs: Date.now() - startTime });
+    return { ok: false, displayId, action: 'off', elapsedMs: Date.now() - startTime, error };
+  }
+
+  /** @private */
+  async #callOff(displayId, config, startTime) {
     this.#logger.info?.('device.ha.powerOff', { displayId, script: config.off_script });
 
     const result = await this.#command(config, 'off');

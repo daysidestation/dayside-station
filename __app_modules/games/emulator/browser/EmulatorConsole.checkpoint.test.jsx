@@ -81,6 +81,7 @@ describe('console protected checkpoint wiring', () => {
     const view = setup({ protectedClient: { ...client, getCheckpoint: async (...args) => { await held.promise; return client.getCheckpoint(...args); } }, props: { autosaveSeconds: 0.01 } });
     await act(async () => { await new Promise(done => setTimeout(done, 35)); });
     expect(view.engines[0].boot).not.toHaveBeenCalled(); expect(view.engines[0].captureState).not.toHaveBeenCalled();
+    expect(view.container.querySelector('.emulator-progress-card .ds-slot--loading .ds-skeleton')).toBeTruthy();
     view.unmount(); held.resolve(); await new Promise(done => setTimeout(done, 20));
     expect(view.engines[0].boot).not.toHaveBeenCalled(); expect(await env.repository.read(env.key)).toBeNull();
   });

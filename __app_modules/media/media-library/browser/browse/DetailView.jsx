@@ -30,7 +30,7 @@ import { focusOnArrival, trackKeyboardModality } from '@/lib/ui/keyboardModality
 import { useContentInfo } from "./useContentInfo.js";
 import { useNav } from "../shell/NavProvider.jsx";
 import { Skeleton, SkeletonText } from '@/lib/ui/Skeleton.jsx';
-import { ArtShape } from "../shared/ArtFrame.jsx";
+import { CoverArtShape } from "../shared/CoverArt.jsx";
 import { isContainer } from "../../../../../__capabilities/content-catalog/browser/combobox-state.mjs";
 import { useItemVerbs } from "../household/useItemVerbs.jsx";
 import { useHouseholdEntry } from "../household/useHousehold.js";
@@ -253,7 +253,7 @@ const SURFACE = { loading: 'detail-loading', failed: 'detail-error-state', empty
 export function DetailShape() {
   return (
     <div className="detail-layout" aria-hidden="true">
-      <div className="detail-art"><ArtShape alone frame="tall" className="detail-poster" /></div>
+      <div className="detail-art"><CoverArtShape alone frame="tall" className="detail-poster" /></div>
       <div className="detail-main">
         <div className="detail-head">
           <Title order={2} component="div" className="detail-title"><SkeletonText width="70%" /></Title>

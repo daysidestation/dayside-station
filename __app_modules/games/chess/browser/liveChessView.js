@@ -25,6 +25,16 @@ export function isMyTurn(game, playerId) {
   return Boolean(game?.state === 'playing' && seat && game.turn === seat.color);
 }
 
+/** This visitor is asking the piano to let them join. */
+export function isAsking(game, playerId) {
+  return Boolean(playerId && game?.asking?.some(({ id }) => id === playerId));
+}
+
+/** The piano said no to this visitor, for this offer. */
+export function isTurnedAway(game, playerId) {
+  return Boolean(playerId && game?.refused?.includes(playerId));
+}
+
 /** An offer this player could take: someone else's, still waiting. */
 export function offersFor(games, playerId) {
   return (games || []).filter((g) => g.state === 'open' && g.host?.id !== playerId);

@@ -233,8 +233,9 @@ contract route a listed capability does not serve, or a WebSocket message type t
 would reach the debug tools or the settings fails the build instead of the first
 start on the device. The Node tests
 for the CLI and the verifier's helpers run with
-`node --test __platforms/android/cli/ __platforms/android/tools/`
-from the repo root.
+`node --test '__platforms/android/cli/**/*.test.mjs' '__platforms/android/tools/**/*.test.mjs'`
+from the repo root. One of them, `tools/private-from-infisical.test.mjs`, is a Vitest
+file and fails there; run it with the repository's Vitest config.
 
 ## Game cores in the APK
 
@@ -247,8 +248,8 @@ gameCores:
 ```
 
 The build copies `<abi>/<core>_libretro_android.so` from the household core folder
-(`DAYSIDE_GAME_CORES_DIR` or `-PgameCores`: the media mount's
-`emulation/_handheld/retroarch/cores`) into the flavor's native libraries as
+(`DAYSIDE_GAME_CORES_DIR` or `-PgameCores`; the cores of an installed version are in its APK,
+as `lib/<abi>/lib<core>_libretro_android.so`) into the flavor's native libraries as
 `lib<core>_libretro_android.so`, and installs that device's APK with legacy (unpacked) native
 libraries, so each core is a file RetroArch can load from this app's library folder. A build
 of a device with `gameCores:` fails without the folder or with a core missing from it. Only

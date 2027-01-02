@@ -42,6 +42,8 @@ export const houseLog = {
   putBackFailed:        warn('house.put-back-failed'),
   screenOff:            info('house.screen-off'),
   screenOffFailed:      warn('house.screen-off-failed'),
+  screenSwitch:         info('house.screen-switch'),
+  screenSwitchFailed:   warn('house.screen-switch-failed'),
   firstUseShown:        info('house.first-use-shown'),
   firstUseSkipped:      info('house.first-use-skipped'),
   routinesLoaded:       debug('house.routines-loaded'),

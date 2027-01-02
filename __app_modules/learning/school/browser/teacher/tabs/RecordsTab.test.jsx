@@ -1,7 +1,18 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import RecordsTab from "./RecordsTab.jsx";
 
+const events = vi.hoisted(() => []);
+vi.mock('#frontend/lib/ui/createAppLogger.js', async importOriginal => {
+  const original = await importOriginal();
+  return { ...original, createAppLogger(app) {
+    const log = original.createAppLogger(app);
+    return { ...log, info(event, data) {
+      if (event === 'ui.loading.complete') events.push(data);
+      log.info(event, data);
+    } };
+  } };
+});
 vi.mock("../../schoolApi.js", () => ({
   schoolApi: {
     teachers: vi.fn(),
@@ -83,11 +94,30 @@ describe('RecordsTab', () => {
     expect(screen.getByText(/remediation passed/)).toBeTruthy();
   });
 
+  it('ignores an all-period history answer after selecting the current period', async () => {
+    const all = Promise.withResolvers();
+    const current = Promise.withResolvers();
+    schoolApi.progress.mockImplementation(({ periodId }) => periodId ? current.promise : all.promise);
+    mount(<RecordsTab learnerId="user_4" kids={KIDS} />);
+    await waitFor(() => expect(schoolApi.progress).toHaveBeenCalledWith({ learnerId: 'user_4', periodId: '2026-fall' }));
+    expect(schoolApi.progress).toHaveBeenCalledWith({ learnerId: 'user_4', periodId: undefined });
+    await act(async () => current.resolve(ok({ curriculumHistory: { roots: [] } })));
+    expect(screen.getByText('No recorded evidence yet.')).toBeTruthy();
+    await act(async () => all.resolve(ok({ curriculumHistory: { roots: [
+      { id: 'old-course', kind: 'course', summary: { activityCount: 1, scorePercent: null } },
+    ] } })));
+    expect(screen.getByText('No recorded evidence yet.')).toBeTruthy();
+    expect(screen.queryByText('Old Course')).toBeNull();
+  });
+
   it('a failed periods read surfaces a named error with retry, never a silently missing selector', async () => {
-    schoolApi.periods.mockResolvedValue({ ok: false, status: 500, data: null });
+    events.length = 0;
+    schoolApi.periods.mockResolvedValueOnce({ ok: false, status: 500, data: null }).mockResolvedValueOnce(ok([]));
     mount(<RecordsTab learnerId="user_4" kids={KIDS} />);
     await waitFor(() => expect(screen.getByText(/Couldn.t load the academic periods/)).toBeTruthy());
-    expect(screen.getByRole('button', { name: 'Retry' })).toBeTruthy();
+    act(() => screen.getByRole('button', { name: 'Retry' }).click());
+    await screen.findByText(/No academic periods configured/);
+    expect(events.filter(e => e.regionId === 'Periods').map(e => e.outcome)).toEqual(['failed', 'empty']);
   });
 
   it('tapping a frozen row expands the frozen record', async () => {

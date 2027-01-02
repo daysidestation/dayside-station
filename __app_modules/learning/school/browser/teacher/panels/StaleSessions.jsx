@@ -1,3 +1,4 @@
+import { StuckSessionsShape } from './shapes.jsx';
 import { useSchoolApi } from '../../runtime/useSchoolApi.js';
 import { SchoolButton } from '../../portal/SchoolButton.jsx';
 /**
@@ -93,10 +94,10 @@ export default function StaleSessions({ kids = [] }) {
   };
 
   return (
-    <PanelFrame componentId="StaleSessions" regionId="Stuck-sessions"
+    <PanelFrame componentId="StaleSessions" regionId="Stuck-sessions" reserve placeholder={StuckSessionsShape}
       title="Stuck sessions"
       state={stale.state}
-      retry={stale.retry}
+      resource={stale}
       emptyCopy={`Nothing has been sitting for more than ${STALE_AFTER_DAYS} days.`}
     >
       <ul className="teacher-stale" data-testid="stale-sessions">

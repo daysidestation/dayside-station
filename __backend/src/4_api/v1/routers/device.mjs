@@ -237,7 +237,7 @@ export function createDeviceRouter({ meetings, activityService, logger = console
   phoneOtpEnrollment = null, otpRegistry = null, otpTlsProxyIp = null, ambienceRuntime = null,
   // The audio mix capability (createAudioMixModule): its /:deviceId/mix routes,
   // and the direct write a phone's mix command falls back to when the screen is offline.
-  audioMix = null, screenPairs = null, deviceScreens = null, screenGrants, pagesScreen,
+  audioMix = null, switchService = null, screenPairs = null, deviceScreens = null, screenGrants, pagesScreen,
   // (req) => the member who asks, on a device of their own (createSenderOf); null when nobody is known.
   senderOf = () => null } = {}) {
   const router = express.Router();
@@ -1111,12 +1111,35 @@ export function createDeviceRouter({ meetings, activityService, logger = console
     return mapCommand(await sessionService.config(req.params.deviceId, { setting: 'playbackRate', value: rate, commandId }), res);
   }));
 
+  // `screen` names one screen of the device, by the id in its status (`switches`); `display` is the older, inner id.
+  const switchOne = async (req, res, wanted) => {
+    const { screen, force } = req.query;
+    const result = await switchService.turn(req.params.deviceId, screen, wanted, { force: wanted === 'off' && force === 'true' });
+    if (result.kind === 'not_found') return notFound(res);
+    if (result.kind === 'no_screen') {
+      return res.status(400).json(buildErrorBody({ error: 'This device has no such screen to switch', code: 'SCREEN_UNKNOWN' }));
+    }
+    if (result.kind === 'unknown_state') {
+      return res.status(409).json(buildErrorBody({ code: 'SCREEN_STATE_UNKNOWN',
+        error: `It is not known whether ${result.name} is on, so it was not switched` }));
+    }
+    if (result.kind === 'busy') {
+      const body = buildErrorBody({ error: 'Active videocall in progress', code: ERROR_CODES.DEVICE_BUSY });
+      if (wanted === 'off') body.hint = 'Use ?force=true to override';
+      return res.status(409).json(body);
+    }
+    return res.json(result.result);
+  };
+  const namesScreen = req => Boolean(switchService) && req.query.screen !== undefined;
+
   router.get('/:deviceId/on', asyncHandler(async (req, res) => {
+    if (namesScreen(req)) return switchOne(req, res, 'on');
     const result = await fleetService.powerOn(req.params.deviceId, req.query.display);
     return result.kind === 'not_found' ? notFound(res) : res.json(result.result);
   }));
 
   router.get('/:deviceId/off', asyncHandler(async (req, res) => {
+    if (namesScreen(req)) return switchOne(req, res, 'off');
     const result = await fleetService.powerOff(req.params.deviceId, {
       display: req.query.display,
       force: req.query.force === 'true',
@@ -1132,6 +1155,7 @@ export function createDeviceRouter({ meetings, activityService, logger = console
   // Power on when off, off when on (the phone remote's power button). The reply's
   // `action` says which ran; turning off keeps /off's video-call guard.
   router.get('/:deviceId/toggle', asyncHandler(async (req, res) => {
+    if (namesScreen(req)) return switchOne(req, res, 'toggle');
     const result = await fleetService.toggle(req.params.deviceId, req.query.display);
     if (result.kind === 'not_found') return notFound(res);
     if (result.kind === 'busy') {

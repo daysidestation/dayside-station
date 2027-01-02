@@ -1,8 +1,8 @@
 // Usual for today (job 3): named rows, the likeliest first; Play sends the list to its usual
-// device as the play's launchedFrom; Pick opens the list; no row until its list resolves.
+// device as the play's launchedFrom; Pick opens the list; each row fills when its own list answers.
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
 
 const apiMock = vi.fn();
@@ -13,8 +13,9 @@ vi.mock("../logging/mediaLog.js", () => {
 });
 
 import { FleetContext } from "../fleet/FleetProvider.jsx";
-import { OccasionTiles, useOccasionOffers, occasionLine, dispatchIdOf, occasionsPath } from "./OccasionTiles.jsx";
+import { OccasionTiles, useOccasionOffers, occasionLines, dispatchIdOf, occasionsPath } from "./OccasionTiles.jsx";
 import mediaLog from "../logging/mediaLog.js";
+import { setToken } from '@/lib/auth.js';
 import { READ_WAIT_MS } from "../fleet/useConnection.js";
 
 const EVENING = { id: 'agenda:evening', name: 'Family Evening', target: 'agenda:evening', kind: 'agenda', mode: 'pick', usualScreen: 'fleet:living-tv' };
@@ -23,7 +24,7 @@ const FILMS = { id: 'menu:films', name: 'Films', target: 'menu:films', kind: 'me
 
 const DATA = {
   'api/v1/list/agenda/evening': { title: 'Family Evening — 2026-11-30', items: [{ id: 'a' }, { id: 'b' }] },
-  'api/v1/queue/program/mornings': { items: [{ title: 'Genesis 12', duration: 600 }, { title: 'News', duration: 420 }, { title: 'Song', duration: 300 }], totalDuration: 1320 },
+  'api/v1/queue/program/mornings?limit=1': { items: [{ title: 'Genesis 12', duration: 600 }], totalDuration: 600, whole: { count: 3, totalDuration: 1320, thumbnail: '/news.jpg' } },
   'api/v1/list/menu/films': { items: [] },
 };
 
@@ -48,15 +49,16 @@ beforeEach(() => {
 describe('OccasionTiles', () => {
   it('draws the resolved occasions in order, each with its usual device and what it would do, and no clock time', async () => {
     renderTiles([{ ...EVENING, usualHour: 19 }, MORNINGS]);
-    const first = await screen.findByTestId('home-occasion-agenda:evening');
+    await screen.findByText("This week's list");
+    const first = screen.getByTestId('home-occasion-agenda:evening');
     const second = screen.getByTestId('home-occasion-program:mornings');
     expect(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(first.textContent).toContain('Living Room TV');
     expect(first.textContent).toContain("This week's list");
-    expect(second.textContent).toContain('Next: Genesis 12 · 3 items · 22 min');
+    expect(second.textContent).toContain('Next: Genesis 123 items · 22 min');
     expect(second.textContent).toContain('Play onOffice TV');
     expect(document.body.textContent).not.toMatch(/\d:\d\d|\d ?[ap]m/i);
-    expect(mediaLog.homeOccasionsShown).toHaveBeenCalledWith(expect.objectContaining({ offered: 2, shown: 2 }));
+    await waitFor(() => expect(mediaLog.homeOccasionsShown).toHaveBeenCalledWith(expect.objectContaining({ offered: 2, shown: 2 })));
   });
 
   it('Play sends the list to its usual screen with the list as launchedFrom', async () => {
@@ -117,9 +119,10 @@ describe('OccasionTiles', () => {
   });
 
   describe('the cover of a list to pick from', () => {
-    const pictures = (items) => {
+    const pictures = async (items) => {
       apiMock.mockImplementation(async () => ({ items }));
       renderTiles([FILMS]);
+      await screen.findByText('Living Room TV');
       return screen.findByTestId('home-occasion-menu:films');
     };
     const shown = (tile) => [...tile.querySelectorAll('img')].map((img) => img.getAttribute('src'));
@@ -150,15 +153,22 @@ describe('OccasionTiles', () => {
     });
   });
 
-  it('shows no tile for a list that does not resolve or holds nothing', async () => {
+  it('a list that cannot be read or holds nothing keeps its place, says so and offers no play', async () => {
     renderTiles([{ ...MORNINGS, id: 'program:gone', target: 'program:gone' }, FILMS, EVENING]);
-    await screen.findByTestId('home-occasion-agenda:evening');
-    expect(screen.queryByTestId('home-occasion-program:gone')).toBeNull();
-    expect(screen.queryByTestId('home-occasion-menu:films')).toBeNull();
+    await screen.findByText("This week's list");
+    const gone = screen.getByTestId('home-occasion-program:gone');
+    expect(gone).toHaveTextContent('Couldn’t load what is in it');
+    expect(within(gone).getAllByRole('button').map((el) => el.textContent)).toEqual(['Retry']);
+    const none = screen.getByTestId('home-occasion-menu:films');
+    expect(none).toHaveTextContent('Nothing in it now');
+    expect(within(none).queryByRole('button')).toBeNull();
+    apiMock.mockResolvedValue({ items: [{ title: 'Back' }], whole: { count: 1, totalDuration: 60, thumbnail: null } });
+    fireEvent.click(within(gone).getByRole('button', { name: 'Retry Mornings' }));
+    expect(await within(gone).findByText('Next: Back')).toBeInTheDocument();
     expect(mediaLog.homeOccasionUnresolved).toHaveBeenCalledWith(expect.objectContaining({ id: 'program:gone' }));
   });
 
-  it('an Agenda week that is not published (only the weeks link, or a notice) has no tile', async () => {
+  it('an Agenda week that is not published (only the weeks link, or a notice) offers nothing to pick', async () => {
     DATA['api/v1/list/agenda/unpublished'] = { notice: '2026-11-30: This week is not published.', items: [{ id: 'agenda:unpublished/weeks', title: 'Browse published weeks', itemType: 'container' }] };
     DATA['api/v1/list/agenda/navonly'] = { items: [{ id: 'agenda:navonly/weeks', title: 'Browse published weeks' }] };
     renderTiles([
@@ -166,9 +176,103 @@ describe('OccasionTiles', () => {
       { ...EVENING, id: 'agenda:navonly', target: 'agenda:navonly' },
       MORNINGS,
     ]);
-    await screen.findByTestId('home-occasion-program:mornings');
-    expect(screen.queryByTestId('home-occasion-agenda:unpublished')).toBeNull();
-    expect(screen.queryByTestId('home-occasion-agenda:navonly')).toBeNull();
+    await screen.findByText('Next: Genesis 12');
+    for (const id of ['unpublished', 'navonly']) {
+      const row = screen.getByTestId(`home-occasion-agenda:${id}`);
+      expect(row).toHaveTextContent(id === 'unpublished' ? 'This week is not published.' : 'Nothing in it now');
+      expect(row.textContent.includes('Nothing in it now')).toBe(id === 'navonly');
+      expect(within(row).queryByRole('button')).toBeNull();
+    }
+  });
+
+  it('a list that comes with a notice is picked from as any other, and the notice says which list it is', async () => {
+    const weeks = { id: 'agenda:evening/weeks', title: 'Past weeks' };
+    for (const notice of ['No Family Evening on Wed Dec 23. Next: Wed Dec 30.', "Showing Wed Dec 16's list"]) {
+      apiMock.mockResolvedValue({ notice, items: [{ id: 'a' }, weeks] });
+      const run = vi.fn();
+      const { unmount } = render(<MantineProvider><Tiles occasions={[EVENING]} run={run} /></MantineProvider>);
+      expect(await screen.findByText(notice)).toBeInTheDocument();
+      expect(document.body.textContent).not.toContain("This week's list");
+      fireEvent.click(screen.getByRole('button', { name: 'Pick from Family Evening' }));
+      expect(run).toHaveBeenCalledWith('open', expect.anything(), expect.anything());
+      unmount();
+    }
+  });
+
+  it('a list whose file cannot be read is a failure, with Retry', async () => {
+    apiMock.mockImplementation((path) => Promise.resolve(path in DATA && !path.includes('agenda') ? DATA[path]
+      : { unreadable: true, notice: "This list can't be read right now.", items: [{ id: 'agenda:evening/weeks' }] }));
+    renderTiles([MORNINGS, EVENING]);
+    await screen.findByText('Next: Genesis 12');
+    const row = screen.getByTestId('home-occasion-agenda:evening');
+    expect(row).toHaveTextContent('Couldn’t load what is in it');
+    expect(within(row).getByRole('button', { name: 'Retry Family Evening' })).toBeInTheDocument();
+    expect(row).not.toHaveTextContent('Nothing in it now');
+  });
+
+  it('a row that is refused offers Sign in, and is read again once somebody has', async () => {
+    let signedIn = false;
+    apiMock.mockImplementation((path) => (path.includes('agenda') && !signedIn
+      ? Promise.reject(Object.assign(new Error('401'), { status: 401 })) : Promise.resolve(DATA[path])));
+    renderTiles([MORNINGS, EVENING]);
+    await screen.findByText('Next: Genesis 12');
+    const row = screen.getByTestId('home-occasion-agenda:evening');
+    expect(within(row).getAllByRole('button').map((el) => el.textContent)).toEqual(['Sign in']);
+    signedIn = true;
+    await act(async () => { setToken('someone'); });
+    expect(await within(row).findByText("This week's list")).toBeInTheDocument();
+  });
+
+  it('a list that starts by chance names nothing as next', async () => {
+    apiMock.mockResolvedValue({ items: [{ title: 'Genesis 12' }], whole: { count: 3, totalDuration: 1320, thumbnail: null, startsByChance: true } });
+    renderTiles([MORNINGS]);
+    expect(await screen.findByText('3 items · 22 min')).toBeInTheDocument();
+    expect(document.body.textContent).not.toContain('Next:');
+  });
+
+  it('says when its usual device does not report, and still plays there', async () => {
+    const device = { id: 'office-tv', name: 'Office TV', type: 'linux-pc', content_control: { provider: 'ws' }, state: 'unknown' };
+    const at = (state) => <MantineProvider><FleetContext.Provider value={{ devices: [{ ...device, state }], entries: new Map(), statesKnown: true }}><Tiles occasions={MORNING} run={run} /></FleetContext.Provider></MantineProvider>;
+    const run = vi.fn();
+    const { rerender } = render(at('unknown'));
+    const button = await screen.findByRole('button', { name: 'Play Mornings on Office TV (not reporting)' });
+    expect(button).toHaveTextContent('Not reportingOffice TV');
+    fireEvent.click(button);
+    expect(run).toHaveBeenCalledWith('playNow', expect.anything(), expect.objectContaining({ targetIds: ['office-tv'] }));
+    rerender(at('idle'));
+    expect(screen.getByRole('button', { name: 'Play Mornings on Office TV' })).toHaveTextContent('Play onOffice TV');
+  });
+
+  it('each row stands in its place at once and fills by itself; one that is slow holds up no other', async () => {
+    const slow = Promise.withResolvers();
+    const respond = apiMock.getMockImplementation();
+    apiMock.mockImplementation((path) => (path.includes('queue/program/mornings') ? slow.promise : respond(path)));
+    renderTiles([MORNINGS, EVENING]);
+    const rows = () => screen.getAllByTestId(/^home-occasion-/).map((el) => el.dataset.testid);
+    const order = ['home-occasion-program:mornings', 'home-occasion-agenda:evening'];
+    expect(rows()).toEqual(order);
+    expect(await screen.findByText("This week's list")).toBeInTheDocument();
+    const waiting = screen.getByTestId('home-occasion-program:mornings');
+    const places = () => waiting.querySelectorAll('.occasion-tile-line').length;
+    expect([rows(), places(), waiting.textContent.includes('Next:')]).toEqual([order, 2, false]);
+    expect(waiting).toHaveTextContent('Mornings');
+    await act(async () => { slow.resolve(DATA['api/v1/queue/program/mornings?limit=1']); });
+    expect(waiting).toHaveTextContent('Next: Genesis 12');
+    expect([rows(), places()]).toEqual([order, 2]);
+  });
+
+  it('Play pressed before its list has answered starts once it has; not when it holds nothing', async () => {
+    for (const [answer, plays] of [[DATA['api/v1/queue/program/mornings?limit=1'], 1], [{ items: [], whole: { count: 0, totalDuration: 0, thumbnail: null } }, 0]]) {
+      const slow = Promise.withResolvers();
+      apiMock.mockReturnValue(slow.promise);
+      const run = vi.fn();
+      const { unmount } = render(<MantineProvider><Tiles occasions={MORNING} run={run} /></MantineProvider>);
+      fireEvent.click(screen.getByRole('button', { name: /^Play Mornings/ }));
+      expect(run).not.toHaveBeenCalled();
+      await act(async () => { slow.resolve(answer); });
+      expect(run).toHaveBeenCalledTimes(plays);
+      unmount();
+    }
   });
 
   it('never sends it to a browser', async () => {
@@ -189,7 +293,7 @@ it('a list that never answers counts as one that failed', async () => {
   try {
     apiMock.mockImplementation(() => new Promise(() => {}));
     renderTiles([FILMS]);
-    expect(screen.getByText('waiting')).toBeInTheDocument();
+    expect(screen.getByTestId('home-occasion-menu:films')).toHaveTextContent('Films');
     await act(async () => { vi.advanceTimersByTime(READ_WAIT_MS); });
     await act(async () => {});
     expect(screen.getByRole('button', { name: 'failed' })).toBeInTheDocument();
@@ -201,7 +305,8 @@ describe('helpers', () => {
     expect(dispatchIdOf('fleet:office-tv')).toBe('office-tv');
     expect(dispatchIdOf('browser:abc')).toBeNull();
     expect(occasionsPath('fleet:living-tv')).toBe('api/v1/media/occasions?target=fleet%3Aliving-tv');
-    expect(occasionLine(FILMS, { items: [1, 2, 3] })).toBe('Pick from 3');
-    expect(occasionLine(MORNINGS, { items: [{ title: 'One', duration: 60 }] })).toBe('Next: One · 1 item · 1 min');
+    expect(occasionLines(FILMS, { count: 3 }, 'Den TV')).toEqual(['Den TV', 'Pick from 3']);
+    expect(occasionLines(FILMS, null, 'Den TV')).toEqual(['Den TV']);
+    expect(occasionLines(MORNINGS, { next: { title: 'One' }, count: 1, totalDuration: 60 })).toEqual(['Next: One', '1 item · 1 min']);
   });
 });

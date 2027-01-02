@@ -59,9 +59,15 @@ const readDisplayPlace = (query) => {
  */
 const LOAD_REFUSALS = new Map([
   ['UNSUPPORTED', 422], [ERROR_CODES.CONTENT_NOT_FOUND, 422], ['PLAYER_UNKNOWN', 400], ['BAD_START', 400],
+  ['SCREEN_UNKNOWN', 400], ['SCREEN_HELD', 409], ['OTHER_SCREEN_ON', 409],
   ['PLAYER_NOT_YOURS', 409], ['GAME_OWNED', 409], ['GAME_OPENING', 409], ['PLAY_TIME_NEEDED', 409], ['NOT_ELIGIBLE', 409], ['OUTSIDE_SCHEDULE', 409], ['SCHEDULE_UNREADABLE', 409],
 ]);
 const refusalStatus = code => LOAD_REFUSALS.get(code) ?? (/^SUPERVISION_/.test(code) ? 409 : 200);
+
+const ofAScreen = new Set(['SCREEN_UNKNOWN', 'SCREEN_HELD', 'OTHER_SCREEN_ON']);
+
+/** Whether a request comes from a person: an app that names its device, a member who signed in, or a known sender. The house's own calls name nobody. */
+const sendKindOf = (req, senderId) => (senderId || req.user?.sub || (req.deviceIdSource === 'header' && nonEmpty(req.deviceId)) ? 'person' : 'home-automation');
 
 /**
  * Putting something on a screen: `GET /:deviceId/load` and, for a session handed over, `POST /:deviceId/load`.
@@ -76,7 +82,9 @@ export function mountDeviceLoad(router, { dispatchService, sessionService, sende
     // interrupting it; replaceOk=1 is its yes. Neither word reaches the player. Callers that send neither
     // (Home Assistant, scripts, older phones) replace without a word, as before.
     const askIfBusy = query.ifBusy === 'ask'; const replace = query.replaceOk === '1' || query.replaceOk === 'true' || query.replaceOk === true;
-    delete query.ifBusy; delete query.replaceOk;
+    // The screen of a device with several, by its id. It is for the station, not for the player.
+    const { screen } = query;
+    delete query.ifBusy; delete query.replaceOk; delete query.screen;
     dispatchService.logLoadStart(deviceId, query);
     if (!dispatchService.configured()) return sendInternalError(res, buildErrorBody({ error: 'WakeAndLoadService not configured' }));
     if (askIfBusy && !replace) {
@@ -96,7 +104,7 @@ export function mountDeviceLoad(router, { dispatchService, sessionService, sende
     const loadOrigin = req.deviceIdSource === 'header' && nonEmpty(req.deviceId)
       ? { origin: { kind: 'device', id: req.deviceId } } : {};
     const senderId = senderOf(req);
-    const result = await dispatchService.load(deviceId, query, { ...loadOrigin, ...(senderId && { senderId }),
+    const result = await dispatchService.load(deviceId, query, { ...loadOrigin, ...(senderId && { senderId }), sendKind: sendKindOf(req, senderId), ...(screen !== undefined && { screen }),
       // Whose game may be named is asked of whoever is signed in there, or of the house when nobody is.
       ...(query.player !== undefined && { asker: { account: req.user?.sub ?? null, atHome: req.openAtHome === true } }) });
     let status = 200; let extra = null;
@@ -117,14 +125,15 @@ export function mountDeviceLoad(router, { dispatchService, sessionService, sende
     if (body.mode !== 'adopt') return res.status(400).json(buildErrorBody({
       error: 'POST /device/:id/load currently only supports mode: "adopt"', code: 'VALIDATION' }));
     if (!dispatchService.configured()) return sendInternalError(res, buildErrorBody({ error: 'WakeAndLoadService not configured' }));
-    const { snapshot, dispatchId } = body;
+    const { snapshot, dispatchId, screen } = body;
     if (!nonEmpty(dispatchId)) return res.status(400).json(buildErrorBody({ error: 'dispatchId required (non-empty string)', code: 'VALIDATION' }));
     const validation = validateSessionSnapshot(snapshot);
     if (!validation.valid) return res.status(400).json(buildErrorBody({ error: `Invalid snapshot: ${validation.errors[0]}`,
       code: 'VALIDATION', details: validation.errors }));
     try {
-      const cached = await dispatchService.adopt(deviceId, snapshot, dispatchId);
-      const status = cached.kind === 'device_not_found' ? 404 : (cached.kind === 'adopted' ? 200 : 502);
+      const cached = await dispatchService.adopt(deviceId, snapshot, dispatchId, { sendKind: sendKindOf(req, senderOf(req)), ...(screen !== undefined && { screen }) });
+      const status = cached.kind === 'device_not_found' ? 404 : (cached.kind === 'adopted' ? 200
+        : ofAScreen.has(cached.result?.code) ? refusalStatus(cached.result.code) : 502);
       return res.status(status).json({
         ...cached.result,
         adopted: cached.result?.ok === true,

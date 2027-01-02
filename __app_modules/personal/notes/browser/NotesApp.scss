@@ -155,9 +155,9 @@
     pointer-events: none;
   }
 
-  &__status { margin: 0; font-size: var(--ds-type-caption); color: var(--ds-warning); }
+  &__status { min-block-size: 2.25em; display: flex; gap: var(--ds-space-sm); font-size: var(--ds-type-caption); color: var(--ds-warning); }
 
-  &__loading { margin: var(--ds-space-lg); }
+  &__results { flex: 1; }
 
   &__items {
     flex: 1;
@@ -257,7 +257,7 @@
     &--danger:hover:not(:disabled) { color: var(--ds-danger); }
   }
 
-  &__back { margin-inline-start: calc(-1 * var(--ds-space-sm)); }
+  &__back { align-self: flex-start; margin-inline-start: calc(-1 * var(--ds-space-sm)); }
 
   &__body {
     inline-size: 100%;
@@ -267,6 +267,8 @@
     padding: var(--ds-space-xl) var(--ds-space-xxl) var(--ds-space-xxl);
     overflow-wrap: anywhere;
   }
+
+  &__refresh { min-block-size: 2.25em; font-size: var(--ds-type-caption); }
 
   &__pending { padding: var(--ds-space-xl) var(--ds-space-lg); }
 
@@ -364,7 +366,14 @@
     h3 { font-size: var(--ds-type-heading); }
     h4, h5, h6 { font-size: var(--ds-type-detail); }
     img { max-inline-size: 100%; block-size: auto; }
-    .notes-reader__no-picture { color: var(--ds-text-mid); font-size: var(--ds-type-detail); }
+    .notes-reader__picture {
+      inline-size: min(100%, 28rem);
+      aspect-ratio: 5 / 3;
+      object-fit: contain;
+      overflow: auto;
+      img { inline-size: 100%; block-size: 100%; min-block-size: 0; object-fit: contain; }
+      .ds-slot__body { min-block-size: 100%; }
+    }
     pre { overflow-x: auto; }
     code { font-family: var(--ds-font-mono); font-size: var(--ds-type-detail); }
     a { color: var(--ds-accent); }

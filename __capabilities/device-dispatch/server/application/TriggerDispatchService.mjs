@@ -582,7 +582,7 @@ export class TriggerDispatchService {
 
     try {
       const dispatchResult = await dispatchResponse({ ...response, dispatchId, ...(dialId ? { requirePlaybackConfirmation: true } : {}) }, {
-        ...this.#deps, logger, scan: scanTimeOf(options.scanId, startedAt),
+        ...this.#deps, logger, modality, scan: scanTimeOf(options.scanId, startedAt),
         beforeContentLoad: (device, id) => this.#suppressGuardForTarget(device, id),
         onPhoneContentFound: modality === 'phone' && typeof options.onPhoneContentFound === 'function'
           ? () => notifyPhone(options.onPhoneContentFound, { dispatchId })

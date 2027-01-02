@@ -276,3 +276,38 @@ it.each([390, 1440])('supports a standalone meal tile at %ipx', async width => {
     expect(Math.abs(lunch.width - log.width)).toBeLessThanOrEqual(1)
   } finally { await page.close() }
 }, 30000)
+
+it.each([360, 1440])('clears a refused editor and retries Health without replaying the draft at %ipx', async width => {
+  const fixture = { context: account(), puts: [], failures: [409] }
+  const { page, button } = await openSettings(width, 'light', fixture)
+  const release = Promise.withResolvers()
+  try {
+    await button('Rename tab').press('Enter')
+    await page.getByLabel('Tab name').fill('PrivateDraft')
+    await button('Apply name').press('Enter')
+    await button('Reload').press('Enter')
+    await page.route('**/health/context', route => route.fulfill({ status: 403, json: { error: 'forbidden' } }), { times: 1 })
+    await button('Confirm reload').press('Enter')
+    await button('Retry').waitFor()
+    expect(await page.content()).not.toContain('PrivateDraft')
+    fixture.context = account('bob')
+    await page.route('**/health/context', async route => {
+      await release.promise
+      await route.fulfill({ json: fixture.context })
+    }, { times: 1 })
+    await button('Retry').press('Enter')
+    const health = page.getByRole('region', { name: 'Health', exact: true })
+    await health.locator('.ds-skeleton').first().waitFor()
+    expect(await health.evaluate(node => node === document.activeElement)).toBe(true)
+    expect(await health.locator('a[href],button:enabled,input:enabled,[tabindex="0"]').count()).toBe(0)
+    expect(await page.content()).not.toContain('PrivateDraft')
+    release.resolve()
+    await button('Edit dashboard').waitFor()
+    await page.getByText('bob', { exact: true }).waitFor()
+    expect(await page.content()).not.toContain('PrivateDraft')
+    expect(fixture.puts).toHaveLength(1)
+  } finally {
+    release.resolve()
+    await page.close()
+  }
+}, 30000)

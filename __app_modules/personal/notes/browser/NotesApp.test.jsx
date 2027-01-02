@@ -749,3 +749,83 @@ describe('a note by its address', () => {
     expect(DaysideAPI.mock.calls.filter(([, , method]) => method === 'PUT')).toEqual([]);
   });
 });
+
+it('retires the mounted reader and draft on confirmed owner replacement, ignoring a late save', async () => {
+  const { setSessionUser } = await import('@/lib/auth.js');
+  const pending = Promise.withResolvers();
+  let owner = 'first';
+  setSessionUser({ sub: owner }, 'test');
+  DaysideAPI.mockImplementation(async (path, data, method) => {
+    if (method === 'POST') return pending.promise;
+    if (path.endsWith('/notebooks')) return { notebooks: [{ id: 'one', title: owner }] };
+    return { notes: [{ id: 'n', title: owner + ' list' }] };
+  });
+  function Address() { return <output>{useLocation().pathname}</output>; }
+  render(<MantineProvider><MemoryRouter initialEntries={['/notes']}><NotesApp /><Address /></MemoryRouter></MantineProvider>);
+  await screen.findByText('first list');
+  fireEvent.click(screen.getByText('New note'));
+  fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Personal draft' } });
+  fireEvent.click(screen.getByText('Save'));
+  await act(async () => { owner = 'second'; setSessionUser({ sub: owner }, 'test'); });
+  expect(screen.queryByDisplayValue('Personal draft')).toBeNull();
+  await screen.findByText('second list');
+  await act(async () => pending.resolve({ id: 'old', title: 'Personal draft' }));
+  expect(screen.getByText('/notes')).toBeVisible();
+});
+
+it('clears a refused article and notebook, then rechecks before drawing the list', async () => {
+  let refused = false;
+  DaysideAPI.mockImplementation(async path => {
+    if (refused) throw httpError(403, { error: 'Refused' });
+    if (path.endsWith('/notebooks')) return { notebooks: [{ id: 'one', title: 'Private notebook' }] };
+    if (path.endsWith('/entry')) return { id: 'entry', title: 'Title', body: 'Private body' };
+    return { notes: [{ id: 'entry', title: 'Entry' }] };
+  });
+  render(<MemoryRouter initialEntries={['/notes/entry']}><NotesApp /></MemoryRouter>);
+  await screen.findByText('Private body');
+  refused = true;
+  fireEvent.change(screen.getByLabelText('Search notes'), { target: { value: 'search' } });
+  fireEvent.submit(screen.getByLabelText('Search notes').closest('form'));
+  await screen.findByText('Refused');
+  expect(screen.queryByText('Private notebook')).toBeNull();
+  expect(screen.queryByText('Private body')).toBeNull();
+  refused = false;
+  fireEvent.click(screen.getByText('Check again'));
+  await screen.findByText('Private body');
+});
+
+it('prevents a pending URL capture from becoming another person’s draft', async () => {
+  const { setSessionUser } = await import('@/lib/auth.js');
+  setSessionUser({ sub: 'one' }, 'fixture');
+  const pending = Promise.withResolvers();
+  DaysideAPI.mockImplementation(async path => path.endsWith('/notebooks') ? pending.promise : { notes: [] });
+  render(<MemoryRouter initialEntries={['/notes?new=Old&view=all']}><NotesApp /><CaptureLocation /></MemoryRouter>);
+  await act(async () => setSessionUser({ sub: 'two' }, 'fixture'));
+  await act(async () => pending.resolve({ notebooks: [{ id: 'b', title: 'Inbox' }] }));
+  expect(screen.queryByDisplayValue('Old')).toBeNull();
+  expect(screen.getByLabelText('Current query')).toHaveTextContent(/^\?view=all$/);
+});
+
+it('stops counting a visible list when New takes its place before a delayed answer', async () => {
+  const pending = Promise.withResolvers();
+  DaysideAPI.mockImplementation(async path => path.endsWith('/notebooks') ? { notebooks: [{ id: 'one', title: 'Book' }] } : pending.promise);
+  vi.spyOn(window, 'matchMedia').mockImplementation(query => ({
+    matches: /max-width/.test(query), media: query, addEventListener() {}, removeEventListener() {},
+  }));
+  const now = vi.spyOn(performance, 'now').mockReturnValue(0);
+  try {
+    logs.info.mockClear();
+    const { container } = render(<MemoryRouter initialEntries={['/notes']}><NotesApp /></MemoryRouter>);
+    now.mockReturnValue(150);
+    fireEvent(container.querySelector('.notes-list__results .ds-slot__body'),
+      Object.assign(new Event('animationstart', { bubbles: true }), { animationName: 'ds-slot-appear' }));
+    now.mockReturnValue(250);
+    fireEvent.click(screen.getByText('New note'));
+    expect(container.querySelector('.notes-list')).toBeNull();
+    now.mockReturnValue(900);
+    await act(async () => pending.resolve({ notes: [] }));
+    expect(logs.info).toHaveBeenCalledWith('ui.loading.complete', expect.objectContaining({
+      componentId: 'NoteList', outcome: 'empty', elapsedMs: 900, visibleMs: 100,
+    }));
+  } finally { vi.restoreAllMocks(); }
+});

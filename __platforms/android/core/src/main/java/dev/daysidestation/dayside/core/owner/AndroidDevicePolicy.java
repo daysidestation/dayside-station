@@ -120,11 +120,11 @@ public final class AndroidDevicePolicy implements DevicePolicy {
             }
         };
         android.content.IntentFilter filter = new android.content.IntentFilter(action);
-        // RECEIVER_NOT_EXPORTED (API 33); the flags argument exists from API 26.
-        context.registerReceiver(receiver, filter, Build.VERSION.SDK_INT >= 33 ? 4 : 0);
+        if (Build.VERSION.SDK_INT >= 33) context.registerReceiver(receiver, filter, android.content.Context.RECEIVER_NOT_EXPORTED);
+        else context.registerReceiver(receiver, filter);
         try {
             // FLAG_MUTABLE from API 31: the installer adds its status to the intent.
-            int flags = android.app.PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 31 ? 0x02000000 : 0);
+            int flags = android.app.PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 31 ? android.app.PendingIntent.FLAG_MUTABLE : 0);
             android.content.Intent intent = new android.content.Intent(action).setPackage(context.getPackageName());
             android.app.PendingIntent pending = android.app.PendingIntent.getBroadcast(context, 0, intent, flags);
             context.getPackageManager().getPackageInstaller().uninstall(packageName, pending.getIntentSender());

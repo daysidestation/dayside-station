@@ -61,7 +61,7 @@ function PianoUserChipInner({ ctx }) {
       >
         <ProfileAvatar id={currentProfile.id} name={currentProfile.name} />
         <span className="piano-chrome__username">{label}</span>
-        {locked && <span className="piano-chrome__user-lock" aria-hidden="true"><LockIcon /></span>}
+        <span className="piano-chrome__user-lock" aria-hidden="true"><LockIcon /></span>
       </button>
 
       <ProfilePicker

@@ -156,7 +156,7 @@ export class ScreenRoomGateway {
   #load(room, query, options, signal) {
     const id = this.#newId();
     const load = follow(this.#wakeAndLoad.execute(room.device, query, {
-      ...options, dispatchId: id, deferredRetry: false, origin: ORIGIN,
+      ...options, dispatchId: id, sendKind: 'person', deferredRetry: false, origin: ORIGIN,
       authorizeDispatch: signal?.authorized, isCancelled: () => signal?.cancelled === true || this.#hasActiveCall(room.device),
     }), this.#clock);
     Object.assign(load, { id, startedAt: this.#clock.now() });

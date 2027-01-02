@@ -106,6 +106,7 @@ it('shows a kept picture in a note, and says when it is not there', async () => 
   const id = 'c'.repeat(32);
   expect([`:/${id}`, ':/x', 'https://a.example/b.png', undefined].map(isNotePicture)).toEqual([true, false, false, false]);
   pictures = path => (path.endsWith(id) ? new Response(new Blob(['x'], { type: 'image/png' })) : answers(404, {}));
+  vi.spyOn(HTMLImageElement.prototype, 'decode').mockResolvedValue();
   vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:kept');
   vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
   const { unmount } = render(<><NotePicture src={`:/${id}`} alt="Here" /><NotePicture src={`:/${'d'.repeat(32)}`} alt="Gone" /></>);
@@ -113,4 +114,17 @@ it('shows a kept picture in a note, and says when it is not there', async () => 
   await screen.findByText('Picture not available: Gone');
   unmount();
   expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:kept');
+});
+
+it('retires a save awaiting the old picture title after replacement', async () => {
+  const gate = Promise.withResolvers(), onSave = vi.fn();
+  headline = vi.fn().mockReturnValueOnce(gate.promise).mockResolvedValue(answers(200, {}));
+  const view = data => <MantineProvider><PictureClip picture={{ ...picture, data }} onSave={onSave} /></MantineProvider>;
+  const { rerender } = render(view(picture.data));
+  await waitFor(() => expect(headline).toHaveBeenCalled());
+  fireEvent.click(screen.getByText('Save'));
+  rerender(view(picture.data + 'new'));
+  gate.resolve(answers(200, { title: 'Old' }));
+  await waitFor(() => expect(screen.queryByLabelText('Reading the picture')).toBeNull());
+  expect(onSave).not.toHaveBeenCalled();
 });

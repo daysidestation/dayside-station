@@ -39,6 +39,7 @@ function itemFromQueueEntry(entry) {
     contentId: entry.contentId,
     format: entry.format,
     title: entry.title,
+    ...(entry.naming ? { naming: true } : {}),
     duration: entry.duration,
     thumbnail: entry.thumbnail,
     // Display context must survive the LOAD_ITEM round-trip, or currentItem
@@ -88,6 +89,7 @@ function observedItemPatch(observation = {}, current = null, entry = null) {
   for (const key of ['format', 'mediaType', 'title', 'thumbnail']) {
     if (source[key] != null) patch[key] = source[key];
   }
+  if (patch.title && current?.naming) patch.naming = false;
   Object.assign(patch, observedMedia(source, current, entry));
   if (source.contentTimeline && typeof source.contentTimeline === 'object') patch.contentTimeline = source.contentTimeline;
   if (typeof source.isLive === 'boolean') patch.isLive = source.isLive;

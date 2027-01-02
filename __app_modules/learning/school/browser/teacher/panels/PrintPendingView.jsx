@@ -1,3 +1,4 @@
+import { PrintsShape } from './shapes.jsx';
 import { SubmitButton } from '#frontend/lib/ui/SubmitButton.jsx';
 import { useSchoolApi } from '../../runtime/useSchoolApi.js';
 import { SchoolButton } from '../../portal/SchoolButton.jsx';
@@ -108,7 +109,7 @@ export default function PrintPendingView({ kids, onChanged }) {
   }, [refreshResult]);
 
   return (
-    <PanelFrame componentId="PrintPendingView" regionId="Print-approvals" title="Print approvals" state={state} retry={pending.retry} emptyCopy="No prints waiting."
+    <PanelFrame componentId="PrintPendingView" regionId="Print-approvals" reserve placeholder={PrintsShape} title="Print approvals" state={state} resource={pending} emptyCopy="No prints waiting."
       unavailableCopy="Print approvals aren't enabled on this install."
       feedback={<>
         {refreshResult && !stale && <p className="teacher-prints__refresh-result" role="status" ref={refreshStatusRef} tabIndex={-1}>Queue refreshed.</p>}

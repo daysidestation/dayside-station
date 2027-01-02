@@ -6,14 +6,20 @@ const alex = { id: 'a1', person: 'alex', name: 'Alex', visitor: false };
 const robin = { id: 'a2', person: null, name: 'Robin', visitor: true };
 const sam = { id: 'a3', person: 'sam', name: 'Sam', visitor: false };
 
+// Not one-way like the station's. These tests only need it to be right or wrong.
+const seal = text => [...text].reduce((sum, letter) => (sum * 31 + letter.charCodeAt(0)) >>> 0, 7).toString(36);
+const KEY = 'gathering-key-0123456789';
+/** The first game the gathering makes for Alex. */
+const G1 = `live-g1-${seal(`live-g1|alex|${KEY}`)}`;
+
 /** A station with live chess and its activity. `days` is what was credited. */
 function station({ tells = true } = {}) {
   const days = [];
   let next = 0;
   let chess = null;
   const announcer = { changed: vi.fn() };
-  const service = new LiveChessService({ announcer, idFactory: () => `g${next += 1}`, boardGameDay: { record: day => days.push(day) } });
-  chess = createChessActivity({ liveChess: service });
+  const service = new LiveChessService({ announcer, idFactory: () => `g${next += 1}`, isHousehold: id => !id.startsWith('visitor-'), seal, boardGameDay: { record: day => days.push(day) } });
+  chess = createChessActivity({ liveChess: service, newKey: () => KEY });
   const heard = vi.fn();
   if (tells) announcer.changed.mockImplementation((event, game) => chess.changed(event, game));
   chess.activity.onChange(heard);
@@ -50,13 +56,14 @@ describe('chess in a gathering', () => {
 
   it('tells the host alone which game to open, and that it was paid for', async () => {
     const ref = await playing();
-    const screen = { open: 'chess-live', gameId: 'live-g1', learnerId: 'alex', paid: false };
+    const screen = { open: 'chess-live', gameId: G1, learnerId: 'alex', paid: false, key: KEY };
     expect(view(ref, 'host').screen).toEqual(screen);
     await chess.activity.act({ ref, part: 'host', attendee: alex, action: { type: 'paid' } });
     expect(view(ref, 'host').screen).toEqual({ ...screen, paid: true });
     for (const other of [view(ref, 'guest'), view(ref), view(ref, 'host', true)]) {
       expect(other.screen).toBeNull();
       expect(JSON.stringify(other)).not.toContain('paid');
+      expect(JSON.stringify(other)).not.toContain(KEY);
     }
     await expect(chess.activity.act({ ref, part: 'guest', attendee: robin, action: { type: 'paid' } })).rejects.toMatchObject({ code: 'not_the_host' });
   });
@@ -93,10 +100,23 @@ describe('chess in a gathering', () => {
     expect(view(ref, 'host')).toMatchObject({ state: 'waiting', game: null });
   });
 
-  it('takes the offer that its host already made at the piano', async () => {
-    const { id } = await chess.service.offer({ host: { id: 'alex' } });
+  it('takes the offer that its host already made at the piano, where a visitor then asks', async () => {
+    const key = 'piano-key-0123456789';
+    const { id } = await chess.service.offer({ host: { id: 'alex' }, key });
     const ref = await playing();
-    expect(view(ref).game.id).toBe(id);
+    expect(view(ref)).toMatchObject({ state: 'waiting', game: { id, asking: [{ id: 'visitor-a2' }] } });
+    await chess.service.answer(id, { key, visitor: 'visitor-a2', yes: true });
+    expect(view(ref)).toMatchObject({ state: 'playing', game: { id, guest: { id: 'visitor-a2' } } });
+    // The piano plays it with its own key.
+    expect(view(ref, 'host').screen).not.toHaveProperty('key');
+  });
+
+  it('lets in the visitor it seats, and nobody else who asks', async () => {
+    const ref = await playing();
+    expect(chess.service.get(G1)).toMatchObject({ state: 'playing', guest: { id: 'visitor-a2' }, asking: [] });
+    const offer = await chess.service.offer({ host: { id: 'sam' } });
+    await expect(chess.service.join(offer.id, { player: { id: 'visitor-a9', name: 'Kim' } })).rejects.toMatchObject({ code: 'nobody_to_ask' });
+    expect(view(ref).state).toBe('playing');
   });
 
   it('takes up the offer it is opened with, and no other', async () => {
@@ -152,7 +172,7 @@ describe('chess in a gathering', () => {
   it('tells of a move made at the piano, as input, and of nothing as input that nobody did', async () => {
     const ref = await playing();
     chess.heard.mockClear();
-    await chess.service.move('live-g1', { by: 'alex', ply: 0, from: 'e2', to: 'e4' });
+    await chess.service.move(G1, { by: 'alex', ply: 0, from: 'e2', to: 'e4' });
     expect(chess.heard.mock.calls).toEqual([[{ ref, input: true }]]);
     chess.heard.mockClear();
     await chess.activity.act({ ref, part: 'host', attendee: alex, action: { type: 'presence' } });
@@ -163,7 +183,7 @@ describe('chess in a gathering', () => {
 
   it('a finished game leaves no saved copy', async () => {
     const ref = await playing();
-    expect(chess.activity.save(ref)).toMatchObject({ over: false, game: { id: 'live-g1', moves: [] } });
+    expect(chess.activity.save(ref)).toMatchObject({ over: false, game: { id: G1, moves: [] } });
     const saved = [];
     chess.activity.onChange(change => saved.push(chess.activity.save(change.ref)));
     await play(ref, mate);
@@ -185,7 +205,7 @@ describe('chess in a gathering', () => {
     expect(view(ref, 'host', false, deaf)).toMatchObject({ state: 'over', game: { state: 'ended', result: { reason: 'checkmate' } } });
     expect(deaf.activity.save(ref)).toEqual({ game: null, offerId: null, paid: false, over: true });
     await deaf.activity.close(ref);
-    expect(deaf.service.get('live-g1').result.reason).toBe('checkmate');
+    expect(deaf.service.get(G1).result.reason).toBe('checkmate');
   });
 
   it('is over when live chess has forgotten its game', async () => {
@@ -204,7 +224,7 @@ describe('chess in a gathering', () => {
       const ref = await open(on);
       on.service.join = async () => { throw new LiveChessError('not_open', 'No'); };
       await expect(on.activity.assign({ ref, part: 'guest', attendee: robin, credit: robin })).rejects.toMatchObject({ code: 'not_open' });
-      expect(on.service.get('live-g1')).toMatchObject(already ? { state: 'open' } : { state: 'ended', result: { reason: 'withdrawn' } });
+      expect(on.service.get(already ? 'live-g1' : G1)).toMatchObject(already ? { state: 'open' } : { state: 'ended', result: { reason: 'withdrawn' } });
       expect(view(ref, 'host', false, on)).toMatchObject({ state: 'waiting', game: null });
     }
   });
@@ -216,7 +236,7 @@ describe('chess in a gathering', () => {
       if (wait) await on.activity.pause(ref);
       on.heard.mockClear();
       await on.activity.release(ref);
-      expect(on.service.get('live-g1')).toMatchObject({ state: 'playing', result: null });
+      expect(on.service.get(G1)).toMatchObject({ state: 'playing', result: null });
       expect([on.heard.mock.calls, on.days]).toEqual([[], []]);
     }
   });
@@ -227,7 +247,7 @@ describe('chess in a gathering', () => {
       const ref = await playing(on);
       if (wait) await on.activity.pause(ref);
       await on.activity.close(ref);
-      expect(on.service.get('live-g1')).toMatchObject({ state: 'ended', result: { reason: 'left', winner: null } });
+      expect(on.service.get(G1)).toMatchObject({ state: 'ended', result: { reason: 'left', winner: null } });
       expect(on.days).toEqual([]);
     }
   });
@@ -240,7 +260,7 @@ describe('chess in a gathering', () => {
       await chess.activity.pause(ref);
       return JSON.parse(JSON.stringify(chess.activity.save(ref)));
     };
-    const handBack = on => on.service.offer({ host: { id: 'alex' }, restore: { id: 'live-g1', hostColor: 'w',
+    const handBack = on => on.service.offer({ host: { id: 'alex' }, restore: { id: G1, hostColor: 'w',
       guest: { id: 'visitor-a2', name: 'Robin' }, moves: [{ from: 'e2', to: 'e4' }] } }, { fromRequest: true });
     const bring = async (on, saved) => {
       const ref = await on.activity.open({ activityId: 'act-1', setup: null, holders, saved });
@@ -248,15 +268,16 @@ describe('chess in a gathering', () => {
       return ref;
     };
 
-    it('a restart where the piano hands its copy back first still leaves the game paused', async () => {
+    it('a restart where the piano tries to hand its copy back first still leaves the game paused', async () => {
       const saved = await waiting();
       for (const pianoFirst of [true, false]) {
         const later = station();
-        if (pianoFirst) expect(await handBack(later)).toMatchObject({ state: 'playing' });
+        // Without the gathering's key the piano cannot bring back a visitor's game. The gathering does.
+        if (pianoFirst) await expect(handBack(later)).rejects.toMatchObject({ code: 'approval_required' });
         const ref = await bring(later, saved);
         if (!pianoFirst) await handBack(later);
-        expect(later.service.get('live-g1'), String(pianoFirst)).toMatchObject({ state: 'paused', moves: [{ san: 'e4' }] });
-        expect(view(ref, 'host', false, later).screen).toMatchObject({ gameId: 'live-g1', paid: true });
+        expect(later.service.get(G1), String(pianoFirst)).toMatchObject({ state: 'paused', moves: [{ san: 'e4' }] });
+        expect(view(ref, 'host', false, later).screen).toMatchObject({ gameId: G1, paid: true });
       }
     });
 
@@ -270,7 +291,7 @@ describe('chess in a gathering', () => {
     it('does not take over a game of that id between other people', async () => {
       const saved = await waiting();
       const later = station();
-      await later.service.offer({ host: { id: 'sam' }, restore: { id: 'live-g1', guest: { id: 'alex' }, moves: [] } }, { fromRequest: true });
+      await later.service.offer({ host: { id: 'sam' }, restore: { id: G1, guest: { id: 'alex' }, moves: [] } }, { fromRequest: true });
       await expect(later.activity.open({ activityId: 'act-1', setup: null, holders, saved })).rejects.toMatchObject({ code: 'other_game' });
     });
   });

@@ -292,6 +292,10 @@ import { createAdminHouseholdRouter } from '#api/v1/routers/admin/household.mjs'
 import { DeviceFleetControlService } from '#apps/devices/services/DeviceFleetControlService.mjs';
 import { DeviceScreenControlService } from '#apps/devices/services/DeviceScreenControlService.mjs';
 import { ScreenOverrideService } from '#apps/devices/services/ScreenOverrideService.mjs';
+import { ScreenSwitches } from '#apps/devices/services/ScreenSwitches.mjs';
+import { ScreenSwitchControlService } from '#apps/devices/services/ScreenSwitchControlService.mjs';
+import { DeviceActivityService } from '#apps/devices/services/DeviceActivityService.mjs';
+import { DispatchIdempotencyService } from '#apps/devices/services/DispatchIdempotencyService.mjs';
 import { VolumeBoostService } from '#apps/devices/services/VolumeBoostService.mjs';
 import { KioskCooldownService } from '#apps/shutdown/KioskCooldownService.mjs';
 import { createRoomActivities } from '#composition/access/roomActivities.mjs';
@@ -1400,4 +1404,73 @@ it('says that live TV is not set up at the root of its mount', async () => {
   for (const method of ['get', 'head']) {
     observeOutcome('proxy.plex-live.base.' + method, 'unavailable', await request(app)[method]('/api/v1/proxy/plex-live').expect(503));
   }
+});
+
+it('turns one named screen of a device on and off, and loads on it, only for who may control that device', async () => {
+  const effects = [];
+  const house = { big: 'off' };
+  const device = { getState: async () => ({ power: { displays: house } }),
+    powerOn: async display => { effects.push('on ' + display); house.big = 'on'; return { ok: true }; },
+    powerOff: async display => { effects.push('off ' + display); house.big = 'off'; return { ok: true }; } };
+  const devices = { get: id => (id === 'screen-a' ? device : null) };
+  const callControl = { hasActive: () => false };
+  const fleetService = new DeviceFleetControlService({ devices, logger: {}, callControl, configuration: {} });
+  const screens = [{ id: 'wall', name: 'Wall', page: 'screen-a', display: 'big' }, { id: 'desk', name: 'Desk', page: 'screen-b', display: null }];
+  const switches = new ScreenSwitches({ clock: Date, deviceOf: devices.get, screensOf: () => screens,
+    recordOf: id => (id === 'screen-a' ? { name: 'Den', device_control: { displays: { big: { on_script: 'a', off_script: 'b' } } } } : null) });
+  const activityService = new DeviceActivityService({ switchesFor: id => switches.list(id), logger: {} });
+  const wakeAndLoad = { execute: async (_id, query, { screen, adoptSnapshot }) => {
+    if (screen !== undefined && !screens.some(({ id }) => id === screen)) return { ok: false, failedStep: 'load', code: 'SCREEN_UNKNOWN', error: 'This device has no such screen' };
+    effects.push(`load ${adoptSnapshot ? 'session' : JSON.stringify(query)} ${screen}`);
+    return { ok: true, screen: { id: screen, name: 'Wall' } };
+  } };
+  const dispatchService = new DeviceContentDispatchService({ wakeAndLoad, logger: {}, configuration: { device: () => null },
+    idempotency: new DispatchIdempotencyService({ clock: Date, logger: {} }) });
+  const ways = ['on', 'off', 'toggle', 'load', 'activities'];
+  const f = await deviceFixture({
+    select: ({ operation }) => ways.some(way => operation.endsWith(' /api/v1/device/:deviceId/' + way)) && operation !== 'POST /api/v1/device/:deviceId/activities',
+    beforeGate: app => app.use((req, _res, next) => { req.activityRollout = { canRead: () => true, canPublish: () => true }; next(); }),
+    mount: app => app.use('/api/v1/device', createDeviceRouter({ fleetService, dispatchService, activityService, logger: {},
+      switchService: new ScreenSwitchControlService({ switches, fleet: fleetService, screenControl: null, logger: {} }) })),
+  });
+  expect(f.rows).toHaveLength(11);
+  const snapshot = { sessionId: 'fixture-session', state: 'playing', currentItem: { contentId: 'plex:1', format: 'video', title: 'Fixture' }, position: 1,
+    queue: { items: [], currentIndex: -1, upNextCount: 0 }, config: { shuffle: false, repeat: 'off', shader: null, volume: 50 },
+    meta: { ownerId: 'screen-a', updatedAt: '2026-01-01T00:00:00Z' } };
+  const path = '/api/v1/device/screen-a/';
+  const calls = ways.flatMap(way => ['GET', 'HEAD'].map(method => [method, way,
+    way === 'activities' ? '?version=1' : way === 'load' ? '?play=plex:1&screen=wall' : '?screen=wall']));
+  const session = id => ({ mode: 'adopt', snapshot, dispatchId: id, screen: 'wall' });
+  const all = [...calls, ['POST', 'load', '', session]];
+  const ask = ([method, way, query, body], name, options) => f.send(method, path + way + query, body?.(name), options);
+  const id = ([method, way]) => `device.deviceId.${way}.${method.toLowerCase()}`;
+  // Another device's grant is no grant for this one.
+  for (const [action, type] of [['device.control.write', 'device'], ['device.control.write', 'device-media'], ['device.read', 'device']]) f.grant(action, type, 'screen-b');
+  for (const call of all) observeOutcome(id(call), 'denied', await ask(call, 'denied').expect(403));
+  for (const [action, type] of [['device.control.write', 'device'], ['device.control.write', 'device-media'], ['device.read', 'device']]) f.grant(action, type, 'screen-a');
+  for (const call of all) {
+    await ask(call, 'nobody', { proof: false }).expect(403);
+    observeOutcome(id(call), 'invalid-context', await ask(call, 'away').set('test-home', 'other').expect(403));
+  }
+  expect(effects).toEqual([]);
+  const expected = { on: () => ['on big'], off: () => ['off big'], toggle: () => [house.big === 'on' ? 'off big' : 'on big'],
+    load: () => ['load {"play":"plex:1"} wall'], activities: () => [] };
+  for (const call of all) {
+    const [method, way] = call;
+    const effect = method === 'POST' ? ['load session wall'] : expected[way]();
+    const answer = observeOutcome(id(call), 'positive', await ask(call, 'positive').expect(200));
+    expect(effects.splice(0), `${method} ${way}`).toEqual(effect);
+    if (method === 'HEAD') expect(answer.text).toBeUndefined();
+    else f.validate(method, '/api/v1/device/:deviceId/' + way, answer);
+  }
+  const { body } = await f.send('GET', path + 'activities?version=1').expect(200);
+  expect(body.status.switches).toEqual([{ id: 'wall', name: 'Wall', state: house.big }]);
+  for (const way of ['on', 'off', 'toggle', 'load']) {
+    const query = `${way}?${way === 'load' ? 'play=plex:1&' : ''}screen=roof`;
+    f.validate('GET', '/api/v1/device/:deviceId/' + way, await f.send('GET', path + query).expect(400));
+    await f.send('HEAD', path + query).expect(400);
+  }
+  house.big = 'unavailable';
+  f.validate('GET', '/api/v1/device/:deviceId/toggle', await f.send('GET', path + 'toggle?screen=wall').expect(409));
+  expect(effects).toEqual([]);
 });

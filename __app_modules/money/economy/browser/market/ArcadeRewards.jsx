@@ -1,4 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { DataSlot } from '#frontend/lib/ui/DataSlot.jsx';
+import { SkeletonText } from '#frontend/lib/ui/Skeleton.jsx';
+import { useBankRead } from '../bank/useBankRead.js';
 import { RewardCollection } from '../rewards/RewardCollection.jsx';
 import { useRewards } from '../rewards/useRewards.js';
 import { marketApi } from './marketApi.js';
@@ -21,27 +24,37 @@ export function ArcadeRewards({ learnerId, paidPlay = true }) {
 }
 
 function GameTime({ person, available, refresh }) {
-  const [result, setResult] = useState(null);
+  const read = useCallback(() => marketApi.arcadeQuote(person), [person]);
+  const { data, outcome, reload } = useBankRead(read);
+  return (
+    <DataSlot componentId="GameTime" regionId="price" name="game price" outcome={outcome}
+      placeholder={GamePriceShape} onRetry={reload} style={{ minHeight: '12em' }}>
+      {data && <Purchase person={person} available={available} refresh={refresh} quote={data} />}
+    </DataSlot>
+  );
+}
+
+function GamePriceShape() {
+  return (
+    <div aria-hidden="true">
+      <p><SkeletonText width="80%" /></p>
+      <SkeletonText width="40%" />
+      <p><SkeletonText width="90%" /></p>
+    </div>
+  );
+}
+
+function Purchase({ person, available, refresh, quote }) {
   const [expired, setExpired] = useState(false);
   const { start, phase, error } = useMarketIntent({ cancelOnUnmount: true });
   useEffect(() => {
-    let active = true;
-    let timer;
-    marketApi.arcadeQuote(person).then(response => {
-      if (!active) return;
-      setResult(response);
-      if (response.ok) {
-        const ttl = Date.parse(response.value.expiresAt) - Date.now();
-        if (ttl > 0) timer = setTimeout(() => setExpired(true), ttl);
-        else setExpired(true);
-      }
-    });
-    return () => { active = false; clearTimeout(timer); };
-  }, [person]);
+    const ttl = Date.parse(quote.expiresAt) - Date.now();
+    if (!(ttl > 0)) { setExpired(true); return; }
+    const timer = setTimeout(() => setExpired(true), ttl);
+    return () => clearTimeout(timer);
+  }, [quote]);
 
-  if (!result) return <p role="status">Checking price…</p>;
-  if (!result.ok) return <p role="status">{result.message}</p>;
-  const { amount, units, offer, currency, expiresAt, outcome, message } = result.value;
+  const { amount, units, offer, currency, expiresAt, outcome, message } = quote;
   if (phase === 'done') return <p role="status">Game time added. Choose a game to play.</p>;
   if (phase === 'opening' || phase === 'waiting') return <p role="status">Touch the reader to confirm {units} minutes for {amount} Silver.</p>;
   const reason = error?.message || (expired || phase === 'expired' ? 'Price expired. Reopen to check again.'

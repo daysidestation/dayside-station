@@ -53,15 +53,19 @@
 
   &__hint { font-size: 0.85rem; opacity: 0.75; width: 100%; }
 
-  // Always one hint line plus one row of avatar buttons (a hidden placeholder
-  // while loading or empty), so the buttons below never move when it lands.
+  // Keep a single scrollable row even when several players have saves.
+  .ds-slot--empty &__placeholder { visibility: hidden; }
   &__savers {
-    display: flex;
-    flex-wrap: wrap;
-    align-content: flex-start;
+    display: grid;
     gap: 0.5rem;
+    grid-auto-columns: max-content;
+    grid-auto-flow: column;
+    grid-template-rows: auto auto;
+    overflow-x: auto;
+    justify-content: start;
+    .emu-player-panel__hint { grid-column: 1; }
+    .emu-player-panel__saver { grid-row: 2; white-space: nowrap; }
   }
-  &__placeholder { visibility: hidden; }
 
   &__btn {
     display: inline-flex;

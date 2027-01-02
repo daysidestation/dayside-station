@@ -195,6 +195,36 @@ the page it was on. After the kiosk closed its own window, it opens fresh instea
 A `recovered` that arrives while a relaunch is still waiting to see its Activity is
 logged after that `relaunched`, so the chain always reads lost → relaunched → recovered.
 
+### A rehearsal
+
+`POST /debug/rehearse` opens a page only to be looked at. `dscli device see` and `load` use it
+([remote control](../cli/remote-control.md#look-at-a-page-on-the-real-screen)). Like every `/debug/` route it takes the
+recovery key.
+
+| Route | Body | Answer |
+|---|---|---|
+| `POST /debug/rehearse` | `{url, script, answers?}`. `script` runs in every frame before the frame's own code. `answers` holds made-up answers by path, each below `/api/` | As `POST /kiosk/load` |
+| `GET /debug/rehearse` | | `{ok, rehearsing, stopped, answered}` |
+| `POST /debug/rehearse/end` | | `{ok, was}` |
+
+The app stops each request but GET, HEAD and OPTIONS with a 403, and each `window.dayside` call that does more than read.
+Muting and WebSocket messages are the script's part; the station sends it.
+
+The page that was there leaves first, so what it saves on its way out arrives. At the end the start page is loaded, or a
+window that was opened over the native home is closed. It ends when it is asked to, when somebody touches the screen,
+presses a key or plays a note, and after three minutes without a command. Input sent through `/debug/` is the operator's
+and does not end it.
+
+It is refused with `409` and one of these words:
+
+| Word | Meaning |
+|---|---|
+| `child_active` | Somebody used the device in the last 5 min |
+| `screen_off` | The screen is dark. It is not woken |
+| `not_in_foreground` | A game or another app is in front |
+| `cannot_rehearse` | The WebView cannot run a script before the page's own |
+| `no_kiosk_activity` | The window could not be opened |
+
 **The kiosk-loss drill.** `POST /kiosk/drill/loss` (console action
 `drill-kiosk-loss`) proves all of the above with no USB debugging: the app removes
 its own kiosk task (`ActivityManager.AppTask.finishAndRemoveTask`, from the control
@@ -706,7 +736,7 @@ only way in: nothing here is offered to the page bridge or the WebSocket.
 | Method | Path | Body / query | Answer |
 |---|---|---|---|
 | GET | `/debug/info` | | `device`, `model`, `sdkInt`, `elapsedRealtimeMs` |
-| GET | `/debug/screenshot` | | `image/png` bytes of the WebView's own drawing when the web kiosk is in front; on a native-home build, otherwise, of the Dayside window in front (the home, the kid space, the phone screens), through `WindowCapture` (PixelCopy). A game or another app in front answers 409 `game_in_front` / `not_in_front` |
+| GET | `/debug/screenshot` | | `image/png` bytes of what the screen shows of the WebView when the web kiosk is in front (its own drawing when the screen is dark); on a native-home build, otherwise, of the Dayside window in front (the home, the kid space, the phone screens), through `WindowCapture` (PixelCopy). A game or another app in front answers 409 `game_in_front` / `not_in_front` |
 | POST | `/debug/eval` | `{js, timeoutMs?}` | `{result}`: the script's value from the live page, as JSON |
 | POST | `/debug/touch` | `{from:{x,y}, to?:{x,y}, ms?, page?}` | A finger on the Dayside screen in front. `x` and `y` go from 0 to 1, of the window, or of its web page with `page`. With `to` it moves there in `ms` |
 | POST | `/debug/keys` | `{key}` or `{text}` | A key, or words, typed on the Dayside screen in front |
@@ -740,9 +770,10 @@ Errors, beyond `401` and a malformed body's `400`:
 | sound | 502 | `sound_unreachable` | The URL could not be reached while its redirects were followed |
 | sound | 200 | `sound_failed` | The player could not prepare the URL within 10 seconds |
 
-**Screenshot.** The WebView is drawn into a bitmap on the main thread. That is the
-page's own drawing: a video surface, WebGL content or another app's window may be
-black or absent.
+**Screenshot.** The screen's own pixels where the WebView is, as a person in front of it
+sees them. Behind a dark screen there are none, so the WebView draws itself into a bitmap:
+parts of that can come out squeezed. A video surface, WebGL content or another app's window
+may be black or absent.
 
 **Eval.** The script runs in the live page with no reload. A returned Promise is
 waited for. `timeoutMs` is a whole number from 100 to 60000 and defaults to

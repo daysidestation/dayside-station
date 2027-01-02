@@ -4,6 +4,8 @@ export const places = [
   { id: 'selection', label: 'On selected text' },
   { id: 'link', label: 'On a link' },
   { id: 'image', label: 'On a picture' },
+  // Only at the addresses an item names itself (`sites`), and on a player there too: Chromium does not count that as the page.
+  { id: 'media', label: 'On a page that can play', contexts: ['page', 'video', 'audio'] },
 ];
 
 export const menusOf = features => new Map(features.flatMap(f => (f.menus ?? []).map(menu => [f.id + '/' + menu.id, menu])));
@@ -22,6 +24,6 @@ export function menuChoice(menus, saved) {
 /** What to register: one entry per item, in the places it was chosen for. */
 export function menuItems(menus, saved) {
   const choice = menuChoice(menus, saved);
-  return [...menus].map(([id, { label }]) => ({ id, title: label, contexts: places.map(p => p.id).filter(p => choice[p].includes(id)) }))
+  return [...menus].map(([id, { label }]) => ({ id, title: label, contexts: places.filter(p => choice[p.id].includes(id)).flatMap(p => p.contexts ?? [p.id]) }))
     .filter(item => item.contexts.length);
 }
