@@ -60,7 +60,7 @@ describe('together routes', () => {
     expect(off.body).toMatchObject({ error: 'screen_unavailable', why: 'off' });
     expect((await http.post('/invitations').send(invite({ to: 'nowhere' })).expect(404)).body).toMatchObject({ error: 'screen_unavailable', why: 'unknown' });
     await http.post('/invitations').send(invite()).expect(200);
-    expect((await http.post('/invitations/inv-1/cancel').send({ by: 'office' }).expect(403)).body.error).toBe('forbidden');
+    expect((await http.post('/invitations/inv-1/cancel').send({ by: 'office' }).expect(409)).body.error).toBe('wrong_screen');
     expect((await http.post('/invitations/nope/cancel').send({ by: 'piano' }).expect(404)).body.error).toBe('not_found');
   });
 

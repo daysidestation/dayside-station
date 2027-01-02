@@ -109,7 +109,7 @@ describe('InvitationService', () => {
   it('only the invited screen may answer', async () => {
     const inv = await ask(ctx.service, 'piano', 'office');
     const err = await reject(ctx.service.answer(inv.id, { by: 'piano', play: true }));
-    expect(err.code).toBe('forbidden');
+    expect(err.code).toBe('wrong_screen');
   });
 
   it('sweep expires after 120000ms and answering afterwards is refused', async () => {

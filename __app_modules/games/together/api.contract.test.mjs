@@ -45,8 +45,8 @@ it('invites one screen from another, and protects every read and write', async (
 
   // Only the invited screen answers; the inviter may cancel.
   const id = made.body.invitation.id;
-  const wrong = await auth(call.post(root + '/invitations/' + id + '/answer')).send({ by: 'piano', play: true }).expect(403);
-  expect(wrong.body.error).toBe('forbidden');
+  const wrong = await auth(call.post(root + '/invitations/' + id + '/answer')).send({ by: 'piano', play: true }).expect(409);
+  expect(wrong.body.error).toBe('wrong_screen');
   expect(togetherStarts).toEqual([]);
   const answer = { by: 'office-tv', play: true, invitee: { id: 'dad', name: 'Dad', guest: false } };
   const accepted = await auth(call.post(root + '/invitations/' + id + '/answer')).send(answer).expect(200);

@@ -64,7 +64,7 @@ operationGroups:
     access: protected
     registeredDispatch: {"owner":"piano-games","kind":"command","effectTarget":"piano-games.write"}
     permissionRef: {"owner": "__app_modules/learning/piano", "action": "piano-games.write"}
-    documentation: {"resource":"together","group":"Invitations","title":"Cancel an invitation","summary":"The inviting screen withdraws a waiting invitation. Another screen is refused with 403. An invitation that is already answered is 409 already_answered, an expired one 410 and an unknown one 404. Requires the household piano-games.write grant."}
+    documentation: {"resource":"together","group":"Invitations","title":"Cancel an invitation","summary":"The inviting screen withdraws a waiting invitation. Another screen gets 409 wrong_screen. An invitation that is already answered is 409 already_answered, an expired one 410 and an unknown one 404. Requires the household piano-games.write grant."}
     publication: {"visibility":"withheld","reason":"Verify invitations with two disposable screens before publishing."}
     stability: "experimental"
     sandbox: {"support":"unavailable","reason":"An invitation changes what the screens of the installation show."}
@@ -85,7 +85,7 @@ operationGroups:
     access: protected
     registeredDispatch: {"owner":"piano-games","kind":"command","effectTarget":"piano-games.write"}
     permissionRef: {"owner": "__app_modules/learning/piano", "action": "piano-games.write"}
-    documentation: {"resource":"together","group":"Invitations","title":"Answer an invitation","summary":"The invited screen plays or says not now. Playing starts the game and the invitation ends accepted with its game ID; invitee is who sits down (a guest when none is named). Another screen is refused with 403. An invitation that is already answered is 409, an expired one 410 and an unknown one 404. Requires the household piano-games.write grant."}
+    documentation: {"resource":"together","group":"Invitations","title":"Answer an invitation","summary":"The invited screen plays or says not now. Playing starts the game and the invitation ends accepted with its game ID; invitee is who sits down (a guest when none is named). Another screen gets 409 wrong_screen. An invitation that is already answered is 409, an expired one 410 and an unknown one 404. Requires the household piano-games.write grant."}
     publication: {"visibility":"withheld","reason":"Verify invitations with two disposable screens before publishing."}
     stability: "experimental"
     sandbox: {"support":"unavailable","reason":"An invitation changes what the screens of the installation show."}
@@ -106,7 +106,7 @@ operationGroups:
     access: protected
     registeredDispatch: {"owner":"piano-games","kind":"command","effectTarget":"piano-games.write"}
     permissionRef: {"owner": "__app_modules/learning/piano", "action": "piano-games.write"}
-    documentation: {"resource":"together","group":"Invitations","title":"Report that a screen cannot play","summary":"The invited screen says it cannot play right now, with the reason to show the inviter. The invitation ends blocked. Another screen is refused with 403. Requires the household piano-games.write grant."}
+    documentation: {"resource":"together","group":"Invitations","title":"Report that a screen cannot play","summary":"The invited screen says it cannot play right now, with the reason to show the inviter. The invitation ends blocked. Another screen gets 409 wrong_screen. Requires the household piano-games.write grant."}
     publication: {"visibility":"withheld","reason":"Verify invitations with two disposable screens before publishing."}
     stability: "experimental"
     sandbox: {"support":"unavailable","reason":"An invitation changes what the screens of the installation show."}

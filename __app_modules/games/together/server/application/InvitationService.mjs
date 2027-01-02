@@ -110,14 +110,14 @@ export class InvitationService {
 
   cancel(id, { by }) {
     const inv = this.#open(id);
-    if (inv.from.screenId !== by) throw new TogetherError('forbidden', 'Only the inviter can cancel', { status: 403 });
+    if (inv.from.screenId !== by) throw new TogetherError('wrong_screen', 'Only the inviter can cancel', { status: 409 });
     this.#end(inv, 'cancelled');
     return copy(inv);
   }
 
   async answer(id, { by, play, invitee }) {
     const inv = this.#open(id);
-    if (inv.to.screenId !== by) throw new TogetherError('forbidden', 'Only the invited screen can answer', { status: 403 });
+    if (inv.to.screenId !== by) throw new TogetherError('wrong_screen', 'Only the invited screen can answer', { status: 409 });
     if (!play) {
       inv.reason = 'Not this time';
       this.#end(inv, 'declined');
@@ -129,7 +129,7 @@ export class InvitationService {
 
   report(id, { by, blocked }) {
     const inv = this.#open(id);
-    if (inv.to.screenId !== by) throw new TogetherError('forbidden', 'Only the invited screen can report', { status: 403 });
+    if (inv.to.screenId !== by) throw new TogetherError('wrong_screen', 'Only the invited screen can report', { status: 409 });
     inv.reason = blocked?.reason;
     this.#end(inv, 'blocked');
     return copy(inv);
