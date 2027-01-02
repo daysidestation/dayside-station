@@ -45,7 +45,7 @@ export function WidgetPlacement({name, meta, host = {}, sole, dismiss, owner, ch
 
 /**
  * Holds a widget's place with the shape it declares until every source it waits for
- * has answered. Widgets that have never waited keep their direct layout.
+ * has answered. Loaded content keeps its direct layout, with nothing around it.
  */
 function Hydration({widgetId, name, placeholder: Placeholder, isSourceEmpty, waitsFor, children}) {
   const store = useContext(ScreenDataContext);
@@ -66,16 +66,20 @@ function Hydration({widgetId, name, placeholder: Placeholder, isSourceEmpty, wai
   useLoadingRegion(widgetId, 'sources', refreshing ? 'loading' : refreshFailed ? 'failed'
     : missing.length ? 'cancelled' : outcome, 'refresh', !Placeholder, scope);
 
-  // Once a widget has waited, it keeps its slot: dropping the wrapper when the
-  // last source goes away would remount the widget and run its cleanup early.
-  const waited = useRef(false);
-  if (waitsFor.length) waited.current = true;
-  if (!waited.current) return children;
-  return <DataSlot timing={timing} name={name} outcome={outcome} placeholder={Placeholder}
-    style={{flex: '1 1 auto'}} empty={reserved ? 'reserve' : children}
-    refreshFailed={refreshFailed} onRetry={() => failed.forEach(key => refetch(key))}>
+  // Drawn content sits directly in the widget wrapper, with no element around
+  // it: panels style their direct children (.screen-widget > .screen-surface).
+  // The same fragment holds it whether or not the widget waits, so losing the
+  // last source never remounts the widget. A failed refresh adds its notice
+  // beside the content instead of wrapping it.
+  const showsContent = outcome === 'loaded' || (outcome === 'empty' && !reserved);
+  if (!waitsFor.length || showsContent) return <>
     {children}
-  </DataSlot>;
+    {refreshFailed && <DataSlot timing={timing} name={name} outcome="loaded" refreshFailed
+      onRetry={() => failed.forEach(key => refetch(key))} />}
+  </>;
+  return <DataSlot timing={timing} name={name} outcome={outcome} placeholder={Placeholder}
+    style={{flex: '1 1 auto'}} empty="reserve"
+    onRetry={() => failed.forEach(key => refetch(key))} />;
 }
 
 export function Placement({identity, decision, ...props}) {

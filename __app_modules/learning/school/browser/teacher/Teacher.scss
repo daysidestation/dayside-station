@@ -32,6 +32,8 @@
   display: grid; align-items: center; min-block-size: var(--ds-control-touch-target);
   font-size: var(--ds-type-label);
   > [role=status] { display: flex; align-items: center; gap: var(--ds-space-sm); }
+  // Once the totals have answered and nothing needs saying, the row goes.
+  &:empty { display: none; }
 }
 .teacher-console__identity { flex-wrap: wrap; }
 .teacher-console__no-teachers { color: var(--ds-text-mid); }
@@ -3216,7 +3218,9 @@
   background: var(--ds-surface-alt);
 
   &__title { margin: 0; font-size: 14px; font-weight: 800; color: var(--ds-text-high); }
-  &.is-clear { border-color: var(--ds-border); background: var(--ds-surface);
+  // Nothing waiting and the queue answered: one quiet line, no reserved button.
+  &.is-clear { padding: 8px 14px; border-color: var(--ds-border); background: var(--ds-surface);
+    &::before { content: none; }
     .teacher-needs__title { font-weight: 600; font-size: var(--ds-type-label); color: var(--ds-text-mid); } }
   .teacher-backlog-strip, .teacher-grownup { margin: 0; }
 }

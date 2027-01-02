@@ -160,11 +160,16 @@
 .piano-exercises__feature-actions > span { max-width: 12rem; color: var(--ex-muted); font-size: 0.85rem; }
 
 // Each pane owns its overflow so a different number of tracks or
-// categories never pushes the other pane away.
+// categories never pushes the other pane away. The practice pane takes the
+// height its tracks need, up to 60%, so a short list leaves no gap; the
+// library takes the rest, above the floating connection banner.
 .piano-exercises--home {
   display: grid;
-  grid-template-rows: auto minmax(0, 2fr) minmax(0, 1fr);
+  grid-template-rows: auto fit-content(60%) minmax(0, 1fr);
+  padding-block-end: calc(2.25rem + 2 * var(--sp-2) + var(--sp-3));
 }
+.piano-exercises--home > .piano-exercises__practice { min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
+.piano-exercises--home .piano-exercises__tracks { min-height: 0; }
 
 .piano-exercises__tracks,
 .piano-exercises__browse-callout { overflow-y: auto; }
