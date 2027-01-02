@@ -298,6 +298,22 @@ describe('PianoVisualizer game launcher', () => {
     expect(launcherState.exitGame).toHaveBeenCalledWith('school-locked');
   });
 
+  // An accepted invitation opens chess-live with the page, before the roster and the school have answered: the game
+  // waits unrendered for the verdict, and is ended only if the verdict is no.
+  it('holds a game opened with the page until the verdict, and ends it if that is no', () => {
+    launcherUserState = { ...launcherUserState, currentUser: 'kid1' };
+    Object.assign(schoolGate, { status: 'loading', state: null, unlocked: false });
+    launcherState = { ...launcherState, activeGameId: 'tetris' };
+    const { queryByTestId, rerender } = render(<PianoVisualizer />);
+
+    expect(queryByTestId('game-stub')).toBeNull();
+    expect(launcherState.exitGame).not.toHaveBeenCalled();
+    Object.assign(schoolGate, { status: 'ready', state: 'incomplete', unlocked: false });
+    rerender(<PianoVisualizer />);
+    expect(queryByTestId('game-stub')).toBeNull();
+    expect(launcherState.exitGame).toHaveBeenCalledWith('school-locked');
+  });
+
   // The early pass (school economy slice 1) opens ONE game on the tablet. The
   // office screen has no relock and no consume, so a pass read here would be
   // an unmetered back door: a pass-only unlock is still a school lock.

@@ -31,6 +31,16 @@ vi.mock('./chessApi.js', () => ({
   fetchResumableGame: vi.fn(async () => ({ game: null, window_days: 3 })),
 }));
 vi.mock('../../../../../frontend/src/hooks/useWebSocket.js', () => ({ useWebSocketSubscription: () => {} }));
+// What the office's piano asks the station for besides the games: who plays there (a grown-up School does not track, so
+// games are open whatever the day's schoolwork), its config, and the rest answered empty.
+vi.mock('../../../../../frontend/src/lib/api.mjs', async (original) => ({
+  ...await original(),
+  DaysideAPI: vi.fn(async (path) => {
+    if (String(path).includes('piano/users')) return [{ id: 'kid-b', name: 'Kid B', schoolLearner: false }];
+    if (String(path).includes('piano/display-config')) return { parsed: {}, visualizer: { keyboard: { startNote: 28, endNote: 103 } } };
+    return {};
+  }),
+}));
 
 import { ANSWER_KEYS, ANSWER_KEY_NAMES, TogetherInvites } from '../../../../games/together/browser/together.mjs';
 import { LiveChessService } from '../../../../games/chess/server/application/LiveChessService.mjs';
@@ -40,6 +50,8 @@ import { createLiveChessRouter } from '../../../../games/chess/server/api/liveCh
 import { useSoloKeyTap } from '../game-platform/input/useSoloKeyTap.js';
 import { PianoChessEntry } from './PianoChessEntry.jsx';
 import { PianoLiveChess } from './PianoLiveChess.jsx';
+import { PianoVisualizer } from '../PianoVisualizer.jsx';
+import { ScreenOverlayProvider } from '../../../../../__capabilities/screen-host/browser/overlays.mjs';
 
 const HOUSE = ['kid-a', 'kid-b'];
 const pressed = (note) => new Map([[note, { velocity: 80, timestamp: Date.now() }]]);
@@ -76,6 +88,8 @@ const together = createTogetherRuntime({
 });
 
 beforeAll(async () => {
+  // Who plays at the office: its piano remembers the last player picked there.
+  window.localStorage.setItem('dayside.piano.launcher.user', 'kid-b');
   const app = express();
   app.use(express.json());
   app.use('/api/v1/piano-games/chess/live', createLiveChessRouter({ liveChess: live }));
@@ -89,16 +103,21 @@ afterAll(async () => {
   await new Promise((resolve) => server.close(resolve));
 });
 
-/** A screen's page: the shell that checks in and shows invitations, and the game it is in. */
-function ScreenPage({ screenId, user, name, notes, start }) {
+/**
+ * A screen's page: the shell that checks in and shows invitations, and the game it is in. The piano goes to the game's
+ * address (`live`); the office opens its piano on the game (`office-piano`), as `OfficeInvitations` does: the same
+ * `PianoVisualizer` the office screen hosts its piano games in, opened on `chess-live`.
+ */
+function ScreenPage({ screenId, user, name, notes, start, office = false }) {
   const [view, setView] = useState(start);
   const props = { currentUser: user, playerName: name, activeNotes: notes, houseScreen: screenId };
   return (
     <>
-      <TogetherInvites screenId={screenId} soloKeyTap={useSoloKeyTap} player={{ id: user, name }} activeNotes={notes} onPlay={() => setView('live')} />
+      <TogetherInvites screenId={screenId} soloKeyTap={useSoloKeyTap} player={{ id: user, name }} activeNotes={notes} onPlay={() => setView(office ? 'office-piano' : 'live')} />
       {view === 'idle' && <p>Showing the news</p>}
       {view === 'chess' && <PianoChessEntry {...props} onPlayPerson={() => setView('live')} />}
       {view === 'live' && <PianoLiveChess {...props} onSocialChange={(social) => { if (!social) setView('chess'); }} />}
+      {view === 'office-piano' && <PianoVisualizer initialGame="chess-live" onClose={() => setView('idle')} />}
     </>
   );
 }
@@ -120,7 +139,7 @@ const tap = async (view, render, note) => {
 const both = (pianoNotes = new Map(), officeNotes = new Map(), office = 'idle') => (
   <>
     <div data-testid="piano"><ScreenPage screenId="piano" user="kid-a" name="Kid A" notes={pianoNotes} start="chess" /></div>
-    <div data-testid="office"><ScreenPage screenId="office" user="kid-b" name="Kid B" notes={officeNotes} start={office} /></div>
+    <div data-testid="office"><ScreenOverlayProvider><ScreenPage screenId="office" user="kid-b" name="Kid B" notes={officeNotes} start={office} office /></ScreenOverlayProvider></div>
   </>
 );
 
@@ -178,9 +197,14 @@ describe('chess with a person, end to end', () => {
     expect(game.host.id).toBe('kid-a');
     expect(game.guest.id).toBe('kid-b');
 
-    // Both screens left what they showed for the board.
+    // Both screens left what they showed for the board of that one game: the piano at its address, the office in its
+    // piano, where it plays with its keyboard.
     expect(await piano.findByText('Playing with you', {}, { timeout: 4000 })).toBeTruthy();
-    expect(await office.findByText('Playing with you', {}, { timeout: 4000 })).toBeTruthy();
+    expect(await office.findByText('Playing with you', {}, { timeout: 8000 })).toBeTruthy();
+    for (const side of ['piano', 'office']) {
+      expect(screen.getByTestId(side).querySelectorAll('.chess-board__square')).toHaveLength(64);
+    }
+    expect(screen.getByTestId('office').querySelector('.piano-visualizer')).toBeTruthy();
     expect(office.queryByText('Showing the news')).toBeNull();
     expect(office.queryByText('Kid A wants to play chess')).toBeNull();
   }, 30_000);

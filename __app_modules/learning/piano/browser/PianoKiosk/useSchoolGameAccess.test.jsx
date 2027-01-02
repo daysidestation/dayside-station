@@ -201,6 +201,29 @@ describe('useSchoolGameAccess for a household member School does not track', () 
     await waitFor(() => expect(result.current.status).toBe('ready'));
     expect(result.current.unlocked).toBe(false);
   });
+
+  // The office's piano opens a game with the page (an accepted invitation): the read made before the roster answered
+  // must not stand, even for the one render in which the roster's answer arrives, or the game is ended as locked.
+  it('answers with the roster at once, never with a read made before it', async () => {
+    h.response = { items: [] };
+    const seen = [];
+    const { result, rerender } = renderHook(({ schoolLearner }) => {
+      const access = useSchoolGameAccess('dad', { schoolLearner });
+      seen.push({ schoolLearner, state: access.state, unlocked: access.unlocked });
+      return access;
+    }, { initialProps: { schoolLearner: undefined } });
+    await waitFor(() => expect(result.current).toMatchObject({ status: 'ready', state: 'indeterminate' }));
+
+    seen.length = 0;
+    rerender({ schoolLearner: false });
+    expect(seen[0]).toEqual({ schoolLearner: false, state: 'not_gated', unlocked: true });
+    expect(seen.every((render) => render.unlocked)).toBe(true);
+
+    seen.length = 0;
+    rerender({ schoolLearner: true });
+    expect(seen[0]).toMatchObject({ schoolLearner: true, unlocked: false });
+    await waitFor(() => expect(result.current).toMatchObject({ status: 'ready', state: 'indeterminate', unlocked: false }));
+  });
 });
 
 describe('useSchoolGameAccess verdict logging', () => {

@@ -425,9 +425,14 @@ export function PianoVisualizer({ onClose, onSessionEnd, initialGame = null }) {
   // A deep link, a note struck just before a status refresh, or a player
   // switch must not leave a game alive behind the lock. Rendering is gated in
   // the same commit; this effect also clears the launcher's internal game id.
+  // Not while the verdict for a known player is still on its way (the roster, the config or the school answer): a game
+  // opened with the page (an accepted invitation, a reopened game) would otherwise be ended on its first render, before
+  // anything had been asked. It stays unrendered until the answer, and is ended then if the answer is no.
+  const verdictPending = Boolean(currentUser)
+    && (rosterStatus === 'loading' || appConfig === null || schoolGameAccess.status === 'loading');
   useEffect(() => {
-    if (activeGameId && !activeMayRun) exitGame(gamesOff ? 'games-off' : 'school-locked');
-  }, [activeGameId, activeMayRun, gamesOff, exitGame]);
+    if (activeGameId && !activeMayRun && !verdictPending) exitGame(gamesOff ? 'games-off' : 'school-locked');
+  }, [activeGameId, activeMayRun, verdictPending, gamesOff, exitGame]);
 
   // More released games than launcher keys: the extras are silently unreachable,
   // so say so rather than letting the row read as "everything is here".

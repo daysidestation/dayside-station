@@ -239,10 +239,12 @@ export default function useSchoolGameAccess(learnerId, { schoolLearner, pauseBan
 
   // Never project one player's cached unlock onto a newly-selected identity,
   // even for the single render before that identity's effect starts its read.
-  const current = snapshot.learnerId === learnerId
-    ? snapshot
-    : notGated
-      ? { learnerId, status: 'ready', state: 'not_gated', unlocked: true }
+  // The same for the roster's answer: a read made before the roster said this person is not School's is not the
+  // verdict once it has (the roster and that read often land in one commit), and the reverse.
+  const current = notGated
+    ? { learnerId, status: 'ready', state: 'not_gated', unlocked: true }
+    : snapshot.learnerId === learnerId && snapshot.state !== 'not_gated'
+      ? snapshot
       : { learnerId, status: guest ? 'locked' : 'loading', state: null, unlocked: false };
   return { ...current, refresh };
 }
