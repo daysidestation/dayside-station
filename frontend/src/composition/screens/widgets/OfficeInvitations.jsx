@@ -6,6 +6,7 @@ import { usePip } from '../../../../../__capabilities/screen-host/browser/pip.mj
 import { usePianoOwnership } from '../../../../../__capabilities/screen-host/browser/piano.mjs';
 import { DaysideAPI } from '../../../lib/api.mjs';
 import { useSoloKeyTap } from '../../../../../__app_modules/learning/piano/browser/game-platform/input/useSoloKeyTap.js';
+import useSchoolGameAccess from '../../../../../__app_modules/learning/piano/browser/PianoKiosk/useSchoolGameAccess.js';
 import OwnedPiano from './OwnedPiano.jsx';
 
 /** Where the office's piano launcher remembers who is playing (the same key it writes). */
@@ -52,7 +53,24 @@ function useOfficePlayer() {
       .catch(() => {});
     return () => { live = false; };
   }, []);
-  return useMemo(() => (id ? { id, name: roster.find((user) => user.id === id)?.name || id } : null), [id, roster]);
+  return useMemo(() => {
+    if (!id) return null;
+    const known = roster.find((user) => user.id === id);
+    return { id, name: known?.name || id, schoolLearner: known?.schoolLearner };
+  }, [id, roster]);
+}
+
+/**
+ * Whether the player who would sit down at the office may play: the school check the office piano makes
+ * (`useSchoolGameAccess`, and a pass does not count there). While it has not answered there is no verdict yet. Nobody
+ * picked means nobody to check.
+ */
+function useOfficeGameAccess(player) {
+  const school = useSchoolGameAccess(player?.id ?? null, { schoolLearner: player?.schoolLearner });
+  if (!player) return { blocked: null, checking: false };
+  if (school.status === 'loading') return { blocked: null, checking: true };
+  if (school.unlocked && school.via !== 'pass') return { blocked: null, checking: false };
+  return { blocked: school.status === 'ready' ? 'Finish school first' : "Games can't open right now", checking: false };
 }
 
 /**
@@ -62,6 +80,7 @@ function useOfficePlayer() {
 function OfficeInvitationsHost({ deviceId }) {
   const activeNotes = useHeldNotes();
   const player = useOfficePlayer();
+  const { blocked, checking } = useOfficeGameAccess(player);
   const { showOverlay, dismissOverlay, fullscreenComponent } = useScreenOverlay();
   const pip = usePip();
   const { isCurrent } = usePianoOwnership();
@@ -79,7 +98,7 @@ function OfficeInvitationsHost({ deviceId }) {
     if (showing) { dismiss('fullscreen'); setTimeout(launch, 150); } else launch();
   }, []);
 
-  return <TogetherInvites screenId={deviceId} soloKeyTap={useSoloKeyTap} player={player} activeNotes={activeNotes} onPlay={onPlay} />;
+  return <TogetherInvites screenId={deviceId} soloKeyTap={useSoloKeyTap} player={player} activeNotes={activeNotes} onPlay={onPlay} blocked={blocked} checking={checking} />;
 }
 
 /** The pages of the office: its own screen, and the two screens of the office device. */

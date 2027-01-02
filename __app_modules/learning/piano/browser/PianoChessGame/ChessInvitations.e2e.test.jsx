@@ -76,6 +76,8 @@ function socketFetch(url, { method = 'GET', headers = {}, body } = {}) {
 const live = new LiveChessService({ idFactory: () => Math.random().toString(36).slice(2, 10), isHousehold: (id) => HOUSE.includes(id) || id === 'guest' });
 /** The screens the station cannot reach (their display is off). */
 const off = new Set(['office']);
+/** Why the office cannot play now, when its player's schoolwork is not done (what `OfficeInvitations` passes down). */
+let officeBlocked = null;
 const houseScreens = () => ({
   devices: { listDevices: () => [{ id: 'piano', capabilities: { screen: true } }, { id: 'office', capabilities: { screen: true } }] },
   displayPower: { isDisplayOn: async (id) => ({ state: off.has(id) ? 'off' : 'on' }) },
@@ -113,7 +115,7 @@ function ScreenPage({ screenId, user, name, notes, start, office = false }) {
   const props = { currentUser: user, playerName: name, activeNotes: notes, houseScreen: screenId };
   return (
     <>
-      <TogetherInvites screenId={screenId} soloKeyTap={useSoloKeyTap} player={{ id: user, name }} activeNotes={notes} onPlay={() => setView(office ? 'office-piano' : 'live')} />
+      <TogetherInvites screenId={screenId} soloKeyTap={useSoloKeyTap} player={{ id: user, name }} activeNotes={notes} onPlay={() => setView(office ? 'office-piano' : 'live')} blocked={office ? officeBlocked : null} />
       {view === 'idle' && <p>Showing the news</p>}
       {view === 'chess' && <PianoChessEntry {...props} onPlayPerson={() => setView('live')} />}
       {view === 'live' && <PianoLiveChess {...props} onSocialChange={(social) => { if (!social) setView('chess'); }} />}
@@ -228,6 +230,34 @@ describe('chess with a person, end to end', () => {
     // The office is back to what it showed.
     await waitFor(() => expect(office.queryByText('Kid A wants to play chess')).toBeNull());
     expect(office.getByText('Showing the news')).toBeTruthy();
+  }, 30_000);
+
+  it('an office that cannot play shows the reason with no Play, and tells the inviter it cannot play right now', async () => {
+    off.delete('office');
+    live.list().forEach((game) => { if (game.state !== 'ended') live.leave(game.id, { by: game.host.id }); });
+    officeBlocked = 'Finish school first';
+    try {
+      const view = render(both());
+      const piano = within(screen.getByTestId('piano'));
+      const office = within(screen.getByTestId('office'));
+      const button = await inviteButton(piano);
+      await act(async () => { fireEvent.click(button); });
+      expect(await office.findByText('Kid A wants to play chess', {}, { timeout: 3000 })).toBeTruthy();
+      expect(office.getByText('Finish school first')).toBeTruthy();
+      expect(office.queryByText('Play')).toBeNull();
+      await act(async () => { await new Promise((resolve) => setTimeout(resolve, 800)); });
+      // C7 does nothing: no game starts and the invitation stays.
+      await tap(view, (notes) => both(new Map(), notes), ANSWER_KEYS.play);
+      await act(async () => { await new Promise((resolve) => setTimeout(resolve, 300)); });
+      expect(live.list().filter((game) => game.state === 'playing')).toEqual([]);
+      expect(office.getByText('Kid A wants to play chess')).toBeTruthy();
+      // Not now (G6) is still there, and the inviter is told.
+      await tap(view, (notes) => both(new Map(), notes), ANSWER_KEYS.notNow);
+      expect(await piano.findByText("The office can't play right now", {}, { timeout: 3000 })).toBeTruthy();
+      expect(piano.getByText('Finish school first.')).toBeTruthy();
+    } finally {
+      officeBlocked = null;
+    }
   }, 30_000);
 
   it('cancelling from the piano takes the invitation off the office within a second or two', async () => {

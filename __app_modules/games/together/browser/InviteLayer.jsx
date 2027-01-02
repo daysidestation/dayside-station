@@ -12,26 +12,28 @@ const TITLES = { chess: 'chess', checkers: 'checkers', 'connect-four': 'Connect 
  * piano key (each answer wears its key: C7 plays, G6 is not now) or a tap or a click.
  *
  * `blocked` is a reason this screen cannot play now ("Finish school first"): then there is no Play, and Not now says why.
+ * `checking` is true while this screen has not yet learned whether it may play: the reason is "Checking…", there is no Play,
+ * and a C7 tap is not counted. Not now still answers.
  * `soloKeyTap` is the host's `useSoloKeyTap` (see `useInviteAnswerKeys`).
  * `activeNotes` must be the host's UNMASKED feed: while this layer shows, C7 and G6 are left out of what every other
  * note reader gets (`maskAnswerKeys`), so the answering tap never reaches the game underneath.
  * `onAnswer(invitation, play, blocked)` resolves to false when the answer did not get through.
  */
-export default function InviteLayer({ invitation, activeNotes, soloKeyTap, onAnswer, blocked = null }) {
+export default function InviteLayer({ invitation, activeNotes, soloKeyTap, onAnswer, blocked = null, checking = false }) {
   const [sending, setSending] = useState(false);
   const [failed, setFailed] = useState(false);
   const sendingRef = useRef(false);
   useEffect(() => maskAnswerKeys(), []);
 
   const answer = useCallback(async (play) => {
-    if (sendingRef.current || (play && blocked)) return;
+    if (sendingRef.current || (play && (blocked || checking))) return;
     sendingRef.current = true;
     setSending(true);
-    const ok = await onAnswer(invitation, play, play ? null : blocked);
+    const ok = await onAnswer(invitation, play, play || checking ? null : blocked);
     setFailed(ok === false);
     sendingRef.current = false;
     setSending(false);
-  }, [blocked, invitation, onAnswer]);
+  }, [blocked, checking, invitation, onAnswer]);
 
   const { armed } = useInviteAnswerKeys({
     soloKeyTap,
@@ -49,10 +51,11 @@ export default function InviteLayer({ invitation, activeNotes, soloKeyTap, onAns
         <ProfileAvatar id={from.player?.id ?? from.screenId} name={who} size={160} />
         <h2 className="game-invitation__title">{`${who} wants to play ${title}`}</h2>
         <p className="game-invitation__from">{`From the ${from.screenName.toLowerCase()}`}</p>
+        {checking && !blocked && <p className="game-invitation__note" role="status">Checking…</p>}
         {blocked && <p className="game-invitation__note" role="status">{blocked}</p>}
         {failed && <p className="game-invitation__note" role="alert">That didn&apos;t get through. Try again.</p>}
         <div className="game-invitation__answers">
-          {!blocked && (
+          {!blocked && !checking && (
             <button type="button" className="game-invitation__answer game-invitation__answer--play" disabled={sending} onClick={() => answer(true)}>
               <b>Play</b><i>{`key ${ANSWER_KEY_NAMES.play}`}</i>
             </button>

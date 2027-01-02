@@ -15,6 +15,7 @@ vi.mock('../../../../../__capabilities/screen-host/browser/pip.mjs', () => ({ us
 vi.mock('../../../../../__capabilities/screen-host/browser/piano.mjs', () => ({ usePianoOwnership: () => ({ isCurrent: () => true }) }));
 vi.mock('../../../lib/api.mjs', () => ({ DaysideAPI: async () => [] }));
 vi.mock('../../../../../__app_modules/learning/piano/browser/game-platform/input/useSoloKeyTap.js', () => ({ useSoloKeyTap: () => {} }));
+vi.mock('../../../../../__app_modules/learning/piano/browser/PianoKiosk/useSchoolGameAccess.js', () => ({ default: () => ({ status: 'loading', unlocked: false }) }));
 vi.mock('./OwnedPiano.jsx', () => ({ default: () => null }));
 
 import OfficeInvitations from './OfficeInvitations.jsx';

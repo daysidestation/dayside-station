@@ -204,7 +204,7 @@ function ScreensaverDriver() {
  * The piano's place in the house's games: somebody waiting to play takes the front of this screen, whatever it shows,
  * and Play opens the game here on the exercise nobody has to pay for (it was asked for, not picked).
  */
-function PianoInvitations() {
+export function PianoInvitations() {
   const { basePath } = usePianoKioskConfig();
   // The unmasked feed: while the invitation shows, games and the launcher read the stream without C7 and G6.
   const activeNotes = usePianoAnswerKeys();
@@ -218,12 +218,14 @@ function PianoInvitations() {
   );
   const school = useSchoolGameAccess(currentUser ?? null, { schoolLearner: me?.schoolLearner });
   const blocked = !testing && school.status === 'ready' && !school.unlocked ? 'Finish school first' : null;
+  // Until the school check answers, Play is not offered (a guest has nobody to check).
+  const checking = !testing && Boolean(currentUser) && currentUser !== 'guest' && school.status === 'loading';
   const onPlay = useCallback(() => {
     navigate(`${basePath}/games/chess-live`, { state: { paidMatch: { gameId: 'chess-live', learnerId: currentUser ?? null } } });
   }, [basePath, currentUser, navigate]);
   // A screen is known to the house by its device id; a page that has none cannot be invited.
   const screenId = useMemo(() => readKioskDeviceId(), []);
-  return screenId ? <TogetherInvites screenId={screenId} soloKeyTap={useSoloKeyTap} player={player} activeNotes={activeNotes} onPlay={onPlay} blocked={blocked} /> : null;
+  return screenId ? <TogetherInvites screenId={screenId} soloKeyTap={useSoloKeyTap} player={player} activeNotes={activeNotes} onPlay={onPlay} blocked={blocked} checking={checking} /> : null;
 }
 
 function PianoShell() {
