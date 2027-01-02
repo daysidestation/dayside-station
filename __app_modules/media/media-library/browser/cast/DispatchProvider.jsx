@@ -202,7 +202,7 @@ export function DispatchProvider({ children }) {
     dispatch({ type: 'SPEAKER_RESOLVED', dispatchId, outcome: 'timeout', reason: SPEAKER_NOTHING_TO_PLAY });
   };
 
-  const dispatchToTarget = useCallback(async ({ targetIds, play, queue, show = null, replaceOk = false, mode, shader, volume, shuffle, snapshot, title, itemAction, startOver = false, resumedFrom = null, brief = false, onConfirmed = null }, { bypassDedupe = false } = {}) => {
+  const dispatchToTarget = useCallback(async ({ targetIds, play, queue, show = null, replaceOk = false, mode, shader, volume, shuffle, snapshot, title, itemAction, startOver = false, resumedFrom = null, brief = false, onConfirmed = null, screen = null }, { bypassDedupe = false } = {}) => {
     if (!Array.isArray(targetIds) || targetIds.length === 0) return [];
     // Standalone Cast / one-shot pickers bypass useContentDispatch. Capture
     // selected intent here too; Retry must replay its original frozen command.
@@ -226,7 +226,7 @@ export function DispatchProvider({ children }) {
 
     const key = buildDedupKey({
       targetIds, play, queue, show, replaceOk, mode, shader, volume, shuffle, snapshot, itemAction,
-    }) + (brief ? '|brief' : '');
+    }) + (brief ? '|brief' : '') + (screen ? `|screen:${screen}` : '');
     const inFlight = inFlightRef.current.get(key);
     const cached = dedupCacheRef.current.get(key);
     const withinWindow = cached && Date.now() - cached.ts < TIMING.DISPATCH_DEDUPE_WINDOW_MS;
@@ -290,6 +290,7 @@ export function DispatchProvider({ children }) {
       attemptsRef.current.set(dispatchId, {
         targetIds: [targetId], play, queue, show, mode, shader, volume, shuffle, snapshot: retrySnapshot, title, itemAction,
         ...(brief ? { brief: true } : {}),
+        ...(screen ? { screen } : {}),
       });
       retainHomelineAttempt(dispatchId, deviceId);
       dispatch({
@@ -306,8 +307,8 @@ export function DispatchProvider({ children }) {
       mediaLog.outcomeRecorded({ attemptId: dispatchId, targetId: deviceId, kind: reads ? 'read' : queue ? 'add' : (isAdopt ? 'move' : 'play'), phase: 'running', contentId });
 
       const httpPromise = isAdopt
-        ? DaysideAPI(`api/v1/device/${deviceId}/load`, { dispatchId, snapshot, mode: 'adopt' }, 'POST')
-        : DaysideAPI(buildDispatchUrl({ deviceId, play, queue, show, replaceOk, dispatchId, shader, volume, shuffle, itemAction, brief, title: brief ? contentTitle : null, manualRetryOnly: true, installId }));
+        ? DaysideAPI(`api/v1/device/${deviceId}/load`, { dispatchId, snapshot, mode: 'adopt', ...(screen ? { screen } : {}) }, 'POST')
+        : DaysideAPI(buildDispatchUrl({ deviceId, play, queue, show, replaceOk, dispatchId, shader, volume, shuffle, itemAction, brief, title: brief ? contentTitle : null, manualRetryOnly: true, installId, screen }));
       httpPromise
         .then((res) => {
           settle(dispatchId);
@@ -324,6 +325,7 @@ export function DispatchProvider({ children }) {
               error: res?.error ?? 'unknown',
               failedStep: res?.failedStep ?? null,
               ...(typeof res?.refusal === 'string' ? { refusal: res.refusal } : {}),
+              ...screenChoices(res),
             });
             mediaLog.dispatchFailed({ dispatchId, failedStep: res?.failedStep, error: res?.error });
           }
@@ -334,7 +336,7 @@ export function DispatchProvider({ children }) {
           // The load was refused, or asks first ("Replace it?"): its own words, and its code.
           const { error: words, code, failedStep } = err?.body ?? {};
           const refused = typeof words === 'string' && !!code && (failedStep === 'load' || code === 'SCREEN_BUSY');
-          dispatch({ type: 'FAILED', dispatchId, error: cannotUse(refusalOf(err), 'this device') ?? err?.message ?? 'network-error', failedStep: null, ...(refused ? { code, said: words } : {}) });
+          dispatch({ type: 'FAILED', dispatchId, error: cannotUse(refusalOf(err), 'this device') ?? err?.message ?? 'network-error', failedStep: null, ...(refused ? { code, said: words } : {}), ...screenChoices(err?.body) });
           mediaLog.dispatchFailed({ dispatchId, error: err?.message, ...(refused ? { code } : {}) });
         });
     }
@@ -388,6 +390,14 @@ export function DispatchProvider({ children }) {
     dispatch({ type: 'REMOVED', dispatchId: attemptId });
     return replay;
   }, [dispatchToTarget, retireAttempt]);
+
+  // The same attempt, on another screen of the same device (the station's otherScreens).
+  const sendToScreen = useCallback((attemptId, screen) => {
+    const attempt = attemptsRef.current.get(attemptId);
+    if (!attempt || typeof screen !== 'string' || !screen) return [];
+    mediaLog.outcomeSentElsewhere({ attemptId, fromTargetId: attempt.targetIds?.[0] ?? null, targetId: attempt.targetIds?.[0] ?? null, screen });
+    return dispatchToTarget({ ...attempt, screen }, { bypassDedupe: true });
+  }, [dispatchToTarget]);
 
   // RELY.6a/AC2: the same attempt, sent to another chosen screen instead.
   const sendElsewhere = useCallback((attemptId, targetId) => {
@@ -586,12 +596,28 @@ export function DispatchProvider({ children }) {
     () => ({
       dispatches: state.byId,
       outcomes: state.byId,
-      dispatchToTarget, retry, replace, sendElsewhere, removeDispatch, recordLocal, resolveLocal, stopAttempt, skipLocal, startOver,
+      dispatchToTarget, retry, replace, sendElsewhere, sendToScreen, removeDispatch, recordLocal, resolveLocal, stopAttempt, skipLocal, startOver,
     }),
-    [state.byId, dispatchToTarget, retry, replace, sendElsewhere, removeDispatch, recordLocal, resolveLocal, stopAttempt, skipLocal, startOver]
+    [state.byId, dispatchToTarget, retry, replace, sendElsewhere, sendToScreen, removeDispatch, recordLocal, resolveLocal, stopAttempt, skipLocal, startOver]
   );
 
   return <DispatchContext.Provider value={value}>{children}</DispatchContext.Provider>;
+}
+
+
+/**
+ * What the station offers when the screen a send meant did not come on or is
+ * taken (SCREEN_NOT_ON, SCREEN_HELD, OTHER_SCREEN_ON): that screen, and the
+ * device's other screens that would take this item now.
+ */
+export function screenChoices(answer) {
+  const named = (row) => row && typeof row.id === 'string' && row.id ? { id: row.id, name: typeof row.name === 'string' && row.name ? row.name : row.id } : null;
+  const others = Array.isArray(answer?.otherScreens) ? answer.otherScreens.map(named).filter(Boolean) : [];
+  const screen = named(answer?.screen);
+  return {
+    ...(screen ? { screen } : {}),
+    ...(others.length ? { otherScreens: others } : {}),
+  };
 }
 
 export default DispatchProvider;

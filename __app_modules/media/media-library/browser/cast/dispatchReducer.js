@@ -114,7 +114,7 @@ function supersedeUnconfirmed(byId, { attemptId, targetId }) {
 // all), and a failure after `sent` is a later phase, not a regression.
 const PHASE_RANK = Object.freeze({ running: 0, sent: 1, unconfirmed: 2, failed: 3, 'not-sent': 3, confirmed: 4 });
 // The fields that decide the phase: kept from before when a patch would regress it.
-const RESOLUTION_FIELDS = ['status', 'outcome', 'playback', 'reason', 'error', 'failedStep', 'refusal', 'code', 'said', 'outcomeIdentity'];
+const RESOLUTION_FIELDS = ['status', 'outcome', 'playback', 'reason', 'error', 'failedStep', 'refusal', 'code', 'said', 'outcomeIdentity', 'screen', 'otherScreens'];
 
 function holdPhase(prev, record) {
   const before = PHASE_RANK[prev.phase];
@@ -240,6 +240,9 @@ export function reduceDispatch(state, action) {
         ...(action.refusal ? { refusal: action.refusal } : {}),
         // Why the server refused it, in words for the person who sent it.
         ...(action.said ? { said: action.said, code: action.code } : {}),
+        // The screen it meant, and the device's other screens it could play on now.
+        ...(action.screen ? { screen: action.screen } : {}),
+        ...(action.otherScreens ? { otherScreens: action.otherScreens } : {}),
       }));
     }
     case 'SCREEN_STATE': {

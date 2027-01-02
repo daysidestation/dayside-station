@@ -2,10 +2,11 @@ import React from 'react';
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 
-const { push, retry, removeDispatch } = vi.hoisted(() => ({
+const { push, retry, removeDispatch, sendToScreen } = vi.hoisted(() => ({
   push: vi.fn(),
   retry: vi.fn(),
   removeDispatch: vi.fn(),
+  sendToScreen: vi.fn(),
 }));
 const dispatches = new Map();
 
@@ -21,7 +22,7 @@ function addFailedDispatches() {
 }
 
 vi.mock("./useDispatch.js", () => ({
-  useDispatch: () => ({ dispatches, retry, removeDispatch }),
+  useDispatch: () => ({ dispatches, retry, removeDispatch, sendToScreen }),
 }));
 vi.mock("../fleet/useDevice.js", () => ({
   useDevice: (id) => ({ device: { id, name: id === 'livingroom-tv' ? 'Living Room TV' : 'Office TV' } }),
@@ -40,6 +41,20 @@ describe('DispatchProgressTray', () => {
     vi.clearAllMocks();
     dispatches.clear();
     addFailedDispatches();
+  });
+
+  it("offers the device's other screens when the one a send meant did not come on", () => {
+    dispatches.clear();
+    dispatches.set('d-wall', {
+      dispatchId: 'd-wall', deviceId: 'office-tv', contentId: 'plex:3', title: 'Arrival', mode: 'fork', status: 'failed',
+      steps: [], playback: null, error: 'Wall did not turn on', failedStep: 'power',
+      screen: { id: 'wall', name: 'Wall' }, otherScreens: [{ id: 'desk', name: 'Desk' }],
+    });
+    render(<MantineProvider><DispatchProgressTray /></MantineProvider>);
+    fireEvent.click(screen.getByTestId('dispatch-screen-d-wall-desk'));
+    expect(screen.getByTestId('dispatch-screen-d-wall-desk')).toHaveTextContent('Play on Desk');
+    expect(sendToScreen).toHaveBeenCalledWith('d-wall', 'desk');
+    expect(removeDispatch).toHaveBeenCalledWith('d-wall');
   });
 
   it('renders a confirmed Add as added, never playing', () => {

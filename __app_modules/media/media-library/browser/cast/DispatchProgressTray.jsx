@@ -13,6 +13,7 @@
 //  - problems (failed, not sent, skipped) never auto-clear; each has its own
 //    Retry and a way to send that attempt to another screen.
 // One polite live region announces the newest outcome. Never modal (N1.3).
+import { sendVerbOf } from '../shared/itemVerbs.js';
 import React, { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { thisPage } from '../fleet/thisPage.js';
 import { PlainButton } from "../shared/PlainButton.jsx";
@@ -419,7 +420,7 @@ function rowText(d, phase, name, kind) {
   return d.distance === 'here' || d.distance === 'direct' ? localCopy(d, phase, name) : farCopy(d, phase, name, kind);
 }
 
-function TrayRow({ d, retry, replace, removeDispatch, sendElsewhere, recordLocal, stopAttempt, skipLocal, startOver }) {
+function TrayRow({ d, retry, replace, removeDispatch, sendElsewhere, sendToScreen, recordLocal, stopAttempt, skipLocal, startOver }) {
   const isLocal = d.distance === 'here' || d.distance === 'direct';
   const targetId = d.targetId ?? d.deviceId;
   const { device } = useDevice(d.distance === 'here' ? null : targetId);
@@ -534,6 +535,12 @@ function TrayRow({ d, retry, replace, removeDispatch, sendElsewhere, recordLocal
             <IconPlayerPlayFilled size={14} aria-hidden /> Replace it
           </PlainButton>
         )}
+        {d.status === 'failed' && (d.otherScreens ?? []).map((screen) => (
+          <PlainButton key={screen.id} data-testid={`dispatch-screen-${attemptId}-${screen.id}`} className="cast-tray-action"
+            onClick={() => { sendToScreen?.(attemptId, screen.id); removeDispatch(attemptId); }}>
+            <IconDevices size={14} aria-hidden /> {sendVerbOf(recordItem(d))} on {screen.name}
+          </PlainButton>
+        ))}
         {(showRetry || asksToReplace || refused) && phase !== 'unconfirmed' && !refusedAnywhere(d.code) && <SendElsewhere d={d} sendElsewhere={sendElsewhere} />}
         {dismissible && (
           <PlainButton
@@ -587,7 +594,7 @@ function AnnouncedText({ d }) {
  *   shell's own tray; the shell's announces it
  */
 export function DispatchProgressTray({ handleOwnsPlays = false, failedOnly = false } = {}) {
-  const { dispatches, outcomes, retry, replace, removeDispatch, sendElsewhere, recordLocal, stopAttempt, skipLocal, startOver } = useDispatch();
+  const { dispatches, outcomes, retry, replace, removeDispatch, sendElsewhere, sendToScreen, recordLocal, stopAttempt, skipLocal, startOver } = useDispatch();
   const all = [...(outcomes ?? dispatches).values()];
   const owned = handleOwnsPlays ? pickHandlePlay(all) : null;
   const shown = failedOnly ? all.filter((d) => rowPhase(d) === 'failed') : owned ? all.filter((d) => d !== owned) : all;
@@ -605,6 +612,7 @@ export function DispatchProgressTray({ handleOwnsPlays = false, failedOnly = fal
               replace={replace}
               removeDispatch={removeDispatch}
               sendElsewhere={sendElsewhere}
+              sendToScreen={sendToScreen}
               recordLocal={recordLocal}
               stopAttempt={stopAttempt}
               skipLocal={skipLocal}
