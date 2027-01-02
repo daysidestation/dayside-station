@@ -66,6 +66,11 @@ it('lets the device operator send piano notes for `dscli device notes`, and noth
   const service = { sends: BACKGROUND_SERVICES['device-operator'].live.sends };
   expect(liveSendRefusal({ source: 'piano', topic: 'midi', type: 'note' }, { service })).toBeNull();
   expect(liveSendRefusal({ topic: 'fitness', source: 'fitness' }, { service })).toBe('not_on_the_service_list');
+  // The grant pairs the source with the topic: a piano source on any other topic is refused.
+  for (const topic of ['kiosk.launch', 'chess-live', 'game-together', 'piano.speaker', 'school', 'fitness', 'midi:x', undefined]) {
+    expect(liveSendRefusal({ source: 'piano', topic, type: 'note' }, { service }), String(topic)).toBe('not_on_the_service_list');
+  }
+  expect(liveSendRefusal({ source: 'fitness', topic: 'midi' }, { service })).toBe('not_on_the_service_list');
 });
 
 it('lets a paired piano screen hear and send nothing on game invitations, and refuses an unpaired client', () => {
@@ -164,7 +169,7 @@ it('a sensor program sends and hears what its list names, and nothing else', asy
   const service = BACKGROUND_SERVICES['garage-sensors'].live;
   for (const { live } of Object.values(BACKGROUND_SERVICES)) {
     for (const name of live.hears) expect(LIVE_TOPICS[name], name).toBeTruthy();
-    for (const name of live.sends) expect(LIVE_SENDS[name] ?? LIVE_SOURCES[name], name).toBeTruthy();
+    for (const name of live.sends) expect(LIVE_SENDS[name] ?? LIVE_SOURCES[name.split('@')[0]], name).toBeTruthy();
   }
   for (const message of [{ topic: 'fitness', source: 'fitness' }, { topic: 'biometric.scan' }, { topic: 'logging' }]) expect(liveSendRefusal(message, { service })).toBeNull();
   for (const message of [{ source: 'omr-relay' }, { topic: 'media:command' }, { topic: 'kiosk.launch' }]) expect(liveSendRefusal(message, { service })).toBe('not_on_the_service_list');

@@ -202,7 +202,8 @@ export function liveSend(message) {
 export function liveSendRefusal(message, { screen = null, member = null, service: program = null } = {}) {
   const { name, by } = liveSend(message);
   if (!by) return 'no_permission_for_topic';
-  if (program) return program.sends.includes(name) ? null : 'not_on_the_service_list';
+  // A service lists a name, or `source@topic` to send that source's messages on that one topic only.
+  if (program) return program.sends.includes(name) || program.sends.includes(`${message.source}@${message.topic}`) ? null : 'not_on_the_service_list';
   if (by.includes('service')) return 'needs_enrolled_device_or_service';
   if (!screen && !member) return 'sign_in_or_enrolled_device_required';
   if (by.includes('connection')) return 'unchecked';

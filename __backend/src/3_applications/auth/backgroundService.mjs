@@ -90,7 +90,7 @@ const services = {
     calls: [['GET /fleet/devices'], ['GET /fleet/hardware'], ['GET /fleet/:id'], ['GET /fleet/:id/screen-checks'], ['GET /fleet/:id/screen-checks/:build/:page'], ['POST /fleet/:id/commands'], ['PUT /fleet/:id/package/:digest'], ['GET /device'], ['GET /device/config'], ['GET /fitness'],
       ['GET /device/:deviceId/on'], ['GET /device/:deviceId/off'], ['GET /device/:deviceId/volume/:level']],
     // `dscli device notes` plays a Linux terminal's keyboard, as the MIDI recorder at the keyboard does.
-    live: { sends: ['piano'] },
+    live: { sends: ['piano@midi'] },
   },
 };
 

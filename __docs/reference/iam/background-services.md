@@ -14,7 +14,7 @@ is in [`backgroundService.mjs`](../../../__backend/src/3_applications/auth/backg
 | `eink-panels` | Fetch a paper panel's settings and picture, and turn its page |
 | `house-upkeep` | Ask whether a workout, game, reading session or filter job is running |
 | `watch-remote` | Press a remote-control key on a screen. For the [watch app](../integrations/garmin-watch-remote.md) |
-| `device-operator` | See every device, and [work its screen](../devices/commands.md): reload, restart, screenshot, logs, volume, on and off |
+| `device-operator` | See every device, and [work its screen](../devices/commands.md): reload, restart, screenshot, logs, volume, on and off. On its [live connection](live-updates.md), it may also send `source: piano` messages on the `midi` topic and no other topic, for `dscli device notes`. Every screen that listens to the house-wide `midi` topic then hears the notes its holder plays |
 
 The hub's plugs are the `ha_entity_id` values in the household's playback hub
 configuration, and its alert is `alerts.channels.ha_notify.service`. A plug or alert

@@ -107,7 +107,10 @@ function permissions(ctx: Context, out: Outcome) {
         if (item?.type !== 'StringLiteral') throw new Error('Cannot read service live grant in ' + background);
         const subject = item.value;
         if (direction === 'hears') subscriptions.add(subject);
-        if (direction === 'hears' ? !hears.has(subject) : !sends.has(subject) && !sources.has(subject))
+        // `source@topic` lets a source send on that one topic, which must have a receive row.
+        const [paired, pairedTopic] = subject.split('@');
+        const known = pairedTopic === undefined ? sends.has(subject) || sources.has(subject) : sources.has(paired) && hears.has(pairedTopic);
+        if (direction === 'hears' ? !hears.has(subject) : !known)
           out.findings.push({subject, path: background, code: 'missing-rule',
             message: `${serviceId} references an unknown ${direction} permission.`, remedy: permissionRepair});
       }
