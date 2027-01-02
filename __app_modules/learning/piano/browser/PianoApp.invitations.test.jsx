@@ -5,9 +5,9 @@
 import { render } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({ school: { status: 'loading', unlocked: false }, user: 'kid-a', testing: false, props: null }));
+const h = vi.hoisted(() => ({ school: { status: 'loading', unlocked: false }, user: 'kid-a', testing: false, props: null, config: {} }));
 vi.mock('../../../games/together/browser/together.mjs', () => ({ TogetherInvites: (props) => { h.props = props; return null; } }));
-vi.mock('./PianoKiosk/PianoConfig.jsx', async (original) => ({ ...(await original()), usePianoKioskConfig: () => ({ basePath: '/piano' }) }));
+vi.mock('./PianoKiosk/PianoConfig.jsx', async (original) => ({ ...(await original()), usePianoKioskConfig: () => ({ basePath: '/piano', config: h.config }) }));
 vi.mock('./PianoKiosk/PianoMidiContext.jsx', async (original) => ({ ...(await original()), usePianoAnswerKeys: () => new Map() }));
 vi.mock('./PianoKiosk/PianoUserContext.jsx', async (original) => ({
   ...(await original()),
@@ -20,7 +20,7 @@ vi.mock('react-router-dom', async (original) => ({ ...(await original()), useNav
 
 import { PianoInvitations } from './PianoApp.jsx';
 
-beforeEach(() => { h.school = { status: 'loading', unlocked: false }; h.user = 'kid-a'; h.testing = false; h.props = null; });
+beforeEach(() => { h.school = { status: 'loading', unlocked: false }; h.user = 'kid-a'; h.testing = false; h.props = null; h.config = {}; });
 
 describe('PianoInvitations and the school check', () => {
   it('still checking: no Play yet, and no reason', () => {
@@ -36,5 +36,18 @@ describe('PianoInvitations and the school check', () => {
     h.school = { status: 'ready', unlocked: true };
     render(<PianoInvitations />);
     expect(h.props).toMatchObject({ checking: false, blocked: null });
+  });
+  it('games off by an admin: the reason, no Play', () => {
+    h.school = { status: 'ready', unlocked: true };
+    h.config = { gameAccess: { disabledFor: ['kid-a'] } };
+    render(<PianoInvitations />);
+    expect(h.props).toMatchObject({ checking: false, blocked: 'Games are off for this player' });
+  });
+  it('nobody signed in, or the guest: a game needs a player first', () => {
+    for (const user of [null, 'guest']) {
+      h.user = user;
+      render(<PianoInvitations />);
+      expect(h.props).toMatchObject({ checking: false, blocked: 'Pick who is playing first' });
+    }
   });
 });

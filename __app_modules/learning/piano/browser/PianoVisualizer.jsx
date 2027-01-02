@@ -38,6 +38,7 @@ import { useSpamDetection } from './useSpamDetection.js';
 import { useScreenOverlay } from "../../../../__capabilities/screen-host/browser/overlays.mjs";
 import useSchoolGameAccess from './PianoKiosk/useSchoolGameAccess.js';
 import { gamesDisabledFor, gameOfferedTo } from './PianoKiosk/gameAccessPolicy.js';
+import { gamesGate } from './PianoKiosk/gameStartGate.js';
 import GameGate from './PianoKiosk/modes/Games/GameGate.jsx';
 import MatchGateContext from './PianoKiosk/modes/Games/MatchGateContext.js';
 import GameBudgetContext, { gameBudgetFrom } from './PianoKiosk/modes/Games/GameBudgetContext.js';
@@ -235,7 +236,8 @@ export function PianoVisualizer({ onClose, onSessionEnd, initialGame = null }) {
   // neither, so honouring `via: 'pass'` would hand out unmetered games for
   // as long as the pass stayed active. Only school's own unlock opens it.
   const schoolUnlocked = schoolGameAccess.unlocked && schoolGameAccess.via !== 'pass';
-  const gamesAllowed = !gamesOff && schoolUnlocked;
+  // The same gate the invitation layers ask before they offer Play.
+  const gamesAllowed = gamesGate({ playerId: currentUser ?? null, gameAccess: appConfig?.gameAccess, school: schoolGameAccess }).allowed;
   // What the launcher offers. With games off or locked it still offers the
   // practice entries (Sheet Music): practising is what games are switched off
   // in favour of (owner ruling, 2026-11-23). Each keeps its own key either way,

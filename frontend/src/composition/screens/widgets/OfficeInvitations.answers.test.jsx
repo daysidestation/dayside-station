@@ -20,7 +20,8 @@ vi.mock('../../../../../__capabilities/screen-host/browser/overlays.mjs', () => 
 }));
 vi.mock('../../../../../__capabilities/screen-host/browser/pip.mjs', () => ({ usePip: () => ({}) }));
 vi.mock('../../../../../__capabilities/screen-host/browser/piano.mjs', () => ({ usePianoOwnership: () => ({ isCurrent: () => true }) }));
-vi.mock('../../../lib/api.mjs', () => ({ DaysideAPI: async () => [] }));
+// A grown-up School does not track is the office's player: games are open to them, so Play is offered.
+vi.mock('../../../lib/api.mjs', () => ({ DaysideAPI: async (path) => (String(path).includes('piano/users') ? [{ id: 'kid-b', name: 'Kid B', schoolLearner: false }] : []) }));
 vi.mock('./OwnedPiano.jsx', () => ({ default: () => null }));
 
 import OfficeInvitations from './OfficeInvitations.jsx';
@@ -36,6 +37,7 @@ const realFetch = globalThis.fetch;
 
 beforeEach(() => {
   vi.useFakeTimers();
+  window.localStorage.setItem('dayside.piano.launcher.user', 'kid-b');
   queued = null;
   answers = [];
   globalThis.fetch = vi.fn(async (url, init = {}) => {
@@ -50,7 +52,7 @@ beforeEach(() => {
     return reply({ shown: queued, queued: 0, out: null });
   });
 });
-afterEach(() => { cleanup(); vi.useRealTimers(); globalThis.fetch = realFetch; });
+afterEach(() => { cleanup(); window.localStorage.clear(); vi.useRealTimers(); globalThis.fetch = realFetch; });
 
 const wait = (ms) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
 const send = (event, note) => act(async () => {

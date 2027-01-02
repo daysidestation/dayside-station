@@ -7,6 +7,7 @@ import { usePianoOwnership } from '../../../../../__capabilities/screen-host/bro
 import { DaysideAPI } from '../../../lib/api.mjs';
 import { useSoloKeyTap } from '../../../../../__app_modules/learning/piano/browser/game-platform/input/useSoloKeyTap.js';
 import useSchoolGameAccess from '../../../../../__app_modules/learning/piano/browser/PianoKiosk/useSchoolGameAccess.js';
+import { mayStartGame } from '../../../../../__app_modules/learning/piano/browser/PianoKiosk/gameStartGate.js';
 import OwnedPiano from './OwnedPiano.jsx';
 
 /** Where the office's piano launcher remembers who is playing (the same key it writes). */
@@ -60,17 +61,28 @@ function useOfficePlayer() {
   }, [id, roster]);
 }
 
+/** The admin lock (`gameAccess`) the office piano reads; null until it has answered, `undefined` when there is none. */
+function useGameAccessConfig() {
+  const [state, setState] = useState({ pending: true, gameAccess: undefined });
+  useEffect(() => {
+    let live = true;
+    DaysideAPI('api/v1/piano/display-config')
+      .then((res) => { if (live) setState({ pending: false, gameAccess: res?.parsed?.gameAccess }); })
+      .catch(() => { if (live) setState({ pending: false, gameAccess: undefined }); });
+    return () => { live = false; };
+  }, []);
+  return state;
+}
+
 /**
- * Whether the player who would sit down at the office may play: the school check the office piano makes
- * (`useSchoolGameAccess`, and a pass does not count there). While it has not answered there is no verdict yet. Nobody
- * picked means nobody to check.
+ * Whether the player who would sit down at the office may start a game: the same gate the office piano runs a game
+ * under (`mayStartGame`: a player is needed, then the admin lock, then the school check, where a pass does not count).
  */
 function useOfficeGameAccess(player) {
   const school = useSchoolGameAccess(player?.id ?? null, { schoolLearner: player?.schoolLearner });
-  if (!player) return { blocked: null, checking: false };
-  if (school.status === 'loading') return { blocked: null, checking: true };
-  if (school.unlocked && school.via !== 'pass') return { blocked: null, checking: false };
-  return { blocked: school.status === 'ready' ? 'Finish school first' : "Games can't open right now", checking: false };
+  const config = useGameAccessConfig();
+  const verdict = mayStartGame({ playerId: player?.id ?? null, gameAccess: config.gameAccess, school, configPending: config.pending });
+  return { blocked: verdict.reason, checking: verdict.checking };
 }
 
 /**

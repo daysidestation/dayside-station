@@ -20,11 +20,12 @@ vi.mock('../../../../../__capabilities/screen-host/browser/overlays.mjs', () => 
 }));
 vi.mock('../../../../../__capabilities/screen-host/browser/pip.mjs', () => ({ usePip: () => ({}) }));
 vi.mock('../../../../../__capabilities/screen-host/browser/piano.mjs', () => ({ usePianoOwnership: () => ({ isCurrent: () => true }) }));
-const school = vi.hoisted(() => ({ entitlement: null, users: [] }));
+const school = vi.hoisted(() => ({ entitlement: null, users: [], config: {} }));
 vi.mock('../../../lib/api.mjs', () => ({
   DaysideAPI: async (path) => {
     const url = String(path);
     if (url.includes('piano/users')) return school.users;
+    if (url.includes('display-config')) return school.config;
     if (url.includes('entitlements')) return school.entitlement();
     return {};
   },
@@ -53,6 +54,7 @@ beforeEach(() => {
   window.localStorage.setItem('dayside.piano.launcher.user', 'kid-b');
   school.users = [{ id: 'kid-b', name: 'Kid B', schoolLearner: true }];
   school.entitlement = () => entitlement('denied');
+  school.config = { parsed: {} };
   queued = invitation;
   answers = [];
   reports = [];
@@ -130,5 +132,32 @@ describe('the office checks its player\u2019s school access before it offers Pla
     expect(playButton()).toBeTruthy();
     await wait(500);
     expect(answers).toEqual([]);
+  });
+
+  it('games switched off by an admin: the reason, no Play, and Not now reports blocked', async () => {
+    school.entitlement = () => entitlement('granted');
+    school.config = { parsed: { gameAccess: { disabledFor: ['kid-b'] } } };
+    await shows();
+    await wait(1000);
+    expect(layer().textContent).toContain('Games are off for this player');
+    expect(playButton()).toBeNull();
+    await tap(PLAY);
+    await wait(500);
+    expect(answers).toEqual([]);
+    await tap(NOT_NOW);
+    await wait(1500);
+    expect(reports).toEqual([{ id: 'inv-1', by: 'office-tv', blocked: { reason: 'Games are off for this player' } }]);
+    expect(layer()).toBeNull();
+  });
+
+  it('nobody picked: a game needs a player, so the reason shows before Play and Not now reports blocked', async () => {
+    window.localStorage.clear();
+    await shows();
+    await wait(1000);
+    expect(layer().textContent).toContain('Pick who is playing first');
+    expect(playButton()).toBeNull();
+    await tap(NOT_NOW);
+    await wait(1500);
+    expect(reports).toEqual([{ id: 'inv-1', by: 'office-tv', blocked: { reason: 'Pick who is playing first' } }]);
   });
 });

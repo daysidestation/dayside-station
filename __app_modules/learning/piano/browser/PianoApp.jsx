@@ -70,6 +70,7 @@ import { TogetherInvites } from '../../../games/together/browser/together.mjs';
 import { readKioskDeviceId } from './PianoKiosk/kioskDeviceIdentity.js';
 import { useSoloKeyTap } from './game-platform/input/useSoloKeyTap.js';
 import useSchoolGameAccess from './PianoKiosk/useSchoolGameAccess.js';
+import { mayStartGame } from './PianoKiosk/gameStartGate.js';
 import { useTestMode } from '../../../../frontend/src/lib/testMode.js';
 import { Exercises } from './PianoKiosk/modes/Exercises/Exercises.jsx';
 import { Studio } from './PianoKiosk/modes/Studio/Studio.jsx';
@@ -205,7 +206,7 @@ function ScreensaverDriver() {
  * and Play opens the game here on the exercise nobody has to pay for (it was asked for, not picked).
  */
 export function PianoInvitations() {
-  const { basePath } = usePianoKioskConfig();
+  const { basePath, config } = usePianoKioskConfig();
   // The unmasked feed: while the invitation shows, games and the launcher read the stream without C7 and G6.
   const activeNotes = usePianoAnswerKeys();
   const { users, currentUser } = usePianoUser();
@@ -217,9 +218,10 @@ export function PianoInvitations() {
     [currentUser, me?.name],
   );
   const school = useSchoolGameAccess(currentUser ?? null, { schoolLearner: me?.schoolLearner });
-  const blocked = !testing && school.status === 'ready' && !school.unlocked ? 'Finish school first' : null;
-  // Until the school check answers, Play is not offered (a guest has nobody to check).
-  const checking = !testing && Boolean(currentUser) && currentUser !== 'guest' && school.status === 'loading';
+  // The same gate the games run under (an early pass counts on the tablet, which consumes it).
+  const verdict = mayStartGame({ playerId: currentUser ?? null, gameAccess: testing ? undefined : config.gameAccess, school, allowPass: true });
+  const blocked = testing ? null : verdict.reason;
+  const checking = !testing && verdict.checking;
   const onPlay = useCallback(() => {
     navigate(`${basePath}/games/chess-live`, { state: { paidMatch: { gameId: 'chess-live', learnerId: currentUser ?? null } } });
   }, [basePath, currentUser, navigate]);

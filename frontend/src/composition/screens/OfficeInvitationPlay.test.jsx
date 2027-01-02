@@ -29,7 +29,7 @@ vi.mock('../../../../__app_modules/learning/piano/browser/PianoChessGame/PianoLi
 const TV = 'office-tv';
 const DESK = 'office-monitor';
 const tick = ms => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
-let power, pair, grants, pages, shown, answers;
+let power, pair, grants, pages, shown, answers, reports;
 const log = { info() {}, warn() {}, error() {}, debug() {} };
 
 function boot() {
@@ -71,6 +71,8 @@ async function togetherFetch(url, init = {}) {
     shown = null;
     return reply({ invitation });
   }
+  const reported = /\/invitations\/([^/]+)\/report$/.exec(url);
+  if (reported) { reports.push({ id: reported[1], ...JSON.parse(init.body) }); shown = null; return reply({ invitation: { id: reported[1], state: 'blocked' } }); }
   if (url.includes('/piano-games/together/screens/')) return reply({ shown, queued: 0, out: null });
   return reply({});
 }
@@ -111,6 +113,7 @@ beforeEach(() => {
   window.localStorage.setItem('dayside.piano.launcher.user', 'kid-b');
   pages = {};
   answers = [];
+  reports = [];
   shown = null;
   h.api.mockReset().mockImplementation(api);
   globalThis.fetch = vi.fn(togetherFetch);
@@ -143,3 +146,19 @@ for (const [main, other, power_] of [[DESK, TV, 'off'], [TV, DESK, 'on']]) {
     expect(board(other)).toBeNull();
   });
 }
+
+it('nobody picked at the office: the invitation says a player is needed first, and the inviter is told the office cannot play', async () => {
+  window.localStorage.clear();
+  await setup('on');
+  await invite();
+  const layer = pages[TV].container.querySelector('.game-invitation');
+  expect(layer.textContent).toContain('Pick who is playing first');
+  expect(pages[TV].container.querySelector('.game-invitation__answer--play')).toBeNull();
+  await tap(96);
+  expect(answers).toEqual([]);
+  await tap(91);
+  await tick(1500);
+  expect(answers).toEqual([]);
+  expect(reports).toEqual([{ id: 'inv-1', by: TV, blocked: { reason: 'Pick who is playing first' } }]);
+  expect(board(TV)).toBeNull();
+});
