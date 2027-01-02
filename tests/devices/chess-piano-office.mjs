@@ -38,7 +38,13 @@ export default async ({ screen, step, picture, until, after, settings }) => {
   await piano.command('screen-on');
   const pianoHome = (await until(() => piano.page(), { within: 30_000, what: 'the piano to wake' })).path;
   const officeHome = (await until(() => office.page(), { within: 30_000, what: 'the office page' })).path;
+  // Loading another page over a game logs no game.unmount, and the deploy gate then counts the piano as in use.
+  // Leave through the app first: the board's exit button, or the lobby's Games breadcrumb.
   after(() => piano.open(pianoHome));
+  after(async () => {
+    if ((await texts(piano, '.chess-board__square')).length) await piano.touch({ css: '.piano-exit-button' });
+    if ((await piano.page()).path.startsWith('/piano/games/chess')) await piano.touch('Games');
+  });
 
   await step('the piano opens chess, and its lobby offers the office', async () => {
     await piano.open(`/piano/games/chess?user=${encodeURIComponent(host)}`, { test: true });
@@ -67,7 +73,6 @@ export default async ({ screen, step, picture, until, after, settings }) => {
     await office.notes(press([PLAY]));
     await Promise.all([piano, office].map(on => stands(on, 'e2', 'wP')));
   });
-  after(async () => { if ((await texts(piano, '.chess-board__square')).length) await piano.touch({ css: '.piano-exit-button' }); });
 
   const pianoIsWhite = await step('who plays white', async () => /You play White|Yours \(White\)/.test((await piano.page()).text));
   const [first, second] = pianoIsWhite ? [piano, office] : [office, piano];
